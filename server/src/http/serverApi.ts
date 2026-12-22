@@ -1,0 +1,137 @@
+/**
+ * Starts the HTTP server of the configuration page: joins the routes, the request guard, the preview and the
+ * diagnostics with the running parts of the server.
+ */
+
+import type { RgbaImage } from "../../../src/shared/display/rgb565";
+import type { AppSettings } from "../../../src/shared/settings";
+import type { TransferHistory } from "../../../src/shared/display/transferHistory";
+import type { ServerConfig } from "../config/env";
+import type { DisplayEngine } from "../engine/displayEngine";
+import { encodePng } from "../render/pngFrame";
+import { collectDiagnostics } from "../sensors/diagnostics";
+import type { HostSensors } from "../sensors/hostSensors";
+import type { ServerDeps } from "../serverDeps";
+import { ContentController } from "../sources/contentController";
+import type { ContentRuntime } from "../sources/contentRuntime";
+import type { InProcessIpc } from "../sources/inProcessIpc";
+import type { SettingsStore } from "../store/settingsStore";
+import { createApiRoutes } from "./apiRoutes";
+import type { EventHub } from "./eventHub";
+import { createRequestHandler, startHttpServer } from "./httpServer";
+import type { RunningHttpServer } from "./httpServer";
+import { RequestGuard } from "./requestGuard";
+import { buildState } from "./stateReport";
+
+/** The parts of the server the API works with. */
+export interface ServerApiOptions {
+  readonly deps: Pick<
+    ServerDeps,
+    "listen" | "logger" | "runForOutput" | "statfs" | "sysfs" | "version" | "webAssets"
+  >;
+  readonly config: ServerConfig;
+  readonly store: SettingsStore;
+  readonly engine: DisplayEngine;
+  /** What the display is, in words, for the page. */
+  readonly target: string;
+  readonly history: TransferHistory;
+  readonly events: EventHub;
+  readonly content: ContentRuntime;
+  readonly ipc: InProcessIpc;
+  readonly sensors: HostSensors;
+  readonly galleryRoots: readonly string[];
+  /** Whether the server is stopping: from then on the API takes no more changes. */
+  readonly stopping: () => boolean;
+}
+
+/**
+ * Start the HTTP server.
+ * @param options the parts of the server
+ * @returns the running HTTP server
+ */
+export function startServerApi(options: ServerApiOptions): Promise<RunningHttpServer> {
+  const { deps, config, store, engine, content, ipc, events, stopping } = options;
+  const settings = (): AppSettings => store.get();
+  const invoke = (channel: string, ...args: unknown[]): Promise<unknown> => ipc.invoke(channel, ...args);
+  const controller = new ContentController({
+    sources: content,
+    display: engine,
+    settings,
+    restartSwitcher: () => content.restartSwitcher(),
+    restartColorCycle: () => content.restartColorCycle(),
+    log: deps.logger,
+  });
+  const routes = createApiRoutes({
+    store,
+    controller,
+    invoke,
+    sourcesReady: () => content.running && !stopping(),
+    stopping,
+    publish: (event) => events.publish(event),
+    state: () =>
+      buildState({
+        version: deps.version,
+        language: config.LANG,
+        target: options.target,
+        display: engine,
+        settings,
+        current: () => content.current,
+        usableModes: () => content.usableModes(),
+        invoke,
+        hostNetwork: config.HOST_NETWORK,
+        galleryRoots: options.galleryRoots,
+        transfers: () => options.history.list(),
+      }),
+  });
+  const handler = createRequestHandler({
+    guard: new RequestGuard({
+      allowedHosts: config.ALLOWED_HOSTS,
+      publicUrl: config.PUBLIC_URL,
+      trustProxy: config.TRUST_PROXY,
+    }),
+    basePath: config.BASE_PATH,
+    routes: {
+      ...routes,
+      events,
+      health: () => ({ status: "ok", version: deps.version, display: engine.state }),
+      assets: deps.webAssets,
+      preview: createPreview(engine),
+      diagnostics: () => diagnosticsText(options),
+    },
+  });
+  const listen = deps.listen ?? ((requests, port) => startHttpServer(requests, port, config.BIND_ADDRESS));
+  return listen(handler, config.PORT);
+}
+
+/**
+ * The picture on the display as PNG. A frame is encoded once, however often the pages ask for it.
+ * @param engine the display
+ * @returns the preview, null while there is no frame
+ */
+function createPreview(engine: Pick<DisplayEngine, "latestFrame">): () => Uint8Array | null {
+  let last: { frame: RgbaImage; png: Uint8Array } | null = null;
+  return () => {
+    const frame = engine.latestFrame();
+    if (!frame) return null;
+    if (last?.frame !== frame) last = { frame, png: encodePng(frame) };
+    return last.png;
+  };
+}
+
+/**
+ * The sensor diagnostics for a problem report.
+ * @param options the parts of the server
+ * @returns the JSON text
+ */
+async function diagnosticsText(options: ServerApiOptions): Promise<string> {
+  const { deps, config, sensors } = options;
+  const report = await collectDiagnostics({
+    sys: deps.sysfs,
+    statfs: deps.statfs,
+    runForOutput: deps.runForOutput,
+    sensors,
+    hostNetwork: config.HOST_NETWORK,
+    version: deps.version,
+  });
+  return `${JSON.stringify(report, null, 2)}\n`;
+}

@@ -1,0 +1,69 @@
+# The Docker variant of Glimmer. From this folder:
+#   docker compose up -d --build
+# Every setting is optional and goes into a file .env next to this one (see .env.example).
+# The page has no login: whoever reaches the port can change the settings.
+name: glimmer
+
+services:
+  glimmer:
+    image: ${GLIMMER_IMAGE:-glimmer:local}
+    build:
+      context: ../..
+      dockerfile: server/docker/Dockerfile
+    init: true # SIGTERM reaches Node, no zombie Chromium processes
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    # The page; "127.0.0.1:8080:8080" opens it only to the host, for example behind a reverse proxy.
+    ports:
+      - "${GLIMMER_PORTS:-8080:8080}"
+    # The display. Docker refuses to start the container while it is unplugged; a host with
+    # several ttyACM devices maps its /dev/serial/by-id/... entry instead.
+    devices:
+      - "${DISPLAY_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0"
+    group_add:
+      - "${DEVICE_GID:-20}" # the group of the device on the host: stat -c %g /dev/ttyACM0
+    # Limits so that a webpage that runs wild cannot take the host down (Chromium is what needs the memory).
+    pids_limit: 512
+    mem_limit: ${GLIMMER_MEMORY:-2g}
+    shm_size: 512m # Chromium's shared memory, instead of ipc: host
+    # The folders of this host (the drives and network adapters of the LibreHardwareMonitor card, more picture
+    # folders) and the NVIDIA GPU (`gpus: all`) are NOT set in this file but in
+    # compose.override.yaml, next to it (a copy of compose.override.example.yaml). That keeps this file as it is in the
+    # repository, whatever the host.
+    # The host's network adapters on the card: either mount each adapter read-only under /hostnet (see
+    # compose.override.example.yaml), or set HOST_NETWORK=true in .env together with
+    #   network_mode: host
+    # and without the `ports:` above (the page then listens on PORT of the host). In the bridge network without a
+    # mount the card's Network part stays empty, because the container only sees its own adapter.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    # Chromium's sandbox locks itself into its own user namespace with chroot; without SYS_CHROOT in the bounding
+    # set it does not start (tested on a Debian host, 2026-12-19). Glimmer runs as uid 10001 with
+    # no-new-privileges, so no process of the container holds it outside that namespace.
+    cap_add:
+      - SYS_CHROOT
+    security_opt:
+      - no-new-privileges:true
+      # Docker's default profile plus clone/setns/unshare, so Chromium keeps its sandbox.
+      - seccomp=seccomp-chromium.json
+    volumes:
+      - glimmer-data:/data
+      # The picture folder of the image gallery (MEDIA_DIR in .env, an empty volume without it). The gallery reads only
+      # below /data and /media, so a folder named on the page is /media/pictures or one mounted below /media in
+      # compose.override.yaml. A path outside is refused.
+      - ${MEDIA_DIR:-glimmer-media}:/media/pictures:ro
+    stop_grace_period: 15s # finish a frame (about 2 s), then switch the display off
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  glimmer-data:
+  glimmer-media:

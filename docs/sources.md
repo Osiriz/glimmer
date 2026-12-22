@@ -1,0 +1,232 @@
+# Content sources
+
+What each source shows, how it is set up and what it asks for. Pick one under **Content source**; the tray menu offers the same choices.
+The Docker variant offers all of them except the Media Player, on its configuration page.
+
+## Clock
+
+The default content: the time of this PC with seconds, the date, the calendar week, a seconds bar, the share of the day and of the year that has passed, the UTC time and the Unix time.
+Nothing has to be set up and nothing leaves this PC. Two colour sliders (_Primary color_, _Secondary color_) tint the design: the primary color the seconds, their bar and the year progress, the secondary color the day progress;
+both also give the two soft glows in the background. Portrait and landscape have their own layout. The display changes once per second (the seconds, their bar and the Unix time).
+
+The former **test pattern** (pixel grid, coordinate labels, colour swatches, a clock) is no longer offered in the dropdown, the tray menu or the switcher. Its code stays: in a dev build
+`window.__turing.showTestPattern()` switches to it, and the hardware test (`scripts/cdp-hwtest.mjs`) does that by itself. A saved test pattern starts the clock after the update.
+
+## Webpage
+
+Enter an `http://` or `https://` URL and click **Load**. The page is rendered exactly at the display's size, so a page that adapts to
+small screens shows its mobile layout. Its content is captured about once per second and sent to the display; the preview shows the
+same picture.
+
+To log in or close a cookie banner, click **Set up page**. The page opens in a window where it is laid out at the display's size, exactly
+as on the display, and you can use it as usual. The window is at most as large as your screen and you can make it smaller: it then
+scrolls the page like a picture in a frame (the page itself scrolls as usual, too). Close the window when you are done; the display then loads the page again with your login, scrolled to where you left it (also after a restart; another address starts at the top). Logins that open a popup ("Sign in
+with ...") are not supported, and what a page keeps only until its tab is closed does not carry over.
+
+- The page uses its own session partition (`persist:turing-screen-website`), so logins survive restarts. All permissions (camera, serial, devices, ...) are denied there.
+- Navigation and redirects are limited to http/https; URLs with embedded credentials are rejected.
+
+## Image gallery
+
+Click **Choose folder…** and pick a folder. JPG, PNG, GIF, BMP and WebP files are shown in natural sort order. Choose the interval (10–120 s in steps of 10 s, default 30 s).
+**Fill the screen (crop overflowing edges)** switches between `cover` and `contain` (letterboxed).
+
+The main process lists the folder and reads single images as data URLs, restricted to the folder you confirmed (path-prefix check after resolving symlinks; images up to 50 MB).
+The next image is preloaded to avoid a black frame while switching.
+
+## Steam profile card
+
+Shows name, avatar, online status or current game, level with XP progress, playtime of the last 2 weeks, number of games, **friends online** (current game first)
+and the most played game with its cover.
+
+**Setup:** enter your SteamID64 (17 digits) and your own Web API key (get one at `steamcommunity.com/dev/apikey`; for private use any domain such as `localhost` works), then click **Load**.
+A **Connected** badge next to **Sync** shows that the card contains real Steam data (it stays off on errors such as an invalid key).
+
+- Uses the **official Steam Web API** only: no login, no unofficial protocol. The key is personal (API terms forbid sharing it), so it is never bundled; every user enters their own.
+- The profile must be public to show game data. Achievements are not shown (Steam returns them only when "Game details" is public).
+- Friend names and avatars are displayed only; they are neither stored nor logged.
+- Polling (only while this source is active): one request every 2 minutes for your status and all friends (up to 100 profiles per call), plus level/XP, games and friend list every
+  10 minutes. Images are fetched once and cached; unchanged cards are not re-rendered or re-sent. On errors the service backs off (30 s up to 10 min); an invalid key stops polling.
+
+## OpenRouter usage card
+
+Shows what you spent on OpenRouter this month: the **cost** (with the share of an optional **monthly budget** and a bar), the **requests**, the **tokens** (input and output, as a split bar), the **spend of the last seven days** (bar chart, the peak marked) and the four **models** with the highest spend this month. In landscape the footer shows your **credit balance** and the budget.
+The months and days are UTC, like OpenRouter's statistics. A **Stale** badge shows when the last refresh failed.
+
+**A management key is required.** OpenRouter only gives usage statistics to a _management key_; a normal API key is refused (the card then says "Management key needed"). A management key cannot make model requests, so it cannot spend credits.
+Create one under [Settings › Management Keys](https://openrouter.ai/settings/management-keys); choose a read-only access level and an expiry date if the page offers them.
+
+**Setup:** pick **OpenRouter**, paste the key, optionally enter a monthly budget in US dollars (for example `25` or `24.50`; the card has no percentage without one) and click **Load**. **Remove saved key** deletes the key.
+
+- The key is stored encrypted (like the other secrets) and only sent to `openrouter.ai`; redirects are refused.
+- Three small requests every 5 minutes (two statistics queries and the balance), at least 60 s apart even after waking from standby. Errors back off from 30 s to 10 min, a 429 from 5 to 30 min; after two failures the last values stay visible, marked as stale. A rejected key stops the requests until you save a key again.
+- OpenRouter's API has no latency figure, so the card shows no latency.
+- Tried by hand with a real management key (2026-12-11), see [D39](decisions.md).
+
+## Unraid server card
+
+Shows a live dashboard of an [Unraid](https://unraid.net) server: hostname, OS version and an **array health badge** (array OK, parity check with progress, needs attention, stopped), **CPU** load with temperature and thread count,
+**RAM**, **array** capacity with the average disk temperature, the **first cache pool**, **Docker** and **VM** counts (running / total) and the **uptime**. Sections the server does not report (for example no VMs or no cache pool)
+show a placeholder instead of a wrong number.
+
+**Official API.** The card uses the official Unraid GraphQL API (`POST <server>/graphql`, header `x-api-key`), one query per poll. An API key with the **VIEWER** role is enough (read-only). The API is built into Unraid from
+version 7.2; earlier versions need the Unraid API plugin, so check your version.
+
+**Setup:** create a key in a terminal on the Unraid server:
+
+```bash
+unraid-api apikey --create --name "turing-screen" --roles VIEWER
+```
+
+Enter the **server address** (for example `tower.local`, `192.168.1.10` or `https://tower.example.lan`) and the API key in the app, then click **Load**. Without a scheme `http://` is assumed.
+The app keeps only the origin (scheme, host, port) of the address and always appends the fixed `/graphql` path itself; addresses with a user name or password are rejected.
+
+- The key is stored encrypted and never sent back to the renderer. The address is a normal setting (`localStorage`).
+- **Network scope: built for a server in your LAN**, reached over `http://` or over `https://` with a certificate your system trusts. There is **no bypass for self-signed certificates**: a server that uses one is not reachable
+  (not implemented; a possible future opt-in). A server behind a VPN or a reverse proxy works as long as its origin is reachable and the certificate is valid. The app never exposes anything itself.
+- Redirects are refused (the key must not follow a redirect to another host), a request times out after 8 s and the response is capped at 256 KiB. Private addresses are not blocked: a host you type is the point of this source.
+- Polling (only while this source is active): one request every 10 seconds. Errors back off exponentially from 10 s up to 2 minutes; after 3 failed polls the last values stay visible, marked as stale. An invalid key
+  (HTTP 401/403 or an authentication error from the API) stops polling and shows a status card until you save a working key.
+- The card is built to change rarely: values are rounded, and the uptime is sent as the boot time and counted inside the card (updated every 30 s), so only visible changes cost serial bandwidth. The card uses no animations.
+- The card needs no network and no web fonts: icons are inline SVG and fonts fall back to system fonts (Instrument Sans, Red Hat Mono and Wix Madefor Display are used only if they are installed).
+- The CPU temperature comes from the server's temperature sensors: only sensors of type CPU in degrees Celsius within 0-120 °C count, and the highest is shown. The summary value of the API is not used because it mixes
+  fan speeds and voltages into its Celsius figures. If no CPU sensor is readable the temperature shows a placeholder.
+
+## Weather card
+
+Shows a weather forecast for a place you choose: the **current temperature** with the condition, **feels like**, a **gust badge** (only when gusts are above 40 km/h) and the **sunrise**; **five hourly slots** (every 3 hours, with
+temperature and rain probability); a **rain radar** for the next 2 hours (8 bars of 15 minutes, with the maximum amount in mm or the time until which it stays dry); the **next 3 days** (today and two more, with low / high and rain
+probability) and the **sunset**. The background gradient follows the weather (10 skies, a night variant for clear weather), and the panels are white and semi-transparent by day and black by night so the text stays readable.
+
+**Data source.** The card uses the free [Open-Meteo](https://open-meteo.com/) forecast API (`GET https://api.open-meteo.com/v1/forecast`) and its geocoding API (`GET https://geocoding-api.open-meteo.com/v1/search`) for the place search.
+Both need **no account and no API key**, so there is nothing to store or encrypt.
+
+**Setup:** type the name of your town into **Location** (at least 2 characters, for example `London`) and click **Search** or press Enter, pick your place in the **Result** dropdown (up to 10 matches, with region and country),
+then click **Load**. The time zone and the coordinates come from the result. The place is saved, so the card starts again with the app. A **Connected** badge next to **Sync** shows that the card contains fresh forecast data (it stays off on errors and while the data is outdated).
+
+- Units are fixed: degrees Celsius, km/h, mm, 24 h clock and English weekday names.
+- The header shows the **name of the place** you picked and a **Live** badge; after two failed refreshes the badge reads **Stale** (in the warning colour).
+- Polling (only while this source is active): one request every **30 minutes** (48 requests per day; the free limit is 10,000 per day). Errors back off from 1 to 15 minutes, a 429 from 5 to 30 minutes. The last good answer is kept
+  in memory only; after two failed refreshes it stays visible, marked as outdated. A failure before the first success shows a status card. After the PC wakes from standby the card refreshes after a few seconds.
+- The card view is recomputed inside the card every 60 seconds from the data it already has (the hourly slots and the radar move on without a new request). Values are rounded, so the card changes only when something visible changes.
+- The card needs no network and no web fonts: icons are inline SVG and fonts are system fonts.
+- Weather codes (WMO) are grouped into 9 conditions (clear, partly cloudy, overcast, fog, drizzle, rain, freezing, snow, thunderstorm); unknown codes count as overcast.
+- **Terms and attribution:** the free Open-Meteo API is meant for non-commercial use and asks for attribution. Weather data by [Open-Meteo.com](https://open-meteo.com/) (Open-Meteo states that it typically provides its data
+  under CC BY 4.0). Please check Open-Meteo's current terms before relying on it, in particular if you distribute the app or use it commercially.
+
+## LibreHardwareMonitor card
+
+Shows the sensors of a Windows PC as read by [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LHM): a **CPU** card (core count, temperature, load, average clock and package power),
+a **GPU** card (short model name, temperature, load, used / total VRAM), a **RAM** card (load, used / total, the warmest memory module if it reports a temperature) a **Drives** card with one row per drive
+(model name, temperature, used share, used / total) and a **Network** card (utilization and download / upload speed of the adapter that moved the most data). Values a PC does not report show a placeholder. A new installation shows CPU, GPU and RAM; the Cards field in the settings picks up to four of the five cards. With four cards the screen looks as described here; with fewer cards each one is taller and shows more (see below).
+
+**Data source.** LHM is a separate program that you install and start yourself; the app only reads its built-in web server (`GET http://<host>:<port>/data.json`, the sensor tree the LHM web page also uses), one request per poll.
+Nothing is installed, no driver is needed by the app, and no administrator rights are needed by the app (LHM itself usually needs them to read all sensors).
+
+**Setup:**
+
+1. Install and start LibreHardwareMonitor, then turn on **Options › Remote Web Server › Run** (default port 8085). For an automatic start, also let LHM start with Windows.
+2. Optional: under **Options › Remote Web Server › Authentication** turn on a user name and password.
+3. In the app pick **LibreHardwareMonitor**, keep **Host / IP** `localhost` and **Port** `8085` (or enter the PC that runs LHM), enter the login if you set one, and click **Load**.
+
+**HTTPS through a reverse proxy (optional).** LHM's web server itself speaks plain `http` only and serves `data.json` at its root. If you put a reverse proxy with HTTPS in front of it, enter the address with the scheme,
+for example `https://lhm.example.lan`, and the proxy's port (usually `443`). The proxy must pass the root path through (an own host name or port, not a sub-path like `/lhm/`) and needs a certificate Windows trusts;
+self-signed certificates are not accepted, and redirects (for example from `http` to `https`) are refused, so enter the `https://` address directly. Without a scheme `http://` is used, as before.
+
+The source appears in the tray menu and the Content Source Switcher only after it has been loaded once.
+
+- **Theme and colour:** **Theme** switches between Dark and Light. The **Primary color** slider picks one of 256 hues around the colour wheel; it sets the card's accent (CPU, GPU, RAM, network and drives use
+  related shades of it). The **Secondary color** slider (256 hues) tints the soft background gradient, like the glows of the Clock, and colors the vector icons, the temperatures and the sublines (a toned-down variant with the lightness they had before). The swatches next to the sliders show the result. **Use app colors** (on by default) takes both colors from the app colors and locks the sliders; untick it to pick your own. Changing any of them restyles the card at once without a new request.
+- **Cards:** the **Cards** field lists the cards on the screen, in order (top to bottom; in landscape the first half is on the left). Drag a card from the box below into it (up to four), drag to reorder (Alt + arrow keys on the keyboard),
+  drag one back down or press Delete to remove it; at least one card stays. Changes apply at once without a new request. CPU, GPU and RAM, in that order, is the default for a new installation.
+- **More detail with more room:** every card adapts to its height. With three cards the CPU also shows the load of every thread as small bars and the GPU a second bar for the video memory; with two cards both also show small figures
+  (CPU: clock, peak clock, power; GPU: power, core and memory clock; RAM: free memory and module count; Network: download and upload speed and the traffic since the adapter came up); with one card the GPU also lists the other graphics adapters, the Network card the other adapters that moved data, and the drive list shows more drives wherever there is room.
+  The RAM card adds the virtual memory (RAM plus page file) as a second bar. LHM does not report the memory frequency, so it cannot be shown. Where extra detail would not make sense, the space stays empty.
+- **Waiting for LHM:** at login the app may start before LHM or its web server. Then the card shows **"Waiting for LibreHardwareMonitor API..."** and keeps trying: every 3 s for 2 minutes, then every 15 s,
+  without giving up. The card switches to the numbers as soon as the web server answers. During a short outage the last numbers stay visible, marked **Stale** after 3 failed polls in a row; after 30 s without an answer the waiting card returns.
+- **Login:** the user name and password are stored encrypted (like the API keys of the other sources) and never sent back to the renderer. A rejected or missing login stops polling and shows a status card until you save a working one.
+  **Remove saved login** deletes it. Over plain `http` the form warns when the host is not this PC.
+- Polling (only while this source is active): one request every **2 seconds**. A request times out after 3 s, the answer is capped at 4 MiB and redirects are refused. An answer that does not look like LHM data
+  ("Unexpected answer", for example a wrong port) is retried with a delay growing from 5 s to 1 minute. After the PC wakes from standby the card refreshes after 2 s.
+- Older LHM versions send values as text in the language of the PC (`50,5 °C`, `18,5 GB`); newer ones send raw numbers. Both are read; temperatures in °F are converted to °C.
+- With several graphics adapters the one with the most video memory is shown (usually the graphics card rather than the graphics built into the CPU). Drives are listed in LHM's order under their model name (LHM reports no drive letters).
+- **Drives that do not fit are hidden:** all drives are rendered, and rows that would not fit completely into the space left (portrait or landscape) are hidden from the first one that does not fit. Typically two drives fit with four cards, more with fewer cards.
+- The card is built to change rarely: values are rounded (whole degrees, percent and watts, the clock to 10 MHz, sizes to 0.1 GB) so only visible changes cost serial bandwidth. It uses no animations, no network and no web fonts.
+
+## RSS feeds card
+
+Shows the newest entries of a list of RSS 2.0, RSS 1.0 or Atom feeds, merged and sorted by date (newest first). Every entry has the name of its feed and its date, a **title** and a **short text** (the feed's summary or the beginning of its content, without markup).
+The card shows the **9 newest entries in 3 pages of 3 cards** of equal height; the pages turn on their own every **30, 60 or 100 seconds** (the **Switch pages** dropdown) and a line at the bottom reads "Page 2 of 3". With 3 entries or fewer there is
+only one page and no page line. A short title leaves more room for the text (up to four lines or more, a long title takes up to three), and whatever does not fit is cut with an ellipsis.
+
+**Setup:** pick **RSS Feeds**, paste the address of a feed into **Feed URL**, click **Add** (or Enter) and repeat for every feed (up to 8), then click **Load**. An address is only accepted after it was **checked**: it has to be a
+http(s) address without a login in it, the server has to answer, and the answer has to be a readable feed. Otherwise the form says why (not an address, server not reachable, server refused, answer far too large, not a feed). A feed
+without entries is accepted. Adding or removing a feed while the card is shown applies at once; the remove button (×) is behind every row of the list. The feed addresses are kept in the app settings on this PC (they can contain a private token, so treat them like a password
+if yours do), are never logged, and the source appears in the tray menu and the Content Source Switcher as soon as one feed is saved.
+
+- **Theme and colour:** the same controls as the LibreHardwareMonitor card: **Theme** (Dark/Light), the **Primary color** and the **Secondary color** slider with 256 hues each (RSS orange and cyan by default) and **Use app colors** (on by default); changing any of them restyles the card at once without a new request. **Switch pages** works the same way.
+- Polling (only while this source is active): **every feed is asked once every 5 minutes**, each on its own timer. A request times out after 10 s, the answer is capped at 2 MiB and redirects are followed (no login is sent along).
+  The first card appears when every feed answered or failed once, so a start paints the screen once; after that a refresh that changes the list is shown at once. A failing feed keeps its last entries; the retry waits 30 s, doubling up to 5 minutes
+  (after HTTP 429 15 minutes). When every feed keeps failing the badge says **Stale**; a card without any entry shows "No connection", "Feeds are not responding" or the like. Rotating with the Content Source Switcher does not ask a feed again
+  within its 5 minutes.
+- Entries without a date are listed after the dated ones; a date in the future counts as now. Feeds in ISO-8859-1 and other encodings that the XML declaration names are read correctly. The card uses no network (the main process reads the feeds), no images and no web fonts.
+
+## Discord server card
+
+Shows one Discord server live, in Discord's colours: its name and icon with the number of members online, the **active voice channels** with the avatars of the people in them (muted or deafened ones are marked, a red
+**LIVE** for someone streaming), the **newest message of a channel** you pick (author, avatar, text, age) and the **members online**: avatar, status dot (online, idle, do not disturb), what they are doing ("Playing Valorant",
+"Spotify: song", a custom status or "In a voice channel") and for how long. Members who do something come first, then by status and name. In portrait the activity is above the list, in landscape beside it; rows that do not fit are left out.
+
+Discord gives **no friends list** to apps (only to its own client), so the card shows the members of a server instead, read by **your own bot**. That is Discord's official way; no user token or unofficial client is used.
+
+**Setup** (once, about five minutes; you need the **Manage Server** permission on the server):
+
+1. Open the [Developer Portal](https://discord.com/developers/applications), **New Application**, then on the **Bot** page press **Reset Token** and copy the token. Treat it like a password.
+2. On the same page turn on **Presence Intent** and **Server Members Intent**, and **Message Content Intent** if the card should show a channel's newest message. A bot in fewer than 100 servers needs no verification for these.
+3. Invite the bot: on the **Installation** page set **Install Link** to **None** (a private bot cannot have one; otherwise the portal refuses to save), then the **OAuth2** page, **URL Generator**, scope **bot**, permissions **View Channels** and **Read Message History**; open the generated address and pick your server.
+4. In the app pick **Discord**, paste the token and click **Load**. The **Server** dropdown lists the servers the bot is in (the only one is picked by itself); pick a channel under **Latest message from** or leave **No channel**, then click **Load** again. **Reload** reads the lists again after the bot joined another server.
+
+- **Live, no polling:** the main process keeps one connection to Discord's gateway (a WebSocket) while the card is shown, and Discord pushes every change. The card is redrawn at most every 3 seconds and only when something visible changed.
+  REST is used once per connection (gateway address), once per start for the newest message (again only when it is deleted) and for the dropdowns. A dropped connection is resumed; after 30 seconds without a connection the badge says **Stale**.
+- **Discord allows 1000 logins (identifies) a day.** Leaving the card keeps the connection open for 10 minutes, so the Content Source Switcher costs nothing; after that it closes. When the daily budget is used up the card waits for Discord's reset.
+- Errors are shown on the card: no token, token rejected, intents not turned on, bot not on the server, no connection, Discord asks to wait. A rejected token or missing intents are tried again every 10 minutes or when you click **Load**.
+- Member names, activities and messages are shown only; they are kept in memory, never stored or logged. Avatars come from Discord's CDN once and are cached. Messages are shown as plain text: mentions become `@name`, custom emoji `:name:`, attachments and stickers a short note.
+
+## Media Player card
+
+Shows what Windows reports as playing, through the **System Media Transport Controls** (SMTC): the same data as the volume overlay and the lock screen. Spotify, browsers (YouTube, Netflix, ...), the Windows Media Player, VLC and
+any other app that uses the Windows media controls work. The card is the mockup's: the blurred cover as the ambient background, a pill with the state (**Now Playing**, **Paused**, **Stopped**), the app and the time at the top,
+the cover, title, artist and an album pill in the middle, and a progress bar with the elapsed, the remaining and the total time at the bottom. Landscape puts the cover and the text side by side.
+
+**Setup:** none. Pick **Media Player**; nothing is entered, nothing is stored and nothing leaves this PC. **Reload** starts the card again.
+
+**Show while media is playing** (off by default; the info button explains it): whenever media starts playing, the display switches to this card, whatever it showed before and also while the Content Source Switcher rotates (the rotation stands
+still meanwhile). As soon as the media stops, the display goes back to what it showed before and the rotation counts again. A source you pick yourself during the playback stays until the next playback. While the option is on, the app
+listens to the Windows media controls all the time, also when another source is shown.
+
+- **Live, no polling:** Windows tells the app about every change (track, play/pause, seek). The running time is counted by the card once per second and the display is only redrawn when something visible changed.
+- If several apps play, the one Windows treats as current wins; a paused track stays on the card until its app closes it. Without a track the card says **Nothing playing**.
+- The state pill, the app name and the time replace the mockup's "LOSSLESS" tag and the fixed clock (Windows gives no audio quality). Without a track length (live streams, many browser players) the progress bar is left out.
+- Windows reports the position of a track **without saying when it was valid**. The app takes the moment the report arrived. The running time is therefore exact for everything that happens while the app listens (and for 10 minutes after
+  the card was left), but a track that was already playing when the app started shows the position of the player's last report until it reports again (a seek, a pause, the next track).
+- Titles, artists and albums are shown only; they are kept in memory, never stored or logged.
+
+## Pi-hole card
+
+Shows the statistics of your own Pi-hole (v6) in Pi-hole's colours: a header with the blocking status (**Active**, **Disabled** or **Disabled · n min**) and the upstream DNS answer time with the cache share, four tiles
+(**Total Queries** with clients and queries per second, **Queries Blocked**, **Percentage Blocked** with the number of unique domains, **Domains on Lists** with the age of the gravity list), a graph of the queries over time
+(total and blocked, the **peak** marked and named) and the top 3 of the **most blocked domains**, the **most permitted domains** and the **most active clients** (a client that suddenly asks very often stands out). Portrait: tiles 2×2, lists in two columns with the clients below; landscape: four tiles and three lists.
+
+All numbers are Pi-hole's own **rolling 24 hours** (not "since midnight").
+
+**Setup:**
+
+1. In the app pick **Pi-hole**, enter the address (for example `http://192.168.1.53`; the `/admin` part is not needed) and your web interface **password**. Better: create an **app password** in Pi-hole under Settings › Web interface / API (Configure app password) and use that.
+2. Click **Load**. The password is stored encrypted (like the other secrets); **Remove saved password** deletes it.
+
+- **Polling every 30 seconds.** The app logs in once (`POST /api/auth`), keeps the session while it asks, logs in again when Pi-hole ended it and logs out (`DELETE /api/auth`) when the card is left. Pi-hole v6 allows only a limited number of sessions
+  (more get HTTP 429), so the app never opens one per poll.
+- Errors are shown on the card: no password, password rejected, no connection, too many sessions (tried again after a minute), Pi-hole not answering. A rejected password stops polling until you save a new one. After 3 failed polls the badge says **Stale**.
+- Domain and client names are shown only; they are kept in memory, never stored or logged. The card uses no network and no web fonts.
+
+All cards are local HTML pages (`src/sources/<name>/card/`) shown in an isolated view without network access; the main process fetches the data and hands it over. More templates can be added the same way.

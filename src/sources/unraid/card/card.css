@@ -1,0 +1,440 @@
+/* Unraid status card, designed for the 320x480 smart screen (portrait). On a bigger panel the page is enlarged
+   by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the extra
+   height of the page: it is spread over the header, the gaps, the CPU/RAM panels and the tiles (about 0.6 of it),
+   the storage panel (flexible) takes the rest. --hair is the width of a 1 px line.
+   Static page: no animations and no transitions (every changed pixel costs
+   serial bandwidth). Fonts fall back to system fonts because the template
+   view has no network access. */
+:root {
+  --unraid-orange: #ff8c2f;
+  --unraid-red: #f15a2c;
+  --array-green: #4ade80;
+  --cache-cyan: #38bdf8;
+  --amber: #fbbf24;
+
+  --surface: #121316;
+  --surface-low: #1b1c20;
+  --surface-high: #2e3138;
+  --icon-box: #24262c;
+  --outline: #2f323a;
+  --on-surface: #f1f3f5;
+  --on-surface-variant: #a8aeb9;
+  --tertiary: #4ade80;
+
+  --badge-ok-bg: #14532d;
+  --badge-ok-text: #bbf7d0;
+  --badge-check-bg: #3b2618;
+  --badge-check-text: #ffb786;
+  --badge-error-bg: #93000a;
+  --badge-error-text: #ffdad6;
+  --badge-idle-bg: #2e3138;
+  --badge-idle-text: #a8aeb9;
+
+  --font-display: "Wix Madefor Display", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.muted {
+  color: var(--on-surface-variant);
+}
+.small {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.parity {
+  color: var(--tertiary);
+}
+
+.parity[data-state="checking"] {
+  color: var(--unraid-orange);
+}
+
+.parity[data-state="attention"] {
+  color: var(--badge-error-text);
+}
+
+.parity[data-state="stopped"] {
+  color: var(--on-surface-variant);
+}
+
+/* ---- status / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: block;
+  margin: 0 auto 16px;
+}
+.message-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+}
+
+/* ---- status card (portrait) ---- */
+.status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + var(--extra, 0px) * 0.04);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(4px + var(--extra, 0px) * 0.03) 4px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--icon-box);
+  border: var(--hair, 1px) solid var(--outline);
+}
+.brand-text {
+  min-width: 0;
+}
+.hostname {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 14px;
+}
+.brand-sub .mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stale {
+  flex: none;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  color: var(--amber);
+}
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--badge-ok-bg);
+  color: var(--badge-ok-text);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--array-green);
+}
+.badge[data-state="checking"] {
+  background: var(--badge-check-bg);
+  color: var(--badge-check-text);
+}
+.badge[data-state="checking"] .badge-dot {
+  background: var(--unraid-orange);
+}
+.badge[data-state="attention"] {
+  background: var(--badge-error-bg);
+  color: var(--badge-error-text);
+}
+.badge[data-state="attention"] .badge-dot {
+  background: var(--unraid-red);
+}
+.badge[data-state="stopped"] {
+  background: var(--badge-idle-bg);
+  color: var(--badge-idle-text);
+}
+.badge[data-state="stopped"] .badge-dot {
+  background: var(--badge-idle-text);
+}
+
+.panel {
+  background: var(--surface-low);
+  border: var(--hair, 1px) solid var(--outline);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- CPU and RAM ---- */
+.duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.meter {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: calc(8px + var(--extra, 0px) * 0.04);
+  padding-block: calc(12px + var(--extra, 0px) * 0.08);
+}
+.meter[data-meter="cpu"] .icon {
+  color: var(--unraid-orange);
+}
+.meter[data-meter="ram"] .icon {
+  color: var(--cache-cyan);
+}
+.reading {
+  align-items: baseline;
+  /* 8px; 4px once the page is enlarged (the text widths round differently there and "16 Threads" just fit at 1x) */
+  gap: calc(8px - min(var(--extra, 0px), 1px) * 4);
+}
+/* A long value (for example "128 Threads") is cut instead of overflowing the card. */
+.reading > .small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pct {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.25px;
+  white-space: nowrap;
+}
+
+.bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-high);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: var(--fill, var(--unraid-orange));
+}
+.meter[data-meter="cpu"] .bar-fill,
+.pool[data-pool="cache"] .bar-fill {
+  --fill: var(--unraid-orange);
+}
+.meter[data-meter="ram"] .bar-fill {
+  --fill: var(--cache-cyan);
+}
+.pool[data-pool="array"] .bar-fill {
+  --fill: var(--array-green);
+}
+.bar-fill[data-level="warn"] {
+  background: var(--amber);
+}
+.bar-fill[data-level="critical"] {
+  background: var(--unraid-red);
+}
+
+/* ---- storage ---- */
+.storage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+.storage .icon {
+  color: var(--array-green);
+}
+.pool {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pool-head {
+  align-items: baseline;
+}
+/* A long pool name is cut (the size beside it is the value that matters), in both orientations. */
+.pool-head .small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.foot {
+  border-top: var(--hair, 1px) solid var(--outline);
+  padding-top: 8px;
+}
+
+/* ---- Docker, VMs, uptime ---- */
+.trio {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: calc(4px + var(--extra, 0px) * 0.03);
+  padding: calc(8px + var(--extra, 0px) * 0.06) 8px;
+}
+.tile[data-tile="docker"] .icon {
+  color: var(--cache-cyan);
+}
+.tile[data-tile="vms"] .icon {
+  color: var(--unraid-orange);
+}
+.tile[data-tile="uptime"] .icon {
+  color: var(--array-green);
+}
+.value {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* ---- landscape (480x320): CPU and RAM stacked left, storage right, tiles below ---- */
+@media (orientation: landscape) {
+  .card {
+    padding: 8px;
+  }
+  .status {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .top {
+    grid-column: 1 / span 2;
+    padding: 0 4px;
+  }
+  .duo {
+    grid-column: 1;
+    grid-row: 2;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+    min-height: 0;
+  }
+  .storage {
+    grid-column: 2;
+    grid-row: 2;
+    gap: 6px;
+  }
+  .trio {
+    grid-column: 1 / span 2;
+    grid-row: 3;
+    gap: 6px;
+  }
+  .panel {
+    padding: 8px 10px;
+  }
+  .meter {
+    gap: 4px;
+  }
+  .pct {
+    font-size: 22px;
+    line-height: 26px;
+  }
+  .pool-head .mono {
+    font-size: 11px;
+  }
+  .foot {
+    padding-top: 6px;
+  }
+  .tile {
+    gap: 0;
+    padding: 6px 10px;
+  }
+}

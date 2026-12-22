@@ -1,0 +1,161 @@
+/**
+ * The page's calls to the server. `fetch` comes in as an argument, so the answers (and every way a call can fail) are
+ * tested without a network. Addresses are relative: the page may sit under a `BASE_PATH` behind a proxy.
+ *
+ * A call never throws. It returns `{ ok: true, value }` or `{ ok: false, problem }`, and the problem is a code the page
+ * turns into a catalogue text; the only free text is a module's own message (a source's "could not start" reason).
+ */
+
+import { z } from "zod";
+import { type PageState, StateSchema } from "./state";
+
+/** The `fetch` the calls use. */
+export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Why a call failed. */
+export type Problem =
+  /** No answer: the server is off or the network is down. */
+  | { readonly kind: "network" }
+  /** The server refused the request (host, origin or content type). */
+  | { readonly kind: "refused" }
+  /** The server would not take the settings; `names` are the ones it did not accept. */
+  | { readonly kind: "invalid"; readonly names: readonly string[] }
+  /** The settings could not be written on the server. */
+  | { readonly kind: "writeFailed" }
+  /** The sources do not run (the browser of the server could not start). */
+  | { readonly kind: "sourcesNotRunning" }
+  /** A module said no; `message` is its text (paths masked by the server). */
+  | { readonly kind: "module"; readonly message: string }
+  /** Anything else, including an answer the page cannot read. */
+  | { readonly kind: "other" };
+
+/** The result of a call. */
+export type Result<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: Problem };
+
+/** What saving settings did on the server. */
+export interface SaveOutcome {
+  /** The names of the settings that changed. */
+  readonly changed: readonly string[];
+  /** The source the server put on the display because of it (null: none). */
+  readonly shown: string | null;
+  /** Why a source could not be started; the one shown before stays. */
+  readonly startError: string | null;
+}
+
+/** The calls. */
+export interface Api {
+  /** Read the state. */
+  state(): Promise<Result<PageState>>;
+  /** Save settings (the keys that did not change are not sent). */
+  saveSettings(patch: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
+  /** Call a channel of a source module (store a secret, search a location, check a feed). */
+  call(channel: string, args: readonly unknown[]): Promise<Result<unknown>>;
+}
+
+const OutcomeSchema = z.object({ shown: z.string().nullable(), error: z.string().optional() });
+
+const SavedSchema = z.object({ ok: z.literal(true), changed: z.array(z.string()), outcome: OutcomeSchema });
+
+const CallSchema = z.object({
+  ok: z.literal(true),
+  result: z.unknown().optional(),
+  outcome: OutcomeSchema.optional(),
+});
+
+const FailureSchema = z.object({
+  ok: z.literal(false),
+  error: z.string(),
+  invalid: z.array(z.string()).optional(),
+});
+
+/**
+ * Send a request and read the answer as JSON.
+ * @param send the `fetch`
+ * @param url the relative address
+ * @param init the request
+ * @returns the status and the body (undefined when the body is no JSON), or null when no answer came
+ */
+async function exchange(
+  send: FetchFn,
+  url: string,
+  init?: RequestInit,
+): Promise<{ readonly status: number; readonly body: unknown } | null> {
+  let response: Response;
+  try {
+    response = await send(url, init);
+  } catch {
+    return null;
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  return { status: response.status, body };
+}
+
+/**
+ * The problem an unsuccessful answer stands for.
+ * @param status the HTTP status
+ * @param body the body, as far as it is JSON
+ * @returns the problem
+ */
+function problemOf(status: number, body: unknown): Problem {
+  const failure = FailureSchema.safeParse(body);
+  if (!failure.success) return { kind: status === 403 ? "refused" : "other" };
+  const { error, invalid } = failure.data;
+  if (error === "refused") return { kind: "refused" };
+  if (error === "invalidSettings") return { kind: "invalid", names: invalid ?? [] };
+  if (error === "writeFailed") return { kind: "writeFailed" };
+  if (error === "sourcesNotRunning") return { kind: "sourcesNotRunning" };
+  // 422: a module refused; the others are the server's own codes (unknownChannel, invalidArguments, ...).
+  return status === 422 ? { kind: "module", message: error } : { kind: "other" };
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+/**
+ * Create the calls.
+ * @param send the `fetch` (the page's own in the browser)
+ * @returns the calls
+ */
+export function createApi(send: FetchFn): Api {
+  /**
+   * POST a JSON body.
+   * @param url the relative address
+   * @param payload the body
+   * @returns the exchange
+   */
+  const post = (url: string, payload: unknown): ReturnType<typeof exchange> =>
+    exchange(send, url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(payload) });
+
+  return {
+    async state() {
+      const answer = await exchange(send, "api/state");
+      if (answer === null) return { ok: false, problem: { kind: "network" } };
+      const state = answer.status === 200 ? StateSchema.safeParse(answer.body) : null;
+      return state?.success
+        ? { ok: true, value: state.data }
+        : { ok: false, problem: problemOf(answer.status, answer.body) };
+    },
+    async saveSettings(patch) {
+      const answer = await post("api/settings", patch);
+      if (answer === null) return { ok: false, problem: { kind: "network" } };
+      const saved = SavedSchema.safeParse(answer.body);
+      if (answer.status !== 200 || !saved.success)
+        return { ok: false, problem: problemOf(answer.status, answer.body) };
+      const { changed, outcome } = saved.data;
+      return { ok: true, value: { changed, shown: outcome.shown, startError: outcome.error ?? null } };
+    },
+    async call(channel, args) {
+      const answer = await post(`api/${channel}`, args);
+      if (answer === null) return { ok: false, problem: { kind: "network" } };
+      const done = CallSchema.safeParse(answer.body);
+      if (answer.status !== 200 || !done.success)
+        return { ok: false, problem: problemOf(answer.status, answer.body) };
+      return { ok: true, value: done.data.outcome ?? done.data.result ?? null };
+    },
+  };
+}

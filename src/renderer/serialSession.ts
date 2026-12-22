@@ -1,0 +1,240 @@
+/**
+ * The Web Serial session to the display: opening the port (writer, reader
+ * drain, LCD, send loop), closing it again and the USB "disconnect" listener.
+ * It publishes the session on `state`; when to open, close and retry is the
+ * decision of connection.ts.
+ */
+
+import { LcdCommRevA, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import type { SerialWriter } from "../shared/display/lcdRevA";
+import { SendLoop } from "../shared/display/sendLoop";
+import { FatalSerialError } from "../shared/display/serialErrors";
+import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
+import { BAUDRATE } from "./constants";
+import { logger } from "./elements";
+import { setDisplaySize, transferFrame } from "./scene";
+import { updateMeta } from "./settings";
+import { state } from "./state";
+
+// One listener per port, so detaching always removes exactly what was attached.
+const disconnectListeners = new WeakMap<SerialPort, () => void>();
+
+/** Longest wait for one write, drain or writer close. A chunk is a few KiB (about 0.2 s at 115200 baud), so a
+ *  panel that takes this long has stopped taking data (flow control held, firmware hung) while USB stays up. */
+export const SERIAL_WRITE_TIMEOUT_MS = 5000;
+
+/**
+ * Give up on a serial operation that does not finish in time. Without this a stalled panel would hang the send
+ * loop (and every later close) forever, and no reconnect would ever start.
+ * @param promise the operation
+ * @param what what it was, for the error message
+ * @returns the operation's result
+ * @throws FatalSerialError when the operation takes longer than SERIAL_WRITE_TIMEOUT_MS
+ */
+function withSerialTimeout<T>(promise: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new FatalSerialError(new Error(`${what} timed out after ${SERIAL_WRITE_TIMEOUT_MS} ms`))),
+      SERIAL_WRITE_TIMEOUT_MS,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Watch a connected port for sudden USB loss (unplug, reset, driver
+ *  restart). Attach only once the init sequence succeeded, so the RESET's
+ *  own intentional USB drop never reaches the loss handler.
+ *  @param port the connected port
+ *  @param onDisconnect called when the USB device disappears */
+export function attachDisconnectListener(port: SerialPort, onDisconnect: () => void): void {
+  detachDisconnectListener(port);
+  disconnectListeners.set(port, onDisconnect);
+  port.addEventListener("disconnect", onDisconnect);
+}
+
+/** Detach the USB "disconnect" listener from a port (best effort).
+ *  @param port the port whose listener should be removed */
+function detachDisconnectListener(port: SerialPort): void {
+  const listener = disconnectListeners.get(port);
+  if (!listener) return;
+  disconnectListeners.delete(port);
+  try {
+    port.removeEventListener("disconnect", listener);
+  } catch {
+    // best effort
+  }
+}
+
+/**
+ * Open the port with hardware flow control (rtscts=True in the Python original), or without it when the
+ * driver refuses it. Each attempt may take SERIAL_WRITE_TIMEOUT_MS: a driver that never answers must not
+ * leave the app "connecting" forever.
+ * @param port the port to open
+ * @throws FatalSerialError when an attempt timed out; the open error when the port is already open or
+ *   cannot be opened without flow control either
+ */
+async function openPort(port: SerialPort): Promise<void> {
+  try {
+    await withSerialTimeout(
+      port.open({ baudRate: BAUDRATE, bufferSize: 1024 * 1024, flowControl: "hardware" }),
+      "Opening the port",
+    );
+  } catch (e1) {
+    // A timeout leaves the first attempt running, and an open port refuses any open: no second attempt.
+    if (e1 instanceof FatalSerialError || isAlreadyOpen(e1)) throw e1;
+    logger.warn(`Hardware flow control not supported, retrying without: ${e1}`);
+    await withSerialTimeout(port.open({ baudRate: BAUDRATE, bufferSize: 1024 * 1024 }), "Opening the port");
+  }
+}
+
+/**
+ * Whether open() failed because the port is open already (Web Serial: InvalidStateError).
+ * @param error what open() threw
+ * @returns true for an already open port
+ */
+function isAlreadyOpen(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "InvalidStateError";
+}
+
+/**
+ * Wrap an open port into a SerialWriter for the shared LCD class. The stream's writer is kept in `state.writerRef`, so
+ * a later close can release it before closing the port.
+ * @param port the open port
+ * @returns the writer
+ * @throws Error when the port has no writable stream
+ */
+export function createSerialWriter(port: SerialPort): SerialWriter {
+  const writable = port.writable;
+  if (!writable) throw new Error("The serial port has no writable stream.");
+  let writer = writable.getWriter();
+  state.writerRef = writer;
+  return {
+    write(data: Uint8Array) {
+      return withSerialTimeout(writer.write(data), "Serial write");
+    },
+    // Only used in drain mode (LcdCommRevA.setDrainWrites, hardware test): closing the writer resolves
+    // once all buffered data has been transmitted (Web Serial spec); the port then hands out a new stream.
+    async drain() {
+      await withSerialTimeout(writer.close(), "Serial drain");
+      const next = port.writable;
+      if (!next) throw new Error("The serial port has no writable stream after draining.");
+      writer = next.getWriter();
+      state.writerRef = writer;
+    },
+  };
+}
+
+/** Open a serial session on `port`: open the port, take the writer, drain the
+ *  readable side, create the LCD and the send loop. Publishes everything on
+ *  `state` and returns the new LCD.
+ *  @param port the port to open
+ *  @param onConnectionLoss called when the send loop dies of a fatal error (USB unplug, port closed)
+ *  @returns the LCD bound to the new session */
+export async function openSession(
+  port: SerialPort,
+  onConnectionLoss: (reason: string) => void,
+): Promise<LcdCommRevA> {
+  try {
+    await openPort(port);
+  } catch (error) {
+    // A port an earlier session could not close in time is still open: close it and try once more.
+    if (!isAlreadyOpen(error)) throw error;
+    logger.warn("The port was still open from the last connection — closing it and trying again.");
+    await withSerialTimeout(port.close(), "Closing the port");
+    await openPort(port);
+  }
+  state.serialPort = port;
+
+  const serialWriter = createSerialWriter(port);
+
+  // Drain the readable side: reads any bytes the device sends and discards
+  // them so the stream's internal buffer cannot grow unbounded. Rev A never
+  // responds (the protocol is write-only), but the Web Serial spec warns
+  // that an unread stream stalls the port's flow.
+  const readable = port.readable;
+  if (readable) {
+    const reader = readable.getReader();
+    state.readerRef = reader;
+    void (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length > 0) {
+            logger.debug(`Discarded unexpected data from the display: ${value.length} bytes.`);
+          }
+        }
+      } catch {
+        // Stream errored/aborted — the port is being torn down.
+      }
+    })();
+  }
+
+  // A simulated port (D50) stands for a panel of its own size; every real port is the 3.5".
+  const size = simulatedDisplayOf(port)?.size ?? TURING_3_5_SIZE;
+  const lcd = new LcdCommRevA(serialWriter, size.width, size.height);
+  // D26: every write is its own USB transfer (the panel firmware garbles bitmaps when Chromium merges
+  // writes). Verified on a panel with cdp-hwtest.mjs; no extra wait after a transfer is needed.
+  lcd.setDrainWrites(true);
+  // The size of the display comes from the panel (D49), not from a constant.
+  setDisplaySize(await lcd.initSize());
+  // The Resolution under the preview follows the size (another display, not only another orientation).
+  updateMeta();
+  state.lcd = lcd;
+
+  // Own the diff+send pipeline: the SendLoop serializes transfers and drops
+  // stale frames under load. Fatal errors (USB unplug, port closed) stop the
+  // loop and trigger the automatic reconnect flow.
+  state.sendLoop = new SendLoop(transferFrame, {
+    onFatalError: (error) => {
+      logger.error(`Send loop stopped: ${error.message}`);
+      onConnectionLoss(`Send loop: ${error.message}`);
+    },
+  });
+  return lcd;
+}
+
+/** Close the serial session: stop the send loop, release reader and writer
+ *  (otherwise port.close() throws "port is locked"), detach the disconnect
+ *  listener and close the port. Every step is best effort; failures go to
+ *  `onError` when given.
+ *  @param onError optional sink for close failures (user-initiated disconnect) */
+export async function closeSession(onError?: (what: string, error: unknown) => void): Promise<void> {
+  if (state.sendLoop) {
+    state.sendLoop.stop();
+    state.sendLoop = null;
+  }
+  if (state.readerRef) {
+    try {
+      await state.readerRef.cancel();
+    } catch (error) {
+      onError?.("Closing reader", error);
+    }
+    state.readerRef = null;
+  }
+  if (state.writerRef) {
+    try {
+      await withSerialTimeout(state.writerRef.close(), "Closing the writer");
+    } catch (error) {
+      onError?.("Closing writer", error);
+      // A stalled write keeps close() pending forever. Abort marks the stream as failed; it is not awaited,
+      // because by the Streams spec it, too, waits for the write in flight. Closing the port ends that write.
+      state.writerRef.abort().catch(() => undefined);
+    }
+    state.writerRef = null;
+  }
+  if (state.serialPort) {
+    // Remove the USB-disconnect listener before closing, so the close does
+    // not itself trigger the reconnect path.
+    detachDisconnectListener(state.serialPort);
+    try {
+      await withSerialTimeout(state.serialPort.close(), "Closing the port");
+    } catch (error) {
+      // the device may already be gone
+      onError?.("Closing port", error);
+    }
+    state.serialPort = null;
+  }
+  state.lcd = null;
+}

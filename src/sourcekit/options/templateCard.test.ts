@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../renderer/elements", () => ({
+  connectedBadge: { hidden: true },
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+vi.mock("../../renderer/scene", () => ({
+  prepareWebsiteScene: vi.fn(),
+  resetPixelDiff: vi.fn(),
+}));
+vi.mock("../../renderer/settings", () => ({ saveSettings: vi.fn() }));
+vi.mock("../../renderer/website", () => ({ captureWebsiteFrame: vi.fn(), holdDeviceFrames: vi.fn() }));
+
+import * as elements from "../../renderer/elements";
+import { prepareWebsiteScene, resetPixelDiff } from "../../renderer/scene";
+import { saveSettings } from "../../renderer/settings";
+import { state } from "../../renderer/state";
+import { removeStoredSecret, setCardConnected, startTemplateCard, wireCardSignals } from "./templateCard";
+import type { TemplateCardBridge } from "./templateCard";
+import { captureWebsiteFrame, holdDeviceFrames } from "../../renderer/website";
+
+/**
+ * A fake preload bridge that keeps the callbacks the card registers.
+ * @returns the bridge and functions that fire its events
+ */
+function fakeBridge() {
+  let rendered: (() => void) | null = null;
+  let connected: ((value: boolean) => void) | null = null;
+  const bridge: TemplateCardBridge = {
+    stop: vi.fn(),
+    onRendered: (callback) => void (rendered = callback),
+    onConnected: (callback) => void (connected = callback),
+  };
+  return { bridge, fireRendered: () => rendered?.(), fireConnected: (value: boolean) => connected?.(value) };
+}
+
+/**
+ * The spec of a Steam-like source with recording fakes.
+ * @param overrides parts of the spec to replace
+ * @returns the spec and its fakes
+ */
+function setup(overrides: Partial<Parameters<typeof startTemplateCard>[0]> = {}) {
+  const { bridge } = fakeBridge();
+  const loadButton = { disabled: false };
+  const statuses: string[] = [];
+  const buttonStates: boolean[] = [];
+  const start = vi.fn(() => {
+    buttonStates.push(loadButton.disabled);
+    return Promise.resolve();
+  });
+  const spec = {
+    mode: "steam" as const,
+    label: "Steam",
+    bridge,
+    loadButton,
+    setStatus: (text: string) => void statuses.push(text),
+    start,
+    ...overrides,
+  };
+  return { spec, bridge, loadButton, statuses, start, buttonStates };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.screenMode = "test";
+  state.websiteLoaded = false;
+  elements.connectedBadge.hidden = true;
+});
+
+describe("setCardConnected", () => {
+  it("shows the badge for a connected card and hides it otherwise", () => {
+    setCardConnected(true);
+    expect(elements.connectedBadge.hidden).toBe(false);
+    setCardConnected(false);
+    expect(elements.connectedBadge.hidden).toBe(true);
+  });
+});
+
+describe("startTemplateCard", () => {
+  it("prepares the scene, starts, and shows the card", async () => {
+    const t = setup();
+    await startTemplateCard(t.spec);
+    expect(state.screenMode).toBe("steam");
+    expect(state.websiteLoaded).toBe(true);
+    expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
+    expect(resetPixelDiff).toHaveBeenCalledTimes(1);
+    // Once before start() (keep the previous image), once after (let the card paint).
+    expect(holdDeviceFrames).toHaveBeenCalledTimes(2);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(t.statuses).toEqual([""]);
+    expect(t.bridge.stop).not.toHaveBeenCalled();
+  });
+
+  it("keeps the load button disabled while starting and enables it afterwards", async () => {
+    const t = setup();
+    await startTemplateCard(t.spec);
+    expect(t.buttonStates).toEqual([true]);
+    expect(t.loadButton.disabled).toBe(false);
+  });
+
+  it("lets the source decide that the button stays disabled", async () => {
+    const t = setup({ keepLoadButtonDisabled: () => true });
+    await startTemplateCard(t.spec);
+    expect(t.loadButton.disabled).toBe(true);
+  });
+
+  it("runs onStarted before the settings are saved", async () => {
+    const order: string[] = [];
+    vi.mocked(saveSettings).mockImplementationOnce(() => void order.push("save"));
+    const t = setup({ onStarted: () => void order.push("started") });
+    await startTemplateCard(t.spec);
+    expect(order).toEqual(["started", "save"]);
+  });
+
+  it("undoes the preparation and reports the reason when the start fails", async () => {
+    const t = setup({
+      start: vi.fn(() =>
+        Promise.reject(new Error("Error invoking remote method 'steam:start': Error: No key")),
+      ),
+    });
+    await startTemplateCard(t.spec);
+    expect(state.websiteLoaded).toBe(false);
+    expect(t.bridge.stop).toHaveBeenCalledTimes(1);
+    expect(elements.connectedBadge.hidden).toBe(true);
+    expect(t.statuses).toEqual(["No key"]);
+    expect(elements.logger.error).toHaveBeenCalledTimes(1);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(t.loadButton.disabled).toBe(false);
+  });
+
+  it("leaves the new mode's state alone when the user switched mode during a successful start", async () => {
+    const t = setup({
+      start: vi.fn(() => {
+        state.screenMode = "gallery";
+        return Promise.resolve();
+      }),
+    });
+    await startTemplateCard(t.spec);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(t.statuses).toEqual([]);
+    expect(t.loadButton.disabled).toBe(false);
+  });
+
+  it("leaves the new mode's state alone when the user switched mode during a failing start", async () => {
+    state.websiteLoaded = false;
+    const t = setup({
+      start: vi.fn(() => {
+        state.screenMode = "gallery";
+        state.websiteLoaded = true;
+        return Promise.reject(new Error("late"));
+      }),
+    });
+    await startTemplateCard(t.spec);
+    expect(state.websiteLoaded).toBe(true);
+    expect(t.bridge.stop).not.toHaveBeenCalled();
+    expect(t.statuses).toEqual([]);
+  });
+});
+
+describe("removeStoredSecret", () => {
+  it("takes the card off the display, confirms and refreshes the form", async () => {
+    state.websiteLoaded = true;
+    elements.connectedBadge.hidden = false;
+    const statuses: string[] = [];
+    const refresh = vi.fn(() => Promise.resolve());
+    await removeStoredSecret({
+      clear: () => Promise.resolve(),
+      setStatus: (text) => void statuses.push(text),
+      message: "deleted",
+      refresh,
+    });
+    expect(state.websiteLoaded).toBe(false);
+    expect(elements.connectedBadge.hidden).toBe(true);
+    expect(statuses).toEqual(["deleted"]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failure, keeps the card state and still refreshes the form", async () => {
+    state.websiteLoaded = true;
+    const statuses: string[] = [];
+    const refresh = vi.fn(() => Promise.resolve());
+    await removeStoredSecret({
+      clear: () => Promise.reject(new Error("Error invoking remote method 'x:y': disk full")),
+      setStatus: (text) => void statuses.push(text),
+      message: "deleted",
+      refresh,
+    });
+    expect(state.websiteLoaded).toBe(true);
+    expect(statuses).toEqual(["disk full"]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("wireCardSignals", () => {
+  it("captures a frame when the active card was painted", () => {
+    const { bridge, fireRendered } = fakeBridge();
+    wireCardSignals("weather", bridge);
+    state.screenMode = "weather";
+    state.websiteLoaded = true;
+    fireRendered();
+    expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a painted card of a source that is not active or not loaded", () => {
+    const { bridge, fireRendered } = fakeBridge();
+    wireCardSignals("weather", bridge);
+    state.screenMode = "steam";
+    state.websiteLoaded = true;
+    fireRendered();
+    state.screenMode = "weather";
+    state.websiteLoaded = false;
+    fireRendered();
+    expect(captureWebsiteFrame).not.toHaveBeenCalled();
+  });
+
+  it("shows the badge only for the active source", () => {
+    const { bridge, fireConnected } = fakeBridge();
+    wireCardSignals("unraid", bridge);
+    state.screenMode = "unraid";
+    fireConnected(true);
+    expect(elements.connectedBadge.hidden).toBe(false);
+    fireConnected(false);
+    expect(elements.connectedBadge.hidden).toBe(true);
+    state.screenMode = "steam";
+    fireConnected(true);
+    expect(elements.connectedBadge.hidden).toBe(true);
+  });
+});

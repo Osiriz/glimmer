@@ -1,0 +1,184 @@
+/**
+ * Central mutable state for the renderer process. Split out of renderer.ts so
+ * the connection, scene, gallery, website and settings modules share one
+ * explicit state container instead of scattered module-level `let` bindings.
+ * The phase of the connection is not here: connectionMachine.ts owns it. What only one card source remembers is in the
+ * options/state.ts of its folder.
+ */
+
+import type { DisplaySize, LcdCommRevA, Orientation } from "../shared/display/lcdRevA";
+import { Orientation as OrientationValues, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import type { DarkModeSetting } from "../shared/display/darkMode";
+import { DARK_MODE_DEFAULT } from "../shared/display/darkMode";
+import type { PixelDiff } from "../shared/display/pixelDiff";
+import type { SendLoop } from "../shared/display/sendLoop";
+import type { Rgb565Buffer } from "../shared/display/rgb565";
+import { TransferHistory } from "../shared/display/transferHistory";
+import type {
+  SavedWebsiteScroll,
+  ScreenModeSetting,
+  SwitcherIntervalMin,
+  SwitcherSource,
+} from "../shared/settings";
+
+/** Content mode; derived from the settings schema (single source of truth). */
+export type ScreenMode = ScreenModeSetting;
+
+export interface RendererState {
+  lcd: LcdCommRevA | null;
+  serialPort: SerialPort | null;
+  // The ports of the dropdown, in its order: the granted Turing ports, then (development builds) the simulated ones.
+  availableTuringPorts: SerialPort[];
+  // Development builds only (D50): list the simulated displays in the port dropdown.
+  simulatedDisplaysEnabled: boolean;
+  portPollTimer: ReturnType<typeof setInterval> | null;
+  isRefreshingPorts: boolean;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  // Drains the port's readable stream so unexpected device data (Rev A never
+  // sends, but a misbehaving/other panel might) cannot accumulate in
+  // Chromium's internal buffer and stall the link.
+  readerRef: ReadableStreamDefaultReader<Uint8Array> | null;
+  settingsApplied: boolean;
+  serialUnavailableLogged: boolean;
+  screenMode: ScreenMode;
+  websiteUrl: string;
+  websiteLoaded: boolean;
+  // Where the website was scrolled to in the setup window, with its address (persisted; null = top).
+  websiteScroll: SavedWebsiteScroll | null;
+  // Content Source Switcher (persisted in the settings): on/off, minutes per source, rotation order.
+  switcherEnabled: boolean;
+  switcherIntervalMin: SwitcherIntervalMin;
+  switcherOrder: SwitcherSource[];
+  // The website's setup window is open (D54): nothing switches the content meanwhile, because leaving the
+  // website mode would close the window in the middle of a login.
+  websiteSetupOpen: boolean;
+  websiteCaptureInProgress: boolean;
+  // A capture was asked for while another one was running: it is repeated once that one ends.
+  websiteCaptureQueued: boolean;
+  websiteCaptureErrorLogged: boolean;
+  websiteSizeMismatchLogged: boolean;
+
+  // Image gallery state.
+  galleryFiles: string[];
+  galleryIndex: number;
+  galleryDurationMs: number;
+  galleryImage: HTMLImageElement | null;
+  galleryNextImage: HTMLImageElement | null;
+  galleryNextIndex: number;
+  /** When the gallery last switched images (performance.now() time, monotonic). */
+  galleryLastSwitchAt: number;
+  galleryLoadFailedLogged: boolean;
+  // true = object-fit: cover (image fills the screen, overflow cropped);
+  // false = contain (whole image visible, letterbox bars).
+  galleryCover: boolean;
+  // Frame-dropping transfer loop. Owns serialization of the diff+send
+  // pipeline: submissions keep only the newest frame, so the serial link can
+  // never build up backlog while a slow (full-frame) transfer is running.
+  sendLoop: SendLoop | null;
+  currentOrientation: Orientation;
+  // The size of the display in portrait, as lcd.initSize() reported it (the 3.5" until a panel says otherwise).
+  displaySize: DisplaySize;
+  writerRef: WritableStreamDefaultWriter<Uint8Array> | null;
+
+  // The dark mode of the settings (persisted) and whether the last frame captured for the panel was darkened.
+  darkMode: DarkModeSetting;
+  darkShown: boolean;
+
+  // Reusable RGB565 buffer sized for one frame of the display (the same pixel
+  // count in both orientations); avoids a per-frame allocation.
+  rgb565buf: Rgb565Buffer | null;
+
+  // Offscreen scene canvas: the single source of truth that is both sent to
+  // the smart screen and (only when the window is visible) blitted to the
+  // preview. Keeping GUI rendering separate lets the tray send screen updates
+  // without touching the visible canvas.
+  sceneCanvas: HTMLCanvasElement | null;
+  sceneCtx: CanvasRenderingContext2D | null;
+
+  // Scratch canvas used to convert the raw BGRA capture bitmap (main process)
+  // into a drawImage-able surface before scaling it into the scene canvas.
+  websiteScratchCanvas: HTMLCanvasElement | null;
+
+  // True while a freshly captured website frame is waiting to be sent by
+  // renderDiff(). With the main-process change detection unchanged
+  // pages never reach the renderer, so renderDiff() can skip the full
+  // readback+convert and only run when a new frame actually arrived.
+  websiteFrameDirty: boolean;
+
+  // True once a captured view frame was drawn into the scene since the scene was last
+  // prepared (prepareWebsiteScene fills it black). A black placeholder scene must never
+  // be sent to the device: renderDiff() after a hold only runs when this is set.
+  viewFrameDrawn: boolean;
+
+  // Timestamp (ms) until which no frame is sent to the device: after a screen
+  // switch the HTML view needs a moment to render completely, otherwise the
+  // display shows black or just the background (see holdDeviceFrames).
+  /** Until when no frame goes to the panel (performance.now() time, monotonic). */
+  deviceHoldUntil: number;
+
+  // Static background (grid, rulers, colour swatches) drawn once and reused.
+  bgCanvas: HTMLCanvasElement | null;
+  // Pixel-diff abstraction: tracks the last frame sent to the device.
+  pixelDiff: PixelDiff | null;
+
+  // Animation loop state. Only one loop can be active, even if the user
+  // toggles animation while a serial transfer is in progress.
+  animEnabled: boolean;
+  animLoopRunning: boolean;
+  lastDiffLog: number;
+  // The last transfers to the display (kind, size, duration), shown in the transfer chart.
+  transferHistory: TransferHistory;
+}
+
+export const state: RendererState = {
+  lcd: null,
+  serialPort: null,
+  availableTuringPorts: [],
+  simulatedDisplaysEnabled: false,
+  portPollTimer: null,
+  isRefreshingPorts: false,
+  reconnectTimer: null,
+  readerRef: null,
+  settingsApplied: false,
+  serialUnavailableLogged: false,
+  screenMode: "clock",
+  websiteUrl: "",
+  websiteScroll: null,
+  websiteLoaded: false,
+  switcherEnabled: false,
+  switcherIntervalMin: 1,
+  switcherOrder: [],
+  websiteSetupOpen: false,
+  websiteCaptureInProgress: false,
+  websiteCaptureQueued: false,
+  websiteCaptureErrorLogged: false,
+  websiteSizeMismatchLogged: false,
+  galleryFiles: [],
+  galleryIndex: -1,
+  galleryDurationMs: 30000,
+  galleryImage: null,
+  galleryNextImage: null,
+  galleryNextIndex: -1,
+  galleryLastSwitchAt: 0,
+  galleryLoadFailedLogged: false,
+  galleryCover: false,
+  sendLoop: null,
+  currentOrientation: OrientationValues.PORTRAIT,
+  displaySize: TURING_3_5_SIZE,
+  writerRef: null,
+  darkMode: DARK_MODE_DEFAULT,
+  darkShown: false,
+  rgb565buf: null,
+  sceneCanvas: null,
+  sceneCtx: null,
+  websiteScratchCanvas: null,
+  websiteFrameDirty: false,
+  viewFrameDrawn: false,
+  deviceHoldUntil: 0,
+  bgCanvas: null,
+  pixelDiff: null,
+  animEnabled: false,
+  animLoopRunning: false,
+  lastDiffLog: 0,
+  transferHistory: new TransferHistory(),
+};

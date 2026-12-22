@@ -1,0 +1,496 @@
+import { describe, expect, it, vi } from "vitest";
+import { Cmd, Orientation } from "../../../src/shared/display/lcdRevA";
+import { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import { DeviceMissingError, NotASerialPortError, PortLockedError } from "../display/serialErrorMap";
+import { ConnectionLifecycle, stateOfError } from "./connectionLifecycle";
+import type { DisplayLink, DisplayState, LifecycleDeps } from "./connectionLifecycle";
+
+/** A transport that records the commands it carries. */
+class FakeLink implements DisplayLink {
+  readonly commands: number[] = [];
+  readonly close = vi.fn(async () => undefined);
+  failWrites = false;
+  onLost: (error: FatalSerialError) => void = () => undefined;
+
+  /** A command that waits for `release()` before it goes out. */
+  holdCommand: number | null = null;
+  held = false;
+  /** The held command fails once it is released. */
+  failHeld = false;
+  release: () => void = () => undefined;
+
+  async write(data: Uint8Array): Promise<void> {
+    if (this.failWrites) throw new FatalSerialError(new Error("EIO"));
+    if (data.length === 6 && data[5] === this.holdCommand) {
+      this.held = true;
+      await new Promise<void>((resolve) => (this.release = resolve));
+      if (this.failHeld) throw new FatalSerialError(new Error("EIO"));
+    }
+    if (data.length === 6 || data.length === 16) this.commands.push(data[5]!);
+  }
+
+  readonly drain = vi.fn(async (): Promise<void> => undefined);
+}
+
+type Outcome = FakeLink | Error;
+
+/** Deps that differ; `undefined` takes a dep away (the default applies). */
+type Overrides = { [K in keyof LifecycleDeps]?: LifecycleDeps[K] | undefined };
+
+/**
+ * A lifecycle over scripted transports: each open takes the next outcome (the last one repeats).
+ * @param outcomes the links or errors the opens produce
+ * @param overrides deps that differ
+ * @returns the lifecycle, its deps and the states it went through
+ */
+function setup(outcomes: Outcome[], overrides: Overrides = {}) {
+  const states: DisplayState[] = [];
+  const opened: FakeLink[] = [];
+  let next = 0;
+  const base: LifecycleDeps = {
+    openLink: vi.fn(async (onLost: (error: FatalSerialError) => void) => {
+      const outcome = outcomes[Math.min(next++, outcomes.length - 1)]!;
+      if (outcome instanceof Error) throw outcome;
+      outcome.onLost = onLost;
+      opened.push(outcome);
+      return outcome;
+    }),
+    size: { width: 320, height: 480 },
+    settings: () => ({ brightness: 15, orientation: Orientation.LANDSCAPE }),
+    resetOnStartup: true,
+    watchReset: vi.fn(async () => true),
+    onConnected: vi.fn(),
+    onDisconnected: vi.fn(),
+    onState: (state) => states.push(state),
+    log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    // Yields to the timers once per wait, so a retry loop cannot starve the test.
+    sleep: () => new Promise((resolve) => setTimeout(resolve, 0)),
+    random: () => 0.5,
+  };
+  // The lifecycle reads an absent dep and an undefined one alike.
+  const deps = { ...base, ...overrides } as LifecycleDeps;
+  return { lifecycle: new ConnectionLifecycle(deps), deps, states, opened };
+}
+
+/**
+ * A wait that never ends.
+ * @returns a promise that never settles
+ */
+const forever = (): Promise<void> => new Promise(() => undefined);
+
+const INIT = [Cmd.SCREEN_ON, Cmd.SET_BRIGHTNESS, Cmd.SET_ORIENTATION, Cmd.SET_ORIENTATION];
+
+/**
+ * Wait until a condition holds (the lifecycle runs on its own).
+ * @param condition what to wait for
+ */
+async function until(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 2000 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 1));
+  expect(condition()).toBe(true);
+}
+
+/**
+ * The text arguments of the calls of a log function.
+ * @param log the mock
+ * @returns the messages
+ */
+function logged(log: (message: string) => void): string[] {
+  return vi.mocked(log).mock.calls.map(([message]) => message);
+}
+
+describe("before and after the connection", () => {
+  it("starts out connecting, and ignores a loss, a brightness or a reconfigure while nothing is up", async () => {
+    const { lifecycle, deps } = setup([new FakeLink()]);
+    expect(lifecycle.current).toBe("connecting");
+    expect(() => lifecycle.lost(new FatalSerialError(new Error("EIO")))).not.toThrow();
+    await lifecycle.setBrightness(40);
+    expect(lifecycle.reconfigure()).toBe(false);
+    expect(deps.openLink).not.toHaveBeenCalled();
+    await lifecycle.stop();
+    expect(lifecycle.reconfigure()).toBe(false);
+  });
+
+  it("sends a new brightness while connected, and not while the panel is not responding", async () => {
+    const ok = setup([new FakeLink()], { resetOnStartup: false });
+    ok.lifecycle.start();
+    await until(() => ok.lifecycle.current === "connected");
+    await ok.lifecycle.setBrightness(40);
+    expect(ok.opened[0]!.commands.at(-1)).toBe(Cmd.SET_BRIGHTNESS);
+    expect(ok.opened[0]!.commands).toHaveLength(INIT.length + 1);
+    await ok.lifecycle.stop();
+
+    const silent = setup([new FakeLink(), new FakeLink()], { watchReset: async () => false });
+    silent.lifecycle.start();
+    await until(() => silent.lifecycle.current === "notResponding");
+    const sent = silent.opened[1]!.commands.length;
+    await silent.lifecycle.setBrightness(40);
+    expect(silent.opened[1]!.commands).toHaveLength(sent);
+    await silent.lifecycle.stop();
+  });
+
+  it("drains the writes of the link (every command is its own transfer)", async () => {
+    const link = new FakeLink();
+    const { lifecycle } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(link.drain).toHaveBeenCalled();
+    await lifecycle.stop();
+  });
+
+  it("stops once when asked twice at the same time", async () => {
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    const finish = vi.fn(async () => undefined);
+    await Promise.all([lifecycle.stop(finish), lifecycle.stop(finish)]);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(link.commands.filter((command) => command === Cmd.SCREEN_OFF)).toHaveLength(1);
+    expect(deps.onDisconnected).toHaveBeenCalledTimes(1);
+    expect(link.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("reconfiguring", () => {
+  it("connects again at once, without a reset and without a warning", async () => {
+    const links = [new FakeLink(), new FakeLink(), new FakeLink()];
+    const { lifecycle, deps, states } = setup(links, { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(lifecycle.reconfigure()).toBe(true);
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 2);
+    expect(deps.onDisconnected).toHaveBeenCalledTimes(1);
+    expect(links[0]!.close).toHaveBeenCalled();
+    expect(links[1]!.commands).toEqual(INIT);
+    expect(deps.log.warn).not.toHaveBeenCalled();
+    expect(logged(deps.log.info).every((message) => message.length > 0)).toBe(true);
+    expect(states).toEqual(["connected", "connecting", "connected"]);
+    await lifecycle.stop();
+  });
+});
+
+describe("connecting", () => {
+  it("resets at start, waits for the panel, reopens and runs the init sequence on the new link", async () => {
+    const first = new FakeLink();
+    const second = new FakeLink();
+    const { lifecycle, deps, states } = setup([first, second]);
+    lifecycle.start();
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(first.commands).toEqual([Cmd.RESET]);
+    expect(first.close).toHaveBeenCalled();
+    expect(second.commands).toEqual(INIT);
+    expect(deps.watchReset).toHaveBeenCalledTimes(1);
+    expect(deps.onConnected).toHaveBeenCalledWith(expect.anything(), { width: 480, height: 320 });
+    expect(states).toEqual(["connected"]);
+    await lifecycle.stop();
+  });
+
+  it("does not reset at start when RESET_ON_STARTUP is off", async () => {
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(link.commands).toEqual(INIT);
+    expect(deps.watchReset).not.toHaveBeenCalled();
+    await lifecycle.stop();
+  });
+
+  it("reports a panel that ignored the reset, and keeps running", async () => {
+    const { lifecycle, deps } = setup([new FakeLink(), new FakeLink()], { watchReset: async () => false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "notResponding");
+    expect(deps.onConnected).toHaveBeenCalledTimes(1);
+    expect(deps.log.warn).toHaveBeenCalledTimes(1);
+    expect(logged(deps.log.warn)[0]!.length).toBeGreaterThan(0);
+    await lifecycle.stop();
+  });
+
+  it("trusts the reset where there is no bus to watch (the simulated display)", async () => {
+    const { lifecycle } = setup([new FakeLink(), new FakeLink()], { watchReset: undefined });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    await lifecycle.stop();
+  });
+
+  it("waits for a missing device, logs that once, and resets when it appears", async () => {
+    const missing = new DeviceMissingError(new Error("No such device or address"));
+    const link = new FakeLink();
+    const { lifecycle, deps, states } = setup([missing, missing, missing, link, new FakeLink()]);
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(states).toEqual(["missing", "connected"]);
+    expect(deps.log.warn).toHaveBeenCalledTimes(1);
+    expect(logged(deps.log.warn)[0]).toContain("No such device");
+    expect(link.commands).toEqual([Cmd.RESET]);
+    // The reset is announced, and the debug log carries the steps of the init sequence.
+    expect(logged(deps.log.info).some((message) => message.length > 0)).toBe(true);
+    expect(deps.log.debug).toHaveBeenCalled();
+    await lifecycle.stop();
+  });
+
+  it("resets only once while the init after the reset keeps failing", async () => {
+    const failing = new FakeLink();
+    failing.failWrites = true;
+    const third = new FakeLink();
+    // The first link takes the reset, the second fails its init, the third must get no second reset.
+    const first = new FakeLink();
+    const { lifecycle } = setup([first, failing, third]);
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(first.commands).toEqual([Cmd.RESET]);
+    expect(third.commands).toEqual(INIT);
+    await lifecycle.stop();
+  });
+
+  it.each([
+    [new PortLockedError(new Error("Cannot lock port")), "locked"],
+    [new NotASerialPortError(new Error("Inappropriate ioctl")), "notASerialPort"],
+    [new Error("strange"), "error"],
+  ] as const)("names the reason of a failed open (%s)", async (error, state) => {
+    const { lifecycle } = setup([error]);
+    lifecycle.start();
+    await until(() => lifecycle.current === state);
+    await lifecycle.stop();
+    expect(lifecycle.current).toBe("stopped");
+  });
+
+  it("names an odd failure that is no error object", async () => {
+    const { lifecycle, deps } = setup([], {
+      openLink: async () => {
+        throw "odd";
+      },
+    });
+    lifecycle.start();
+    await until(() => lifecycle.current === "error");
+    expect(vi.mocked(deps.log.warn).mock.calls[0]![0]).toContain("odd");
+    await lifecycle.stop();
+  });
+
+  it("retries a reopen while the panel re-enumerates, and gives up after a while", async () => {
+    const missing = new DeviceMissingError(new Error("No such file or directory"));
+    const ok = setup([new FakeLink(), missing, missing, new FakeLink()]);
+    ok.lifecycle.start();
+    await until(() => ok.lifecycle.current === "connected");
+    await ok.lifecycle.stop();
+
+    const gone = setup([new FakeLink(), missing]);
+    gone.lifecycle.start();
+    await until(() => gone.lifecycle.current === "missing");
+    expect(vi.mocked(gone.deps.openLink).mock.calls.length).toBeGreaterThanOrEqual(11);
+    await gone.lifecycle.stop();
+
+    // Exactly ten tries of the reopen (the first open of the connection not counted) before it gives up.
+    let blocked = false;
+    const counted = setup([new FakeLink(), missing], {
+      onState: () => (blocked = true),
+      sleep: (ms) => (blocked && ms !== 500 ? new Promise<void>(() => undefined) : Promise.resolve()),
+    });
+    counted.lifecycle.start();
+    await until(() => blocked);
+    expect(vi.mocked(counted.deps.openLink).mock.calls).toHaveLength(11);
+    await counted.lifecycle.stop();
+  });
+
+  it("does not retry a reopen that fails for another reason", async () => {
+    const { lifecycle } = setup([new FakeLink(), new PortLockedError(new Error("lock"))]);
+    lifecycle.start();
+    await until(() => lifecycle.current === "locked");
+    await lifecycle.stop();
+  });
+});
+
+describe("losing the connection", () => {
+  it("closes the link, tells the engine and comes back with one reset", async () => {
+    const links = [new FakeLink(), new FakeLink(), new FakeLink(), new FakeLink()];
+    const { lifecycle, deps, states } = setup(links, { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    lifecycle.lost(new FatalSerialError(new Error("EIO")));
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 2);
+    expect(deps.onDisconnected).toHaveBeenCalledTimes(1);
+    expect(links[0]!.close).toHaveBeenCalled();
+    expect(links[1]!.commands).toEqual([Cmd.RESET]);
+    expect(links[2]!.commands).toEqual(INIT);
+    expect(states).toEqual(["connected", "connecting", "connected"]);
+    // The loss is warned about once, with its reason, and the reset is announced.
+    expect(deps.log.warn).toHaveBeenCalledTimes(1);
+    expect(logged(deps.log.warn)[0]).toContain("EIO");
+    expect(logged(deps.log.info).every((message) => message.length > 0)).toBe(true);
+    expect(logged(deps.log.info)).toHaveLength(3);
+    await lifecycle.stop();
+  });
+
+  it("notices a loss the link reports on its own, also one reported during the init", async () => {
+    const early = new FakeLink();
+    const { lifecycle, deps } = setup([early, new FakeLink()], {
+      resetOnStartup: false,
+      settings: () => {
+        early.onLost(new FatalSerialError(new Error("closed")));
+        early.onLost(new FatalSerialError(new Error("closed again")));
+        return { brightness: 15, orientation: Orientation.PORTRAIT };
+      },
+    });
+    lifecycle.start();
+    await until(() => vi.mocked(deps.onDisconnected).mock.calls.length >= 1);
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length >= 2);
+    await lifecycle.stop();
+  });
+
+  it("notices a loss the link reports on its own while it runs", async () => {
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([link, new FakeLink()], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    link.onLost(new FatalSerialError(new Error("EIO")));
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 2);
+    expect(deps.onDisconnected).toHaveBeenCalledTimes(1);
+    await lifecycle.stop();
+  });
+
+  it("turns a failing init into a retry", async () => {
+    const failing = new FakeLink();
+    failing.failWrites = true;
+    const { lifecycle } = setup([failing, new FakeLink()], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    await lifecycle.stop();
+  });
+});
+
+describe("stopping", () => {
+  it("lets the transfer finish, turns the screen off and closes the port", async () => {
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    const finish = vi.fn(async () => {
+      expect(link.commands).not.toContain(Cmd.SCREEN_OFF);
+    });
+    await lifecycle.stop(finish);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(link.commands.at(-1)).toBe(Cmd.SCREEN_OFF);
+    expect(link.close).toHaveBeenCalled();
+    expect(deps.onDisconnected).toHaveBeenCalledTimes(1);
+    expect(lifecycle.current).toBe("stopped");
+    await lifecycle.stop();
+    expect(link.close).toHaveBeenCalledTimes(1);
+    // "connected" and "screen turned off", both said in words.
+    expect(logged(deps.log.info)).toHaveLength(2);
+    expect(logged(deps.log.info).every((message) => message.length > 0)).toBe(true);
+  });
+
+  it("logs a screen that could not be turned off and still closes", async () => {
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    link.failWrites = true;
+    await lifecycle.stop();
+    expect(deps.log.warn).toHaveBeenCalledTimes(1);
+    expect(logged(deps.log.warn)[0]).toContain("EIO");
+    expect(link.close).toHaveBeenCalled();
+  });
+
+  it("stops at once while it waits to retry, and during the wait after a reset", async () => {
+    const waiting = setup([new DeviceMissingError(new Error("gone"))], { sleep: forever });
+    waiting.lifecycle.start();
+    await until(() => waiting.lifecycle.current === "missing");
+    await waiting.lifecycle.stop();
+    expect(waiting.lifecycle.current).toBe("stopped");
+
+    const resetting = setup([new FakeLink(), new FakeLink()], { sleep: forever });
+    resetting.lifecycle.start();
+    await until(() => vi.mocked(resetting.deps.watchReset!).mock.calls.length === 1);
+    await resetting.lifecycle.stop();
+    expect(resetting.deps.onConnected).not.toHaveBeenCalled();
+  });
+
+  it("stops before it ever started, and with the real timer", async () => {
+    const { lifecycle } = setup([new FakeLink()]);
+    await lifecycle.stop();
+    expect(lifecycle.current).toBe("stopped");
+
+    const real = setup([new DeviceMissingError(new Error("gone"))], { sleep: undefined });
+    real.lifecycle.start();
+    await until(() => real.lifecycle.current === "missing");
+    await real.lifecycle.stop();
+  });
+
+  it("does not finish the init after a stop that came during a write", async () => {
+    const link = new FakeLink();
+    link.holdCommand = Cmd.SCREEN_ON;
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => link.held);
+    const stopping = lifecycle.stop();
+    link.release();
+    await stopping;
+    expect(link.commands).not.toContain(Cmd.SET_BRIGHTNESS);
+    expect(deps.onConnected).not.toHaveBeenCalled();
+  });
+
+  it("stops at once during the wait after the reset even when that wait never ends, once a write was in flight", async () => {
+    const first = new FakeLink();
+    first.holdCommand = Cmd.RESET;
+    const { lifecycle, deps } = setup([first, new FakeLink()], { sleep: forever });
+    lifecycle.start();
+    await until(() => first.held);
+    const stopping = lifecycle.stop();
+    first.release();
+    await stopping;
+    expect(lifecycle.current).toBe("stopped");
+    expect(deps.onConnected).not.toHaveBeenCalled();
+  });
+
+  it("does not take a failure after the stop for a reason to retry", async () => {
+    const link = new FakeLink();
+    link.holdCommand = Cmd.SCREEN_ON;
+    link.failHeld = true;
+    const { lifecycle, states } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => link.held);
+    const stopping = lifecycle.stop();
+    link.release();
+    await stopping;
+    expect(states).not.toContain("error");
+    expect(lifecycle.current).toBe("stopped");
+  });
+
+  it("does not wait for the reset check when it stops", async () => {
+    const { lifecycle, deps, opened } = setup([new FakeLink(), new FakeLink()], {
+      watchReset: vi.fn(() => new Promise<boolean>(() => undefined)),
+    });
+    lifecycle.start();
+    // The init runs on instant sleeps, so it is over once the second link took its last command.
+    await until(() => opened[1]?.commands.length === INIT.length);
+    await lifecycle.stop();
+    expect(lifecycle.current).toBe("stopped");
+    expect(deps.onConnected).not.toHaveBeenCalled();
+  });
+
+  it("does not reopen after a stop that came during the reset", async () => {
+    let release!: () => void;
+    const { lifecycle, deps } = setup([new FakeLink(), new FakeLink()], {
+      sleep: (ms) =>
+        ms === 5000
+          ? new Promise((resolve) => (release = resolve))
+          : new Promise((resolve) => setTimeout(resolve, 0)),
+    });
+    lifecycle.start();
+    await until(() => vi.mocked(deps.watchReset!).mock.calls.length === 1);
+    const stopping = lifecycle.stop();
+    release();
+    await stopping;
+    expect(vi.mocked(deps.openLink)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("stateOfError", () => {
+  it("maps the error kinds to states", () => {
+    expect(stateOfError(new DeviceMissingError("x"))).toBe("missing");
+    expect(stateOfError(new PortLockedError("x"))).toBe("locked");
+    expect(stateOfError(new NotASerialPortError("x"))).toBe("notASerialPort");
+    expect(stateOfError("x")).toBe("error");
+  });
+});

@@ -1,0 +1,523 @@
+/* OpenRouter card, designed for the 320x480 smart screen (portrait) with a landscape variant (480x320:
+   the key figures and the chart on the left, the model list on the right). Near-black surfaces with the
+   lime green and violet of OpenRouter. Static page: no animations and no transitions (every changed
+   pixel costs serial bandwidth). Fonts fall back to system fonts because the template view has no
+   network access. On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px
+   of the 3.5" layout; in portrait --extra is the extra height of the page and is handed to the cards (the
+   list of models keeps what is left), --hair is the width of a 1 px line. */
+:root {
+  --bg: #09090b;
+  --surface: #111115;
+  --border: #27272a;
+  --bar-idle: #3f3f46;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --dim: #71717a;
+  --lime: #b8f500;
+  --lime-dark: #65a30d;
+  --violet: #7624f4;
+  --violet-light: #a78bfa;
+  --sky: #38bdf8;
+  --amber: #f59e0b;
+
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The two layouts share one page: what only one of them shows is marked. */
+@media (orientation: portrait) {
+  .landscape-only {
+    display: none !important;
+  }
+}
+@media (orientation: landscape) {
+  .portrait-only {
+    display: none !important;
+  }
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 20% 15%, rgb(184 245 0 / 12%), transparent 52%),
+    radial-gradient(circle at 85% 85%, rgb(118 36 244 / 14%), transparent 50%), var(--bg);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.accent-lime {
+  color: var(--lime);
+}
+.accent-violet {
+  color: var(--violet-light);
+}
+
+/* ---------- Message card ---------- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: block;
+  margin: 0 auto 16px;
+}
+.message-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+/* ---------- Usage card ---------- */
+.usage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + var(--extra, 0px) * 0.05);
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(8px + var(--extra, 0px) * 0.03) 12px;
+  background: var(--surface);
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 12px;
+}
+.brand,
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.logo {
+  flex: none;
+}
+.name {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(184 245 0 / 10%);
+  border: var(--hair, 1px) solid rgb(184 245 0 / 25%);
+  color: var(--lime);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+.badge[data-state="stale"] {
+  background: rgb(245 158 11 / 10%);
+  border-color: rgb(245 158 11 / 30%);
+  color: var(--amber);
+}
+.badge[data-state="stale"] .badge-dot {
+  background: var(--amber);
+}
+.period {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #18181b;
+  border: var(--hair, 1px) solid var(--border);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.requests-head {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + var(--extra, 0px) * 0.05);
+}
+/* In portrait the left column dissolves: key figures, chart and models are stacked. */
+.left {
+  display: contents;
+}
+
+/* ---- key figures ---- */
+.kpis {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: calc(12px + var(--extra, 0px) * 0.06) 12px;
+  background: var(--surface);
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 12px;
+}
+.tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.tile-label {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.tile-corner {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+}
+.tile-value {
+  font-size: 28px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.track {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.track[data-hidden] {
+  visibility: hidden;
+}
+.fill {
+  height: 100%;
+}
+.fill-cost {
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--lime-dark), var(--lime));
+}
+.fill-in {
+  background: var(--lime);
+}
+.fill-out {
+  background: var(--violet);
+}
+.tile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--muted);
+}
+
+/* ---- panels ---- */
+.panel {
+  background: var(--surface);
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 12px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel-head--rule {
+  padding-bottom: 6px;
+  border-bottom: var(--hair, 1px) solid var(--border);
+}
+.panel-title {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.panel-unit {
+  font-size: 10px;
+  color: var(--dim);
+}
+
+/* ---- seven-day chart ---- */
+.chart {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: calc(10px + var(--extra, 0px) * 0.03) 12px;
+}
+.peak {
+  font-size: 11px;
+  font-weight: 600;
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+  height: calc(44px + var(--extra, 0px) * 0.2);
+}
+.bar {
+  border-radius: 3px;
+  background: var(--bar-idle);
+}
+.bar[data-kind="today"] {
+  background: rgb(118 36 244 / 80%);
+}
+.bar[data-kind="peak"] {
+  background: linear-gradient(to top, var(--lime-dark), var(--lime));
+  box-shadow: 0 0 10px rgb(184 245 0 / 35%);
+}
+.bar-labels {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--dim);
+}
+.bar-labels [data-today] {
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ---- models ---- */
+.models {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+}
+.rows {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  padding-top: 4px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 17px;
+}
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.row-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+.row[data-rank="1"] .row-dot {
+  background: var(--violet-light);
+}
+.row[data-rank="2"] .row-dot {
+  background: var(--sky);
+}
+.row[data-rank="3"] .row-dot {
+  background: var(--amber);
+}
+.row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.row[data-rank="0"] .row-name {
+  font-weight: 600;
+}
+.row-figures {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.row-tokens {
+  color: var(--muted);
+}
+.row-cost {
+  min-width: 52px;
+  text-align: right;
+  font-weight: 600;
+}
+.row[data-empty] {
+  justify-content: center;
+  color: var(--muted);
+}
+.models-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: var(--hair, 1px) solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---------- landscape (480x320): figures and chart on the left, models on the right ---------- */
+@media (orientation: landscape) {
+  .card {
+    background:
+      radial-gradient(circle at 22% 25%, rgb(184 245 0 / 12%), transparent 52%),
+      radial-gradient(circle at 82% 80%, rgb(118 36 244 / 14%), transparent 50%), var(--bg);
+  }
+  .top {
+    padding: 6px 12px;
+  }
+  .body {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .left {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+  }
+  .tile {
+    padding: 10px;
+    gap: 6px;
+  }
+  .tile-label,
+  .tile-corner {
+    font-size: 10px;
+  }
+  .tile-value {
+    font-size: 22px;
+    line-height: 24px;
+  }
+  /* Seven characters ("$123.45", "$12,346") do not fit the half-width tile at 22 px. */
+  .tile-value[data-long="true"] {
+    font-size: 18px;
+  }
+  .chart {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 12px;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .bars {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    padding: 2px 0;
+  }
+  .foot-in {
+    color: var(--lime);
+  }
+  .foot-out {
+    color: var(--violet-light);
+  }
+  .word {
+    display: none;
+  }
+  /* Wider (long token counts), it would leave the key figures on the left too little room for their head line. */
+  .models {
+    max-width: 268px;
+    padding: 10px 12px;
+  }
+  .row {
+    font-size: 13px;
+  }
+  /* The models column is as wide as its longest row: a very long model name would squeeze the key figures
+     on the left to nothing. The name is cut with an ellipsis from 146 px on instead (the usual names are
+     shorter and keep their width; the left column keeps about the width it has with them). */
+  .row-main {
+    max-width: 146px;
+  }
+}

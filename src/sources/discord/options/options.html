@@ -1,0 +1,65 @@
+<form id="discord-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="discord-token" data-i18n="common.botToken"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-discord-token"
+        data-i18n-attrs="aria-label=discord.tokenInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-discord-token" class="info-panel" role="note" popover>
+      <p data-i18n-rich="discord.tokenInfo1"></p>
+      <p data-i18n-rich="discord.tokenInfo2"></p>
+      <p data-i18n-rich="discord.tokenInfo3"></p>
+      <p>
+        <a
+          class="info-link"
+          href="https://discord.com/developers/applications"
+          data-i18n="discord.portal"
+        ></a>
+      </p>
+    </div>
+    <input
+      id="discord-token"
+      name="discord-token"
+      type="password"
+      maxlength="256"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="discord-status"
+      data-i18n-attrs="placeholder=common.botToken"
+    />
+  </div>
+  <div class="form-row">
+    <div class="field">
+      <label class="field-label" for="discord-guild" data-i18n="discord.server"></label>
+      <select id="discord-guild" name="discord-guild"></select>
+    </div>
+    <button
+      id="discord-reload"
+      class="btn-secondary btn-block"
+      type="button"
+      data-i18n="common.reload"
+    ></button>
+  </div>
+  <div class="field">
+    <label class="field-label" for="discord-channel" data-i18n="discord.newestFrom"></label>
+    <select id="discord-channel" name="discord-channel"></select>
+  </div>
+  <div class="button-row">
+    <button id="discord-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="discord-clear-token"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredToken"
+    ></button>
+  </div>
+  <p id="discord-status" class="form-status" role="status"></p>
+</form>

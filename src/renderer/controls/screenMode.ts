@@ -1,0 +1,140 @@
+/** Content-mode selection (test pattern / website / gallery) and the website URL form. */
+
+import {
+  logger,
+  screenModeSelect,
+  websiteCapture,
+  websiteForm,
+  websiteSetupBtn,
+  websiteUrlInput,
+} from "../elements";
+import { prepareGallery } from "../gallery";
+import {
+  drawClock,
+  ensureScene,
+  prepareWebsiteScene,
+  renderDiff,
+  resetPixelDiff,
+  resetScene,
+} from "../scene";
+import { applyScreenModeUi, saveSettings } from "../settings";
+import {
+  applyMediaplayerPriority,
+  wireMediaplayerPriority,
+} from "../../sources/mediaplayer/options/priority";
+import { restartSourceSwitcher, wireSourceSwitcher } from "../sourceSwitcher";
+import { state } from "../state";
+import { setCardConnected } from "../../sourcekit/options/templateCard";
+import { TEMPLATE_SOURCES } from "../templateSources";
+import { cardBridge } from "../../sourcekit/options/cardBridge";
+import { wireTrayModes } from "../trayModes";
+import { holdDeviceFrames, loadWebsite, loadWebsiteUrl, parseWebsiteUrl, setupWebsite } from "../website";
+import { isTemplateMode, TEMPLATE_MODES } from "../../shared/settings";
+import type { ScreenModeSetting } from "../../shared/settings";
+
+/**
+ * Select the active content mode and prepare its scene.
+ * @param loadsContentNext true when the caller loads the mode's content right away (tray menu, Content
+ *   Source Switcher): the website branch then keeps the previous image on the display and the focus where
+ *   it is, instead of showing a black screen and focusing the URL input to wait for the user
+ */
+export async function selectScreenMode(loadsContentNext = false): Promise<void> {
+  applyScreenModeUi();
+
+  // Leaving a template mode ends its polling and destroys its view process.
+  for (const templateMode of TEMPLATE_MODES) {
+    if (state.screenMode === templateMode) continue;
+    cardBridge(templateMode).stop();
+    setCardConnected(false);
+  }
+
+  const mode = state.screenMode;
+  if (isTemplateMode(mode)) {
+    state.websiteLoaded = false;
+    websiteCapture.clear();
+    // Keep the previous image on the display until the card is rendered
+    // (no black frame in between); loadSteamId/loadUnraid/loadWeather extend the hold.
+    holdDeviceFrames();
+    prepareWebsiteScene();
+    resetPixelDiff();
+    saveSettings();
+    await TEMPLATE_SOURCES[mode].autoLoad();
+    return;
+  }
+
+  if (state.screenMode === "website") {
+    state.websiteLoaded = false;
+    prepareWebsiteScene();
+    resetPixelDiff();
+    if (loadsContentNext) {
+      holdDeviceFrames();
+    } else {
+      if (state.lcd) renderDiff();
+      websiteUrlInput.focus();
+    }
+    return;
+  }
+
+  state.websiteLoaded = false;
+  websiteCapture.clear();
+  resetScene();
+
+  if (state.screenMode === "gallery") {
+    await prepareGallery();
+    resetPixelDiff();
+    if (state.lcd) renderDiff();
+    return;
+  }
+
+  ensureScene();
+  drawClock();
+  resetPixelDiff();
+  if (state.lcd) renderDiff();
+  saveSettings();
+}
+
+/**
+ * Switch to a mode like choosing it in the select and start its content right away (the select
+ * alone only prepares the website). Used by the tray menu and the Content Source Switcher.
+ * @param mode the mode to activate
+ */
+async function activateMode(mode: ScreenModeSetting): Promise<void> {
+  if (mode === state.screenMode) return;
+  screenModeSelect.value = mode;
+  await selectScreenMode(true);
+  if (mode === "website") {
+    const url = parseWebsiteUrl();
+    if (url) await loadWebsiteUrl(url);
+  }
+  saveSettings();
+}
+
+/** Wire the mode select and the website URL form. */
+export function wireScreenModeControls(): void {
+  screenModeSelect.addEventListener("change", () => {
+    selectScreenMode().catch((error: unknown) => logger.error(`Mode switch failed: ${error}`));
+    // A manual choice restarts the Content Source Switcher's countdown.
+    restartSourceSwitcher();
+  });
+  websiteForm.addEventListener("submit", (event) => void loadWebsite(event));
+  websiteSetupBtn.addEventListener("click", () => {
+    // Setting the page up is a manual choice: once it is done, the Media Player priority catches up and the
+    // Content Source Switcher counts its interval from here.
+    setupWebsite()
+      .catch((error: unknown) => logger.error(`Webpage setup failed: ${error}`))
+      .finally(() => {
+        applyMediaplayerPriority();
+        restartSourceSwitcher();
+      });
+  });
+  websiteUrlInput.addEventListener("input", () => websiteUrlInput.setCustomValidity(""));
+  for (const templateMode of TEMPLATE_MODES) TEMPLATE_SOURCES[templateMode].wire();
+  wireSourceSwitcher(activateMode);
+  wireMediaplayerPriority(activateMode);
+  wireTrayModes((mode) => {
+    activateMode(mode).catch((error: unknown) =>
+      logger.error(`Mode switch from the tray menu failed: ${error}`),
+    );
+    restartSourceSwitcher();
+  });
+}

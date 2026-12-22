@@ -1,0 +1,28 @@
+# Settings of ONE host: the folders it shares with the container. Copy this file to compose.override.yaml (next to
+# compose.yaml); `docker compose` reads that name by itself and merges it into compose.yaml, so compose.yaml never
+# has to be edited and a `git pull` never collides with your paths. Keep only what you need.
+#
+# These are paths, not settings of the app: what the display shows is chosen on the configuration page.
+services:
+  glimmer:
+    volumes:
+      # The drives of the Sensors card (the LibreHardwareMonitor source): mount each drive read-only under /hostfs.
+      # The folder name is the name on the card. The host's root is never mounted. Without a mount the card shows
+      # no drives.
+      - /mnt/disk1:/hostfs/Data:ro
+      - /mnt/backup:/hostfs/Backup:ro
+
+      # The network adapters of the Sensors card: mount the sysfs folder of each host adapter read-only under
+      # /hostnet; the folder name is the name on the card (`ip link` on the host lists them). The container gets read
+      # access to the counters of that adapter and nothing else of the host's network. Without a mount the Network
+      # card is empty in the bridge network (or use network_mode: host together with HOST_NETWORK=true in .env).
+      - /sys/class/net/eth0:/hostnet/eth0:ro
+
+      # More folders with pictures for the Image Gallery, besides MEDIA_DIR of .env (that one is /media/pictures). The
+      # gallery reads below /data and /media only, so a folder goes below /media and is entered on the page with that
+      # path, for example /media/holiday.
+      - /mnt/holiday:/media/holiday:ro
+
+    # An NVIDIA GPU on the Sensors card needs the NVIDIA Container Toolkit on the host, which puts nvidia-smi into the
+    # container. AMD and Intel GPUs need nothing (sysfs).
+    # gpus: all

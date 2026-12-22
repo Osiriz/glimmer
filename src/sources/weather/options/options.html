@@ -1,0 +1,45 @@
+<form id="weather-form" class="form-row form-row--stack" hidden>
+  <div class="form-row">
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="weather-search" data-i18n="weather.place"></label>
+        <button
+          type="button"
+          class="info-btn"
+          aria-expanded="false"
+          aria-controls="info-weather-place"
+          data-i18n-attrs="aria-label=weather.placeInfoLabel"
+        >
+          i
+        </button>
+      </div>
+      <div id="info-weather-place" class="info-panel" role="note" popover>
+        <p data-i18n-rich="weather.placeInfo1"></p>
+        <p data-i18n="weather.placeInfo2"></p>
+      </div>
+      <input
+        id="weather-search"
+        name="weather-search"
+        type="text"
+        maxlength="80"
+        autocomplete="off"
+        spellcheck="false"
+        data-i18n-attrs="placeholder=weather.placePlaceholder"
+      />
+    </div>
+    <button
+      id="weather-search-btn"
+      class="btn-secondary btn-block"
+      type="button"
+      data-i18n="common.search"
+    ></button>
+  </div>
+  <div class="field">
+    <label class="field-label" for="weather-place" data-i18n="weather.result"></label>
+    <select id="weather-place" name="weather-place" aria-describedby="weather-status" disabled></select>
+  </div>
+  <div class="button-row">
+    <button id="weather-load" class="btn-secondary" type="submit" disabled data-i18n="common.load"></button>
+  </div>
+  <p id="weather-status" class="form-status" role="status"></p>
+</form>

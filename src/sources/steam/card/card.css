@@ -1,0 +1,429 @@
+/* Steam profile card, designed for the 320x480 smart screen (portrait) and
+   480x320 (landscape). On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is
+   a px of the 3.5" layout; in portrait --extra is the extra height of the page and is shared by the head (12 %),
+   the stats (10 %), the gaps between the cards (15 %), the favorite card (25 %); the friends list keeps what is
+   left (38 %). --hair is the width of a 1 px line. Static page: no animations, so it costs no CPU between
+   card updates. */
+:root {
+  --bg-0: #070b14;
+  --bg-1: #0d1526;
+  --panel: rgba(255, 255, 255, 0.055);
+  --panel-line: rgba(255, 255, 255, 0.1);
+  --text: #eef2fb;
+  --muted: #8d99b3;
+  --accent: #2f8dff;
+  --online: #57cbde;
+  --ingame: #90ba3c;
+  --away: #e6b34a;
+  --offline: #6b7488;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-0);
+}
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  background: linear-gradient(165deg, var(--bg-1) 0%, var(--bg-0) 60%);
+  display: flex;
+  flex-direction: column;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.panel {
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.panel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-bottom: 6px;
+}
+
+.count {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- status / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-title {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* ---- profile card (portrait) ---- */
+.profile {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: auto auto 1fr auto;
+  gap: calc(7px + var(--extra, 0px) * 0.05);
+}
+
+.head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: calc(8px + var(--extra, 0px) * 0.06) 8px;
+}
+.avatar-frame {
+  flex: none;
+  width: 74px;
+  height: 74px;
+  border-radius: 10px;
+  border: 2px solid #3b5a8c;
+  background: #121b30;
+  overflow: hidden;
+}
+.avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.head-main {
+  flex: 1;
+  min-width: 0;
+}
+.name {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The state line is a flex row (dot + text): the text itself is cut with an ellipsis ("Playing ..."). */
+.state-text {
+  min-width: 0;
+  overflow: clip;
+  /* keeps the overhang of the last glyph (hidden would cut one pixel of an unshortened text) */
+  overflow-clip-margin: 2px;
+  text-overflow: ellipsis;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--offline);
+}
+.dot[data-tone="online"] {
+  background: var(--online);
+}
+.dot[data-tone="ingame"] {
+  background: var(--ingame);
+}
+.dot[data-tone="away"] {
+  background: var(--away);
+}
+.state[data-tone="ingame"] {
+  color: var(--ingame);
+}
+
+.level-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.level-ring {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.level-label {
+  font-size: 6px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.level-value {
+  font-size: 15px;
+  font-weight: 700;
+}
+.xp {
+  flex: 1;
+  min-width: 0;
+}
+.xp-text {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 3px;
+}
+.xp-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.xp-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: calc(7px + var(--extra, 0px) * 0.05) 6px;
+}
+.stat-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.stat-note {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.friends {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.friend-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* More than four friends: two columns (portrait only, the landscape column is too narrow). */
+.friend-list[data-columns="2"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 8px;
+}
+.friend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.friend-avatar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: #121b30;
+  border: 2px solid var(--online);
+  object-fit: cover;
+}
+.friend[data-tone="ingame"] .friend-avatar {
+  border-color: var(--ingame);
+}
+.friend[data-tone="away"] .friend-avatar {
+  border-color: var(--away);
+}
+.friend-text {
+  min-width: 0;
+  line-height: 1.15;
+}
+.friend-name,
+.friend-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.friend-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+.friend-sub {
+  font-size: 10px;
+  color: var(--muted);
+}
+.friend[data-tone="ingame"] .friend-sub {
+  color: var(--ingame);
+}
+.friends-empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.favorite {
+  padding: calc(7px + var(--extra, 0px) * 0.03) 10px calc(8px + var(--extra, 0px) * 0.03);
+}
+.cover {
+  position: relative;
+  height: calc(48px + var(--extra, 0px) * 0.19);
+  border-radius: 7px;
+  overflow: hidden;
+  background: #121b30;
+}
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cover-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 8px;
+  text-align: center;
+}
+.cover img[src] + .cover-fallback {
+  display: none;
+}
+.favorite-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.favorite-meta span:first-child {
+  min-width: 0;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.favorite-meta span:last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- landscape (480x320): two columns ---- */
+@media (orientation: landscape) {
+  .card {
+    padding: 7px;
+  }
+  .profile {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 7px;
+    row-gap: 6px;
+  }
+  .head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .stats {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .favorite {
+    grid-column: 1;
+    grid-row: 3;
+    min-height: 0;
+  }
+  .friends {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+  .friend-list[data-columns="2"] {
+    display: flex;
+  }
+  .stat-value {
+    font-size: 20px;
+  }
+  .stat-note {
+    display: none;
+  }
+  .avatar-frame {
+    width: 58px;
+    height: 58px;
+  }
+  .name {
+    font-size: 17px;
+  }
+  /* The favorite panel takes the height that is left under the stats: the banner fills it. */
+  .favorite {
+    display: flex;
+    flex-direction: column;
+  }
+  .cover {
+    flex: 1 1 40px;
+    height: auto;
+    min-height: 40px;
+  }
+  .cover img {
+    position: absolute;
+    inset: 0;
+  }
+}

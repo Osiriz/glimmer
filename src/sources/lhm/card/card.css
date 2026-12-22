@@ -1,0 +1,754 @@
+/* LibreHardwareMonitor card, designed for the 320x480 smart screen (portrait) with a
+   landscape variant. The cards of the layout (up to four, in the user's order) share the
+   height equally; each one shows more the taller it is (see "Heights" below). Static page: no animations and no transitions (every changed pixel
+   costs serial bandwidth). Fonts fall back to system fonts because the template view
+   has no network access. The colours are set by card.ts from the accent slider and the
+   theme (cardPalette.ts); the values below are the dark default (cyan) until the first card.
+   On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5"
+   layout and 1 px lines are var(--hair, 1px). In portrait --extra is the extra height of the page; the
+   cards share the height equally anyway, and a part of it (about 0.7 with four cards) also goes to the
+   page padding, the header and the gaps and padding of the cards, so it is not all inside the cards. */
+:root {
+  --accent: hsl(185.6 100% 51%);
+  --accent-end: hsl(201.6 100% 56%);
+  --ambient: hsl(185.6 100% 51% / 0.12);
+  --ambient-2: hsl(7 100% 50% / 0.08);
+  --icon-2: hsl(7 85% 50%);
+  --subline-2: hsl(7 55% 71%);
+  --glow: hsl(185.6 100% 51% / 0.55);
+  --glow-soft: hsl(185.6 100% 51% / 0.08);
+  --surface: hsl(219.6 60% 5%);
+  --surface-low: hsl(217.6 55% 9%);
+  --surface-high: hsl(213.6 52% 18%);
+  --icon-box: hsl(215.6 52% 13%);
+  --outline: hsl(209.6 56% 21%);
+  --on-surface: hsl(205.6 100% 95%);
+  --on-surface-variant: hsl(207.6 45% 71%);
+  --badge-bg: hsl(212.6 61% 18%);
+  --badge-text: hsl(200.6 94% 86%);
+
+  /* The dark theme looks like the Clock card: a near-black page, tiles of white glass (4 %) with a
+     faint white edge, the soft gradient shining through. */
+  --page: #07090d;
+  --panel: rgba(255, 255, 255, 0.04);
+  --panel-inner: rgba(255, 255, 255, 0.04);
+  --panel-line: rgba(255, 255, 255, 0.16);
+  --chip: rgba(255, 255, 255, 0.08);
+  --chip-line: rgba(255, 255, 255, 0.2);
+  --track: rgba(255, 255, 255, 0.14);
+
+  --warn: #fbbf24;
+  --critical: #ff6b5e;
+
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  --page: var(--surface);
+  --panel: rgba(255, 255, 255, 0.6);
+  --panel-inner: rgba(255, 255, 255, 0.5);
+  --panel-line: var(--outline);
+  --chip: var(--badge-bg);
+  --chip-line: var(--outline);
+  --track: var(--surface-high);
+  --warn: #b45309;
+  --critical: #c62828;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+
+/* The soft gradient of the page: the accent behind the upper part, the secondary accent at the lower
+   left (a static gradient like the glows of the Clock card, no animation). */
+body {
+  background:
+    radial-gradient(circle at 50% 30%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--ambient-2), transparent 55%), var(--page);
+}
+
+body {
+  font-family: var(--font-display);
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: calc(10px + var(--extra, 0px) * 0.04) 12px calc(12px + var(--extra, 0px) * 0.05);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- waiting / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+  box-shadow: 0 0 18px var(--glow-soft);
+}
+.message-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--subline-2);
+}
+.message-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.message-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.message-dots span:nth-child(2) {
+  opacity: 0.6;
+}
+.message-dots span:nth-child(3) {
+  opacity: 0.3;
+}
+.message[data-reason="unauthorized"] .message-mark,
+.message[data-reason="internal"] .message-mark {
+  color: var(--critical);
+}
+
+/* ---- live card (portrait) ---- */
+.status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.03);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(2px + var(--extra, 0px) * 0.05) 4px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+}
+.brand-title {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  border: var(--hair, 1px) solid var(--chip-line);
+  color: var(--badge-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.badge[data-state="stale"] .badge-dot {
+  background: var(--warn);
+}
+
+.panel {
+  /* Equal share of the height; the minimum heights below keep four cards as they always were. */
+  flex: 1 1 0;
+  /* The extras of a card appear by the card's own height (container queries below). */
+  container-type: size;
+  overflow: hidden;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  border-radius: 12px;
+  padding: calc(8px + var(--extra, 0px) * 0.05) 12px calc(10px + var(--extra, 0px) * 0.05);
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.icon {
+  flex: none;
+}
+.title-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.temp {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.detail {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  color: var(--subline-2);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- CPU, GPU, RAM, Network ---- */
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* The height of the basic block (title, reading, bar): the smallest card. */
+  min-height: calc(86px + var(--extra, 0px) * 0.15);
+  /* One colour for every card: the accent of the slider, with the far end of the bar gradient. */
+  --tone: var(--accent);
+  --tone-end: var(--accent-end);
+}
+.reading {
+  align-items: baseline;
+  /* A card that is a bit taller than its basic block keeps the reading centred. */
+  margin-block: auto;
+}
+.pct {
+  flex: none;
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.meter .icon,
+.meter .temp {
+  color: var(--icon-2);
+}
+
+.bar {
+  width: 100%;
+  height: 10px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+  flex: none;
+}
+.bar--thin {
+  height: 8px;
+}
+.bar-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  /* Like the seconds bar of the Clock: from the accent to a slightly lighter one. */
+  background: linear-gradient(to right, var(--tone, var(--accent)), var(--tone-end, var(--accent-end)));
+  box-shadow: 0 0 10px var(--glow);
+}
+.bar-fill[data-level="warn"] {
+  background: var(--warn);
+}
+.bar-fill[data-level="critical"] {
+  background: var(--critical);
+}
+
+/* ---- the extras of a card ---- */
+/* Load of every CPU thread: one bar each. */
+.threads {
+  flex: 1 1 0;
+  min-height: 22px;
+  margin-top: 4px;
+  align-items: flex-end;
+  gap: 2px;
+}
+.threads span {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  /* The gradient ends at the height of the load: the lighter end is the top of every bar. */
+  background: linear-gradient(
+    to top,
+    var(--tone),
+    var(--tone-end) var(--load, 0%),
+    var(--track) var(--load, 0%)
+  );
+}
+/* A second, thin bar (video memory, virtual memory). */
+.sub {
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.sub .bar--thin {
+  height: 6px;
+  margin-top: 1px;
+}
+/* Small figures side by side. */
+.stats {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--panel-inner);
+  border: var(--hair, 1px) solid var(--panel-line);
+}
+.stat-label {
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--subline-2);
+}
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meter .entry-list {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 6px;
+}
+
+/* ---- drives (and further GPUs, network adapters): a list of rows, the ones that do not fit are hidden ---- */
+.drives {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Two drives plus the header: the smallest card. */
+  min-height: calc(140px + var(--extra, 0px) * 0.24);
+}
+.drives .icon {
+  color: var(--icon-2);
+}
+.entry-list {
+  /* card.ts hides the rows that end below this box. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.entry-list:empty {
+  display: none;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  --tone: var(--accent);
+  --tone-end: var(--accent-end);
+}
+.entry-head {
+  align-items: baseline;
+}
+.entry-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 15px;
+  font-weight: 600;
+}
+.entry-temp {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+  color: var(--icon-2);
+}
+.entry-detail {
+  line-height: 14px;
+}
+.entry .bar--thin {
+  height: 6px;
+  margin-top: 1px;
+}
+
+/* ---- the history graph: on every card but the drives when the layout has at most two cards ----
+   The plot is at most 30 % of the display's height: it changes with every poll, and every changed
+   pixel costs serial bandwidth. 144 px of the 480 layout px in portrait (plus 30 % of the extra height of a
+   bigger panel), 96 of 320 in landscape; that is only the most it takes, it may be lower. A card with
+   more room keeps the rest as air below its content; with less room the plot shrinks, down to the minimum
+   height of the block. The graph has priority over the thread strip and the tiles (data-graph below): they
+   only stay while the plot has its full height. */
+.graph {
+  flex: 0 1 auto;
+  min-height: 56px;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.legend {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+.legend-item,
+.graph-span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--subline-2);
+}
+.graph-span {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.key {
+  width: 10px;
+  height: 3px;
+  border-radius: 999px;
+}
+.key--load {
+  background: var(--accent);
+}
+/* The temperature has the secondary colour, like the temperature in the card header. */
+.key--temp {
+  background: var(--icon-2);
+}
+/* The plot with its two axes: the height of the row is what the 30 % rule above limits. */
+.graph-body {
+  display: flex;
+  gap: 4px;
+  flex: 0 1 auto;
+  height: calc(144px + var(--extra, 0px) * 0.3);
+  min-height: 0;
+}
+/* A very coarse, small axis: 100, 50 and 0 at the top, the middle and the bottom, the load on the left
+   and the temperature on the right, each in the colour of its line (the load in the accent, the temperature in
+   the secondary colour; green and blue by default). Both lines use the same 0 to 100 scale. The labels sit on
+   the lines of the view box (y = 0, 50 and 100 of LHM_GRAPH_VIEWBOX: 3/106, 53/106 and 103/106 of the height),
+   the margin skips the border of the plot. */
+.axis {
+  position: relative;
+  flex: none;
+  width: 4ch;
+  margin: var(--hair, 1px) 0;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 8px;
+  font-weight: 600;
+}
+/* The digits sit in the upper part of their 8 px line box (Cascadia Mono: rows 0 to 6 of 8), so centring the box
+   on the line leaves them about 1 px too high: the extra 1 px puts the middle of the digits on the line. */
+.axis > span {
+  position: absolute;
+  transform: translateY(calc(-50% + 1px));
+}
+/* Each side's numbers sit against the plot. */
+.axis--load > span {
+  right: 0;
+}
+.axis--temp > span {
+  left: 0;
+}
+.axis > :nth-child(1) {
+  top: calc(3 / 106 * 100%);
+}
+.axis > :nth-child(2) {
+  top: 50%;
+}
+.axis > :nth-child(3) {
+  top: calc(103 / 106 * 100%);
+}
+.axis--load {
+  color: var(--accent);
+}
+.axis--temp {
+  color: var(--icon-2);
+}
+.graph-plot {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 6px;
+  background: var(--panel-inner);
+  border: var(--hair, 1px) solid var(--panel-line);
+}
+/* The view box is stretched to the plot (preserveAspectRatio none): the lines keep their width. */
+.graph-grid,
+.graph-midline,
+.graph-load,
+.graph-temp {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+/* A minimal look: the middle line has the colour of the tracks, the lines at 25 and 75 % are half as
+   strong. */
+.graph-grid,
+.graph-midline {
+  stroke: var(--track);
+  stroke-width: var(--hair, 1px);
+}
+.graph-grid {
+  stroke-opacity: 0.5;
+}
+/* The lines have no glow: on a small graph it blurs them (D57). */
+.graph-load {
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+}
+.graph-temp {
+  stroke: var(--icon-2);
+  stroke-width: 1.25px;
+}
+
+/* ---- Heights ----
+   A card shows what its height allows; the heights below are those of the card's content box
+   (the card minus 20 px padding and border):
+     basic   under 104 px   title, reading, bar (the quarter of the portrait screen, 4 cards)
+     M       from 104 px    one more block: thread loads (CPU), second bar (GPU, RAM)   (a third)
+     L       from 170 px    plus the small figures                                       (a half)
+     XL      from 270 px    plus the further GPUs and adapters, more drives, taller thread bars       (all)
+   The blocks carry from-m / from-l / from-xl; until-m / until-l mark text that the next
+   level shows in another way. Taller than a level needs just leaves some air. */
+.from-m,
+.from-l,
+.from-xl {
+  display: none;
+}
+@container (min-height: 104px) {
+  .meter .reading {
+    margin-block: 0;
+  }
+  .from-m {
+    display: flex;
+  }
+  .until-m {
+    display: none;
+  }
+  .threads {
+    max-height: 32px;
+  }
+}
+@container (min-height: 170px) {
+  .from-l {
+    display: grid;
+  }
+  .until-l {
+    display: none;
+  }
+  .threads {
+    /* in portrait on a bigger panel the thread bars take a part of the extra height (--extra, D56) */
+    max-height: calc(72px + var(--extra, 0px) * 0.25);
+  }
+}
+@container (min-height: 270px) {
+  .from-xl {
+    display: flex;
+  }
+  .threads {
+    max-height: calc(120px + var(--extra, 0px) * 0.6);
+  }
+}
+
+/* A card with a graph (data-graph, set by card.ts): the thread strip gets small and the GPU tiles go in rows of
+   three (the GPU has a second row when the card is alone). */
+.meter[data-graph] .threads {
+  flex: none;
+  height: calc(36px + var(--extra, 0px) * 0.08);
+  max-height: none;
+}
+.meter[data-graph][data-card="gpu"] .stats {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.meter[data-graph] .entry-list {
+  flex: none;
+}
+/* The graph has priority: what is below it gives way as soon as the card is too short for the plot at
+   its full height, and the plot takes the room it frees (it may be lower than its maximum). These are the
+   heights of the card's content box that the stack needs with the plot at 144 px (portrait; the single card of
+   landscape is 246 px, below all of them, so there the plot is at 96 px and these blocks are gone):
+     CPU      319 px with the thread strip (in the card of two: the plot has about 50 px, the tiles stay)
+     GPU      350 px with two rows of tiles, 307 px with one row (in the card of two: about 65 px, no tiles)
+     RAM      307 px with its tiles (same stack as the GPU: bar, graph, virtual memory bar, tiles)
+     Network  fits with its tiles in the card of two (the plot has about 50 px)
+   The numbers include the video memory bar of the GPU; without one a row would fit 28 px earlier. */
+@container (max-height: 349px) {
+  .meter[data-graph] .stat:nth-child(n + 4) {
+    display: none;
+  }
+}
+@container (max-height: 318px) {
+  .meter[data-graph] .threads {
+    display: none;
+  }
+}
+@container (max-height: 306px) {
+  .meter[data-graph][data-card="gpu"] .stats,
+  .meter[data-graph][data-card="ram"] .stats {
+    display: none;
+  }
+}
+
+/* The column wrappers only matter in landscape. */
+.column {
+  display: contents;
+}
+
+/* ---- landscape (480x320): header on top, the cards in two columns (the first half of the
+   layout left, the rest right; a single card gets the whole width) ---- */
+@media (orientation: landscape) {
+  .card {
+    padding: 8px;
+  }
+  .status {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .status[data-columns="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .top {
+    grid-column: 1 / -1;
+    padding: 0 4px;
+  }
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+  }
+  .column:empty {
+    display: none;
+  }
+  .pct {
+    font-size: 30px;
+    line-height: 34px;
+  }
+  .meter {
+    min-height: 90px;
+  }
+  .drives {
+    min-height: 170px;
+  }
+  .meter[data-graph] .threads {
+    height: 24px;
+  }
+  /* Two columns: a card is about 210 px wide, so three tiles have 52 px for their text; "3.97 GHz" and
+     "250 KB/s" need a smaller value and tighter padding to show in full. */
+  .status[data-columns="2"] .stats {
+    gap: 4px;
+  }
+  .status[data-columns="2"] .stat {
+    padding: 3px 4px;
+  }
+  .status[data-columns="2"] .stat-value {
+    font-size: 11px;
+  }
+  .graph-body {
+    height: 96px;
+  }
+  .entry-list {
+    gap: 6px;
+  }
+}

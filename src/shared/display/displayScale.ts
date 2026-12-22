@@ -1,0 +1,45 @@
+/**
+ * How a card page is scaled to the display (D56). The card layouts are drawn for the 3.5" panel (320x480 in
+ * portrait, 480x320 in landscape). A bigger panel (5": 480x800, 7": 600x1024) shows the same layout enlarged by
+ * the ratio of the short sides, so text, spacing and the proportions of the cards stay those of the 3.5". The
+ * long side is then a little longer than the layout expects (11 to 14 %); that extra length is handed to the
+ * layout, which spreads it over its cards. A 1 px line would be cut down to 1 device pixel by the browser at a
+ * zoom of 1.5 or 1.875 and look thinner than on the 3.5"; the scale therefore also gives the width the layout
+ * uses for its hairlines.
+ */
+
+/** The short side of the display the layouts are drawn for (the 3.5" panel), in pixels. */
+export const BASE_SHORT_SIDE = 320;
+
+/** The long side of the display the layouts are drawn for (the 3.5" panel), in pixels. */
+export const BASE_LONG_SIDE = 480;
+
+/** The scale of a page. */
+export interface DisplayScale {
+  /** The factor the page is enlarged by (1 for the 3.5" panel; never below 1). */
+  readonly zoom: number;
+  /** In portrait: how many layout pixels the page is higher than the 3.5" layout (0 in landscape and for the 3.5"). */
+  readonly extraHeight: number;
+  /** The width in layout pixels of a hairline (a border): 1 at zoom 1, else a whole number of device pixels. */
+  readonly hairline: number;
+}
+
+/** No scaling: the 3.5" layout as drawn. */
+const UNSCALED: DisplayScale = { zoom: 1, extraHeight: 0, hairline: 1 };
+
+/** Added to a hairline of whole device pixels so that rounding errors never cut it down by one pixel. */
+const HAIRLINE_MARGIN = 0.01;
+
+/**
+ * The scale for a page of the given size.
+ * @param width the width of the page in pixels
+ * @param height the height of the page in pixels
+ * @returns the zoom, the hairline width and, in portrait, the extra height in layout pixels; no scaling for a size that is not usable
+ */
+export function displayScale(width: number, height: number): DisplayScale {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return UNSCALED;
+  const zoom = Math.max(1, Math.min(width, height) / BASE_SHORT_SIDE);
+  const hairline = zoom === 1 ? 1 : (Math.round(zoom) + HAIRLINE_MARGIN) / zoom;
+  if (height <= width) return { zoom, extraHeight: 0, hairline };
+  return { zoom, extraHeight: Math.max(0, height / zoom - BASE_LONG_SIDE), hairline };
+}

@@ -1,0 +1,352 @@
+/* Clock card, designed for the 320x480 smart screen (portrait) with a landscape variant (480x320:
+   the time on the left, the day and year progress and the UTC and Unix time stacked on the right).
+   The look follows the mockup: near-black OLED background with two soft glows, the time in a big
+   monospaced face, a seconds bar with a glowing gradient and small glass-like tiles. Static page:
+   no animations and no transitions (every changed pixel costs serial bandwidth). Fonts fall back to
+   system fonts because the template view has no network access. The two accent colours (orange and
+   turquoise in the design) are set by card.ts from the two colour sliders (accentPalette.ts); the
+   values below are the defaults until the first card. On a bigger panel the page is enlarged by zoom
+   (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the extra
+   height of the page and is shared by the paddings and gaps (about 62 %, the time area keeps the rest),
+   --hair is the width of a 1 px line. */
+:root {
+  --primary: hsl(17 100% 59%);
+  --primary-2: hsl(33 100% 64%);
+  --primary-glow: hsl(17 100% 59% / 0.6);
+  --primary-ambient: hsl(17 100% 59% / 0.12);
+  --secondary: hsl(198 93% 60%);
+  --secondary-ambient: hsl(198 93% 60% / 0.08);
+
+  --bg: #07090d;
+  --line: rgba(255, 255, 255, 0.08);
+  --glass: rgba(255, 255, 255, 0.04);
+
+  --font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+/* ---------- Portrait (320x480) ---------- */
+.card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: calc(16px + var(--extra, 0px) * 0.07) 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* The two soft glows: the primary one behind the time, the secondary one at the lower left. */
+.ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 38%, var(--primary-ambient), transparent 60%),
+    radial-gradient(circle at 20% 80%, var(--secondary-ambient), transparent 55%);
+}
+
+.top,
+.hero,
+.facts {
+  position: relative;
+  z-index: 1;
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: calc(10px + var(--extra, 0px) * 0.05);
+  border-bottom: var(--hair, 1px) solid var(--line);
+}
+.date-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 8px var(--primary);
+}
+.date {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.95);
+}
+.week {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.2);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* The time. The hero is a size container: the digits are sized by its width, so they fill it in
+   both orientations and never run into the edge, whichever monospaced face the PC has. */
+.hero {
+  flex: 1;
+  min-height: 0;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(16px + var(--extra, 0px) * 0.06);
+}
+.time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.time-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+}
+.hm {
+  font-size: clamp(36px, 27cqw, 130px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+.sec {
+  font-size: clamp(18px, 11cqw, 52px);
+  line-height: 1;
+  font-weight: 600;
+  color: var(--primary);
+}
+.caption {
+  margin-top: calc(8px + var(--extra, 0px) * 0.03);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.seconds {
+  width: 100%;
+  max-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.01);
+}
+.track {
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.fill {
+  width: 0;
+  height: 100%;
+  border-radius: 9999px;
+}
+.fill-seconds {
+  background: linear-gradient(to right, var(--primary), var(--primary-2));
+  box-shadow: 0 0 10px var(--primary-glow);
+}
+.fill-primary {
+  background: var(--primary);
+}
+.fill-secondary {
+  background: var(--secondary);
+}
+.ticks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Day and year progress, UTC and Unix time. */
+.facts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + var(--extra, 0px) * 0.04);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  row-gap: calc(8px + var(--extra, 0px) * 0.04);
+  column-gap: 8px;
+}
+.tile,
+.strip {
+  min-width: 0;
+  padding: calc(8px + var(--extra, 0px) * 0.04) 10px;
+  border-radius: 12px;
+  background: var(--glass);
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.16);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.01);
+}
+.tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.strip-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+}
+.tile-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+}
+.tile-value {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.tile-value-primary {
+  color: var(--primary);
+}
+.tile-value-secondary {
+  color: var(--secondary);
+}
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 16px;
+  line-height: 22px;
+}
+.strip-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.strip-utc {
+  font-weight: 700;
+  color: #fff;
+}
+.strip-unix {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* ---------- Minimal: only the date, the time with its label and the seconds bar ----------
+   The week and the lower tiles are gone and the time is centered on the whole screen (the hero is
+   laid over the card instead of sharing the space below the date line). */
+.minimal .week,
+.minimal .facts {
+  display: none;
+}
+.minimal .hero {
+  position: absolute;
+  inset: 0 16px;
+}
+.minimal .ambient {
+  background:
+    radial-gradient(circle at 50% 50%, var(--primary-ambient), transparent 60%),
+    radial-gradient(circle at 20% 80%, var(--secondary-ambient), transparent 55%);
+}
+
+/* ---------- Landscape (480x320): the time left, the facts stacked right ---------- */
+@media (orientation: landscape) {
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 176px;
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 12px;
+  }
+  .ambient {
+    background:
+      radial-gradient(circle at 27% 55%, var(--primary-ambient), transparent 60%),
+      radial-gradient(circle at 85% 85%, var(--secondary-ambient), transparent 55%);
+  }
+  .top {
+    grid-column: 1 / -1;
+  }
+  .facts {
+    align-self: center;
+  }
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+  .strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .strip-item {
+    justify-content: space-between;
+  }
+}

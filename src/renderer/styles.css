@@ -1,0 +1,1286 @@
+/* Renderer styles (moved out of index.html so the CSP needs no
+   style-src 'unsafe-inline'). */
+:root {
+  color-scheme: dark;
+  /* Dark scroll bars (window and dialogs) instead of the light grey system ones. */
+  scrollbar-color: color-mix(in srgb, var(--outline) 50%, transparent) transparent;
+  /* The look follows the Clock card: near-black surfaces, glass-like cards, two accents and two soft
+     glows in the background. The three colours below are set by appThemeForm.ts from the two colour
+     sliders in the settings dialog (appTheme.ts); the values here are the defaults (green and
+     light blue) until the settings are loaded. Everything else is mixed from them. */
+  --primary: hsl(109.7 100% 59%);
+  --primary-container: hsl(125.7 100% 64%);
+  --secondary: hsl(196.9 93% 60%);
+  --on-primary: #07090d;
+  --on-primary-container: #07090d;
+  --secondary-container: color-mix(in srgb, var(--secondary) 22%, #07090d);
+  --on-secondary-container: color-mix(in srgb, var(--secondary) 45%, white);
+  --primary-ambient: color-mix(in srgb, var(--primary) 18%, transparent);
+  --secondary-ambient: color-mix(in srgb, var(--secondary) 14%, transparent);
+  --error: #ffb4ab;
+  --background: #07090d;
+  --on-background: #e8ecf1;
+  --surface: #07090d;
+  --surface-dim: #05070a;
+  --surface-container-lowest: #05070a;
+  --surface-container-low: rgba(255, 255, 255, 0.03);
+  --surface-container: rgba(255, 255, 255, 0.05);
+  --surface-container-high: #181c23;
+  --surface-container-highest: #232832;
+  --on-surface: #e8ecf1;
+  --on-surface-variant: #aeb6c2;
+  --surface-variant: #2a303a;
+  --outline: #7b8593;
+  --outline-variant: rgba(255, 255, 255, 0.14);
+  /* The face of the time on the Clock card (sources/clock/card/card.css), used for the headings. */
+  --font-heading: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --radius-sm: 4px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+  --gutter-xs: 4px;
+  --gutter-sm: 8px;
+  --gutter-md: 16px;
+  --gutter-lg: 24px;
+  --gutter-xl: 32px;
+  --page-margin: 24px;
+  --border: 1px solid var(--outline-variant);
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 14px;
+  --text-lg: 15px;
+  --text-xl: 16px;
+  --text-2xl: 18px;
+  --layout-max: 1152px;
+  /* The preview box is as large as the display needs (set by resizePreview() in scene.ts; 480 px until then). The
+     right column is at least as wide as that box plus the frames of its card and bezel (25 px + 2 px each side),
+     and the page is as wide as the form column (536 px), the gap and that column need. The same numbers are in
+     shared/display/previewLayout.ts, which sizes the window. */
+  --preview-w: 480px;
+  --preview-col: calc(var(--preview-w) + 54px);
+  --content-max: max(
+    var(--layout-max),
+    calc(536px + var(--gutter-xl) + var(--preview-col) + 2 * var(--page-margin))
+  );
+  --bp-wide: 1024px;
+  --bp-form: 640px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  font-family: system-ui, "Segoe UI", sans-serif;
+  /* The two soft glows of the Clock card, fixed to the window so they stay while the page scrolls. */
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 75% 60% at 10% 0%, var(--primary-ambient), transparent 70%),
+    radial-gradient(ellipse 75% 60% at 90% 100%, var(--secondary-ambient), transparent 70%);
+  background-attachment: fixed;
+  color: var(--on-background);
+  margin: 0;
+}
+::selection {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.mono {
+  font-family: "Source Code Pro", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.primary {
+  color: var(--primary);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* ---- Top bar ---- */
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--on-surface);
+}
+.topbar {
+  border-bottom: var(--border);
+  background: var(--surface-container-low);
+}
+.topbar-inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 10px var(--page-margin);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+.logo-box {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.logo-box svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The logo takes the active app colors (the same two accents as the buttons and glows). The colors
+   cannot be written as attributes because they come from custom properties; assets/app-icon.svg is
+   the same drawing in the default colors (tray, window and exe icon). */
+.logo-stop-start {
+  stop-color: var(--secondary);
+}
+.logo-stop-end {
+  stop-color: var(--primary);
+}
+.logo-stop-dark {
+  stop-color: #0b0f1a;
+}
+h1,
+h2 {
+  font-family: var(--font-heading);
+}
+h1 {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+.sub {
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+}
+/* Headline + subline together use exactly the app icon's height (36px):
+ 18px headline + 6px gap + 12px subline. */
+.brand > div:last-child {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 36px;
+}
+.brand h1 {
+  line-height: 1;
+  margin: 0 0 6px;
+}
+.brand .sub {
+  line-height: 1;
+  margin: 0;
+}
+.topbar-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-md);
+}
+/* The short note after the report button ("Report copied") floats under the buttons, so that the
+   connection badge does not jump to the left while it is shown. */
+.report-status {
+  position: absolute;
+  top: calc(100% + var(--gutter-sm));
+  right: 0;
+  z-index: 1;
+  padding: 4px 12px;
+  border: var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface-container-highest);
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+.report-status[data-state="failed"] {
+  color: var(--error);
+}
+.connection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: 4px 16px;
+  border-radius: var(--radius-full);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  border: var(--border);
+  font-size: var(--text-xs);
+}
+.connection-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--error);
+}
+.connection-badge[data-state="connected"] .connection-dot {
+  background: var(--secondary);
+  box-shadow: 0 0 8px var(--secondary);
+}
+.connection-badge[data-state="connecting"] .connection-dot {
+  background: var(--outline);
+}
+
+/* ---- Layout ---- */
+main {
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 24px var(--page-margin);
+}
+.cols {
+  display: grid;
+  gap: var(--gutter-xl);
+  align-items: start;
+}
+@media (min-width: 1024px) /* --bp-wide */ {
+  .cols {
+    grid-template-columns: minmax(0, 6fr) minmax(var(--preview-col), 6fr);
+  }
+}
+@media (max-width: 1023.98px) /* --bp-wide */ {
+  .cols {
+    grid-template-columns: 1fr;
+    /* Stacked, the preview card is one more card of the column: the same gap as between the cards. */
+    gap: var(--gutter-lg);
+  }
+}
+.col-left,
+.col-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-lg);
+} /* ---- Cards ---- */
+.card {
+  background: var(--surface-container);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--gutter-lg);
+  /* The title's line height adds about 5 px of air above the text: take it off the top padding
+     so that the visible gap above the title equals the gap below the last control. */
+  padding-top: calc(var(--gutter-lg) - 5px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--gutter-md);
+}
+.card-head h2 {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.card-head p {
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+.card-icon {
+  color: var(--primary);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xs);
+  margin: 0;
+}
+.field-label {
+  color: var(--on-surface-variant);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+/* Label of a field with its info button ("i") behind it, and the text the button opens. */
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+.info-btn {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font:
+    italic 700 11px/1 Georgia,
+    serif;
+}
+.info-btn:hover,
+.info-btn[aria-expanded="true"] {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+/* The text of an info button: a popover (index.html) that floats under its button, or above it, or
+   to its left when there is no room, and takes no room in the form. A click elsewhere or Esc closes
+   it, and opening another one closes it too (popover="auto"). Its button is its anchor
+   (infoHints.ts). */
+.info-panel {
+  inset: auto;
+  margin: 6px 0;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 2 * var(--gutter-md)));
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 10px 14px;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-highest);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.info-panel p {
+  margin: 0 0 6px;
+}
+.info-panel p:last-child {
+  margin-bottom: 0;
+}
+.info-panel code {
+  font-family: "Source Code Pro", Consolas, monospace;
+  font-size: var(--text-xs);
+  color: var(--on-surface);
+  overflow-wrap: anywhere;
+}
+.info-link {
+  color: var(--primary);
+}
+.form-row {
+  display: grid;
+  gap: var(--gutter-md);
+  align-items: end;
+}
+@media (min-width: 640px) {
+  .form-row {
+    grid-template-columns: 9fr 3fr;
+  }
+  .form-row--split {
+    grid-template-columns: 5fr 7fr;
+  }
+}
+@media (max-width: 639.98px) {
+  .form-row,
+  .form-row--split {
+    grid-template-columns: 1fr;
+  }
+}
+/* Stacked form: every field and button on its own full-width row. Placed after
+ the media queries so it wins at every width. */
+.form-row.form-row--stack {
+  grid-template-columns: 1fr;
+}
+/* Two fields of equal width side by side (user name and password), at every width. */
+.form-row.form-row--even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+/* Let fr columns honor their ratio: content-heavy controls (long selects)
+ otherwise stretch the first column and squeeze the button cell. */
+.form-row > * {
+  min-width: 0;
+}
+/* Folder row: the button keeps its text on one line (own column width) and, like the
+ title + path block beside it, fills the full row height. Wins at every width. */
+.form-row.form-row--folder {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+.form-row--folder button {
+  white-space: nowrap;
+}
+.section-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+/* A read-only note beside a control (the refresh rate beside the content dropdown): as high as the
+   control, but without its frame, so that it is not taken for a second dropdown. */
+.info-box {
+  padding: 8px 4px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  font-size: var(--text-sm);
+  color: var(--on-surface-variant);
+  margin: 0;
+}
+.info-box .mono {
+  font-size: var(--text-xs);
+}
+.gallery-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  font-size: var(--text-md);
+}
+.gallery-inline label {
+  cursor: pointer;
+}
+/* Label + select on one line: the label never wraps, the select takes the remaining width. */
+.gallery-inline--select label {
+  flex: none;
+  white-space: nowrap;
+}
+.gallery-inline--select select {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.form-status {
+  min-height: 1.2em;
+  font-size: var(--text-sm);
+  color: var(--on-surface-variant);
+}
+.form-status:empty {
+  display: none;
+}
+.form-status-error {
+  color: var(--error);
+}
+.folder-label {
+  font-size: var(--text-sm);
+  color: var(--on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Controls ---- */
+select,
+input[type="url"],
+input[type="text"],
+input[type="password"],
+input[type="time"] {
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 16px;
+  font-size: var(--text-base);
+  width: 100%;
+}
+select:focus,
+input[type="url"]:focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="time"]:focus {
+  border-color: var(--primary);
+}
+input::placeholder {
+  color: var(--outline);
+  opacity: 1;
+}
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+/* Every checkbox is a switch: the input stays a checkbox (keyboard, label click and the
+   checked property keep working), only its look changes. */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-full);
+  background: var(--surface-container-high);
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--outline);
+  transform: translateY(-50%);
+  transition:
+    transform 0.18s ease,
+    background-color 0.18s ease,
+    width 0.18s ease;
+}
+input[type="checkbox"]:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+input[type="checkbox"]:checked::before {
+  background: var(--on-primary);
+  transform: translate(14px, -50%);
+}
+input[type="checkbox"]:active::before {
+  width: 16px;
+}
+input[type="checkbox"]:checked:active::before {
+  transform: translate(10px, -50%);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"],
+  input[type="checkbox"]::before {
+    transition: none;
+  }
+}
+.orientation-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+.orientation-row select {
+  flex: 1;
+  min-width: 0;
+}
+.brightness-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+.slider-labels {
+  color: var(--outline);
+  font-size: var(--text-xs);
+}
+/* Colour picker (reusable): a range whose track is the colour wheel, plus a swatch
+ that shows the picked colour. Markup: .hue-row > input[type="range"].hue-range + .hue-swatch;
+ the page script paints the swatch. */
+.hue-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+input[type="range"].hue-range {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border-radius: 999px;
+  appearance: none;
+  background: linear-gradient(
+    to right,
+    hsl(0 100% 50%),
+    hsl(60 100% 50%),
+    hsl(120 100% 50%),
+    hsl(180 100% 50%),
+    hsl(240 100% 50%),
+    hsl(300 100% 50%),
+    hsl(360 100% 50%)
+  );
+}
+/* Locked while the colours of the app or of Windows are shown (the colours still show where they are). */
+input[type="range"].hue-range:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+input[type="range"].hue-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--on-surface);
+  border: 2px solid var(--background);
+  box-shadow: 0 0 0 1px var(--outline);
+}
+.hue-swatch {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+  border: var(--border);
+}
+
+/* ---- Buttons ---- */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gutter-sm);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.btn-primary:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.btn-secondary {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  border: var(--border);
+}
+.btn-secondary:hover {
+  background: var(--surface-container-highest);
+  border-color: var(--primary);
+}
+.btn-with-icon {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--text-xs);
+  padding: 6px 12px;
+}
+.btn-with-icon:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.icon-btn {
+  background: var(--surface-container-high);
+  color: var(--on-surface-variant);
+  border: var(--border);
+  padding: 6px;
+}
+.icon-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.button-row {
+  display: flex;
+  gap: var(--gutter-md);
+}
+.button-row > button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+/* Status badge: same look as the Sync button, but not interactive. */
+.badge-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.badge-with-icon[hidden] {
+  display: none;
+}
+.btn-block {
+  width: 100%;
+}
+/* While connected the button disconnects: not the step the page leads to, so it takes the look of a
+   secondary button. */
+body:has(#connection-badge[data-state="connected"]) #btn-connect {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  /* A frame drawn inside, not a border: the button keeps its height when the state changes. */
+  box-shadow: inset 0 0 0 1px var(--outline-variant);
+}
+body:has(#connection-badge[data-state="connected"]) #btn-connect:hover {
+  background: var(--surface-container-highest);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+/* ---- Preview bezel ---- */
+.bezel {
+  background: #000;
+  border: 2px solid var(--outline-variant);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+#screen-viewport[data-live="false"] {
+  opacity: 0.5;
+}
+/* The size of the viewport, the wrapper and the canvas is set by resizePreview() (scene.ts) from the display size. */
+#screen-viewport {
+  box-sizing: content-box;
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+#preview-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+#preview {
+  image-rendering: pixelated;
+  display: block;
+  background: #000;
+}
+.screen-strip-top,
+.screen-strip-bottom {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-sm) 12px;
+  background: var(--surface-container-low);
+  width: 100%;
+}
+.screen-strip-top {
+  border-bottom: var(--border);
+}
+.screen-strip-bottom {
+  border-top: var(--border);
+}
+.preview-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.preview-time {
+  font-size: var(--text-xs);
+}
+.preview-url {
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-badge {
+  font-size: var(--text-xs);
+}
+/* Not connected: "Off" and the last measured telemetry are not live, so they lose the accent colour. */
+.col-right:has(#screen-viewport[data-live="false"]) :is(.live-badge, .t-value) {
+  color: var(--on-surface-variant);
+}
+
+/* ---- Telemetry footer ---- */
+/* The telemetry columns and, as the fourth column at the right, aligned with the top of the row, the Sync
+   button (and the Connected badge). It sits close under the preview: the card's gap is taken back by the
+   negative margin. */
+.telemetry-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gutter-sm);
+  margin-top: calc(-1 * var(--gutter-sm));
+}
+.telemetry {
+  flex: 1;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  gap: var(--gutter-sm);
+}
+.t-col {
+  display: flex;
+  flex-direction: column;
+}
+.t-label {
+  color: var(--outline);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.t-value {
+  margin: 0;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Transfer chart (under the telemetry) ---- */
+.transfer-history {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: var(--border);
+  padding-top: 6px;
+  /* Closer to the telemetry row than the card's gap. */
+  margin-top: calc(-1 * var(--gutter-sm));
+}
+.th-head,
+.th-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--gutter-sm);
+}
+.th-legend {
+  display: flex;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+.th-key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.th-key i,
+.th-tip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  box-sizing: border-box;
+  flex: none;
+}
+.th-foot {
+  padding-left: 36px;
+  font-size: var(--text-xs);
+  color: var(--outline);
+}
+/* The kind colours are shared by the legend, the bars and the tooltip: region = secondary, full = primary,
+   failed = a red outline. Failed is also hollow, so the three do not rely on hue alone. */
+[data-kind="region"] {
+  --kind: var(--secondary);
+}
+[data-kind="full"] {
+  --kind: var(--primary);
+}
+[data-kind="failed"] {
+  --kind: var(--error);
+}
+.th-key i,
+.th-tip-dot,
+.th-bar {
+  background: var(--kind);
+}
+[data-kind="failed"] > i,
+.th-tip[data-kind="failed"] .th-tip-dot,
+.th-bar[data-kind="failed"] {
+  background: transparent;
+  border: 1.5px solid var(--kind);
+}
+.th-plot {
+  display: flex;
+  height: 56px;
+}
+.th-axis {
+  position: relative;
+  width: 36px;
+  flex: none;
+}
+.th-axis span {
+  position: absolute;
+  right: 6px;
+  margin-bottom: -6px;
+  font-size: var(--text-xs);
+  line-height: 12px;
+  color: var(--outline);
+}
+.th-bars {
+  position: relative;
+  flex: 1;
+  display: flex;
+  gap: 2px;
+}
+.th-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--outline-variant);
+  pointer-events: none;
+}
+.th-grid[data-kind="full"] {
+  border-top: 1px dashed var(--primary);
+}
+.th-col {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  cursor: default;
+}
+.th-col:focus-visible {
+  outline: 2px solid var(--on-surface);
+  outline-offset: 1px;
+}
+.th-bars[data-hover="true"] .th-col:not(:hover):not(:focus-visible) {
+  opacity: 0.5;
+}
+.th-bar {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 2px 2px 0 0;
+}
+/* The overlay on the preview: boxes for the areas of the last transfer, in the kind colour, that appear at once
+   and fade out in one second (transferChart.ts removes each box when its animation ends). It never takes the pointer. */
+.th-overlay-switch {
+  font-size: var(--text-xs);
+  color: var(--outline);
+}
+.transfer-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.transfer-overlay > i {
+  position: absolute;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--kind) 45%, transparent);
+  border: 1px solid var(--kind);
+  /* No fade-in: a box is there at full strength at once and then fades out evenly over the whole second. */
+  animation: transfer-fade 1s linear forwards;
+}
+@keyframes transfer-fade {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transfer-overlay > i {
+    animation-duration: 0.01s;
+  }
+}
+/* Fixed, so the tooltip never makes the page scrollable; transferChart.ts sets its left and top from the
+   window coordinates and puts it above the chart when there is no room below. */
+.th-tip {
+  position: fixed;
+  z-index: 5;
+  width: 184px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--surface-container-highest);
+  border: var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  font-size: var(--text-xs);
+}
+.th-tip[hidden] {
+  display: none;
+}
+.th-tip::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: var(--arrow, 50%);
+  width: 8px;
+  height: 8px;
+  background: var(--surface-container-highest);
+  border-left: var(--border);
+  border-top: var(--border);
+  transform: rotate(45deg);
+}
+.th-tip[data-side="above"]::before {
+  top: auto;
+  bottom: -5px;
+  transform: rotate(225deg);
+}
+.th-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.th-tip-line {
+  color: var(--on-surface);
+}
+.th-tip-age {
+  color: var(--on-surface-variant);
+}
+
+/* ---- Settings dialog ---- */
+dialog {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--gutter-lg);
+  min-width: 320px;
+  max-width: 90vw;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+dialog h2 {
+  font-size: var(--text-xl);
+  margin: 0 0 16px;
+}
+dialog:modal {
+  overscroll-behavior: contain;
+}
+/* An open dialog puts the focus on its title (autofocus in index.html), so that no link or button of
+   it starts highlighted and a screen reader reads the title first; Tab then walks into it. The title
+   is not a control, so it gets no focus ring. */
+dialog h2[tabindex="-1"]:focus {
+  outline: none;
+}
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+/* The title of a group of settings (General, Display, Colors, Performance): small capitals in the
+   accent colour, so that it reads as a group name and not as one more setting. */
+.settings-section-title {
+  margin: 0 0 12px;
+  font-family: var(--font-heading);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.settings-row {
+  margin-bottom: 14px;
+}
+.settings-row label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+/* A setting with its info button ("i") behind the label: the label loses its own bottom margin to the row. */
+.settings-row .label-row {
+  margin-bottom: 6px;
+}
+.settings-row .label-row label {
+  margin-bottom: 0;
+}
+.settings-row .value {
+  color: var(--primary);
+  font-size: var(--text-sm);
+  margin-left: 4px;
+}
+.help {
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+  margin: 6px 0 0;
+}
+/* ---- Content Source Switcher (top of the settings dialog) ---- */
+.switcher .settings-row:last-child {
+  margin-bottom: 0;
+}
+.check-row,
+.settings-row label.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  cursor: pointer;
+}
+.check-row input {
+  margin: 0;
+}
+.switcher-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.switcher-options:disabled {
+  opacity: 0.5;
+}
+.switcher-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.badge-zone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gutter-sm);
+  align-content: flex-start;
+  min-height: 44px;
+  padding: var(--gutter-sm);
+  border: 1px dashed var(--outline);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+}
+.badge-zone--pool {
+  border-style: solid;
+  border-color: var(--outline-variant);
+}
+.badge-zone.is-drop-target {
+  border-color: var(--primary);
+}
+.badge-zone:empty::before {
+  content: attr(data-empty);
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+  align-self: center;
+}
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-xs);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: grab;
+  user-select: none;
+}
+.source-badge:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.source-badge.is-dragging {
+  opacity: 0.4;
+}
+.source-badge.is-used {
+  opacity: 0.35;
+  cursor: default;
+}
+.source-badge.drop-before {
+  box-shadow: -4px 0 0 var(--primary);
+}
+.badge-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.badge-remove:hover {
+  background: rgba(0, 0, 0, 0.25);
+}
+.lib-list {
+  list-style: none;
+  margin: 12px 0 16px;
+  padding: 0;
+}
+.lib-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--gutter-md);
+  padding: 8px 0;
+  border-top: var(--border);
+}
+.lib-name {
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+.lib-license {
+  color: var(--primary);
+  font-size: var(--text-sm);
+}
+.lib-list .help {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+}
+.lib-heading {
+  font-family: var(--font-heading);
+  font-size: var(--text-xl);
+  margin: 16px 0 6px;
+}
+.dialog-divider {
+  border: 0;
+  border-top: var(--border);
+  margin: 4px 0 16px;
+}
+/* The footer with the close button stays at the bottom edge of a long dialog while it scrolls. */
+.dialog-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--gutter-lg));
+  margin: 4px calc(-1 * var(--gutter-lg)) calc(-1 * var(--gutter-lg));
+  padding: 12px var(--gutter-lg);
+  border-top: var(--border);
+  background: var(--surface-container-high);
+  text-align: right;
+}
+/* Footer with a note on the left (the app version) and the close button on the right. */
+.dialog-footer-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-xs);
+}
+
+/* The app version, "Check now" and what the check found, in the footer of the settings dialog. */
+.version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter-xs) var(--gutter-sm);
+  text-align: left;
+}
+.version-row .help {
+  margin: 0;
+}
+
+/* The feed list of the RSS form: one row per address with a remove button (reuses .badge-remove). */
+.feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.feed-list:empty {
+  display: none;
+}
+.feed-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: 6px 12px;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  font-size: var(--text-sm);
+}
+.feed-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

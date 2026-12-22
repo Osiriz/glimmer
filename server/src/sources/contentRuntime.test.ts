@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import type { AppSettings } from "../../../src/shared/settings";
+import { ContentRuntime } from "./contentRuntime";
+import type { ManagedSource } from "./sourceManager";
+import type { ServerScreenMode } from "./sourceTable";
+
+// A source that records what is done with it.
+function fakeSource() {
+  return {
+    show: vi.fn<ManagedSource["show"]>(async () => undefined),
+    hide: vi.fn(async () => undefined),
+    shutdown: vi.fn(async () => undefined),
+    restyle: vi.fn(),
+    ready: async () => true,
+  };
+}
+
+function setup(change: Partial<AppSettings> = {}) {
+  let settings: AppSettings = { ...DEFAULT_SETTINGS, ...change };
+  const sources = { clock: fakeSource(), weather: fakeSource() };
+  const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const content = new ContentRuntime({
+    settings: () => settings,
+    display: { state: "connected", busy: false },
+    wallClock: () => Date.now(),
+    log,
+  });
+  return {
+    content,
+    sources,
+    log,
+    map: new Map<ServerScreenMode, ManagedSource>(
+      Object.entries(sources) as [ServerScreenMode, ManagedSource][],
+    ),
+    set: (next: Partial<AppSettings>) => {
+      settings = { ...settings, ...next };
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("before the sources exist", () => {
+  it("shows nothing, offers nothing and refuses to show a source", async () => {
+    const { content } = setup();
+    expect(content.running).toBe(false);
+    expect(content.current).toBeNull();
+    expect(await content.usableModes()).toEqual([]);
+    await expect(content.show("clock")).rejects.toThrow();
+  });
+
+  it("arms no rotation, and can be stopped", async () => {
+    const { content } = setup({ switcherEnabled: true, switcherOrder: ["clock", "weather"] });
+    content.restartSwitcher();
+    expect(vi.getTimerCount()).toBe(0);
+    await content.stop();
+  });
+
+  it("lets the colour cycle run without a source to recolour", async () => {
+    const { content } = setup({ appColorCycleSince: Date.now() });
+    content.restartColorCycle();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(vi.getTimerCount()).toBe(1);
+    await content.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("the running content", () => {
+  it("shows the source of the settings", async () => {
+    const { content, sources, map } = setup({ screenMode: "weather" });
+    await content.start(map);
+    expect(content.running).toBe(true);
+    expect(content.current).toBe("weather");
+    expect(await content.usableModes()).toEqual(["clock", "weather"]);
+    expect(sources.clock.show).not.toHaveBeenCalled();
+    await content.show("clock");
+    expect(content.current).toBe("clock");
+  });
+
+  it("falls back to the clock when the source cannot start", async () => {
+    const { content, sources, map, log } = setup({ screenMode: "weather" });
+    sources.weather.show.mockRejectedValue(new Error("no place"));
+    await content.start(map);
+    expect(content.current).toBe("clock");
+    expect(log.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to the clock for a mode the server does not offer, which is no error", async () => {
+    const { content, map, log } = setup({ screenMode: "mediaplayer" });
+    await content.start(map);
+    expect(content.current).toBe("clock");
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
+  it("fails when not even the clock can start", async () => {
+    const { content, sources, map } = setup({ screenMode: "clock" });
+    sources.clock.show.mockRejectedValue(new Error("no page"));
+    await expect(content.start(map)).rejects.toThrow("no page");
+  });
+
+  it("has one timer for the rotation and one for the colours, however often they are restarted", async () => {
+    const { content, map, set } = setup({
+      switcherEnabled: true,
+      switcherOrder: ["clock", "weather"],
+      appColorCycleSince: Date.now(),
+    });
+    await content.start(map);
+    expect(vi.getTimerCount()).toBe(2);
+    content.restartSwitcher();
+    content.restartColorCycle();
+    expect(vi.getTimerCount()).toBe(2);
+    set({ switcherEnabled: false, appColorCycleSince: null });
+    content.restartSwitcher();
+    content.restartColorCycle();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("rotates and recolours the source on the display, until it is stopped", async () => {
+    const { content, sources, map } = setup({
+      screenMode: "clock",
+      switcherEnabled: true,
+      switcherIntervalMin: 1,
+      switcherOrder: ["clock", "weather"],
+      appColorCycleSince: Date.now(),
+    });
+    await content.start(map);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sources.clock.restyle).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(56_000);
+    expect(content.current).toBe("weather");
+    await content.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(content.current).toBeNull();
+    expect(sources.clock.shutdown).toHaveBeenCalledTimes(1);
+    expect(sources.weather.shutdown).toHaveBeenCalledTimes(1);
+  });
+});

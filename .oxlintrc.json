@@ -1,0 +1,122 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2022": true
+  },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "warn"
+  },
+  "plugins": ["jsdoc", "typescript", "unicorn", "import"],
+  "rules": {
+    "no-console": "off",
+    "no-await-in-loop": "off",
+    "no-underscore-dangle": [
+      "error",
+      {
+        "allow": ["__turing"]
+      }
+    ],
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_"
+      }
+    ],
+    "typescript/consistent-type-imports": "warn",
+    "import/no-cycle": "warn",
+    "jsdoc/check-access": "error",
+    "jsdoc/empty-tags": "error",
+    "jsdoc/no-blank-blocks": "error",
+    "jsdoc/require-param": "error",
+    "jsdoc/require-param-description": "error",
+    "jsdoc/require-param-name": "error",
+    "jsdoc/require-returns": "error",
+    "jsdoc/require-returns-description": "error",
+    "jsdoc/require-throws-description": "error"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "release*/**",
+    "node_modules/**",
+    "scripts/**",
+    "assets/**",
+    "*.mjs",
+    "server/**"
+  ],
+  "overrides": [
+    {
+      "files": ["src/core/**/*.ts", "src/sourcekit/host/**/*.ts", "src/sources/*/host/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(electron|serialport|@serialport|playwright-core|pngjs|@coooookies)(/|$)",
+                "message": "The core runs in the app and in the Docker server: take what the platform offers through SourceEnvironment."
+              },
+              {
+                "regex": "^\\.\\.?/(.*/)?(main|renderer|templates|server|hostWindows|card|options)(/|$)",
+                "message": "The core and the host parts import no page and no window code."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**/*.ts", "src/sourcekit/*.ts", "src/sources/registry.ts", "src/sources/*/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(electron|serialport|@serialport|playwright-core|pngjs|@coooookies)(/|$)|^node:",
+                "message": "Shared code also runs in the browser: no platform packages and no Node modules."
+              },
+              {
+                "regex": "^\\.\\.?/(.*/)?(core|main|renderer|templates|server|host|hostWindows|card|options)(/|$)",
+                "message": "Shared code and the source kit import nothing but themselves."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/renderer/**/*.ts",
+        "src/sourcekit/card/**/*.ts",
+        "src/sourcekit/options/**/*.ts",
+        "src/sources/*/card/**/*.ts",
+        "src/sources/*/options/**/*.ts"
+      ],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(electron(/|$)|node:)",
+                "message": "Pages have no Node and no Electron: use the preload bridge."
+              },
+              {
+                "regex": "^\\.\\.?/(.*/)?(core|main|server|host|hostWindows)(/|$)",
+                "message": "Pages import src/shared only and talk to the main process over IPC."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+# Security and privacy
+
+What the Windows app protects, what each source sends and where. Security of the Docker variant: [docker.md](docker.md#security). How to report a vulnerability: [SECURITY.md](../SECURITY.md).
+
+- Renderers are sandboxed with context isolation and no Node integration; every HTML page has a strict Content Security Policy.
+- Every IPC channel validates its arguments with Zod and checks the sender (window and frame URL). Template pages can only report that they painted.
+- Permissions: only Web Serial for the main window. The website and template views deny everything; the template view also blocks all network requests and navigation.
+- The RSS feed addresses you add are re-validated in the main process (http/https only, no credentials in the address) and checked before they are saved. Feed servers see your IP address and the app's name (`Glimmer`) every 5 minutes,
+  and a feed address can carry a private token: addresses are kept in the app settings (not encrypted) and are never logged. Feed content is third-party data: it is stripped of markup in the main process, entities are never expanded beyond the standard ones, and the card writes it as text only.
+- The Discord bot token is only sent to `discord.com` (REST, in a header, redirects refused) and to Discord's gateway (in the login message), both over TLS. The bot sees what its permissions on your server allow;
+  with **View Channels** and **Read Message History** only, a leaked token can read that server but not write to it. Delete the token in the Developer Portal (**Reset Token**) if it leaks. Avatars are only loaded from `cdn.discordapp.com`.
+- The OpenRouter management key is only sent to `openrouter.ai` (in a header, redirects refused). A management key can read your usage and credits and manage keys of your account but cannot make model requests; use a read-only key with an expiry date if OpenRouter offers it, and delete it on openrouter.ai if it leaks.
+- The Pi-hole password is only sent to the address you entered (`POST /api/auth`, plain http on a LAN is the usual setup; redirects are refused). The session id is kept in memory only and ended when the card is left.
+  Use an app password so that the main password never has to be stored; it can be revoked in Pi-hole.
+- The Media Player listens to the media sessions of Windows in a worker thread and needs no network. The native library (prebuilt N-API binaries, MIT) runs with the rights of the app; it only reads what Windows shows on the volume overlay.
+  Cover images are checked by their first bytes (JPEG, PNG, GIF, WebP, BMP) and size-limited before they reach the card page.
+- Secrets live only in the main process, encrypted by the OS, and are never logged. Logs contain error kinds and HTTP statuses, never URLs, tokens, values or names.
+- The Unraid address you type is re-validated in the main process (http/https only, no credentials, origin only, fixed `/graphql` path), redirects are refused and the response size and time are limited.
+  **With a plain `http://` address the API key travels unencrypted over your network.** Use `https://` with a trusted certificate if the network is not fully yours; a read-only VIEWER key limits the damage of a leaked key.
+- The Weather source sends your coordinates, **rounded to 2 decimals (about 1 km)**, and your IP address to `api.open-meteo.com` with every refresh (every 30 minutes), and the **search term you type** (plus your IP address) to
+  `geocoding-api.open-meteo.com` whenever you press **Search**. There is no key and no account. The picked place is kept in the app settings on your PC, re-validated in the main process, and neither the search term nor the coordinates are ever logged.
+- The LibreHardwareMonitor host and port are re-validated in the main process (host name or IP only, no path or credentials, fixed `/data.json` path), redirects are refused and the response size and time are limited.
+  LHM's web server speaks plain `http` only: **a login to another PC travels unencrypted over your network**, and anyone in the network can read the sensor data of a server without login. Prefer `localhost`,
+  or put an HTTPS reverse proxy in front of LHM and enter its `https://` address.
+- The gallery is limited to the folder you confirmed; UNC paths are refused.
+- Dependencies: no runtime dependencies besides `zod` and `@coooookies/windows-smtc-monitor` (Media Player); `npm audit --omit=dev` runs in CI.
+
+## The update check
+
+The Windows app contacts only the services you set up as a content source, with **one exception that is on by default**: it asks GitHub whether there is a newer version.
+
+- **When:** about 30 seconds after the start, then once a day; after a check without an answer again after an hour. **Check now** in the settings asks at once.
+- **What is sent:** `GET https://api.github.com/repos/Osiriz/glimmer/releases/latest`. GitHub sees your IP address and the app's name (`Glimmer`), not your version, your settings or an identifier.
+- **What comes back:** only the version number is used. Nothing is downloaded or installed; the hint opens the release page in your browser when you click it.
+- **Turn it off:** settings (gear icon) › **Check for updates automatically**. Then the app only asks when you click **Check now**.
+
+The Docker variant has no update check.

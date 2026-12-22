@@ -1,0 +1,622 @@
+/* Weather forecast card, designed for the 320x480 smart screen (portrait). On a bigger panel the page is
+   enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the
+   extra height of the page and is handed to the hero, hourly and daily cards (radar takes what is left).
+   Static page: no animations and no transitions (every changed pixel costs
+   serial bandwidth). Fonts fall back to system fonts because the template
+   view has no network access. A dark glass design: the weather only tints the
+   backdrop (data-sky on #card sets the three gradient stops and two glows). */
+:root {
+  --font-body: "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --cyan: #7dd3fc;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0c1726;
+}
+
+body {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---- sky backdrop ---- */
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 75% 14%, var(--glow-a), transparent 48%),
+    radial-gradient(circle at 20% 78%, var(--glow-b), transparent 50%),
+    linear-gradient(180deg, var(--sky-a), var(--sky-b) 50%, var(--sky-c));
+}
+[data-sky="clear-day"] {
+  --sky-a: #1d4f9c;
+  --sky-b: #153a73;
+  --sky-c: #0d2548;
+  --glow-a: rgba(255, 196, 64, 0.3);
+  --glow-b: rgba(56, 189, 248, 0.18);
+}
+[data-sky="clear-night"] {
+  --sky-a: #1a1a52;
+  --sky-b: #121240;
+  --sky-c: #0a0a26;
+  --glow-a: rgba(129, 140, 248, 0.28);
+  --glow-b: rgba(99, 102, 241, 0.14);
+}
+[data-sky="partly-cloudy"] {
+  --sky-a: #1e4a85;
+  --sky-b: #163a68;
+  --sky-c: #0e2644;
+  --glow-a: rgba(125, 211, 252, 0.24);
+  --glow-b: rgba(253, 200, 80, 0.12);
+}
+[data-sky="overcast"] {
+  --sky-a: #2b3558;
+  --sky-b: #1f2945;
+  --sky-c: #141b30;
+  --glow-a: rgba(148, 163, 184, 0.22);
+  --glow-b: rgba(129, 140, 248, 0.12);
+}
+[data-sky="fog"] {
+  --sky-a: #2a4552;
+  --sky-b: #203541;
+  --sky-c: #15242d;
+  --glow-a: rgba(186, 230, 253, 0.2);
+  --glow-b: rgba(148, 200, 210, 0.12);
+}
+[data-sky="drizzle"] {
+  --sky-a: #172b47;
+  --sky-b: #112138;
+  --sky-c: #0b1524;
+  --glow-a: rgba(56, 189, 248, 0.16);
+  --glow-b: rgba(59, 130, 246, 0.1);
+}
+[data-sky="rain"] {
+  --sky-a: #12244a;
+  --sky-b: #0e1c3b;
+  --sky-c: #09132a;
+  --glow-a: rgba(59, 130, 246, 0.24);
+  --glow-b: rgba(56, 189, 248, 0.12);
+}
+[data-sky="freezing"] {
+  --sky-a: #12445a;
+  --sky-b: #0e3447;
+  --sky-c: #09222f;
+  --glow-a: rgba(103, 232, 249, 0.26);
+  --glow-b: rgba(125, 211, 252, 0.12);
+}
+[data-sky="snow"] {
+  --sky-a: #2a4474;
+  --sky-b: #203560;
+  --sky-c: #15233f;
+  --glow-a: rgba(224, 242, 254, 0.24);
+  --glow-b: rgba(147, 197, 253, 0.14);
+}
+[data-sky="thunderstorm"] {
+  --sky-a: #261a52;
+  --sky-b: #1b1340;
+  --sky-c: #110b2a;
+  --glow-a: rgba(167, 139, 250, 0.26);
+  --glow-b: rgba(251, 191, 36, 0.1);
+}
+
+/* ---- shared pieces ---- */
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.mono {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.sub {
+  font-size: 11px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+}
+.icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.icon-pin {
+  width: 14px;
+  height: 14px;
+}
+.icon-drop {
+  width: 16px;
+  height: 16px;
+}
+.icon-check {
+  width: 20px;
+  height: 20px;
+}
+.icon-sun {
+  width: 18px;
+  height: 18px;
+}
+.icon-hero {
+  width: 40px;
+  height: 40px;
+}
+.icon-hour {
+  width: 28px;
+  height: 28px;
+}
+.icon-day {
+  width: 24px;
+  height: 24px;
+}
+
+.panel {
+  min-height: 0;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.place {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.title {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- status / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: block;
+  margin: 0 auto 16px;
+}
+.message-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* ---- forecast card (portrait): hero, hourly and daily take their natural height, the rain panel the rest ---- */
+.forecast {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hero,
+.hourly,
+.daily {
+  flex: none;
+}
+.radar {
+  flex: 1;
+  padding: 8px 12px;
+  justify-content: space-between;
+}
+
+/* hero */
+.badges {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gust {
+  font-weight: 500;
+  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.1);
+  border: var(--hair, 1px) solid rgba(252, 211, 77, 0.2);
+}
+.status {
+  font-weight: 600;
+  color: #6ee7b7;
+  background: rgba(52, 211, 153, 0.1);
+  border: var(--hair, 1px) solid rgba(52, 211, 153, 0.2);
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+}
+.status[data-stale="true"] {
+  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(252, 211, 77, 0.2);
+}
+.status[data-stale="true"] .dot {
+  background: #fbbf24;
+}
+.hero-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.now {
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.temp {
+  font-size: 52px;
+  line-height: 40px;
+  font-weight: 300;
+  white-space: nowrap;
+}
+.now-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.label {
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.feels {
+  font-size: 12px;
+  line-height: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+}
+.sun {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: var(--hair, 1px) solid rgba(255, 255, 255, 0.1);
+}
+.sun-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sun-time {
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+/* hourly */
+.hourly {
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.hour {
+  padding: 8px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: var(--hair, 1px) solid transparent;
+  border-radius: 12px;
+}
+.hour:first-child {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+.time {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.hour:first-child .time {
+  font-weight: 600;
+  color: #ffffff;
+}
+.prob {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.65);
+}
+.prob[data-rain="true"] {
+  color: var(--cyan);
+}
+.hour-temp {
+  font-size: 16px;
+  line-height: 16px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.95);
+}
+.hour:first-child .hour-temp {
+  color: #ffffff;
+}
+
+/* rain radar */
+.graph {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bars {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: 1fr;
+  align-items: end;
+  gap: 6px;
+}
+.bar {
+  height: 14%;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.bar[data-rain="true"] {
+  background: linear-gradient(to top, rgba(14, 165, 233, 0.8), #7dd3fc);
+}
+.bar[data-peak="true"] {
+  background: linear-gradient(to top, #0ea5e9, #67e8f9);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.dry {
+  flex: 1;
+  min-height: 0;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* daily outlook */
+.daily {
+  padding: 8px 12px;
+  font-size: 15px;
+}
+.day {
+  display: grid;
+  grid-template-columns: 62px 1fr 48px 100px;
+  align-items: center;
+  gap: 4px;
+  line-height: 24px;
+}
+.day-name {
+  color: rgba(255, 255, 255, 0.85);
+}
+.day:first-of-type .day-name {
+  font-weight: 600;
+  color: #ffffff;
+}
+.day .icon {
+  justify-self: center;
+}
+.day .prob {
+  text-align: right;
+  font-size: 13px;
+}
+.day-range {
+  text-align: right;
+  color: rgba(255, 255, 255, 0.95);
+}
+.day:first-of-type .day-range {
+  font-weight: 600;
+  color: #ffffff;
+}
+.sep {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* ---- portrait: larger hero and hourly strip (the rain panel takes the rest, so it gets lower) ---- */
+@media (orientation: portrait) {
+  .hero {
+    padding: calc(8px + var(--extra, 0px) * 0.1) 14px;
+    gap: 6px;
+  }
+  .hero .title {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .hero .pill {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .temp {
+    font-size: 62px;
+    line-height: 48px;
+  }
+  .temp[data-long="true"] {
+    font-size: 54px;
+  }
+  .now-text {
+    gap: 1px;
+  }
+  .label {
+    font-size: 18px;
+    line-height: 23px;
+  }
+  .feels {
+    font-size: 14px;
+    line-height: 14px;
+  }
+  .icon-hero {
+    width: 48px;
+    height: 48px;
+  }
+  .sun {
+    padding-top: 6px;
+  }
+  .sun .sub,
+  .sun-time {
+    font-size: 14px;
+  }
+  .icon-sun {
+    width: 20px;
+    height: 20px;
+  }
+  .hourly {
+    padding: 4px;
+  }
+  .hour {
+    padding: calc(8px + var(--extra, 0px) * 0.125) 2px;
+    gap: 4px;
+  }
+  .time,
+  .hourly .prob {
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .hour-temp {
+    font-size: 19px;
+    line-height: 20px;
+  }
+  .icon-hour {
+    width: 30px;
+    height: 30px;
+  }
+  /* small labels of the rain and daily panels */
+  .radar .title {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .sub {
+    font-size: 13px;
+  }
+  .axis {
+    font-size: 13px;
+    line-height: 13px;
+  }
+  .day .prob {
+    font-size: 14px;
+  }
+  .daily {
+    padding: calc(8px + var(--extra, 0px) * 0.1) 12px;
+  }
+}
+
+/* ---- landscape (480x320): hero and hourly strip full width, rain radar and daily outlook side by side ---- */
+@media (orientation: landscape) {
+  .forecast {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 3px;
+  }
+  .hero,
+  .hourly {
+    grid-column: 1 / span 2;
+  }
+  .hero {
+    padding: 4px 12px;
+    gap: 4px;
+  }
+  .hero-body {
+    align-items: center;
+  }
+  .temp {
+    font-size: 44px;
+    line-height: 36px;
+  }
+  .icon-hero {
+    width: 34px;
+    height: 34px;
+  }
+  .sun {
+    padding-top: 4px;
+  }
+  .hourly {
+    padding: 3px;
+  }
+  .hour {
+    padding: 4px 2px;
+    gap: 2px;
+  }
+  .icon-hour {
+    width: 22px;
+    height: 22px;
+  }
+  .radar {
+    padding: 5px 12px;
+  }
+  .daily {
+    padding: 4px 12px;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .daily {
+    font-size: 14px;
+  }
+  .day {
+    grid-template-columns: 42px 1fr 40px 94px;
+    line-height: 20px;
+  }
+  .icon-day {
+    width: 20px;
+    height: 20px;
+  }
+}

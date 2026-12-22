@@ -1,0 +1,372 @@
+/**
+ * The connection to the panel over its whole life: open, reset, init,
+ * run until the link is lost, wait and come back, and on stop let the running transfer finish, turn the screen off
+ * and close the port.
+ *
+ * It is built from the same shared rules as the exe's renderer: `runInitSequence` (reset, close, wait 5 s,
+ * reopen, then screen on, brightness, orientation twice), `shouldResetOnConnect` (after a loss one reset per loss
+ * episode, never a reset loop) and `nextReconnectDelayMs` (1 s to 15 s with jitter). The server adds the reset at
+ * start (`RESET_ON_STARTUP`, like the Python original) and the check whether the panel obeyed the reset: a
+ * working panel leaves the bus for about 2 s, a hung one stays. A hung panel is reported and the engine
+ * runs on; the next loss (the user unplugs it) brings a new reset.
+ */
+
+import { runInitSequence } from "../../../src/shared/display/initSequence";
+import { LcdCommRevA } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize, Orientation, SerialWriter } from "../../../src/shared/display/lcdRevA";
+import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
+import { shouldResetOnConnect } from "../../../src/shared/display/connectionLogic";
+import { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import { DeviceMissingError, NotASerialPortError, PortLockedError } from "../display/serialErrorMap";
+
+/** A transport to the panel that can be closed (NodeSerialLink, or the simulated display). */
+export interface DisplayLink extends SerialWriter {
+  drain(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Where the connection stands. */
+export type DisplayState =
+  /** Opening, resetting or initialising. */
+  | "connecting"
+  /** Frames go out. */
+  | "connected"
+  /** Connected, but the panel ignored the reset: it shows nothing until it is unplugged briefly. */
+  | "notResponding"
+  /** The device is not there (unplugged, not mapped, wrong path); retrying. */
+  | "missing"
+  /** Another process holds the port; retrying. */
+  | "locked"
+  /** The path is no serial device; retrying. */
+  | "notASerialPort"
+  /** Any other failure; retrying. */
+  | "error"
+  /** Stopped for good (shutdown). */
+  | "stopped";
+
+/** What the panel gets during the init sequence. */
+export interface DisplaySettings {
+  /** Already clamped to `BRIGHTNESS_MAX`. */
+  readonly brightness: number;
+  readonly orientation: Orientation;
+}
+
+/** What the lifecycle needs from the server. */
+export interface LifecycleDeps {
+  /** Open the transport; `onLost` is called once when it fails on its own. */
+  readonly openLink: (onLost: (error: FatalSerialError) => void) => Promise<DisplayLink>;
+  /** The panel in portrait. */
+  readonly size: DisplaySize;
+  /** The settings at the moment of the init (read anew for every connection). */
+  readonly settings: () => DisplaySettings;
+  /** Reset the panel at the first connection (`RESET_ON_STARTUP`). */
+  readonly resetOnStartup: boolean;
+  /**
+   * Watch whether the panel leaves the bus after a reset: resolves true as soon as it is gone, false when it
+   * stayed for the whole check. Absent where there is no bus to watch (the simulated display).
+   */
+  readonly watchReset?: () => Promise<boolean>;
+  /** A connection is ready: frames may go out through `lcd`, `frame` is the size in its orientation. */
+  readonly onConnected: (lcd: LcdCommRevA, frame: DisplaySize) => void;
+  /** The connection ended (loss or stop): stop sending. */
+  readonly onDisconnected: () => void;
+  /** The state changed. */
+  readonly onState?: (state: DisplayState) => void;
+  readonly log: { info(message: string): void; warn(message: string): void; debug(message: string): void };
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly random?: () => number;
+}
+
+/** How long a reopen after the reset keeps trying while the panel re-enumerates. */
+const REOPEN_ATTEMPTS = 10;
+const REOPEN_INTERVAL_MS = 500;
+/** Pauses of the init sequence and of `screenOff` before the port closes. */
+const SCREEN_OFF_WAIT_MS = 50;
+
+/**
+ * The state that belongs to a connection error.
+ * @param error the error
+ * @returns the state
+ */
+export function stateOfError(error: unknown): DisplayState {
+  if (error instanceof DeviceMissingError) return "missing";
+  if (error instanceof PortLockedError) return "locked";
+  if (error instanceof NotASerialPortError) return "notASerialPort";
+  return "error";
+}
+
+/** Thrown inside the run loop when a stop interrupted it. */
+class Stopped extends Error {}
+
+/** The connection to one panel. */
+export class ConnectionLifecycle {
+  private readonly deps: LifecycleDeps;
+  private readonly sleepFn: (ms: number) => Promise<void>;
+  private state: DisplayState = "connecting";
+  private link: DisplayLink | null = null;
+  private lcd: LcdCommRevA | null = null;
+  private stopped = false;
+  private running: Promise<void> | null = null;
+  private wakeUp: (() => void) | null = null;
+  private loss: ((error: FatalSerialError) => void) | null = null;
+  /** A loss the link reported while nobody waited for one yet (during the init). */
+  private pendingLoss: FatalSerialError | null = null;
+  private reconnectAttempts = 0;
+  private resetDoneThisEpisode = false;
+  private firstEpisode = true;
+  /** The connection is closed on purpose to apply new settings: no reset, no warning (see {@link reconfigure}). */
+  private reconfiguring = false;
+
+  /** @param deps the transport, panel, settings and callbacks */
+  constructor(deps: LifecycleDeps) {
+    this.deps = deps;
+    this.sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /** @returns where the connection stands */
+  get current(): DisplayState {
+    return this.state;
+  }
+
+  /** Start connecting (and keep the connection up until `stop()`). */
+  start(): void {
+    this.running ??= this.run();
+  }
+
+  /**
+   * Report that the connection broke (a fatal error of the send loop); the lifecycle closes it and comes back.
+   * @param error what broke it
+   */
+  lost(error: FatalSerialError): void {
+    this.loss?.(error);
+  }
+
+  /**
+   * Send a new brightness through the connection that is up; nothing happens while there is none (the next
+   * connection reads the settings anyway).
+   * @param level the brightness in percent (the caller has capped it)
+   * @returns resolves once the command is queued
+   */
+  async setBrightness(level: number): Promise<void> {
+    if (this.state === "connected") await this.lcd?.setBrightness(level);
+  }
+
+  /**
+   * Apply new settings that need a new connection (the orientation changes the size of every frame): the
+   * connection that is up is closed and opened again at once, without the panel reset a real loss would get.
+   * @returns false while no connection is up (the next connection reads the settings anyway)
+   */
+  reconfigure(): boolean {
+    if (this.loss === null || this.stopped) return false;
+    this.reconfiguring = true;
+    this.loss(new FatalSerialError(new Error("The settings changed.")));
+    return true;
+  }
+
+  /**
+   * Stop for good: let the running transfer finish, turn the screen off, close the port.
+   * @param finishTransfers resolves once the running transfer is done (the engine's pipeline)
+   */
+  async stop(finishTransfers: () => Promise<void> = async () => undefined): Promise<void> {
+    if (this.stopped) {
+      await this.running;
+      return;
+    }
+    this.stopped = true;
+    this.wakeUp?.();
+    this.loss?.(new FatalSerialError(new Error("Stopping.")));
+    await this.running;
+    if (this.lcd && this.link) {
+      try {
+        await finishTransfers();
+        await this.lcd.screenOff();
+        await this.sleepFn(SCREEN_OFF_WAIT_MS);
+        this.deps.log.info("Display: screen turned off.");
+        this.deps.onDisconnected();
+      } catch (error) {
+        this.deps.log.warn(`Display: could not turn the screen off (${describe(error)}).`);
+      }
+    }
+    await this.closeLink();
+    this.setState("stopped");
+  }
+
+  /** The loop: connect, run until the loss, wait, again. */
+  private async run(): Promise<void> {
+    while (!this.stopped) {
+      try {
+        await this.connect();
+        this.reconnectAttempts = 0;
+        this.resetDoneThisEpisode = false;
+        this.firstEpisode = false;
+        const error = await this.untilLost();
+        if (this.stopped) return;
+        this.deps.onDisconnected();
+        if (this.reconfiguring) this.deps.log.info("Display: reconnecting to apply the settings.");
+        else this.deps.log.warn(`Display: connection lost (${describe(error)}).`);
+        await this.closeLink();
+        this.lcd = null;
+        // An error state stays until the next success, so a retry in the same state is not logged again.
+        this.setState("connecting");
+      } catch (error) {
+        if (this.stopped || error instanceof Stopped) return;
+        await this.closeLink();
+        this.lcd = null;
+        this.setState(stateOfError(error), error);
+        // A stop during the wait ends it with `Stopped`; the loop condition then ends the run.
+        await this.interruptibleSleep(nextReconnectDelayMs(this.reconnectAttempts, this.deps.random)).catch(
+          () => undefined,
+        );
+      }
+      this.reconnectAttempts++;
+    }
+  }
+
+  /** Open, reset when due, run the init sequence and hand the connection to the engine. */
+  private async connect(): Promise<void> {
+    const reset = this.firstEpisode
+      ? this.deps.resetOnStartup && !this.resetDoneThisEpisode
+      : !this.reconfiguring && shouldResetOnConnect(this.reconnectAttempts, this.resetDoneThisEpisode);
+    this.reconfiguring = false;
+    let lcd = await this.open();
+    const watch: { obeyed: Promise<boolean> | null } = { obeyed: null };
+    if (reset) {
+      this.resetDoneThisEpisode = true;
+      this.deps.log.info("Display: resetting the panel.");
+    }
+    const settings = this.deps.settings();
+    lcd = await runInitSequence(
+      lcd,
+      { resetFirst: reset, brightness: settings.brightness },
+      {
+        closeSession: async () => {
+          await this.closeLink();
+          watch.obeyed = this.deps.watchReset?.() ?? null;
+        },
+        reopenSession: () => this.reopen(),
+        applyOrientation: () => this.applyOrientation(settings.orientation),
+        sleep: (ms) => this.interruptibleSleep(ms),
+        log: (message) => this.deps.log.debug(message),
+      },
+    );
+    this.lcd = lcd;
+    // The check may take seconds; a stop must not wait for it.
+    const responding = watch.obeyed === null ? true : await this.interruptible(watch.obeyed);
+    this.setState(responding ? "connected" : "notResponding");
+    this.deps.onConnected(lcd, { width: lcd.getWidth(), height: lcd.getHeight() });
+  }
+
+  /**
+   * Open the transport and wrap it into the protocol class (drained writes, D26).
+   * @returns the driver
+   */
+  private async open(): Promise<LcdCommRevA> {
+    const link = await this.deps.openLink((error) => {
+      if (this.loss) this.loss(error);
+      else this.pendingLoss ??= error;
+    });
+    this.link = link;
+    const lcd = new LcdCommRevA(link, this.deps.size.width, this.deps.size.height);
+    lcd.setDrainWrites(true);
+    await lcd.initSize();
+    this.lcd = lcd;
+    return lcd;
+  }
+
+  /**
+   * Open again after the reset; the panel may still be re-enumerating, so a missing device is retried briefly.
+   * @returns the driver on the new link
+   */
+  private async reopen(): Promise<LcdCommRevA> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.open();
+      } catch (error) {
+        if (!(error instanceof DeviceMissingError) || attempt >= REOPEN_ATTEMPTS) throw error;
+        await this.interruptibleSleep(REOPEN_INTERVAL_MS);
+      }
+    }
+  }
+
+  /**
+   * Send the orientation through the current driver.
+   * @param orientation the orientation of the settings
+   */
+  private async applyOrientation(orientation: Orientation): Promise<void> {
+    await this.lcd?.setOrientation(orientation);
+  }
+
+  /** @returns the error of the loss, once `lost()` or the link reported it */
+  private untilLost(): Promise<FatalSerialError> {
+    const pending = this.pendingLoss;
+    this.pendingLoss = null;
+    if (pending) return Promise.resolve(pending);
+    return new Promise((resolve) => {
+      this.loss = (error) => {
+        this.loss = null;
+        resolve(error);
+      };
+    });
+  }
+
+  /** Close the transport, if one is open. */
+  private async closeLink(): Promise<void> {
+    const link = this.link;
+    this.link = null;
+    this.loss = null;
+    this.pendingLoss = null;
+    await link?.close();
+  }
+
+  /**
+   * Wait, unless a stop comes first.
+   * @param ms how long
+   * @returns resolves after the wait
+   */
+  private interruptibleSleep(ms: number): Promise<void> {
+    return this.interruptible(this.sleepFn(ms));
+  }
+
+  /**
+   * Wait for a promise, unless a stop comes first (then it throws `Stopped`).
+   * @param promise what to wait for
+   * @returns its value
+   */
+  private async interruptible<T>(promise: Promise<T>): Promise<T> {
+    if (this.stopped) throw new Stopped();
+    const woken = new Promise<null>((resolve) => (this.wakeUp = () => resolve(null)));
+    const result = await Promise.race([promise.then((value) => ({ value })), woken]);
+    this.wakeUp = null;
+    if (result === null || this.stopped) throw new Stopped();
+    return result.value;
+  }
+
+  /**
+   * Change the state; a change is logged once (a retry in the same state is not).
+   * @param state the new state
+   * @param error what caused it
+   */
+  private setState(state: DisplayState, error?: unknown): void {
+    if (state === this.state) return;
+    this.state = state;
+    if (state === "notResponding") {
+      this.deps.log.warn(
+        "Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.",
+      );
+    } else if (error !== undefined) {
+      this.deps.log.warn(`Display: ${state} (${describe(error)}); retrying.`);
+    } else if (state === "connected") {
+      this.deps.log.info("Display: connected.");
+    }
+    this.deps.onState?.(state);
+  }
+}
+
+/**
+ * A short description of an error for the log: its kind and message.
+ * @param error the error
+ * @returns the text
+ */
+function describe(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}

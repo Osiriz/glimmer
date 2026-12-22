@@ -1,0 +1,299 @@
+/**
+ * The cards of the picture tests: one made-up example per card page, with every part of the page filled, and a message
+ * card. Each is typed by the schema of its source, so a changed card has to be changed here as well.
+ */
+
+import * as lhmData from "../../src/sources/lhm/fixtures/lhm-data.json";
+import { LhmHistoryLog } from "../../src/sources/lhm/host/history";
+import {
+  buildLhmStatus,
+  LHM_DEFAULT_LAYOUT,
+  LHM_DEFAULT_STYLE,
+  parseLhmTree,
+} from "../../src/sources/lhm/model";
+import type { LhmCard, LhmCardId } from "../../src/sources/lhm/model";
+import { CLOCK_DEFAULT_STYLE } from "../../src/sources/clock/model";
+import type { ClockCard } from "../../src/sources/clock/model";
+import type { DiscordCard } from "../../src/sources/discord/model";
+import type { OpenrouterCard } from "../../src/sources/openrouter/model";
+import type { PiholeCard } from "../../src/sources/pihole/model";
+import { RSS_DEFAULT_STYLE } from "../../src/sources/rss/model";
+import type { RssCard } from "../../src/sources/rss/model";
+import type { TemplateMode } from "../../src/shared/settings";
+import { messageCard } from "../../src/sourcekit/messageCard";
+import type { SteamCard } from "../../src/sources/steam/model";
+import type { UnraidCard } from "../../src/sources/unraid/model";
+import type { WeatherCard } from "../../src/sources/weather/model";
+import { encodePng } from "../src/render/pngFrame";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The time on every page: 17 June 2026, 12:34:50 UTC (14:34:50 in Berlin). */
+export const NOW = Date.UTC(2026, 5, 17, 12, 34, 50);
+/** The time zone and the language of the pages. */
+export const TIME_ZONE = "Europe/Berlin";
+export const LOCALE = "en-US";
+
+/** A picture to compare: the page of a source with a card. */
+export interface CardExample {
+  /** The name of the reference pictures. */
+  readonly name: string;
+  readonly mode: TemplateMode;
+  readonly card: unknown;
+}
+
+/**
+ * A picture with a soft gradient, in place of a photo.
+ * @param width the width
+ * @param height the height
+ * @param blue the blue of the picture, to tell two apart
+ * @returns the picture as a data URL
+ */
+function photo(width: number, height: number, blue: number): string {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const x = i % width;
+    data.set([(x * 255) / width, (Math.floor(i / width) * 255) / height, blue, 255], i * 4);
+  }
+  return `data:image/png;base64,${encodePng({ data, width, height }).toString("base64")}`;
+}
+
+const clock = (minimal: boolean): ClockCard => ({ style: CLOCK_DEFAULT_STYLE, minimal });
+
+/**
+ * The hardware card from the recorded sensors.
+ * @param layout the cards on it
+ * @param polls how many polls the graph holds
+ * @returns the card
+ */
+function lhm(layout: LhmCardId[], polls: number): LhmCard {
+  const tree = parseLhmTree(lhmData);
+  if (tree === null) throw new Error("The recorded sensors cannot be read.");
+  const status = buildLhmStatus(tree, false, layout);
+  const history = new LhmHistoryLog();
+  for (let i = 0; i < polls; i++) {
+    const wave = Math.round(50 + 35 * Math.sin(i / 7));
+    history.record({
+      ...status,
+      cpu: status.cpu && { ...status.cpu, percent: wave, tempC: 40 + Math.round(wave / 4) },
+    });
+  }
+  return { style: LHM_DEFAULT_STYLE, layout, body: history.attach(status, layout) };
+}
+
+const steam: SteamCard = {
+  kind: "profile",
+  name: "Example Player",
+  state: 1,
+  currentGame: "Example Quest",
+  avatar: photo(184, 184, 200),
+  level: 42,
+  xpInto: 350,
+  xpSpan: 500,
+  gamesOwned: 1234,
+  minutesLast2Weeks: 1290,
+  favorite: { name: "Example Quest", minutes: 74_000, cover: photo(300, 450, 90) },
+  friendsTotal: 87,
+  friendsOnline: 5,
+  friends: ["Ada", "Grace", "Linus", "Margaret", "A very long name that has to be cut"].map((name, i) => ({
+    name,
+    state: i === 2 ? 3 : 1,
+    game: i % 2 === 0 ? "Example Quest" : null,
+    avatar: photo(64, 64, i * 60),
+  })),
+};
+
+const TODAY = Math.floor(NOW / DAY) * DAY;
+
+const openrouter: OpenrouterCard = {
+  kind: "usage",
+  stale: false,
+  monthMs: Date.UTC(2026, 5, 1),
+  cost: 23.4567,
+  today: 1.25,
+  budget: 50,
+  balance: 76.54,
+  requests: 4321,
+  tokensIn: 12_345_678,
+  tokensOut: 987_654,
+  days: [0.4, 2.1, 0, 3.75, 1.6, 0.9, 1.25].map((cost, i) => ({ dayMs: TODAY - (6 - i) * DAY, cost })),
+  models: [
+    { model: "example/large-model", tokens: 9_000_000, cost: 15.2 },
+    { model: "example/small-model", tokens: 3_000_000, cost: 5.1 },
+    { model: "sample/a-model-with-a-rather-long-name", tokens: 900_000, cost: 2.4 },
+    { model: "sample/tiny", tokens: 400_000, cost: 0.7567 },
+  ],
+};
+
+const TB = 1e12;
+
+const unraid: UnraidCard = {
+  kind: "status",
+  stale: false,
+  hostname: "tower",
+  version: "7.2.0",
+  health: "ok",
+  parityProgress: null,
+  cpu: { percent: 37, threads: 16, tempC: 52 },
+  ram: { percent: 61, usedBytes: 19.5e9, totalBytes: 32e9 },
+  array: { percent: 73, usedBytes: 17.5 * TB, totalBytes: 24 * TB, disks: 4, avgTempC: 34 },
+  cache: { percent: 28, usedBytes: 0.28 * TB, totalBytes: TB, label: "cache" },
+  docker: { running: 14, total: 17 },
+  vms: { running: 1, total: 3 },
+  bootTimeMs: NOW - 12 * DAY - 5 * HOUR,
+};
+
+/** The local time of Berlin read as if it were UTC, as the weather card carries its times. */
+const WALL = NOW + 2 * HOUR;
+const WALL_HOUR = Math.floor(WALL / HOUR) * HOUR;
+const WALL_DAY = Math.floor(WALL / DAY) * DAY;
+
+const weather: WeatherCard = {
+  kind: "forecast",
+  stale: false,
+  label: "Berlin",
+  utcOffsetSeconds: 7200,
+  current: {
+    tempC: 21,
+    feelsC: 20,
+    code: 61,
+    isDay: true,
+    gustKmh: 38,
+    sunriseMs: WALL_DAY + 4 * HOUR + 43 * MINUTE,
+    sunsetMs: WALL_DAY + 21 * HOUR + 31 * MINUTE,
+  },
+  hourly: Array.from({ length: 24 }, (_, i) => ({
+    wallMs: WALL_HOUR + i * HOUR,
+    tempC: 21 - Math.round(i / 3),
+    code: [61, 3, 95, 2, 0][Math.floor(i / 3) % 5]!,
+    isDay: i < 7,
+    probPct: (i * 13) % 100,
+  })),
+  minutely: Array.from({ length: 12 }, (_, i) => ({
+    wallMs: WALL_HOUR + 45 * MINUTE + i * 15 * MINUTE,
+    mm: [0.2, 0.6, 1.4, 2.1, 1.2, 0.5, 0.1, 0][i] ?? 0,
+  })),
+  daily: [61, 3, 0, 71].map((code, i) => ({
+    wallMs: WALL_DAY + i * DAY,
+    code,
+    minC: 12 + i,
+    maxC: 22 + i,
+    probPct: 80 - i * 25,
+  })),
+};
+
+const rss: RssCard = {
+  style: RSS_DEFAULT_STYLE,
+  pageSeconds: 30,
+  body: {
+    kind: "feed",
+    feeds: 2,
+    stale: false,
+    entries: Array.from({ length: 5 }, (_, i) => ({
+      feed: i % 2 === 0 ? "Example News" : "Sample Blog",
+      title: `Headline number ${i + 1} that is long enough to need a second line on the card`,
+      text: "A short summary of the entry with umlauts (äöüß) and enough words to be cut off at the end of its box.",
+      published: NOW - i * 3 * HOUR,
+    })),
+  },
+};
+
+const discord: DiscordCard = {
+  kind: "server",
+  name: "Example Server",
+  icon: photo(64, 64, 220),
+  online: 12,
+  total: 48,
+  voice: [
+    {
+      name: "Lounge",
+      count: 2,
+      members: [
+        { name: "Ada", avatar: photo(64, 64, 30), muted: true, deafened: false, live: false, video: false },
+        { name: "Grace", avatar: "", muted: false, deafened: false, live: true, video: true },
+      ],
+    },
+  ],
+  channel: {
+    name: "general",
+    message: { author: "Linus", avatar: "", text: "Does the new build work for you?", at: NOW - 7 * MINUTE },
+  },
+  people: [
+    {
+      name: "Ada",
+      avatar: photo(64, 64, 30),
+      status: "online",
+      voice: true,
+      activity: { kind: "playing", name: "Example Quest", detail: null, since: NOW - 95 * MINUTE },
+    },
+    {
+      name: "Margaret",
+      avatar: "",
+      status: "idle",
+      voice: false,
+      activity: { kind: "listening", name: "Spotify", detail: "Example Song", since: null },
+    },
+    { name: "Linus", avatar: "", status: "dnd", voice: false, activity: null },
+  ],
+  stale: false,
+};
+
+const pihole: PiholeCard = {
+  kind: "status",
+  stale: false,
+  blocking: "enabled",
+  disabledMinutes: null,
+  total: 48_213,
+  blocked: 9_874,
+  percentBlocked: 20.5,
+  uniqueDomains: 3_120,
+  cachedPercent: 41.2,
+  queriesPerSecond: 0.6,
+  activeClients: 17,
+  domainsOnLists: 1_234_567,
+  gravityAgeDays: 3,
+  upstreamMs: 18,
+  graph: {
+    startMs: NOW - DAY,
+    endMs: NOW,
+    total: Array.from({ length: 144 }, (_, i) => Math.round(300 + 220 * Math.sin(i / 14))),
+    blocked: Array.from({ length: 144 }, (_, i) => Math.round(70 + 50 * Math.sin(i / 14))),
+  },
+  topBlocked: [
+    { label: "ads.example.com", count: 2_310 },
+    { label: "tracker.example.net", count: 1_204 },
+    { label: "a-very-long-subdomain.metrics.example.org", count: 640 },
+  ],
+  topPermitted: [
+    { label: "example.com", count: 4_120 },
+    { label: "cdn.example.net", count: 2_004 },
+    { label: "api.example.org", count: 911 },
+  ],
+  topClients: [
+    { label: "laptop.lan", count: 20_111 },
+    { label: "phone.lan", count: 12_004 },
+    { label: "192.0.2.17", count: 3_300 },
+  ],
+};
+
+/** Every picture. */
+export const CARD_EXAMPLES: readonly CardExample[] = [
+  { name: "clock", mode: "clock", card: clock(false) },
+  { name: "clock-minimal", mode: "clock", card: clock(true) },
+  { name: "lhm", mode: "lhm", card: lhm([...LHM_DEFAULT_LAYOUT], 0) },
+  { name: "lhm-graph", mode: "lhm", card: lhm(["cpu"], 75) },
+  { name: "steam", mode: "steam", card: steam },
+  { name: "openrouter", mode: "openrouter", card: openrouter },
+  { name: "unraid", mode: "unraid", card: unraid },
+  {
+    name: "unraid-message",
+    mode: "unraid",
+    card: messageCard("offline", "No connection", "Check the network. Retrying automatically."),
+  },
+  { name: "weather", mode: "weather", card: weather },
+  { name: "rss", mode: "rss", card: rss },
+  { name: "discord", mode: "discord", card: discord },
+  { name: "pihole", mode: "pihole", card: pihole },
+];

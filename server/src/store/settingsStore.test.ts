@@ -1,0 +1,234 @@
+import { describe, expect, it, vi } from "vitest";
+import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import { loadSettings } from "./settingsFile";
+import { SETTINGS_SCHEMA_VERSION, SettingsStore } from "./settingsStore";
+import type { SettingsWriteFs } from "./settingsStore";
+
+const layout = { settingsFile: "/data/settings.json", settingsBackupFile: "/data/settings.json.bak" };
+
+/**
+ * An in-memory file system that records the order of its calls.
+ * @param failOn the call that fails ("open", "write", "sync", "rename"), if any
+ * @returns the files, the calls and the file system
+ */
+function memoryFs(failOn?: string) {
+  const files = new Map<string, string>();
+  const calls: string[] = [];
+  const flags: string[] = [];
+  const fs: SettingsWriteFs = {
+    open: async (file, openFlags, mode) => {
+      flags.push(openFlags);
+      calls.push(`open ${file} ${mode.toString(8)}`);
+      if (failOn === "open") throw new Error("EACCES");
+      let content = "";
+      return {
+        writeFile: async (data) => {
+          if (failOn === "write") throw new Error("ENOSPC");
+          content = data;
+        },
+        sync: async () => {
+          calls.push("sync");
+          if (failOn === "sync") throw new Error("EIO");
+        },
+        close: async () => {
+          calls.push("close");
+          files.set(file, content);
+        },
+      };
+    },
+    copyFile: async (from, to) => {
+      calls.push(`copy ${from}`);
+      const content = files.get(from);
+      if (content === undefined) throw new Error("ENOENT");
+      files.set(to, content);
+    },
+    rename: async (from, to) => {
+      calls.push(`rename ${to}`);
+      if (failOn === "rename") throw new Error("EXDEV");
+      files.set(to, files.get(from) ?? "");
+      files.delete(from);
+    },
+  };
+  return { files, calls, flags, fs };
+}
+
+/**
+ * A store over a memory file system.
+ * @param failOn the call that fails
+ * @returns the store and its parts
+ */
+function setup(failOn?: string) {
+  const memory = memoryFs(failOn);
+  const log = { warn: vi.fn() };
+  const store = new SettingsStore({
+    initial: DEFAULT_SETTINGS,
+    layout,
+    fs: memory.fs,
+    log,
+    now: () => SERVER_NOW,
+  });
+  return { store, log, ...memory };
+}
+
+/** The time on the server's clock in these tests. */
+const SERVER_NOW = 1_800_000_000_000;
+
+describe("SettingsStore", () => {
+  it("writes a change atomically: flushed temporary file, backup of the old one, then the rename", async () => {
+    const { store, files, calls } = setup();
+    await store.update({ orientation: "landscape" });
+    const order = calls.map((call) => call.split(" ")[0]);
+    expect(order).toEqual(["open", "sync", "close", "copy", "rename"]);
+    expect(calls[0]).toBe(`open ${layout.settingsFile}.tmp 600`);
+    expect(files.has(`${layout.settingsFile}.tmp`)).toBe(false);
+    const written = JSON.parse(files.get(layout.settingsFile) ?? "{}") as Record<string, unknown>;
+    expect(written.orientation).toBe("landscape");
+    expect(written.schemaVersion).toBe(SETTINGS_SCHEMA_VERSION);
+  });
+
+  it("opens the temporary file for writing (truncating a leftover of a crashed write)", async () => {
+    const { store, flags } = setup();
+    await store.update({ orientation: "landscape" });
+    expect(flags).toEqual(["w"]);
+  });
+
+  it("keeps the previous file as the backup on the next write", async () => {
+    const { store, files } = setup();
+    await store.update({ orientation: "landscape" });
+    await store.update({ orientation: "reverse_portrait" });
+    expect(JSON.parse(files.get(layout.settingsBackupFile) ?? "{}")).toMatchObject({
+      orientation: "landscape",
+    });
+  });
+
+  it("writes a file the loader reads back", async () => {
+    const { store, files } = setup();
+    await store.update({ brightness: 33, steamId: "76561198000000000" });
+    const loaded = await loadSettings({
+      layout,
+      fs: { readFile: async (file) => files.get(file) ?? "" },
+      log: { info: vi.fn(), warn: vi.fn() },
+    });
+    expect(loaded).toEqual(store.get());
+  });
+
+  it("returns the settings and which fields changed", async () => {
+    const { store } = setup();
+    const result = await store.update({ orientation: "landscape", brightness: DEFAULT_SETTINGS.brightness });
+    expect(result).toMatchObject({ ok: true, changed: ["orientation"] });
+    expect(store.get().orientation).toBe("landscape");
+  });
+
+  it("writes nothing and tells nobody when nothing changed", async () => {
+    const { store, calls } = setup();
+    expect(await store.update({})).toMatchObject({ ok: true, changed: [] });
+    expect(await store.update({ orientation: DEFAULT_SETTINGS.orientation })).toMatchObject({ ok: true });
+    expect(calls).toEqual([]);
+  });
+
+  it("stamps the start of the colour cycle with the server's clock, whatever the client sent", async () => {
+    const { store, files } = setup();
+    // A browser whose clock is a day behind, and one that is a day ahead.
+    for (const sent of [SERVER_NOW - 86_400_000, SERVER_NOW + 86_400_000]) {
+      await store.update({ appColorCycleSince: null });
+      expect(await store.update({ appColorCycleSince: sent })).toMatchObject({
+        ok: true,
+        changed: ["appColorCycleSince"],
+      });
+      expect(store.get().appColorCycleSince).toBe(SERVER_NOW);
+    }
+    expect(JSON.parse(files.get(layout.settingsFile) ?? "{}")).toMatchObject({
+      appColorCycleSince: SERVER_NOW,
+    });
+  });
+
+  it("turns the colour cycle off with null, and leaves its start alone when another setting changes", async () => {
+    const { store } = setup();
+    await store.update({ appColorCycleSince: 1 });
+    await store.update({ brightness: 30 });
+    expect(store.get().appColorCycleSince).toBe(SERVER_NOW);
+    expect(await store.update({ appColorCycleSince: null })).toMatchObject({
+      ok: true,
+      changed: ["appColorCycleSince"],
+    });
+    expect(store.get().appColorCycleSince).toBeNull();
+  });
+
+  it("refuses a start of the colour cycle that is no time", async () => {
+    const { store } = setup();
+    expect(await store.update({ appColorCycleSince: "now" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      invalid: ["appColorCycleSince"],
+    });
+    expect(store.get().appColorCycleSince).toBeNull();
+  });
+
+  it("caps a brightness above the limit like the exe does", async () => {
+    const { store } = setup();
+    await store.update({ brightness: 100 });
+    expect(store.get().brightness).toBe(BRIGHTNESS_MAX);
+  });
+
+  it.each([
+    ["an unknown field", { nonsense: 1 }, ["nonsense"]],
+    ["a field of the prototype", { toString: "x" }, ["toString"]],
+    ["a wrong type", { brightness: "bright" }, ["brightness"]],
+    ["a value out of range", { galleryDurationSec: 1 }, ["galleryDurationSec"]],
+    ["a mode the server does not offer", { screenMode: "mediaplayer" }, ["screenMode"]],
+    ["the test pattern", { screenMode: "test" }, ["screenMode"]],
+    ["the Windows colours", { appUseWindowColors: true }, ["appUseWindowColors"]],
+    ["the media player priority", { mediaplayerPriority: true }, ["mediaplayerPriority"]],
+    ["several wrong fields", { brightness: -1, orientation: "up" }, ["brightness", "orientation"]],
+  ])("refuses %s and changes nothing", async (_name, patch, invalid) => {
+    const { store, calls } = setup();
+    const result = await store.update({ steamId: "1", ...patch });
+    expect(result).toEqual({ ok: false, reason: "invalid", invalid });
+    expect(store.get()).toEqual(DEFAULT_SETTINGS);
+    expect(calls).toEqual([]);
+  });
+
+  it("accepts the fixed value of an unavailable option", async () => {
+    const { store } = setup();
+    expect(await store.update({ appUseWindowColors: false })).toMatchObject({ ok: true });
+  });
+
+  it.each([null, "text", 5, [1]])("refuses %j as the whole change", async (patch) => {
+    const { store } = setup();
+    expect(await store.update(patch)).toEqual({ ok: false, reason: "invalid", invalid: ["(body)"] });
+  });
+
+  it.each(["open", "write", "sync", "rename"])(
+    "does not take a change over when the %s of the file fails",
+    async (failOn) => {
+      const { store, log } = setup(failOn);
+      expect(await store.update({ orientation: "landscape" })).toEqual({ ok: false, reason: "writeFailed" });
+      expect(store.get()).toEqual(DEFAULT_SETTINGS);
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(String(log.warn.mock.calls[0]?.[0])).not.toBe("");
+    },
+  );
+
+  it("goes on with the next change after one that blew up on hostile input", async () => {
+    const { store } = setup();
+    const hostile = {
+      get brightness(): number {
+        throw new Error("boom");
+      },
+    };
+    await expect(store.update(hostile)).rejects.toThrow("boom");
+    expect(await store.update({ brightness: 25 })).toMatchObject({ ok: true });
+    expect(store.get().brightness).toBe(25);
+  });
+
+  it("runs changes one after the other, also after a failed one", async () => {
+    const { store } = setup();
+    const results = await Promise.all([
+      store.update({ brightness: 20 }),
+      store.update({ brightness: "x" }),
+      store.update({ orientation: "landscape" }),
+    ]);
+    expect(results.map((result) => result.ok)).toEqual([true, false, true]);
+    expect(store.get()).toMatchObject({ brightness: 20, orientation: "landscape" });
+  });
+});

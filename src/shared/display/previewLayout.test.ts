@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import {
+  COLUMN_GAP,
+  FORM_COLUMN_WIDTH,
+  PAGE_MARGIN,
+  PREVIEW_COLUMN_CHROME,
+  PREVIEW_MAX_SIDE,
+  contentWidthFor,
+  previewColumnWidth,
+  previewDivisor,
+} from "./previewLayout";
+
+/** A screen that holds any window. */
+const WIDE = 100_000;
+
+describe("previewColumnWidth / contentWidthFor", () => {
+  it("adds the frames of the card to the preview", () => {
+    expect(previewColumnWidth(480)).toBe(480 + PREVIEW_COLUMN_CHROME);
+  });
+
+  it("adds the form column, the gap and both page margins to the column", () => {
+    expect(contentWidthFor(480)).toBe(
+      FORM_COLUMN_WIDTH + COLUMN_GAP + previewColumnWidth(480) + 2 * PAGE_MARGIN,
+    );
+  });
+
+  it("fits the default window for the previews that were always 1:1", () => {
+    expect(contentWidthFor(480)).toBeLessThanOrEqual(1180);
+  });
+});
+
+describe("previewDivisor", () => {
+  it.each([
+    ["3.5 inch portrait", 320, 480],
+    ["3.5 inch landscape", 480, 320],
+    ["5 inch portrait", 480, 800],
+    ["5 inch landscape", 800, 480],
+  ])("shows %s pixel for pixel", (_name, width, height) => {
+    expect(previewDivisor(width, height, WIDE)).toBe(1);
+  });
+
+  it.each([
+    ["7 inch portrait", 600, 1024],
+    ["7 inch landscape", 1024, 600],
+  ])("halves %s", (_name, width, height) => {
+    expect(previewDivisor(width, height, WIDE)).toBe(2);
+  });
+
+  it("takes a bigger divisor when the screen cannot hold the window of a smaller one", () => {
+    // 800 x 480 needs contentWidthFor(800) = 1470; 400 x 240 needs 1070.
+    expect(previewDivisor(800, 480, 1400)).toBe(2);
+  });
+
+  it("keeps the first divisor under the size limit when the screen is too small for any", () => {
+    expect(previewDivisor(1024, 600, 500)).toBe(2);
+  });
+
+  it("keeps the preview 1:1 when no whole-number scale brings it under the size limit", () => {
+    // 1001 x 999 share no divisor but 1.
+    expect(previewDivisor(1001, 999, WIDE)).toBe(1);
+  });
+
+  it("brings a size over the limit under it", () => {
+    expect(previewDivisor(900, 600, WIDE)).toBe(2);
+    expect(900 / 2).toBeLessThanOrEqual(PREVIEW_MAX_SIDE);
+  });
+});

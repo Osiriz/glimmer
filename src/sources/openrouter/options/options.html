@@ -1,0 +1,75 @@
+<form id="openrouter-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="openrouter-key" data-i18n="common.managementKey"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-openrouter-key"
+        data-i18n-attrs="aria-label=openrouter.keyInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-openrouter-key" class="info-panel" role="note" popover>
+      <p data-i18n-rich="openrouter.keyInfo1"></p>
+      <p data-i18n="openrouter.keyInfo2"></p>
+      <p>
+        <a
+          class="info-link"
+          href="https://openrouter.ai/settings/management-keys"
+          data-i18n="openrouter.keyCreate"
+        ></a>
+      </p>
+    </div>
+    <input
+      id="openrouter-key"
+      name="openrouter-key"
+      type="password"
+      maxlength="270"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="openrouter-status"
+      data-i18n-attrs="placeholder=common.managementKey"
+    />
+  </div>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="openrouter-budget" data-i18n="openrouter.budgetLabel"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-openrouter-budget"
+        data-i18n-attrs="aria-label=openrouter.budgetInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-openrouter-budget" class="info-panel" role="note" popover>
+      <p data-i18n="openrouter.budgetInfo"></p>
+    </div>
+    <input
+      id="openrouter-budget"
+      name="openrouter-budget"
+      type="text"
+      inputmode="decimal"
+      maxlength="10"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="25"
+    />
+  </div>
+  <div class="button-row">
+    <button id="openrouter-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="openrouter-clear-key"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredKey"
+    ></button>
+  </div>
+  <p id="openrouter-status" class="form-status" role="status"></p>
+</form>

@@ -1,0 +1,281 @@
+/**
+ * Website mode: loads a validated URL into the website page (offscreen, at the display's size, D54) and
+ * captures its frames for the smart screen display; "Set up page" opens it in a window of the display's
+ * size first, to log in or close a cookie banner.
+ */
+
+import { t } from "../shared/i18n/translate";
+import {
+  canvas,
+  logger,
+  previewTitle,
+  previewUrlLabel,
+  websiteCapture,
+  websiteLoadBtn,
+  websiteSetupBtn,
+  websiteUrlInput,
+} from "./elements";
+import { frameSize, prepareWebsiteScene, renderDiff, resetPixelDiff } from "./scene";
+import type { WebsiteScroll } from "../shared/settings";
+import { screenModeTitle, WebsiteScrollSchema } from "../shared/settings";
+import { saveSettings } from "./settings";
+import { isViewMode } from "./screenModeView";
+import { state } from "./state";
+import { viewBridgeFor } from "./viewBridge";
+import { bgraToRgba } from "../shared/display/bgra";
+import { WebsiteCaptureResultSchema } from "../shared/ipc";
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** How long a freshly switched HTML screen may render before it is sent to the device. */
+export const VIEW_SETTLE_MS = 1000;
+
+let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The RGBA copy of the last capture, reused while the capture keeps its size. */
+let rgbaBuffer: Uint8ClampedArray<ArrayBuffer> | null = null;
+
+/**
+ * Keep frames off the device for a moment after a screen switch, so the HTML
+ * view (website, Steam, Unraid) can render completely first; otherwise the
+ * display briefly shows black or only the background colors. When the hold
+ * ends, a fresh frame is captured and sent. Calling it again extends the hold.
+ * @param ms how long to hold from now (default VIEW_SETTLE_MS)
+ */
+export function holdDeviceFrames(ms: number = VIEW_SETTLE_MS): void {
+  // A monotonic clock: a wall clock set back would freeze the display for as long as the jump.
+  state.deviceHoldUntil = Math.max(state.deviceHoldUntil, performance.now() + ms);
+  if (holdTimer) clearTimeout(holdTimer);
+  const release = (): void => {
+    const remaining = state.deviceHoldUntil - performance.now();
+    if (remaining > 0) {
+      holdTimer = setTimeout(release, remaining);
+      return;
+    }
+    holdTimer = null;
+    // Render only when the scene holds a captured frame. When the capture is still running (or found
+    // nothing yet) the scene is the black placeholder: sending it would blank the display for a full
+    // frame transfer. The capture that is still running marks the frame dirty and the render loop sends it.
+    void captureWebsiteFrame().then(() => {
+      if (state.viewFrameDrawn) renderDiff();
+      else logger.debug("View not captured yet after the settle time; the frame follows with the capture.");
+    });
+  };
+  holdTimer = setTimeout(release, state.deviceHoldUntil - performance.now());
+}
+
+/** Capture the current frame of the active page (the website or a
+ *  template view) into the scene canvas.
+ *  @returns true when a new frame was drawn */
+export async function captureWebsiteFrame(): Promise<boolean> {
+  if (!isViewMode(state.screenMode) || !state.websiteLoaded || !state.sceneCanvas || !state.sceneCtx)
+    return false;
+  if (state.websiteCaptureInProgress) {
+    // A card that reports "painted" while the capture before it is still waiting for the view would be
+    // lost (cards are not polled): the running capture may end without a frame, so ask for one more.
+    state.websiteCaptureQueued = true;
+    return false;
+  }
+
+  state.websiteCaptureInProgress = true;
+  const mode = state.screenMode;
+  const scene = state.sceneCtx;
+  try {
+    const raw = await viewBridgeFor(mode).capture();
+    // The mode or the scene changed during the capture: the frame belongs to the old one.
+    if (state.screenMode !== mode || state.sceneCtx !== scene) return false;
+    // null: no view / no frame within the retry window (not an error).
+    if (raw === null) return false;
+    const parsed = WebsiteCaptureResultSchema.safeParse(raw);
+    if (!parsed.success) {
+      if (!state.websiteCaptureErrorLogged) {
+        state.websiteCaptureErrorLogged = true;
+        logger.error(`Invalid capture result from the main process: ${parsed.error.message}`);
+      }
+      return false;
+    }
+    const result = parsed.data;
+    if (!result.changed) return false;
+
+    const { w, h } = frameSize(state.currentOrientation);
+    const { width: capW, height: capH, data } = result;
+
+    if (data.length !== capW * capH * 4) {
+      if (!state.websiteCaptureErrorLogged) {
+        state.websiteCaptureErrorLogged = true;
+        logger.error(`Capture bitmap of ${data.length} bytes does not match ${capW}×${capH}.`);
+      }
+      return false;
+    }
+
+    // Diagnostic: if the captured frame's aspect ratio differs from the target
+    // frame, the preview/device image gets distorted (height mismatch). Log it
+    // once per URL so we can pinpoint the cause.
+    if (!state.websiteSizeMismatchLogged) {
+      const capAspect = capW / capH;
+      const wantedAspect = w / h;
+      if (Math.abs(capAspect - wantedAspect) > 0.01) {
+        state.websiteSizeMismatchLogged = true;
+        logger.warn(
+          `Webview capture ${capW}×${capH} (aspect ratio ${capAspect.toFixed(3)}) instead of ${w}×${h} (${wantedAspect.toFixed(3)}) — height will be distorted.`,
+        );
+      }
+    }
+
+    // The main process hands over raw bitmap bytes (BGRA on Windows,
+    // electron#12625). ImageData expects RGBA, so swap the R/B channels into one buffer that is
+    // reused for every frame (a new 600 KB array per capture only makes work for the garbage collector).
+    if (rgbaBuffer?.length !== data.length) rgbaBuffer = new Uint8ClampedArray(data.length);
+    bgraToRgba(data, rgbaBuffer);
+
+    // Draw the native-size bitmap through a scratch canvas so drawImage scales
+    // it exactly like the old Image-decode path (no GPU re-upload of a decode).
+    let scratch: HTMLCanvasElement | null = state.websiteScratchCanvas;
+    if (!scratch) {
+      scratch = document.createElement("canvas");
+      state.websiteScratchCanvas = scratch;
+    }
+    if (scratch.width !== capW) scratch.width = capW;
+    if (scratch.height !== capH) scratch.height = capH;
+    const sctx = scratch.getContext("2d", { willReadFrequently: false })!;
+    sctx.putImageData(new ImageData(rgbaBuffer, capW, capH), 0, 0);
+
+    scene.clearRect(0, 0, w, h);
+    scene.drawImage(scratch, 0, 0, capW, capH, 0, 0, w, h);
+    // Nobody sees the preview while the window is hidden: skip drawing it then.
+    if (!document.hidden)
+      canvas.getContext("2d", { willReadFrequently: true })!.drawImage(state.sceneCanvas, 0, 0);
+    state.websiteCaptureErrorLogged = false;
+    state.websiteFrameDirty = true;
+    state.viewFrameDrawn = true;
+    return true;
+  } catch (error) {
+    if (!state.websiteCaptureErrorLogged) {
+      state.websiteCaptureErrorLogged = true;
+      logger.error(`Webpage screenshot failed: ${error}`);
+    }
+    return false;
+  } finally {
+    state.websiteCaptureInProgress = false;
+    if (state.websiteCaptureQueued) {
+      state.websiteCaptureQueued = false;
+      void captureWebsiteFrame();
+    }
+  }
+}
+
+/** Parse and validate the website URL input (http/https only).
+ *  @returns the parsed URL, or null when invalid (with validity message set) */
+export function parseWebsiteUrl(): URL | null {
+  websiteUrlInput.setCustomValidity("");
+  try {
+    const url = new URL(websiteUrlInput.value.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      websiteUrlInput.setCustomValidity(t("website.onlyHttp"));
+      return null;
+    }
+    return url;
+  } catch {
+    websiteUrlInput.setCustomValidity(t("website.enterFullUrl"));
+    return null;
+  }
+}
+
+/** Where the page of an address is scrolled to: the position saved with that address, else the top.
+ *  @param url the page's address
+ *  @returns the scroll position */
+function scrollFor(url: URL): WebsiteScroll {
+  const saved = state.websiteScroll;
+  return saved?.url === url.href ? { x: saved.x, y: saved.y } : { x: 0, y: 0 };
+}
+
+/** Handle the website form submit: validate and load the entered URL.
+ *  @param event the submit event (prevented by default) */
+export async function loadWebsite(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const url = parseWebsiteUrl();
+  if (!url) {
+    websiteUrlInput.reportValidity();
+    websiteUrlInput.focus();
+    return;
+  }
+  await loadWebsiteUrl(url);
+}
+
+/** Load a validated website URL into the offscreen website page and start
+ *  capturing it for the display. Shared by the form submit and the automatic
+ *  startup load.
+ *  @param url the validated target URL */
+export async function loadWebsiteUrl(url: URL): Promise<void> {
+  // Neither a second load nor a setup while this one runs: both would load into the same page.
+  websiteLoadBtn.disabled = true;
+  websiteSetupBtn.disabled = true;
+  state.screenMode = "website";
+  state.websiteLoaded = false;
+  state.websiteUrl = url.href;
+  holdDeviceFrames();
+  prepareWebsiteScene();
+  resetPixelDiff();
+  try {
+    const { x, y } = scrollFor(url);
+    await websiteCapture.load(state.websiteUrl, x, y);
+    // The mode was switched while loading; leave the other mode's state alone.
+    if (state.screenMode !== "website") return;
+    holdDeviceFrames();
+    state.websiteLoaded = true;
+    await sleep(1500);
+    if (state.screenMode !== "website") return;
+    const captured = await captureWebsiteFrame();
+    if (captured && state.lcd) renderDiff();
+    saveSettings();
+    previewTitle.textContent = screenModeTitle("website");
+    previewUrlLabel.textContent = url.host;
+    // Only the host: the path and query may carry a token (no URLs in logs, AGENTS.md).
+    logger.info(`Webpage loaded: ${url.host}`);
+  } catch (error) {
+    if (state.screenMode !== "website") return;
+    state.websiteLoaded = false;
+    websiteCapture.clear();
+    logger.error(`Webpage could not be loaded: ${error}`);
+  } finally {
+    websiteLoadBtn.disabled = false;
+    websiteSetupBtn.disabled = false;
+  }
+}
+
+/** Open the page of the URL input in the setup window (the display's size, modal) so the user can log in or
+ *  close a cookie banner. When the user closes the window, the page is loaded for the display as it was set
+ *  up (the cookies and stored settings of the page carry over). */
+export async function setupWebsite(): Promise<void> {
+  const url = parseWebsiteUrl();
+  if (!url) {
+    websiteUrlInput.reportValidity();
+    websiteUrlInput.focus();
+    return;
+  }
+  websiteSetupBtn.disabled = true;
+  websiteLoadBtn.disabled = true;
+  // The Content Source Switcher and the Media Player priority wait meanwhile (the caller catches up).
+  state.websiteSetupOpen = true;
+  try {
+    const { x, y } = scrollFor(url);
+    const left = WebsiteScrollSchema.nullable().safeParse(await websiteCapture.setup(url.href, x, y));
+    // Unknown (the window was closed by the app, or the page did not answer): keep the position there was.
+    // A known one is saved at once: the load below may fail, or not happen at all when the mode was switched.
+    if (left.success && left.data) {
+      state.websiteScroll = { url: url.href, ...left.data };
+      saveSettings();
+    }
+  } catch (error) {
+    logger.error(`Webpage could not be set up: ${error}`);
+    return;
+  } finally {
+    state.websiteSetupOpen = false;
+    websiteSetupBtn.disabled = false;
+    websiteLoadBtn.disabled = false;
+  }
+  // The mode was switched meanwhile (from the tray menu): the setup window was closed with it, and the page
+  // is loaded the next time the website is shown.
+  if (state.screenMode !== "website") return;
+  await loadWebsiteUrl(url);
+}

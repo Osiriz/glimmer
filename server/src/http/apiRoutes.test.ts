@@ -1,0 +1,186 @@
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import { createApiRoutes } from "./apiRoutes";
+import type { ApiRoutesDeps } from "./apiRoutes";
+
+/**
+ * Routes over fakes.
+ * @param overrides what differs
+ * @returns the routes and the fakes
+ */
+function setup(overrides: Partial<ApiRoutesDeps> = {}) {
+  const store = {
+    update: vi.fn(async (): Promise<unknown> => ({
+      ok: true,
+      settings: DEFAULT_SETTINGS,
+      previous: DEFAULT_SETTINGS,
+      changed: ["brightness"],
+    })),
+  };
+  const controller = {
+    applyChange: vi.fn(async () => ({ shown: null })),
+    secretChanged: vi.fn(async () => ({ shown: null })),
+  };
+  const invoke = vi.fn(async () => ({ hasKey: true, encryptionAvailable: true }));
+  const publish = vi.fn();
+  const state = vi.fn(async () => ({ version: "1" }));
+  const deps = {
+    store,
+    controller,
+    invoke,
+    sourcesReady: () => true,
+    stopping: () => false,
+    state,
+    publish,
+    ...overrides,
+  } as unknown as ApiRoutesDeps;
+  return { routes: createApiRoutes(deps), store, controller, invoke, publish, state };
+}
+
+describe("the routes of the page", () => {
+  it("takes no change of the settings while the server stops", async () => {
+    const { routes, store, controller } = setup({ stopping: () => true });
+    expect(await routes.updateSettings({ brightness: 20 })).toEqual({
+      status: 503,
+      body: { ok: false, error: "sourcesNotRunning" },
+    });
+    expect(store.update).not.toHaveBeenCalled();
+    expect(controller.applyChange).not.toHaveBeenCalled();
+  });
+
+  it("answers the state", async () => {
+    const { routes } = setup();
+    expect(await routes.state()).toEqual({ version: "1" });
+  });
+
+  it("applies a saved change to the server and tells the other pages", async () => {
+    const { routes, store, controller, publish } = setup();
+    const answer = await routes.updateSettings({ brightness: 30 });
+    expect(store.update).toHaveBeenCalledWith({ brightness: 30 });
+    expect(controller.applyChange).toHaveBeenCalledWith(["brightness"]);
+    expect(publish).toHaveBeenCalledWith("state");
+    expect(answer).toEqual({
+      status: 200,
+      body: { ok: true, changed: ["brightness"], outcome: { shown: null } },
+    });
+  });
+
+  it("starts and tells nobody when nothing changed", async () => {
+    const { routes, store, controller, publish } = setup();
+    store.update.mockResolvedValue({
+      ok: true,
+      settings: DEFAULT_SETTINGS,
+      previous: DEFAULT_SETTINGS,
+      changed: [],
+    });
+    expect(await routes.updateSettings({})).toEqual({
+      status: 200,
+      body: { ok: true, changed: [], outcome: { shown: null } },
+    });
+    expect(controller.applyChange).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("puts the named source on the display again although nothing changed", async () => {
+    const { routes, store, controller, publish } = setup();
+    store.update.mockResolvedValue({
+      ok: true,
+      settings: DEFAULT_SETTINGS,
+      previous: DEFAULT_SETTINGS,
+      changed: [],
+    });
+    await routes.updateSettings({ screenMode: "clock" });
+    expect(controller.applyChange).toHaveBeenCalledWith(["screenMode"]);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it.each([null, undefined, 5, "screenMode", ["screenMode"], {}])(
+    "takes a request that is not an object naming the source (%j) as naming nothing",
+    async (patch) => {
+      const { routes, store, controller } = setup();
+      store.update.mockResolvedValue({
+        ok: true,
+        settings: DEFAULT_SETTINGS,
+        previous: DEFAULT_SETTINGS,
+        changed: [],
+      });
+      expect((await routes.updateSettings(patch)).status).toBe(200);
+      expect(controller.applyChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not add the source twice when the request changed it", async () => {
+    const { routes, store, controller } = setup();
+    store.update.mockResolvedValue({
+      ok: true,
+      settings: DEFAULT_SETTINGS,
+      previous: DEFAULT_SETTINGS,
+      changed: ["screenMode", "websiteUrl"],
+    });
+    await routes.updateSettings({ screenMode: "website", websiteUrl: "https://example.com/" });
+    expect(controller.applyChange).toHaveBeenCalledWith(["screenMode", "websiteUrl"]);
+  });
+
+  it("deletes the secret of a source whose address changed, before it starts again", async () => {
+    const { routes, store, controller, invoke } = setup();
+    store.update.mockResolvedValue({
+      ok: true,
+      previous: {
+        piholeUrl: "http://192.168.1.2",
+        unraidUrl: "http://tower",
+        lhmHost: "localhost",
+        lhmPort: 8085,
+      },
+      settings: {
+        piholeUrl: "http://evil.example",
+        unraidUrl: "http://tower",
+        lhmHost: "localhost",
+        lhmPort: 8085,
+      },
+      changed: ["piholeUrl"],
+    });
+    await routes.updateSettings({ piholeUrl: "http://evil.example" });
+    expect(invoke.mock.calls).toEqual([["pihole:clearSecret"]]);
+    expect(invoke.mock.invocationCallOrder[0]).toBeLessThan(
+      controller.applyChange.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it("answers 400 with the names of the invalid fields", async () => {
+    const { routes, store, controller, publish } = setup();
+    store.update.mockResolvedValue({ ok: false, reason: "invalid", invalid: ["brightness"] });
+    expect(await routes.updateSettings({ brightness: "x" })).toEqual({
+      status: 400,
+      body: { ok: false, error: "invalidSettings", invalid: ["brightness"] },
+    });
+    expect(controller.applyChange).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("answers 500 when the file could not be written", async () => {
+    const { routes, store } = setup();
+    store.update.mockResolvedValue({ ok: false, reason: "writeFailed" });
+    expect(await routes.updateSettings({})).toEqual({
+      status: 500,
+      body: { ok: false, error: "writeFailed" },
+    });
+  });
+
+  it("calls a channel of the modules and tells the other pages after a secret changed", async () => {
+    const { routes, invoke, controller, publish } = setup();
+    const answer = await routes.call("steam:clearSecret", []);
+    expect(invoke).toHaveBeenCalledWith("steam:clearSecret");
+    expect(controller.secretChanged).toHaveBeenCalledWith("steam");
+    expect(publish).toHaveBeenCalledWith("state");
+    expect(answer.status).toBe(200);
+  });
+
+  it("answers 503 for a call while the sources do not run", async () => {
+    const { routes, invoke } = setup({ sourcesReady: () => false });
+    expect(await routes.call("steam:status", [])).toEqual({
+      status: 503,
+      body: { ok: false, error: "sourcesNotRunning" },
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

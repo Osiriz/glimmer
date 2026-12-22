@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RSS</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / waiting / error card -->
+      <section id="message" class="message" hidden>
+        <span class="message-mark" aria-hidden="true">
+          <svg
+            width="40"
+            height="40"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 11a9 9 0 0 1 9 9" />
+            <path d="M4 4a16 16 0 0 1 16 16" />
+            <circle cx="5" cy="19" r="1.5" />
+          </svg>
+        </span>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+        <p id="message-dots" class="message-dots" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </p>
+      </section>
+
+      <!-- Live card -->
+      <div id="status" class="status" hidden>
+        <header class="top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 11a9 9 0 0 1 9 9" />
+                <path d="M4 4a16 16 0 0 1 16 16" />
+                <circle cx="5" cy="19" r="1.5" />
+              </svg>
+            </span>
+            <h1 class="brand-title">RSS</h1>
+          </div>
+          <span id="badge" class="badge" role="status" data-state="live">
+            <span class="badge-dot"></span>
+            <span id="badge-text" class="badge-text"></span>
+          </span>
+        </header>
+
+        <!-- One page of entries (three rows of equal height); card.ts fits the texts into the rows. -->
+        <ol id="entries" class="entries"></ol>
+        <footer id="pager" class="pager" hidden></footer>
+      </div>
+
+      <template id="entry">
+        <li class="entry">
+          <div class="entry-meta">
+            <span class="entry-feed"></span>
+            <span class="entry-date"></span>
+          </div>
+          <h2 class="entry-title"></h2>
+          <p class="entry-text"></p>
+        </li>
+      </template>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

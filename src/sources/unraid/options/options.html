@@ -1,0 +1,70 @@
+<form id="unraid-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="unraid-url" data-i18n="unraid.urlLabel"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-unraid-url"
+        data-i18n-attrs="aria-label=unraid.urlInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-unraid-url" class="info-panel" role="note" popover>
+      <p data-i18n-rich="unraid.urlInfo"></p>
+    </div>
+    <input
+      id="unraid-url"
+      name="unraid-url"
+      type="text"
+      required
+      maxlength="2048"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="http://tower.local"
+    />
+  </div>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="unraid-key" data-i18n="common.apiKey"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-unraid-key"
+        data-i18n-attrs="aria-label=unraid.keyInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-unraid-key" class="info-panel" role="note" popover>
+      <p data-i18n-rich="unraid.keyInfo1"></p>
+      <p data-i18n="unraid.keyInfo2"></p>
+      <p data-i18n="unraid.keyInfo3"></p>
+    </div>
+    <input
+      id="unraid-key"
+      name="unraid-key"
+      type="password"
+      maxlength="256"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="unraid-login-hint unraid-status"
+      data-i18n-attrs="placeholder=common.apiKey"
+    />
+  </div>
+  <p id="unraid-login-hint" class="form-status"></p>
+  <div class="button-row">
+    <button id="unraid-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="unraid-clear-key"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredKey"
+    ></button>
+  </div>
+  <p id="unraid-status" class="form-status" role="status"></p>
+</form>

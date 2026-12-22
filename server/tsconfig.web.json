@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.renderer.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": ["web/**/*.ts"],
+  "exclude": ["web/**/*.test.ts"]
+}

@@ -1,0 +1,244 @@
+/**
+ * The card page of a source in headless Chromium: the server's `SourceHost`, the
+ * counterpart of the exe's `TemplateHost`. It loads the template's `index.html` from the file system, hands it the
+ * cards of the source (checked against the source's schema first, the latest one replayed after every load),
+ * reports when the page painted one and captures the page as RGBA.
+ *
+ * The browser itself is behind {@link CardBrowser} (Playwright in `chromiumBrowser.ts`), so this class runs in the
+ * unit tests without Chromium. A crashed page is replaced by a new one, at most once per 5 s (like the exe's crash
+ * recovery), so a page that crashes at once does not loop.
+ */
+
+import { pathToFileURL } from "node:url";
+import type { SourceHost } from "../../../src/sourcekit/host/templateSourceIpc";
+import type { WebsiteCaptureResult } from "../../../src/shared/ipc";
+import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import { decodePng } from "./pngFrame";
+import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
+
+/** The card schema of a source (the exe's `CardSchema` of `templateView.ts`, which the server cannot import). */
+export interface CardSchema {
+  safeParse(value: unknown): { readonly success: boolean; readonly data?: unknown };
+}
+
+/** One card page in the browser. */
+export interface CardPage {
+  /** Load the page (a `file:` URL). */
+  goto(url: string): Promise<void>;
+  /** Hand a card to the page's `templateBridge` handler. */
+  deliver(card: unknown): Promise<void>;
+  /** The page as PNG, at the size of the viewport. */
+  screenshot(): Promise<Uint8Array>;
+  /** Give the page another size (the display was turned). */
+  setViewport(size: DisplaySize): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** What a new page reports. */
+export interface CardPageEvents {
+  /** The page called `templateBridge.rendered()`. */
+  readonly onRendered: () => void;
+  /** The page's renderer process crashed. */
+  readonly onCrash: () => void;
+}
+
+/** Opens card pages: every page without network, in the time zone and language of the server. */
+export interface CardBrowser {
+  newPage(size: DisplaySize, events: CardPageEvents): Promise<CardPage>;
+}
+
+/** What a {@link ChromiumCardHost} needs. */
+export interface ChromiumCardHostOptions {
+  readonly browser: CardBrowser;
+  /** Absolute path of the template's index.html. */
+  readonly indexPath: string;
+  /** Schema every card must match before it reaches the page (a card that does not is dropped). */
+  readonly cardSchema: CardSchema;
+  /** The display's frame size in its current orientation. */
+  readonly size: () => DisplaySize;
+  /** The page painted a card: the engine captures it now. */
+  readonly onRendered: () => void;
+  readonly log: { warn(message: string): void; debug(message: string): void };
+  /** Minimum time between two crash reloads (default 5 s). */
+  readonly minCrashIntervalMs?: number;
+  readonly now?: () => number;
+}
+
+/** A source's card page in headless Chromium. */
+export class ChromiumCardHost implements SourceHost {
+  private readonly options: ChromiumCardHostOptions;
+  private readonly now: () => number;
+  private page: CardPage | null = null;
+  private opening: Promise<void> | null = null;
+  private pageReady = false;
+  /** Whether the last capture failed (it was reported then). */
+  private captureFailed = false;
+  private lastCard: unknown = null;
+  /** The previous captured frame, to report "unchanged". */
+  private lastFrame: Uint8Array | null = null;
+  private lastCrashReloadAt = Number.NEGATIVE_INFINITY;
+  /** Counts the pages: a callback of a page that was replaced meanwhile is ignored. */
+  private generation = 0;
+
+  /** @param options the browser, template, schema and callbacks */
+  constructor(options: ChromiumCardHostOptions) {
+    this.options = options;
+    this.now = options.now ?? Date.now;
+  }
+
+  /**
+   * The server delivers the "painted" signal of its pages itself (`onRendered`), not over the IPC relay of
+   * `TemplateSourceIpc`, so no IPC sender is ever the page.
+   * @returns false
+   */
+  isTemplateContents(): boolean {
+    return false;
+  }
+
+  /**
+   * Open the page (if needed) and load the template; the latest card is replayed once it loaded.
+   * @returns resolves once the page is loaded
+   * @throws Error when the page cannot be opened or loaded
+   */
+  open(): Promise<void> {
+    if (this.page) return Promise.resolve();
+    this.opening ??= this.load().finally(() => {
+      this.opening = null;
+    });
+    return this.opening;
+  }
+
+  /** Close the page; the card and the previous frame are forgotten. */
+  close(): void {
+    this.generation++;
+    this.lastCard = null;
+    this.discardPage();
+  }
+
+  /**
+   * Hand a card to the page (replayed after a load). It is checked against the source's schema first: the page only
+   * ever receives data of the expected shape and size.
+   * @param card the card to render
+   */
+  sendCard(card: unknown): void {
+    const parsed = this.options.cardSchema.safeParse(card);
+    if (!parsed.success) {
+      this.options.log.warn("Template card rejected: it does not match its schema.");
+      return;
+    }
+    this.lastCard = parsed.data;
+    this.flush();
+  }
+
+  /**
+   * Give the page the display's size (after a turn between portrait and landscape).
+   * @param size the frame size in the new orientation
+   */
+  resize(size: DisplaySize): void {
+    this.lastFrame = null;
+    this.page?.setViewport(size).catch((error: unknown) => {
+      this.options.log.warn(`Template page could not be resized (${errorMessage(error)}).`);
+    });
+  }
+
+  /**
+   * Capture the page.
+   * @returns the frame as RGBA, `{changed: false}` when it equals the previous one, null without a loaded page or
+   *   when the screenshot failed
+   */
+  async capture(): Promise<WebsiteCaptureResult | null> {
+    const page = this.page;
+    if (!page || !this.pageReady) return null;
+    let image;
+    try {
+      image = decodePng(await page.screenshot());
+    } catch (error) {
+      // The first failure of a series is worth a warning (the display keeps the old picture), the rest is noise.
+      this.options.log[this.captureFailed ? "debug" : "warn"](
+        `Template page capture failed (${errorMessage(error)}).`,
+      );
+      this.captureFailed = true;
+      return null;
+    }
+    this.captureFailed = false;
+    if (page !== this.page) return null;
+    const data = new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
+    if (this.lastFrame && equalBytes(this.lastFrame, data)) return { changed: false };
+    this.lastFrame = data;
+    return { changed: true, width: image.width, height: image.height, data };
+  }
+
+  /** Open a page and load the template into it. */
+  private async load(): Promise<void> {
+    const generation = ++this.generation;
+    const page = await this.options.browser.newPage(this.options.size(), {
+      onRendered: () => {
+        if (generation === this.generation) this.options.onRendered();
+      },
+      onCrash: () => {
+        if (generation === this.generation) this.crashed();
+      },
+    });
+    if (generation !== this.generation) {
+      // A close() came while the page opened.
+      await page.close().catch(() => undefined);
+      return;
+    }
+    this.page = page;
+    this.pageReady = false;
+    try {
+      await page.goto(pathToFileURL(this.options.indexPath).href);
+    } catch (error) {
+      if (generation === this.generation) this.discardPage();
+      throw error;
+    }
+    if (generation !== this.generation) return;
+    this.pageReady = true;
+    this.flush();
+  }
+
+  /** The page crashed: replace it, unless it crashed a moment ago already. */
+  private crashed(): void {
+    this.generation++;
+    this.discardPage();
+    if (this.now() - this.lastCrashReloadAt < (this.options.minCrashIntervalMs ?? 5000)) {
+      this.options.log.warn("Template page crashed again within 5 s; not reloading.");
+      return;
+    }
+    this.lastCrashReloadAt = this.now();
+    this.options.log.warn("Template page crashed; reloading.");
+    this.open().catch((error: unknown) => {
+      this.options.log.warn(`Template page could not be reloaded (${errorMessage(error)}).`);
+    });
+  }
+
+  /** Forget the page and close it in the background. */
+  private discardPage(): void {
+    const page = this.page;
+    this.page = null;
+    this.pageReady = false;
+    this.lastFrame = null;
+    page?.close().catch(() => undefined);
+  }
+
+  /** Hand the latest card to a loaded page. */
+  private flush(): void {
+    const page = this.page;
+    if (!page || !this.pageReady || !this.lastCard) return;
+    page.deliver(this.lastCard).catch((error: unknown) => {
+      this.options.log.warn(`Template card could not be delivered (${errorMessage(error)}).`);
+    });
+  }
+}
+
+/**
+ * Whether two byte arrays are equal.
+ * @param a one
+ * @param b the other
+ * @returns true when length and every byte match
+ */
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(
+    Buffer.from(b.buffer, b.byteOffset, b.byteLength),
+  );
+}

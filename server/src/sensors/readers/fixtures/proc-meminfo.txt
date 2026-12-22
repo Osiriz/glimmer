@@ -1,0 +1,20 @@
+MemTotal:       32617436 kB
+MemFree:        20123456 kB
+MemAvailable:   28403512 kB
+Buffers:          412345 kB
+Cached:          7654321 kB
+SwapCached:            0 kB
+Active:          5432109 kB
+Inactive:        4321098 kB
+Active(anon):    2345678 kB
+Inactive(anon):    12345 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Dirty:               128 kB
+Shmem:            234567 kB
+HugePages_Total:       0
+HugePages_Free:        0
+Hugepagesize:       2048 kB
+DirectMap4k:      345678 kB
+DirectMap2M:    12345678 kB
+DirectMap1G:    21000000 kB

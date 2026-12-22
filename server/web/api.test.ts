@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS } from "../../src/shared/settings";
+import { createApi, type FetchFn } from "./api";
+
+/** A valid `/api/state` answer. */
+const STATE = {
+  version: "1.0.0",
+  language: "en",
+  display: { state: "connected", target: "simulated", width: 320, height: 480 },
+  mode: "clock",
+  modes: [{ mode: "clock", usable: true }],
+  secrets: { steam: { hasKey: false, encryptionAvailable: true } },
+  settings: DEFAULT_SETTINGS,
+  unavailable: { mediaplayerPriority: "windowsMediaSessions" },
+  hostNetwork: false,
+  galleryRoots: ["/media"],
+};
+
+/** What a call sent. */
+interface Sent {
+  url: string;
+  init: RequestInit | undefined;
+}
+
+/**
+ * A `fetch` that answers once.
+ * @param status the HTTP status
+ * @param body the body (a string is sent as it is, to test a body that is no JSON)
+ * @returns the function and what it was asked
+ */
+function answer(status: number, body: unknown): { send: FetchFn; sent: Sent[] } {
+  const sent: Sent[] = [];
+  const send: FetchFn = (url, init) => {
+    sent.push({ url, init });
+    return Promise.resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
+  };
+  return { send, sent };
+}
+
+/**
+ * A `fetch` that cannot reach the server.
+ * @returns a rejected promise
+ */
+const OFFLINE: FetchFn = () => Promise.reject(new TypeError("offline"));
+
+describe("state", () => {
+  it("reads a valid state", async () => {
+    const { send, sent } = answer(200, STATE);
+    const result = await createApi(send).state();
+    expect(result.ok && result.value.display.width).toBe(320);
+    expect(sent[0]?.url).toBe("api/state");
+  });
+
+  it("keeps the modes and secrets of the state", async () => {
+    const { send } = answer(200, STATE);
+    const result = await createApi(send).state();
+    expect(result.ok && result.value.modes).toEqual(STATE.modes);
+    expect(result.ok && result.value.secrets).toEqual(STATE.secrets);
+  });
+
+  it("refuses modes and secrets of the wrong shape", async () => {
+    const modes = answer(200, { ...STATE, modes: [{ mode: "clock", usable: "yes" }] });
+    expect(await createApi(modes.send).state()).toEqual({ ok: false, problem: { kind: "other" } });
+    const secrets = answer(200, { ...STATE, secrets: { steam: { hasKey: "yes" } } });
+    expect(await createApi(secrets.send).state()).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("does not read the body of a failed answer as a state", async () => {
+    const { send } = answer(500, STATE);
+    expect(await createApi(send).state()).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("refuses a state it cannot read", async () => {
+    const { send } = answer(200, { ...STATE, language: "xx" });
+    expect(await createApi(send).state()).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("reports an unreachable server", async () => {
+    expect(await createApi(OFFLINE).state()).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+
+  it("reports a refused host", async () => {
+    const { send } = answer(403, "Host not allowed\n");
+    expect(await createApi(send).state()).toEqual({ ok: false, problem: { kind: "refused" } });
+  });
+});
+
+describe("saveSettings", () => {
+  it("sends the patch as JSON and reads what happened", async () => {
+    const { send, sent } = answer(200, { ok: true, changed: ["screenMode"], outcome: { shown: "clock" } });
+    const result = await createApi(send).saveSettings({ screenMode: "clock" });
+    expect(result).toEqual({
+      ok: true,
+      value: { changed: ["screenMode"], shown: "clock", startError: null },
+    });
+    expect(sent[0]?.url).toBe("api/settings");
+    expect(sent[0]?.init?.method).toBe("POST");
+    expect(sent[0]?.init?.headers).toEqual({ "Content-Type": "application/json" });
+    expect(sent[0]?.init?.body).toBe('{"screenMode":"clock"}');
+  });
+
+  it("treats a failed status or a body of the wrong shape as a failure", async () => {
+    const failed = answer(500, { ok: true, changed: [], outcome: { shown: null } });
+    expect(await createApi(failed.send).saveSettings({})).toEqual({ ok: false, problem: { kind: "other" } });
+    const wrong = answer(200, { nope: true });
+    expect(await createApi(wrong.send).saveSettings({})).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("passes on why a source did not start", async () => {
+    const { send } = answer(200, { ok: true, changed: [], outcome: { shown: null, error: "no browser" } });
+    const result = await createApi(send).saveSettings({});
+    expect(result.ok && result.value.startError).toBe("no browser");
+  });
+
+  it("names the settings the server did not accept", async () => {
+    const { send } = answer(400, { ok: false, error: "invalidSettings", invalid: ["brightness"] });
+    expect(await createApi(send).saveSettings({})).toEqual({
+      ok: false,
+      problem: { kind: "invalid", names: ["brightness"] },
+    });
+    const none = answer(400, { ok: false, error: "invalidSettings" });
+    expect(await createApi(none.send).saveSettings({})).toEqual({
+      ok: false,
+      problem: { kind: "invalid", names: [] },
+    });
+  });
+
+  it("tells apart the failures of the server", async () => {
+    const write = answer(500, { ok: false, error: "writeFailed" });
+    expect(await createApi(write.send).saveSettings({})).toEqual({
+      ok: false,
+      problem: { kind: "writeFailed" },
+    });
+    const refused = answer(403, { ok: false, error: "refused", reason: "origin" });
+    expect(await createApi(refused.send).saveSettings({})).toEqual({
+      ok: false,
+      problem: { kind: "refused" },
+    });
+    expect(await createApi(OFFLINE).saveSettings({})).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
+describe("call", () => {
+  it("sends the arguments as a list and returns the result", async () => {
+    const { send, sent } = answer(200, { ok: true, result: [{ name: "Berlin" }] });
+    const result = await createApi(send).call("weather:search", ["Berlin"]);
+    expect(result).toEqual({ ok: true, value: [{ name: "Berlin" }] });
+    expect(sent[0]?.url).toBe("api/weather:search");
+    expect(sent[0]?.init?.body).toBe('["Berlin"]');
+  });
+
+  it("returns what a secret change did to the display", async () => {
+    const { send } = answer(200, { ok: true, outcome: { shown: "steam" } });
+    expect(await createApi(send).call("steam:saveSecret", ["k"])).toEqual({
+      ok: true,
+      value: { shown: "steam" },
+    });
+  });
+
+  it("returns null for a call without an answer", async () => {
+    const { send } = answer(200, { ok: true });
+    expect(await createApi(send).call("rss:check", ["x"])).toEqual({ ok: true, value: null });
+  });
+
+  it("passes on the message of a module that said no", async () => {
+    const { send } = answer(422, { ok: false, error: "The key was refused" });
+    expect(await createApi(send).call("steam:saveSecret", ["k"])).toEqual({
+      ok: false,
+      problem: { kind: "module", message: "The key was refused" },
+    });
+  });
+
+  it("tells apart the other failures", async () => {
+    const off = answer(503, { ok: false, error: "sourcesNotRunning" });
+    expect(await createApi(off.send).call("rss:check", [])).toEqual({
+      ok: false,
+      problem: { kind: "sourcesNotRunning" },
+    });
+    const unknown = answer(404, { ok: false, error: "unknownChannel" });
+    expect(await createApi(unknown.send).call("x:y", [])).toEqual({ ok: false, problem: { kind: "other" } });
+    const garbage = answer(502, "<html>");
+    expect(await createApi(garbage.send).call("rss:check", [])).toEqual({
+      ok: false,
+      problem: { kind: "other" },
+    });
+    expect(await createApi(OFFLINE).call("rss:check", [])).toEqual({
+      ok: false,
+      problem: { kind: "network" },
+    });
+  });
+
+  it("treats a failed status as a failure even when the body looks like a success", async () => {
+    const { send } = answer(500, { ok: true, result: 1 });
+    expect(await createApi(send).call("rss:check", [])).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("treats a success that has the wrong shape as a failure", async () => {
+    const { send } = answer(200, { nope: true });
+    expect(await createApi(send).call("rss:check", [])).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+});

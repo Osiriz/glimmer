@@ -1,0 +1,26 @@
+# Build context: the root of the repository. Only what the build stage copies.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!LICENSE
+!COPYRIGHT
+!scripts/
+scripts/*
+!scripts/source-pages.mjs
+!scripts/third-party-notices.mjs
+!src/
+src/**/*.test.ts
+src/**/fixtures/
+# The recorded sensors of the picture tests.
+!src/sources/lhm/fixtures/lhm-data.json
+!server/
+server/node_modules/
+server/dist/
+server/coverage/
+server/integration/output/
+server/**/*.test.ts
+# Files of one host: may hold keys and passwords.
+server/.env*
+server/docker/.env
+server/docker/compose.override.yaml

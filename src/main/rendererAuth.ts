@@ -1,0 +1,23 @@
+/** What the renderer of the main window may do: the checks that need to know Electron's windows. */
+
+import type { BrowserWindow } from "electron";
+
+/** True when the IPC sender is the main window's renderer. Every privileged IPC
+ *  channel must pass this check so no other webContents (webview guests, future
+ *  windows) can drive privileged handlers.
+ *  @param mainWindow the current main BrowserWindow (may be null/not ready)
+ *  @param sender the webContents of the IPC sender
+ *  @returns true when the sender is the main window's renderer */
+export function isMainRenderer(mainWindow: BrowserWindow | null, sender: unknown): boolean {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents);
+}
+
+/** Permission policy for the app's own session: only Web Serial, and only for
+ *  the main renderer. Everything else (camera, microphone, geolocation,
+ *  notifications, clipboard, openExternal, ...) is denied.
+ *  @param permission the requested/checked permission name
+ *  @param fromMainRenderer whether the requester is the main renderer
+ *  @returns true when the permission may be granted */
+export function isAppPermissionAllowed(permission: string, fromMainRenderer: boolean): boolean {
+  return permission === "serial" && fromMainRenderer;
+}

@@ -1,0 +1,111 @@
+name: Release (Windows)
+
+# A pushed tag vX.Y.Z builds the installer and the portable exe and puts them into a DRAFT release. The maintainer tests
+# exactly these files with a real display and publishes the draft by hand (docs/releasing.md).
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: The tag matches both packages
+        shell: bash
+        run: |
+          for file in ./package.json ./server/package.json; do
+            version="$(node -p "require('$file').version")"
+            if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+              echo "::error::$file says $version, the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+
+      # No npm cache here: a release is built from the registry's packages only.
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint, formatting, tests
+        run: npm run check
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+
+      # "never": electron-builder would otherwise try to publish by itself when it sees a tag.
+      - name: Build the installer and the portable exe
+        run: npm run dist -- --publish never
+
+      - name: Checksums
+        shell: bash
+        working-directory: release
+        run: sha256sum --text Glimmer-*.exe | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            release/Glimmer-*.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    # A job of its own: only this one may write, and it runs no code of a dependency.
+    name: Draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: files
+
+      - name: Verify the checksums
+        working-directory: files
+        run: sha256sum --check SHA256SUMS.txt
+
+      # The entry of this version, with its links into docs/ pointing to the files of the tag.
+      - name: Notes from the changelog
+        run: |
+          awk -v head="## [${GITHUB_REF_NAME#v}]" '
+            index($0, "## [") == 1 { on = (index($0, head) == 1); next }
+            on' CHANGELOG.md |
+            sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/#g" > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no entry for $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" files/*
+          --draft --verify-tag --title "Glimmer ${GITHUB_REF_NAME#v}" --notes-file notes.md

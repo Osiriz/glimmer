@@ -1,0 +1,13 @@
+# The image under test, with every option of compose.yaml but without hardware: a simulated display instead of the
+# USB one. From this folder, after building the image as glimmer:local:
+#   docker compose -p glimmer-ci -f compose.yaml -f compose.ci.yaml up -d --no-build
+#   docker compose -p glimmer-ci -f compose.yaml -f compose.ci.yaml down -v
+# compose.override.yaml is left out on purpose (it belongs to one host).
+services:
+  glimmer:
+    restart: "no"
+    devices: !reset []
+    env_file: !reset []
+    environment:
+      TZ: UTC
+      DISPLAY_PATH: "simulated:3.5"

@@ -1,0 +1,301 @@
+import { describe, expect, it, vi } from "vitest";
+import type { SafeStorageLike } from "../../../src/core/keyStore";
+import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import type { AppSettings } from "../../../src/shared/settings";
+import type { CardBrowser } from "../render/chromiumCardHost";
+import { InProcessIpc } from "./inProcessIpc";
+import { nodeSourceEnvironment } from "./nodeEnvironment";
+import { sourceCatalog } from "./sourceCatalog";
+import type { ServerTemplateMode } from "./sourceCatalog";
+import { templateSources } from "./sourceManager";
+import { SOURCE_TABLE } from "./sourceTable";
+
+const catalog = sourceCatalog({ tree: async () => ({}) });
+const MODES = Object.keys(catalog) as ServerTemplateMode[];
+
+/** The settings of a fully set-up server. */
+const SET_UP: AppSettings = {
+  ...DEFAULT_SETTINGS,
+  steamId: "76561198000000000",
+  unraidUrl: "http://192.168.1.10",
+  weatherPlace: {
+    name: "Testville",
+    detail: "Testshire",
+    latitude: 51.5,
+    longitude: -0.12,
+    timeZone: "Europe/London",
+  },
+  rssFeeds: ["https://feed.example.test/rss.xml"],
+  discordGuildId: "123456789012345678",
+  discordChannelId: "223456789012345678",
+  piholeUrl: "http://192.168.1.2",
+  openrouterBudget: "25",
+};
+
+/**
+ * Start a source's module call against a recording IPC.
+ * @param mode the mode
+ * @param settings the settings
+ * @returns what `invoke` got
+ */
+async function startCall(mode: ServerTemplateMode, settings: AppSettings): Promise<unknown[][]> {
+  const invoke = vi.fn(async () => undefined);
+  await catalog[mode].spec.start({ invoke } as unknown as InProcessIpc, settings);
+  return invoke.mock.calls as unknown[][];
+}
+
+/**
+ * What a source's `restyle` sends over the IPC.
+ * @param mode the mode
+ * @param settings the settings
+ * @returns what `send` got
+ */
+function restyleCall(mode: ServerTemplateMode, settings: AppSettings): unknown[][] {
+  const send = vi.fn();
+  catalog[mode].spec.restyle?.({ send } as unknown as InProcessIpc, settings);
+  return send.mock.calls as unknown[][];
+}
+
+/**
+ * Whether a catalog source counts as set up.
+ * @param mode the mode
+ * @param settings the settings
+ * @param hasSecret whether its module holds its secret
+ * @returns the answer of the catalog
+ */
+function ready(mode: ServerTemplateMode, settings: AppSettings, hasSecret: boolean): boolean {
+  return catalog[mode].ready(settings, hasSecret);
+}
+
+describe("the source catalog", () => {
+  it("has the card page and the channel prefix of every row of the source table", () => {
+    for (const mode of MODES) {
+      const row = SOURCE_TABLE[mode];
+      expect(row.kind).toBe("template");
+      if (row.kind === "template") expect(catalog[mode].spec.templateDir).toBe(row.templateDir);
+      expect(catalog[mode].spec.prefix).toBe(mode);
+    }
+    expect(MODES.toSorted()).toEqual(
+      Object.entries(SOURCE_TABLE)
+        .filter(([, row]) => row.kind === "template")
+        .map(([mode]) => mode)
+        .toSorted(),
+    );
+  });
+
+  it("gives every source a name for the log, and no two the same", () => {
+    const names = MODES.map((mode) => catalog[mode].spec.name);
+    expect(names.every((name) => name.trim() !== "")).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("registers every module on one registrar without a clash", () => {
+    const ipc = new InProcessIpc();
+    const env = nodeSourceEnvironment({ ipc, dataDir: "/data", safeStorage: {} as SafeStorageLike });
+    const sources = templateSources(
+      {
+        ipc,
+        env,
+        browser: {} as CardBrowser,
+        templatesDir: "/app/dist/templates",
+        display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
+        log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+      },
+      catalog,
+    );
+    expect([...sources.keys()]).toEqual(MODES);
+  });
+
+  describe("starts a module like the exe's renderer", () => {
+    it("steam with the SteamID", async () => {
+      expect(await startCall("steam", SET_UP)).toEqual([["steam:start", "76561198000000000"]]);
+    });
+
+    it("unraid and pihole with what the settings hold", async () => {
+      expect(await startCall("unraid", SET_UP)).toEqual([["unraid:start", "http://192.168.1.10"]]);
+      expect(await startCall("pihole", SET_UP)).toEqual([["pihole:start", "http://192.168.1.2"]]);
+    });
+
+    it("openrouter with the budget as a number, or none for a text that is no amount", async () => {
+      expect(await startCall("openrouter", SET_UP)).toEqual([["openrouter:start", 25]]);
+      expect(await startCall("openrouter", { ...SET_UP, openrouterBudget: "" })).toEqual([
+        ["openrouter:start", null],
+      ]);
+      expect(await startCall("openrouter", { ...SET_UP, openrouterBudget: "lots" })).toEqual([
+        ["openrouter:start", null],
+      ]);
+    });
+
+    it("weather with the place, and not at all without one", async () => {
+      expect(await startCall("weather", SET_UP)).toEqual([
+        ["weather:start", 51.5, -0.12, "Europe/London", "Testville"],
+      ]);
+      await expect(startCall("weather", { ...SET_UP, weatherPlace: null })).rejects.toThrow();
+      // A rejected promise, not a throw, and no call to the module.
+      const invoke = vi.fn(async () => undefined);
+      let pending: Promise<unknown> = Promise.resolve();
+      expect(() => {
+        pending = catalog.weather.spec.start({ invoke } as unknown as InProcessIpc, {
+          ...SET_UP,
+          weatherPlace: null,
+        });
+      }).not.toThrow();
+      await expect(pending).rejects.toBeInstanceOf(Error);
+      // It says why (any text; no wording is fixed here).
+      expect(((await pending.catch((error: unknown) => error)) as Error).message).not.toBe("");
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it("discord with the server and the channel", async () => {
+      expect(await startCall("discord", SET_UP)).toEqual([
+        ["discord:start", "123456789012345678", "223456789012345678"],
+      ]);
+    });
+
+    it("the cards that have colours: the app's while the box is ticked, else their own", async () => {
+      const colours = { appHuePrimary: 11, appHueSecondary: 22 };
+      const own = { clockHuePrimary: 1, clockHueSecondary: 2, lhmHue: 3, lhmHue2: 4, rssHue: 5, rssHue2: 6 };
+      const followed = { ...SET_UP, ...colours, ...own };
+      const free = {
+        ...followed,
+        clockUseAppColors: false,
+        lhmUseAppColors: false,
+        rssUseAppColors: false,
+      };
+      expect((await startCall("clock", followed))[0]).toEqual(["clock:start", 11, 22, followed.clockMinimal]);
+      expect((await startCall("clock", free))[0]).toEqual(["clock:start", 1, 2, free.clockMinimal]);
+      expect((await startCall("lhm", followed))[0]?.slice(3, 5)).toEqual([11, 22]);
+      expect((await startCall("lhm", free))[0]?.slice(3, 5)).toEqual([3, 4]);
+      expect((await startCall("rss", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
+      expect((await startCall("rss", free))[0]?.slice(2, 4)).toEqual([5, 6]);
+    });
+
+    describe("recolours a card that is shown", () => {
+      const colours = { appHuePrimary: 11, appHueSecondary: 22 };
+
+      it("the cards that follow the app's colours get them over their own setStyle channel", () => {
+        const settings = { ...SET_UP, ...colours };
+        expect(restyleCall("clock", settings)).toEqual([["clock:setStyle", 11, 22, settings.clockMinimal]]);
+        expect(restyleCall("lhm", settings)).toEqual([["lhm:setStyle", 11, 22, settings.lhmTheme]]);
+        expect(restyleCall("rss", settings)).toEqual([["rss:setStyle", 11, 22, settings.rssTheme]]);
+      });
+
+      it("a card with colours of its own gets nothing, so the display is not redrawn for nothing", () => {
+        const free = {
+          ...SET_UP,
+          ...colours,
+          clockUseAppColors: false,
+          lhmUseAppColors: false,
+          rssUseAppColors: false,
+        };
+        for (const mode of ["clock", "lhm", "rss"] as const) expect(restyleCall(mode, free)).toEqual([]);
+      });
+
+      it("only the sources that have colours of the app have a way to be recoloured", () => {
+        const recolourable = MODES.filter((mode) => catalog[mode].spec.restyle !== undefined);
+        expect(recolourable.toSorted()).toEqual(["clock", "lhm", "rss"]);
+      });
+    });
+
+    it("lhm with the address, theme, cards and history; rss with the feeds, theme and page time", async () => {
+      expect(await startCall("lhm", { ...SET_UP, lhmLayout: ["cpu"], lhmHistory: true })).toEqual([
+        [
+          "lhm:start",
+          SET_UP.lhmHost,
+          SET_UP.lhmPort,
+          SET_UP.appHuePrimary,
+          SET_UP.appHueSecondary,
+          SET_UP.lhmTheme,
+          ["cpu"],
+          true,
+        ],
+      ]);
+      expect(await startCall("rss", SET_UP)).toEqual([
+        [
+          "rss:start",
+          SET_UP.rssFeeds,
+          SET_UP.appHuePrimary,
+          SET_UP.appHueSecondary,
+          SET_UP.rssTheme,
+          SET_UP.rssPageSeconds,
+        ],
+      ]);
+    });
+  });
+
+  describe("knows when a source is set up", () => {
+    it("the clock and the host's sensors always", () => {
+      expect(ready("clock", DEFAULT_SETTINGS, false)).toBe(true);
+      expect(ready("lhm", DEFAULT_SETTINGS, false)).toBe(true);
+      expect(ready("lhm", { ...DEFAULT_SETTINGS, lhmHost: "not a host!" }, false)).toBe(false);
+    });
+
+    it("the sources without a secret by their settings", () => {
+      expect(ready("weather", DEFAULT_SETTINGS, false)).toBe(false);
+      expect(ready("weather", SET_UP, false)).toBe(true);
+      expect(ready("rss", DEFAULT_SETTINGS, false)).toBe(false);
+      expect(ready("rss", SET_UP, false)).toBe(true);
+    });
+
+    it("exactly the sources that keep a secret are asked for it", () => {
+      const withSecret = MODES.filter((mode) => catalog[mode].secret);
+      expect(withSecret.toSorted()).toEqual(["discord", "openrouter", "pihole", "steam", "unraid"]);
+    });
+
+    it("the Steam card with a SteamID that has spaces around it", () => {
+      expect(ready("steam", { ...SET_UP, steamId: " 76561198000000000 " }, true)).toBe(true);
+    });
+
+    it("the sources with a secret only when it is stored and their settings fit", () => {
+      expect(ready("openrouter", DEFAULT_SETTINGS, true)).toBe(true);
+      expect(ready("openrouter", DEFAULT_SETTINGS, false)).toBe(false);
+      for (const mode of ["steam", "unraid", "discord", "pihole"] as const) {
+        expect(catalog[mode].secret).toBe(true);
+        expect(ready(mode, SET_UP, true)).toBe(true);
+        expect(ready(mode, SET_UP, false)).toBe(false);
+        expect(ready(mode, DEFAULT_SETTINGS, true)).toBe(false);
+      }
+    });
+  });
+});
+
+/**
+ * The sources over a registrar whose modules say whether they hold a secret.
+ * @param status the answer of every `<name>:status`
+ * @returns the managed sources
+ */
+function managed(status: () => Promise<unknown>) {
+  const ipc = new InProcessIpc();
+  vi.spyOn(ipc, "invoke").mockImplementation(status);
+  return templateSources(
+    {
+      ipc,
+      env: nodeSourceEnvironment({ ipc, dataDir: "/data", safeStorage: {} as SafeStorageLike }),
+      browser: {} as CardBrowser,
+      templatesDir: "/app/dist/templates",
+      display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    },
+    catalog,
+  );
+}
+
+describe("the sources of the catalog as managed sources", () => {
+  it("ask the module whether it holds a secret", async () => {
+    const stored = managed(async () => ({ hasKey: true }));
+    expect(await stored.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(true);
+    const empty = managed(async () => ({ hasKey: false }));
+    expect(await empty.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(false);
+  });
+
+  it("count a module that cannot answer as without a secret, and ask no module that has none", async () => {
+    const status = vi.fn(async () => {
+      throw new Error("no");
+    });
+    const sources = managed(status);
+    expect(await sources.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(false);
+    status.mockClear();
+    expect(await sources.get("clock")?.ready(DEFAULT_SETTINGS)).toBe(true);
+    expect(status).not.toHaveBeenCalled();
+  });
+});

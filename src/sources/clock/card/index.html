@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clock</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- The two soft glows in the accent colours (a static gradient, no animation) -->
+      <div class="ambient" aria-hidden="true"></div>
+
+      <!-- Date and calendar week -->
+      <header class="top">
+        <div class="date-box">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="date" class="date"></span>
+        </div>
+        <span id="week" class="week mono"></span>
+      </header>
+
+      <!-- The time and the seconds bar -->
+      <section class="hero" aria-label="Current time">
+        <div class="time">
+          <div class="time-row">
+            <span id="hm" class="hm mono"></span>
+            <span id="sec" class="sec mono"></span>
+          </div>
+          <span class="caption mono">Local time</span>
+        </div>
+        <div class="seconds">
+          <div class="track"><div id="sec-bar" class="fill fill-seconds"></div></div>
+          <div class="ticks mono" aria-hidden="true">
+            <span>00s</span>
+            <span>30s</span>
+            <span>60s</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Day and year progress, UTC and Unix time -->
+      <footer class="facts" aria-label="Time data">
+        <div class="tiles">
+          <div class="tile">
+            <div class="tile-head">
+              <span class="tile-label">Day</span>
+              <span id="day-pct" class="tile-value tile-value-secondary mono"></span>
+            </div>
+            <div class="track"><div id="day-bar" class="fill fill-secondary"></div></div>
+          </div>
+          <div class="tile">
+            <div class="tile-head">
+              <span id="year-day" class="tile-label"></span>
+              <span id="year-pct" class="tile-value tile-value-primary mono"></span>
+            </div>
+            <div class="track"><div id="year-bar" class="fill fill-primary"></div></div>
+          </div>
+        </div>
+        <div class="strip mono">
+          <div class="strip-item">
+            <span class="strip-label">UTC</span>
+            <span id="utc" class="strip-utc"></span>
+          </div>
+          <div class="strip-item">
+            <span class="strip-label">UNIX</span>
+            <span id="unix" class="strip-unix"></span>
+          </div>
+        </div>
+      </footer>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

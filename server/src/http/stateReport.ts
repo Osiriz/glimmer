@@ -1,0 +1,112 @@
+/**
+ * The state the configuration page shows (`GET /api/state`): the settings, which
+ * sources are set up, whether a secret is stored (two booleans per source, never the secret), the display and the
+ * last transfers. The page asks for it at the start and again whenever an event says something changed, so every
+ * browser shows the same thing.
+ */
+
+import type { Language } from "../../../src/shared/i18n/languages";
+import type { AppSettings } from "../../../src/shared/settings";
+import { SECRET_MODES } from "../../../src/sources/registry";
+import type { TransferRecord } from "../../../src/shared/display/transferHistory";
+import type { DisplayState } from "../engine/connectionLifecycle";
+import { availableModes } from "../sources/sourceTable";
+import type { ServerScreenMode } from "../sources/sourceTable";
+import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
+import { StatusAnswerSchema } from "./apiRegistrar";
+
+/** Whether a secret is stored. */
+export interface SecretState {
+  readonly hasKey: boolean;
+  readonly encryptionAvailable: boolean;
+}
+
+/** One source of the page. */
+export interface ModeState {
+  readonly mode: ServerScreenMode;
+  /** Whether it is set up, so that the switcher may show it. */
+  readonly usable: boolean;
+}
+
+/** What the page shows. */
+export interface StateReport {
+  readonly version: string;
+  /** The language of the page and its error texts (`LANG`). */
+  readonly language: Language;
+  readonly display: {
+    readonly state: DisplayState;
+    /** Where the display is (a device path, or the simulated display). */
+    readonly target: string;
+    /** The size of a picture in the current orientation. */
+    readonly width: number;
+    readonly height: number;
+  };
+  /** The source on the display, null while none is. */
+  readonly mode: ServerScreenMode | null;
+  readonly modes: readonly ModeState[];
+  readonly secrets: Readonly<Partial<Record<ServerScreenMode, SecretState>>>;
+  readonly settings: AppSettings;
+  /** The options of the exe the server does not offer, with the reason code. */
+  readonly unavailable: Readonly<Record<string, string>>;
+  /** `HOST_NETWORK`: the Network card shows the host's adapters. */
+  readonly hostNetwork: boolean;
+  /** The folders the gallery may read from. */
+  readonly galleryRoots: readonly string[];
+  readonly transfers: readonly TransferRecord[];
+}
+
+/** What {@link buildState} needs. */
+export interface StateDeps {
+  readonly version: string;
+  readonly language: Language;
+  readonly target: string;
+  readonly display: { readonly state: DisplayState; frameSize(): { width: number; height: number } };
+  readonly settings: () => AppSettings;
+  readonly current: () => ServerScreenMode | null;
+  readonly usableModes: () => Promise<readonly ServerScreenMode[]>;
+  /** Call a channel of the source modules. */
+  readonly invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
+  readonly hostNetwork: boolean;
+  readonly galleryRoots: readonly string[];
+  readonly transfers: () => readonly TransferRecord[];
+}
+
+/**
+ * Ask a module whether it holds a secret; a module that cannot say counts as having none.
+ * @param deps the parts of the server
+ * @param mode the source
+ * @returns the two booleans
+ */
+async function secretState(deps: StateDeps, mode: ServerScreenMode): Promise<SecretState> {
+  try {
+    return StatusAnswerSchema.parse(await deps.invoke(`${mode}:status`));
+  } catch {
+    return { hasKey: false, encryptionAvailable: false };
+  }
+}
+
+/**
+ * Collect the state.
+ * @param deps the parts of the server
+ * @returns the report
+ */
+export async function buildState(deps: StateDeps): Promise<StateReport> {
+  const usable = new Set(await deps.usableModes());
+  const secrets: Partial<Record<ServerScreenMode, SecretState>> = {};
+  for (const mode of SECRET_MODES) secrets[mode] = await secretState(deps, mode);
+  return {
+    version: deps.version,
+    language: deps.language,
+    display: { state: deps.display.state, target: deps.target, ...deps.display.frameSize() },
+    mode: deps.current(),
+    modes: availableModes().map((mode) => ({ mode, usable: usable.has(mode) })),
+    secrets,
+    settings: deps.settings(),
+    unavailable: Object.fromEntries(
+      Object.entries(UNAVAILABLE_OPTIONS).map(([name, { reason }]) => [name, reason]),
+    ),
+    hostNetwork: deps.hostNetwork,
+    galleryRoots: deps.galleryRoots,
+    transfers: deps.transfers(),
+  };
+}
