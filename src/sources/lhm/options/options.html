@@ -1,0 +1,163 @@
+<form id="lhm-form" class="form-row form-row--stack" hidden>
+  <div class="form-row">
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="lhm-host" data-i18n="lhm.hostLabel"></label>
+        <button
+          type="button"
+          class="info-btn"
+          aria-expanded="false"
+          aria-controls="info-lhm-host"
+          data-i18n-attrs="aria-label=lhm.hostInfoLabel"
+        >
+          i
+        </button>
+      </div>
+      <input
+        id="lhm-host"
+        name="lhm-host"
+        type="text"
+        required
+        maxlength="262"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="localhost"
+      />
+    </div>
+    <div class="field">
+      <label class="field-label" for="lhm-port" data-i18n="lhm.port"></label>
+      <input
+        id="lhm-port"
+        name="lhm-port"
+        type="text"
+        inputmode="numeric"
+        required
+        maxlength="5"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="8085"
+      />
+    </div>
+  </div>
+  <div id="info-lhm-host" class="info-panel" role="note" popover>
+    <p data-i18n-rich="lhm.hostInfo1"></p>
+    <p data-i18n-rich="lhm.hostInfo2"></p>
+    <p>
+      <a
+        class="info-link"
+        href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor"
+        data-i18n="lhm.github"
+      ></a>
+    </p>
+  </div>
+  <div class="form-row form-row--even">
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="lhm-user" data-i18n="lhm.userLabel"></label>
+        <button
+          type="button"
+          class="info-btn"
+          aria-expanded="false"
+          aria-controls="info-lhm-login"
+          data-i18n-attrs="aria-label=lhm.loginInfoLabel"
+        >
+          i
+        </button>
+      </div>
+      <input
+        id="lhm-user"
+        name="lhm-user"
+        type="text"
+        maxlength="128"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        data-i18n-attrs="placeholder=common.userName"
+      />
+    </div>
+    <div class="field">
+      <label class="field-label" for="lhm-password" data-i18n="common.password"></label>
+      <input
+        id="lhm-password"
+        name="lhm-password"
+        type="password"
+        maxlength="256"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="lhm-login-hint lhm-status"
+        data-i18n-attrs="placeholder=common.password"
+      />
+    </div>
+  </div>
+  <div id="info-lhm-login" class="info-panel" role="note" popover>
+    <p data-i18n-rich="lhm.loginInfo1"></p>
+    <p data-i18n="lhm.loginInfo2"></p>
+  </div>
+  <p id="lhm-login-hint" class="form-status"></p>
+  <div class="field">
+    <label class="field-label" for="lhm-theme" data-i18n="common.theme"></label>
+    <select id="lhm-theme" name="lhm-theme">
+      <option value="dark" data-i18n="common.themeDark"></option>
+      <option value="light" data-i18n="common.themeLight"></option>
+    </select>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="lhm-app-colors" name="lhm-app-colors" checked />
+    <label for="lhm-app-colors" data-i18n="common.useAppColors"></label>
+  </div>
+  <div class="field">
+    <label class="field-label" for="lhm-hue" data-i18n="common.primaryColor"></label>
+    <div class="hue-row">
+      <input type="range" id="lhm-hue" name="lhm-hue" class="hue-range" min="0" max="255" step="1" />
+      <span id="lhm-swatch" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="lhm-hue2" data-i18n="common.secondaryColor"></label>
+    <div class="hue-row">
+      <input type="range" id="lhm-hue2" name="lhm-hue2" class="hue-range" min="0" max="255" step="1" />
+      <span id="lhm-swatch2" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <div class="label-row">
+      <span id="lhm-cards-label" class="field-label" data-i18n="lhm.cards"></span>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-lhm-cards"
+        data-i18n-attrs="aria-label=lhm.cardsInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-lhm-cards" class="info-panel" role="note" popover>
+      <p data-i18n="lhm.cardsInfo1"></p>
+      <p data-i18n="lhm.cardsInfo2"></p>
+    </div>
+    <div id="lhm-cards-order" class="badge-zone" role="list" aria-labelledby="lhm-cards-label"></div>
+    <div
+      id="lhm-cards-pool"
+      class="badge-zone badge-zone--pool"
+      role="group"
+      data-i18n-attrs="aria-label=lhm.cardsPool"
+    ></div>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="lhm-history" name="lhm-history" />
+    <label for="lhm-history" data-i18n="lhm.history"></label>
+  </div>
+  <div class="button-row">
+    <button id="lhm-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="lhm-clear-login"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredLogin"
+    ></button>
+  </div>
+  <p id="lhm-status" class="form-status" role="status"></p>
+</form>

@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.stryker.config.mts",
+    "related": false
+  },
+  "tsconfigFile": "no-tsconfig-for-stryker.json",
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/**/*.d.ts",
+    "!src/testUtils.ts",
+    "!src/testContracts/**",
+    "!src/sourcekit/card/**",
+    "!src/sources/*/card/**",
+    "!src/renderer/controls/badgeList.ts",
+    "!src/renderer/controls/switcherSettings.ts",
+    "!src/sources/lhm/options/cards.ts",
+    "!src/sources/mediaplayer/hostWindows/worker.ts",
+    "!src/sources/rss/options/feedList.ts",
+    "!src/sources/discord/options/selects.ts",
+    "!src/renderer/controls/infoHints.ts",
+    "!src/renderer/controls/transferChart.ts",
+    "!src/renderer/i18n.ts",
+    "!src/renderer/language.ts",
+    "!src/renderer/controls/languageSelect.ts"
+  ],
+  "coverageAnalysis": "all",
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "reporters": ["clear-text", "progress", "html"],
+  "htmlReporter": {
+    "fileName": "reports/mutation.html"
+  },
+  "thresholds": {
+    "high": 90,
+    "low": 75,
+    "break": 95
+  },
+  "timeoutMS": 10000,
+  "tempDirName": ".stryker-tmp"
+}

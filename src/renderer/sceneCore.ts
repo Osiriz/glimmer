@@ -1,0 +1,128 @@
+/**
+ * Scene core logic: frame sizing, diff/render decisions and RGB565 capture,
+ * split out of scene.ts so it is unit-testable in Node without a DOM.
+ *
+ * These functions never touch the DOM/canvas directly — they operate on the
+ * renderer `state` container and the pure shared modules (PixelDiff,
+ * Rgb565Buffer, lcdRevA). The canvas-bound drawing functions stay in scene.ts;
+ * this module holds the decisions (what to send, when to send) only.
+ */
+
+import { darkenPixels, isDarkModeActive } from "../shared/display/darkMode";
+import { Orientation, type DisplaySize } from "../shared/display/lcdRevA";
+import { PixelDiff } from "../shared/display/pixelDiff";
+import { Rgb565Buffer } from "../shared/display/rgb565";
+import { DISPLAY_DIFF_OPTIONS, sendFrame } from "../shared/display/sendFrame";
+import { isViewMode } from "./screenModeView";
+import { connection } from "./connectionMachine";
+import { state } from "./state";
+import { logger } from "./logger";
+
+/** Map an orientation to the frame dimensions of the connected display.
+ *  @param orientation the display orientation
+ *  @returns the frame size in pixels */
+export function frameSize(orientation: Orientation): { w: number; h: number } {
+  const { width, height } = state.displaySize;
+  return orientation === Orientation.PORTRAIT || orientation === Orientation.REVERSE_PORTRAIT
+    ? { w: width, h: height }
+    : { w: height, h: width };
+}
+
+/** Take over the size the panel reported (lcd.initSize()). A different size drops everything that was sized
+ *  for the old one: the RGB565 buffer, the scene with its pixel diff and the captured frame of a view mode
+ *  (otherwise the next orientation step would take that frame for one that still fits, see applyOrientation).
+ *  The same size changes nothing.
+ *  @param size the size of the display in portrait */
+export function setDisplaySize(size: DisplaySize): void {
+  const current = state.displaySize;
+  if (size.width === current.width && size.height === current.height) return;
+  state.displaySize = size;
+  state.rgb565buf = null;
+  state.viewFrameDrawn = false;
+  resetScene();
+}
+
+/** (Re)create the static background and reset the clock change-tracking. */
+export function resetScene(): void {
+  state.bgCanvas = null;
+  state.sceneCanvas = null;
+  state.sceneCtx = null;
+  state.pixelDiff = null;
+}
+
+/** Create a fresh PixelDiff baseline for the current orientation. */
+export function resetPixelDiff(): void {
+  const { w, h } = frameSize(state.currentOrientation);
+  state.pixelDiff = new PixelDiff(w, h, DISPLAY_DIFF_OPTIONS);
+  // A fresh PixelDiff baseline means the next loop iteration must send,
+  // regardless of the website change-detection flag.
+  state.websiteFrameDirty = true;
+}
+
+/** Whether the frame for the panel is to be darkened now (the dark mode of the settings and the time of day).
+ *  @returns true while the dark mode is active */
+export function darkModeNow(): boolean {
+  return isDarkModeActive(state.darkMode, new Date());
+}
+
+/** Capture the current scene as RGB565. With the dark mode active the picture is turned into dimmed greys first (D74):
+ *  this is the one place where it happens, so no source and no card has to know about it. The scene canvas and what
+ *  the sources draw stay in colour.
+ *  @returns the packed RGB565 bytes of the current scene canvas */
+export function captureFrame(): Uint8Array {
+  const { w, h } = frameSize(state.currentOrientation);
+  const sc = state.sceneCtx!;
+  const imageData = sc.getImageData(0, 0, w, h);
+  state.darkShown = darkModeNow();
+  if (state.darkShown) darkenPixels(imageData.data);
+  if (!state.rgb565buf) state.rgb565buf = new Rgb565Buffer(w * h);
+  return state.rgb565buf.convert(imageData);
+}
+
+/**
+ * Transfer a full desired frame: PixelDiff decides between a full frame and
+ * aligned changed regions, then serializes the transfer through lcd's
+ * transaction queue. Runs inside the SendLoop, so one transfer at a time and
+ * only the newest submitted frame reaches the device (frame dropping).
+ * @param frame the complete desired frame as RGB565 bytes
+ */
+export async function transferFrame(frame: Uint8Array): Promise<void> {
+  const lcd = state.lcd;
+  const pixelDiff = state.pixelDiff;
+  if (!lcd || !pixelDiff) return;
+  const sent = await sendFrame({
+    lcd,
+    diff: pixelDiff,
+    frame,
+    record: (record) => state.transferHistory.record(record),
+    // The overlay on the preview flashes changed regions (not full frames) right away: the writes take long on the
+    // serial link, and the preview already shows the new picture.
+    onRegions: (areas) => state.transferHistory.begin({ areas, frame: frameSize(state.currentOrientation) }),
+    now: () => performance.now(),
+    wallClock: () => Date.now(),
+  });
+  if (sent === null) return;
+
+  const now = Date.now();
+  if (now - state.lastDiffLog > 2000) {
+    state.lastDiffLog = now;
+    logger.debug(`diff: ${sent.kind} · ${sent.rects} rect(s) · ${(sent.bytes / 1024).toFixed(1)} KiB`);
+  }
+}
+
+/**
+ * Request a render: capture the current scene as RGB565 and hand it to the
+ * SendLoop. Non-blocking — returns immediately, the transfer proceeds in the
+ * background and drops stale frames when the serial link is slower than the
+ * draw rate.
+ */
+export function renderDiff(): void {
+  if (!state.lcd || !state.pixelDiff || !state.sceneCtx || !state.sendLoop || connection.isClosing) return;
+  // Hold-off after a screen switch (see holdDeviceFrames in website.ts): the
+  // scene is not complete yet. The hold's end triggers a fresh render.
+  if (performance.now() < state.deviceHoldUntil) return;
+  // A view mode has nothing to show until its first frame is captured: the scene is only the black
+  // placeholder, which must not reach the device. The capture marks the frame dirty and the loop sends it.
+  if (isViewMode(state.screenMode) && !state.viewFrameDrawn) return;
+  state.sendLoop.submit(captureFrame());
+}

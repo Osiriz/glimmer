@@ -1,0 +1,768 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { capture, previewContext, urlInput } = vi.hoisted(() => ({
+  capture: vi.fn(),
+  previewContext: { drawImage: vi.fn() },
+  urlInput: {
+    value: "",
+    setCustomValidity: vi.fn(),
+    reportValidity: vi.fn(),
+    focus: vi.fn(),
+  },
+}));
+
+vi.mock("./elements", () => ({
+  canvas: { style: { display: "block" }, getContext: () => previewContext },
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  previewTitle: { textContent: "" },
+  previewUrlLabel: { textContent: "" },
+  websiteCapture: { load: vi.fn(), clear: vi.fn(), setup: vi.fn() },
+  websiteLoadBtn: { disabled: false },
+  websiteSetupBtn: { disabled: false },
+  websiteUrlInput: urlInput,
+}));
+vi.mock("./scene", async () => ({
+  frameSize: (await import("./sceneCore")).frameSize,
+  prepareWebsiteScene: vi.fn(),
+  renderDiff: vi.fn(),
+  resetPixelDiff: vi.fn(),
+}));
+vi.mock("./settings", () => ({ saveSettings: vi.fn() }));
+vi.mock("./viewBridge", () => ({ viewBridgeFor: () => ({ capture }) }));
+
+import {
+  canvas,
+  logger,
+  previewTitle,
+  previewUrlLabel,
+  websiteCapture,
+  websiteLoadBtn,
+  websiteSetupBtn,
+} from "./elements";
+import { prepareWebsiteScene, renderDiff, resetPixelDiff } from "./scene";
+import { saveSettings } from "./settings";
+import { Orientation } from "../shared/display/lcdRevA";
+import { state } from "./state";
+import {
+  captureWebsiteFrame,
+  holdDeviceFrames,
+  loadWebsite,
+  loadWebsiteUrl,
+  parseWebsiteUrl,
+  setupWebsite,
+  VIEW_SETTLE_MS,
+} from "./website";
+
+interface FakeScratch {
+  width: number;
+  height: number;
+  getContext: () => { putImageData: ReturnType<typeof vi.fn> };
+  context: { putImageData: ReturnType<typeof vi.fn> };
+}
+
+const documentStub = { hidden: false, createElement: vi.fn() };
+const imageData: Array<{ data: Uint8ClampedArray; width: number; height: number }> = [];
+const sceneContext = { clearRect: vi.fn(), drawImage: vi.fn() };
+
+/** Records the bitmap handed to putImageData. */
+class FakeImageData {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+
+  /**
+   * @param data the RGBA bytes
+   * @param width the bitmap width
+   * @param height the bitmap height
+   */
+  constructor(data: Uint8ClampedArray, width: number, height: number) {
+    this.data = data;
+    this.width = width;
+    this.height = height;
+    imageData.push({ data, width, height });
+  }
+}
+
+/**
+ * A scratch canvas with a recording context.
+ * @returns the fake canvas
+ */
+function fakeScratch(): FakeScratch {
+  const context = { putImageData: vi.fn() };
+  return { width: 0, height: 0, getContext: () => context, context };
+}
+
+/**
+ * A changed capture whose aspect ratio matches the portrait frame (2×3 = 320×480).
+ * @param bgra the first pixel's bytes (B, G, R, A)
+ * @returns the main process' reply
+ */
+function frame(bgra: number[] = [1, 2, 3, 255]) {
+  const data = new Uint8Array(2 * 3 * 4);
+  data.set(bgra);
+  return { changed: true, width: 2, height: 3, data };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 0, 1));
+  vi.clearAllMocks();
+  imageData.length = 0;
+  documentStub.hidden = false;
+  documentStub.createElement.mockImplementation(fakeScratch);
+  vi.stubGlobal("document", documentStub);
+  vi.stubGlobal("ImageData", FakeImageData);
+  capture.mockResolvedValue(frame());
+  websiteLoadBtn.disabled = false;
+  websiteSetupBtn.disabled = false;
+  urlInput.value = "";
+  state.websiteSetupOpen = false;
+  state.websiteScroll = null;
+  Object.assign(state, {
+    screenMode: "website",
+    websiteLoaded: true,
+    websiteUrl: "",
+    websiteCaptureInProgress: false,
+    websiteCaptureQueued: false,
+    websiteCaptureErrorLogged: false,
+    websiteSizeMismatchLogged: false,
+    websiteFrameDirty: false,
+    viewFrameDrawn: false,
+    websiteScratchCanvas: null,
+    deviceHoldUntil: 0,
+    lcd: null,
+    sceneCanvas: { fake: "scene" },
+    sceneCtx: sceneContext,
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("captureWebsiteFrame", () => {
+  it.each([
+    ["not in a view mode", { screenMode: "test" }],
+    ["the page is not loaded", { websiteLoaded: false }],
+    ["there is no scene canvas", { sceneCanvas: null }],
+    ["there is no scene context", { sceneCtx: null }],
+    ["a capture is already running", { websiteCaptureInProgress: true }],
+  ])("does nothing when %s", async (_name, change) => {
+    Object.assign(state, change);
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("repeats the capture once when one was asked for while another was running", async () => {
+    capture.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(null), 1000)));
+    const first = captureWebsiteFrame();
+    // The card reports "painted" twice while the first capture still waits for the view.
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(await captureWebsiteFrame()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await first;
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(state).toMatchObject({ viewFrameDrawn: true, websiteCaptureQueued: false });
+  });
+
+  it("draws a changed frame into the scene with R and B swapped", async () => {
+    capture.mockResolvedValue(frame([10, 20, 30, 255]));
+    expect(await captureWebsiteFrame()).toBe(true);
+    expect([...(imageData[0]?.data.slice(0, 4) ?? [])]).toEqual([30, 20, 10, 255]);
+    expect(sceneContext.clearRect).toHaveBeenCalledWith(0, 0, 320, 480);
+    expect(sceneContext.drawImage).toHaveBeenCalledWith(
+      state.websiteScratchCanvas,
+      0,
+      0,
+      2,
+      3,
+      0,
+      0,
+      320,
+      480,
+    );
+    expect(previewContext.drawImage).toHaveBeenCalledWith(state.sceneCanvas, 0, 0);
+    expect(state).toMatchObject({
+      websiteFrameDirty: true,
+      viewFrameDrawn: true,
+      websiteCaptureInProgress: false,
+    });
+  });
+
+  it("reuses the scratch canvas and skips the preview while the page is hidden", async () => {
+    documentStub.hidden = true;
+    await captureWebsiteFrame();
+    await captureWebsiteFrame();
+    expect(documentStub.createElement).toHaveBeenCalledTimes(1);
+    expect(previewContext.drawImage).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing for an unchanged frame", async () => {
+    capture.mockResolvedValue({ changed: false });
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(state.websiteFrameDirty).toBe(false);
+  });
+
+  it("changes nothing when there is no frame yet", async () => {
+    capture.mockResolvedValue(null);
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("drops a frame of a mode or scene that was left meanwhile", async () => {
+    capture.mockImplementation(() => {
+      state.screenMode = "openrouter";
+      return Promise.resolve(frame());
+    });
+    expect(await captureWebsiteFrame()).toBe(false);
+    capture.mockImplementation(() => {
+      state.screenMode = "website";
+      state.sceneCtx = { other: true } as never;
+      return Promise.resolve(frame());
+    });
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(sceneContext.drawImage).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid reply and logs it only once", async () => {
+    capture.mockResolvedValue({ nonsense: true });
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a bitmap whose size does not match its bytes, logging once", async () => {
+    capture.mockResolvedValue({ changed: true, width: 4, height: 4, data: new Uint8Array(8) });
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs a failing capture once and releases the lock", async () => {
+    capture.mockRejectedValue(new Error("no view"));
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(state.websiteCaptureInProgress).toBe(false);
+  });
+
+  it("logs again after a successful frame", async () => {
+    capture.mockRejectedValueOnce(new Error("first"));
+    await captureWebsiteFrame();
+    await captureWebsiteFrame();
+    capture.mockRejectedValueOnce(new Error("second"));
+    await captureWebsiteFrame();
+    expect(logger.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("warns once when the capture has another aspect ratio than the frame", async () => {
+    capture.mockResolvedValue({ changed: true, width: 2, height: 2, data: new Uint8Array(16) });
+    await captureWebsiteFrame();
+    await captureWebsiteFrame();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays quiet when the aspect ratio matches", async () => {
+    await captureWebsiteFrame();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("resizes the scratch canvas only when the capture size changed", async () => {
+    await captureWebsiteFrame();
+    const scratch = state.websiteScratchCanvas as unknown as FakeScratch;
+    expect([scratch.width, scratch.height]).toEqual([2, 3]);
+    capture.mockResolvedValue({ changed: true, width: 4, height: 6, data: new Uint8Array(96) });
+    await captureWebsiteFrame();
+    expect([scratch.width, scratch.height]).toEqual([4, 6]);
+  });
+});
+
+describe("holdDeviceFrames", () => {
+  it("captures and sends a fresh frame when the settle time is over", async () => {
+    holdDeviceFrames();
+    await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS - 1);
+    expect(capture).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(renderDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing while the scene is still the black placeholder", async () => {
+    capture.mockResolvedValue(null);
+    holdDeviceFrames();
+    await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS);
+    expect(renderDiff).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledTimes(1);
+  });
+
+  it("extends a running hold when called again", async () => {
+    holdDeviceFrames();
+    await vi.advanceTimersByTimeAsync(900);
+    holdDeviceFrames();
+    await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS - 1);
+    expect(capture).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps holding when the deadline was moved while the timer ran", async () => {
+    holdDeviceFrames(500);
+    state.deviceHoldUntil += 700;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(capture).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(700);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the hold on time when the system clock is set back meanwhile", async () => {
+    // Bug this catches: the hold measured with Date.now(); a clock set back an hour sent no
+    // frame to the panel for an hour.
+    holdDeviceFrames();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("never shortens a longer hold", async () => {
+    holdDeviceFrames(5000);
+    holdDeviceFrames(100);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(capture).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("parseWebsiteUrl", () => {
+  it("accepts http and https and clears an earlier complaint", () => {
+    urlInput.value = " https://example.com/page ";
+    expect(parseWebsiteUrl()?.href).toBe("https://example.com/page");
+    expect(urlInput.setCustomValidity).toHaveBeenCalledTimes(1);
+    expect(urlInput.setCustomValidity).toHaveBeenCalledWith("");
+  });
+
+  it("refuses other schemes with a message", () => {
+    urlInput.value = "ftp://example.com";
+    expect(parseWebsiteUrl()).toBeNull();
+    expect(urlInput.setCustomValidity).toHaveBeenLastCalledWith(expect.stringMatching(/\S/));
+  });
+
+  it("refuses text that is no URL with a message", () => {
+    urlInput.value = "example";
+    expect(parseWebsiteUrl()).toBeNull();
+    expect(urlInput.setCustomValidity).toHaveBeenLastCalledWith(expect.stringMatching(/\S/));
+  });
+});
+
+describe("loadWebsite", () => {
+  it("keeps the focus on an invalid address", async () => {
+    urlInput.value = "nope";
+    const event = { preventDefault: vi.fn() };
+    await loadWebsite(event as unknown as SubmitEvent);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(urlInput.reportValidity).toHaveBeenCalledTimes(1);
+    expect(urlInput.focus).toHaveBeenCalledTimes(1);
+    expect(websiteCapture.load).not.toHaveBeenCalled();
+  });
+
+  it("loads a valid address", async () => {
+    urlInput.value = "https://example.com/";
+    const loading = loadWebsite({ preventDefault: vi.fn() } as unknown as SubmitEvent);
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+    expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/", 0, 0);
+  });
+});
+
+describe("loadWebsiteUrl", () => {
+  const url = new URL("https://example.com/page");
+
+  /**
+   * Run the whole load, including the fixed wait for the page.
+   */
+  async function load(): Promise<void> {
+    const loading = loadWebsiteUrl(url);
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+  }
+
+  it("shows the page, captures it and remembers the address", async () => {
+    state.lcd = {} as never;
+    await load();
+    expect(state).toMatchObject({ screenMode: "website", websiteLoaded: true, websiteUrl: url.href });
+    expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
+    expect(resetPixelDiff).toHaveBeenCalledTimes(1);
+    expect(websiteCapture.load).toHaveBeenCalledWith(url.href, 0, 0);
+    // Two sends: the one that ends the settle hold, and the one of the load itself.
+    expect(renderDiff).toHaveBeenCalledTimes(2);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(previewUrlLabel.textContent).toBe("example.com");
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(websiteLoadBtn.disabled).toBe(false);
+  });
+
+  it("does not send a frame without a display", async () => {
+    await load();
+    // Only the end of the settle hold sends; the load itself has no display to send to.
+    expect(renderDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send a frame when nothing could be captured", async () => {
+    state.lcd = {} as never;
+    capture.mockResolvedValue(null);
+    await load();
+    expect(renderDiff).not.toHaveBeenCalled();
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables both buttons while loading: neither a second load nor a setup may run meanwhile", async () => {
+    const loading = loadWebsiteUrl(url);
+    expect(websiteLoadBtn.disabled).toBe(true);
+    expect(websiteSetupBtn.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+    expect(websiteLoadBtn.disabled).toBe(false);
+    expect(websiteSetupBtn.disabled).toBe(false);
+  });
+
+  it("leaves another mode alone when it was selected during the load", async () => {
+    vi.mocked(websiteCapture.load).mockImplementationOnce(() => {
+      state.screenMode = "openrouter";
+      return Promise.resolve("");
+    });
+    await load();
+    expect(state.websiteLoaded).toBe(false);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("stops before saving when another mode was selected during the wait", async () => {
+    const loading = loadWebsiteUrl(url);
+    await vi.advanceTimersByTimeAsync(100);
+    state.screenMode = "openrouter";
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("clears the view and reports a page that fails to load", async () => {
+    vi.mocked(websiteCapture.load).mockRejectedValueOnce(new Error("offline"));
+    await load();
+    expect(state.websiteLoaded).toBe(false);
+    expect(websiteCapture.clear).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(websiteLoadBtn.disabled).toBe(false);
+  });
+
+  it("does not touch another mode's view when the failure comes after a switch", async () => {
+    vi.mocked(websiteCapture.load).mockImplementationOnce(() => {
+      state.screenMode = "openrouter";
+      return Promise.reject(new Error("aborted"));
+    });
+    await load();
+    expect(websiteCapture.clear).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A scratch canvas that counts how often its size is assigned and records how its context was requested.
+ * @returns the fake canvas
+ */
+function countingScratch() {
+  const context = { putImageData: vi.fn() };
+  const assigned: string[] = [];
+  let width = 0;
+  let height = 0;
+  return {
+    assigned,
+    context,
+    getContext: vi.fn(() => context),
+    get width() {
+      return width;
+    },
+    set width(value: number) {
+      assigned.push("width");
+      width = value;
+    },
+    get height() {
+      return height;
+    },
+    set height(value: number) {
+      assigned.push("height");
+      height = value;
+    },
+  };
+}
+
+describe("captureWebsiteFrame details", () => {
+  it("drops a frame when only the scene changed during the capture", async () => {
+    capture.mockImplementation(() => {
+      state.sceneCtx = { other: true } as never;
+      return Promise.resolve(frame());
+    });
+    expect(await captureWebsiteFrame()).toBe(false);
+    expect(sceneContext.drawImage).not.toHaveBeenCalled();
+    expect(state.viewFrameDrawn).toBe(false);
+  });
+
+  it("reports an invalid reply as such and not as a crash", async () => {
+    capture.mockResolvedValue({ nonsense: true });
+    await captureWebsiteFrame();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const message = String(vi.mocked(logger.error).mock.calls[0]?.[0]);
+    expect(message).toContain("changed");
+    expect(message).not.toMatch(/TypeError|Cannot read/);
+  });
+
+  it("treats an unchanged frame as nothing to do without an error", async () => {
+    capture.mockResolvedValue({ changed: false });
+    await captureWebsiteFrame();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("names the bitmap size in the log of a bitmap that does not fit its bytes", async () => {
+    capture.mockResolvedValue({ changed: true, width: 4, height: 4, data: new Uint8Array(8) });
+    await captureWebsiteFrame();
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("4×4"));
+  });
+
+  it("names both sizes in the aspect ratio warning", async () => {
+    capture.mockResolvedValue({ changed: true, width: 2, height: 2, data: new Uint8Array(16) });
+    await captureWebsiteFrame();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("2×2"));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("320×480"));
+  });
+
+  it("includes the reason in the log of a failing capture", async () => {
+    capture.mockRejectedValue(new Error("view gone"));
+    await captureWebsiteFrame();
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("view gone"));
+  });
+
+  it("explains in the debug log why no frame follows the settle time", async () => {
+    capture.mockResolvedValue(null);
+    holdDeviceFrames();
+    await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS);
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+  });
+
+  it("reuses the same RGBA buffer while the capture keeps its size", async () => {
+    await captureWebsiteFrame();
+    await captureWebsiteFrame();
+    expect(imageData.length).toBe(2);
+    expect(imageData[1]?.data).toBe(imageData[0]?.data);
+  });
+
+  it("allocates a new RGBA buffer when the capture size changes", async () => {
+    await captureWebsiteFrame();
+    capture.mockResolvedValue({ changed: true, width: 4, height: 6, data: new Uint8Array(96) });
+    await captureWebsiteFrame();
+    expect(imageData[1]?.data).not.toBe(imageData[0]?.data);
+    expect(imageData[1]?.data.length).toBe(96);
+  });
+
+  it("creates a canvas element for the scratch surface and asks for a 2D context that is not read back", async () => {
+    const scratch = countingScratch();
+    documentStub.createElement.mockImplementation(() => scratch);
+    await captureWebsiteFrame();
+    expect(documentStub.createElement).toHaveBeenCalledWith("canvas");
+    expect(scratch.getContext).toHaveBeenCalledWith("2d", { willReadFrequently: false });
+    expect(scratch.context.putImageData).toHaveBeenCalledTimes(1);
+  });
+
+  it("assigns the scratch size only for the sides that changed", async () => {
+    const scratch = countingScratch();
+    documentStub.createElement.mockImplementation(() => scratch);
+    await captureWebsiteFrame();
+    expect(scratch.assigned).toEqual(["width", "height"]);
+    scratch.assigned.length = 0;
+    await captureWebsiteFrame();
+    expect(scratch.assigned).toEqual([]);
+    capture.mockResolvedValue({ changed: true, width: 2, height: 6, data: new Uint8Array(48) });
+    await captureWebsiteFrame();
+    expect(scratch.assigned).toEqual(["height"]);
+    scratch.assigned.length = 0;
+    capture.mockResolvedValue({ changed: true, width: 4, height: 6, data: new Uint8Array(96) });
+    await captureWebsiteFrame();
+    expect(scratch.assigned).toEqual(["width"]);
+  });
+
+  it("copies the scene into a preview context that is read back often", async () => {
+    const spy = vi.spyOn(canvas, "getContext");
+    try {
+      await captureWebsiteFrame();
+      expect(spy).toHaveBeenCalledWith("2d", { willReadFrequently: true });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("fits the capture to the landscape frame", async () => {
+    state.currentOrientation = Orientation.LANDSCAPE;
+    try {
+      capture.mockResolvedValue({ changed: true, width: 3, height: 2, data: new Uint8Array(24) });
+      await captureWebsiteFrame();
+      expect(sceneContext.clearRect).toHaveBeenCalledWith(0, 0, 480, 320);
+      expect(logger.warn).not.toHaveBeenCalled();
+    } finally {
+      state.currentOrientation = Orientation.PORTRAIT;
+    }
+  });
+});
+
+describe("holdDeviceFrames details", () => {
+  it("arms its timer with the remaining hold time", () => {
+    const spy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      holdDeviceFrames();
+      expect(spy).toHaveBeenCalledWith(expect.any(Function), VIEW_SETTLE_MS);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("parseWebsiteUrl details", () => {
+  it("accepts plain http addresses", () => {
+    urlInput.value = "http://example.com/";
+    expect(parseWebsiteUrl()?.href).toBe("http://example.com/");
+    expect(urlInput.setCustomValidity).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("loadWebsiteUrl details", () => {
+  const url = new URL("https://example.com/page");
+
+  it("holds the device frames from the start of the load and again once the page is loaded", async () => {
+    const start = performance.now();
+    vi.mocked(websiteCapture.load).mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(() => resolve(""), 500)),
+    );
+    const loading = loadWebsiteUrl(url);
+    expect(state.deviceHoldUntil).toBe(start + VIEW_SETTLE_MS);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(state.deviceHoldUntil).toBe(start + 500 + VIEW_SETTLE_MS);
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+  });
+
+  it("titles the preview and logs only the host of the loaded address", async () => {
+    previewTitle.textContent = "";
+    const loading = loadWebsiteUrl(url);
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+    expect(previewTitle.textContent).not.toBe("");
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining(url.host));
+    expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining(url.pathname));
+  });
+
+  it("includes the reason in the log of a page that fails to load", async () => {
+    vi.mocked(websiteCapture.load).mockRejectedValueOnce(new Error("offline"));
+    const loading = loadWebsiteUrl(url);
+    await vi.advanceTimersByTimeAsync(2000);
+    await loading;
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("offline"));
+  });
+});
+
+describe("setupWebsite", () => {
+  it("does nothing but complain about an invalid address", async () => {
+    urlInput.value = "not a url";
+    await setupWebsite();
+    expect(urlInput.reportValidity).toHaveBeenCalledTimes(1);
+    expect(urlInput.focus).toHaveBeenCalledTimes(1);
+    expect(websiteCapture.setup).not.toHaveBeenCalled();
+  });
+
+  it("opens the setup window with both buttons disabled, then loads the page for the display", async () => {
+    urlInput.value = "https://example.com/news";
+    const states: boolean[] = [];
+    vi.mocked(websiteCapture.setup).mockImplementation(() => {
+      states.push(websiteSetupBtn.disabled, websiteLoadBtn.disabled, state.websiteSetupOpen);
+      return Promise.resolve();
+    });
+    const pending = setupWebsite();
+    await vi.advanceTimersByTimeAsync(2000);
+    await pending;
+    expect(websiteCapture.setup).toHaveBeenCalledWith("https://example.com/news", 0, 0);
+    expect(states).toEqual([true, true, true]);
+    expect(state.websiteSetupOpen).toBe(false);
+    expect(websiteSetupBtn.disabled).toBe(false);
+    expect(websiteLoadBtn.disabled).toBe(false);
+    expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/news", 0, 0);
+  });
+
+  it("keeps the position the page was left at in the setup window and shows the page there", async () => {
+    urlInput.value = "https://example.com/news";
+    vi.mocked(websiteCapture.setup).mockResolvedValue({ x: 0, y: 640 });
+    const pending = setupWebsite();
+    await vi.advanceTimersByTimeAsync(2000);
+    await pending;
+    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 640 });
+    expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/news", 0, 640);
+    // Once for the position, once more after the page was loaded.
+    expect(saveSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves the position at once, also when the page is not loaded afterwards", async () => {
+    urlInput.value = "https://example.com/news";
+    vi.mocked(websiteCapture.setup).mockImplementation(() => {
+      state.screenMode = "clock";
+      return Promise.resolve({ x: 0, y: 640 });
+    });
+    await setupWebsite();
+    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 640 });
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(websiteCapture.load).not.toHaveBeenCalled();
+  });
+
+  it("opens the setup window where the display shows the page", async () => {
+    urlInput.value = "https://example.com/news";
+    state.websiteScroll = { url: "https://example.com/news", x: 0, y: 200 };
+    vi.mocked(websiteCapture.setup).mockResolvedValue(null);
+    const pending = setupWebsite();
+    await vi.advanceTimersByTimeAsync(2000);
+    await pending;
+    expect(websiteCapture.setup).toHaveBeenCalledWith("https://example.com/news", 0, 200);
+    // Unknown position (closed by the app or no answer): the one there was stays.
+    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 200 });
+    expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/news", 0, 200);
+    // Saved only by the load, not for the unknown position.
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts another address at the top and ignores an answer of the wrong shape", async () => {
+    urlInput.value = "https://example.org/";
+    state.websiteScroll = { url: "https://example.com/news", x: 0, y: 200 };
+    vi.mocked(websiteCapture.setup).mockResolvedValue({ x: -1, y: "far" });
+    const pending = setupWebsite();
+    await vi.advanceTimersByTimeAsync(2000);
+    await pending;
+    expect(websiteCapture.setup).toHaveBeenCalledWith("https://example.org/", 0, 0);
+    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 200 });
+    expect(websiteCapture.load).toHaveBeenCalledWith("https://example.org/", 0, 0);
+  });
+
+  it("does not load the page when another mode was selected while the window was open", async () => {
+    urlInput.value = "https://example.com/";
+    vi.mocked(websiteCapture.setup).mockImplementation(() => {
+      state.screenMode = "clock";
+      return Promise.resolve();
+    });
+    await setupWebsite();
+    expect(websiteCapture.load).not.toHaveBeenCalled();
+    expect(websiteSetupBtn.disabled).toBe(false);
+  });
+
+  it("logs a failing setup with its reason, enables the buttons again and loads nothing", async () => {
+    urlInput.value = "https://example.com/";
+    vi.mocked(websiteCapture.setup).mockRejectedValue(new Error("Unauthorized renderer."));
+    await setupWebsite();
+    expect(state.websiteSetupOpen).toBe(false);
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("Unauthorized renderer."));
+    expect(websiteSetupBtn.disabled).toBe(false);
+    expect(websiteLoadBtn.disabled).toBe(false);
+    expect(websiteCapture.load).not.toHaveBeenCalled();
+  });
+});

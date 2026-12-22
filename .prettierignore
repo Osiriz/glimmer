@@ -1,0 +1,20 @@
+# Build artifacts
+dist/
+release*/
+node_modules/
+
+# Scripts that must stay runnable as-is
+scripts/
+
+# Assets
+assets/
+
+# Lockfile / generated
+package-lock.json
+
+# The Docker variant: its own package with its own Prettier run
+server/
+
+# Stryker output
+reports/
+.stryker-tmp/

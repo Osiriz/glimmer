@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifySerialError,
+  TransientWriteError,
+  FatalSerialError,
+  isPortChooserDismissed,
+} from "./serialErrors";
+
+function namedError(name: string, message: string): Error {
+  return Object.assign(new Error(message), { name });
+}
+
+describe("classifySerialError", () => {
+  it("NetworkError is fatal (USB unplug)", () => {
+    expect(classifySerialError(namedError("NetworkError", "device not functioning"))).toBeInstanceOf(
+      FatalSerialError,
+    );
+  });
+
+  it("InvalidStateError is fatal (port closed)", () => {
+    expect(classifySerialError(namedError("InvalidStateError", "port is already closed"))).toBeInstanceOf(
+      FatalSerialError,
+    );
+  });
+
+  it("generic errors are transient (driver hiccup)", () => {
+    expect(classifySerialError(new Error("write timeout"))).toBeInstanceOf(TransientWriteError);
+  });
+
+  it("matches networkerror text for non-DOM errors", () => {
+    expect(classifySerialError(new Error("networkerror while writing"))).toBeInstanceOf(FatalSerialError);
+  });
+
+  it("passes already-classified errors through unchanged", () => {
+    expect(classifySerialError(new FatalSerialError("x"))).toBeInstanceOf(FatalSerialError);
+    expect(classifySerialError(new TransientWriteError("x"))).toBeInstanceOf(TransientWriteError);
+  });
+
+  it("closedByUs overrides everything (clean disconnect is not retryable)", () => {
+    expect(classifySerialError(new Error("x"), { closedByUs: true })).toBeInstanceOf(FatalSerialError);
+  });
+
+  it("classifies non-Error payloads as transient", () => {
+    expect(classifySerialError("boom")).toBeInstanceOf(TransientWriteError);
+    expect(classifySerialError(42)).toBeInstanceOf(TransientWriteError);
+  });
+});
+
+describe("isPortChooserDismissed", () => {
+  it("recognizes chooser cancellation (NotFoundError)", () => {
+    expect(isPortChooserDismissed(namedError("NotFoundError", "No port selected by the user"))).toBe(true);
+  });
+
+  it("recognizes missing user gesture (SecurityError)", () => {
+    expect(isPortChooserDismissed(namedError("SecurityError", "Must be handling a user gesture"))).toBe(true);
+  });
+
+  it("does NOT treat real link failures as dismissals", () => {
+    expect(isPortChooserDismissed(namedError("NetworkError", "device gone"))).toBe(false);
+    expect(isPortChooserDismissed(new Error("boom"))).toBe(false);
+    expect(isPortChooserDismissed("boom")).toBe(false);
+  });
+
+  it("recognizes plain objects carrying a name property", () => {
+    expect(isPortChooserDismissed({ name: "NotFoundError" })).toBe(true);
+    expect(isPortChooserDismissed({ name: "SecurityError" })).toBe(true);
+    expect(isPortChooserDismissed({ name: "NetworkError" })).toBe(false);
+    expect(isPortChooserDismissed(null)).toBe(false);
+  });
+});
+
+describe("error classes", () => {
+  it("carry a stable name and the cause of the failure", () => {
+    const transient = new TransientWriteError(new Error("device busy"));
+    const fatal = new FatalSerialError("usb gone");
+    expect(transient.name).toBe("TransientWriteError");
+    expect(fatal.name).toBe("FatalSerialError");
+    expect(transient.message).toContain("device busy");
+    expect(fatal.message).toContain("usb gone");
+    expect(new TransientWriteError("plain text").message).toContain("plain text");
+  });
+
+  it("are passed through as the same object when classified again", () => {
+    const transient = new TransientWriteError("x");
+    const fatal = new FatalSerialError("x");
+    expect(classifySerialError(transient)).toBe(transient);
+    expect(classifySerialError(fatal)).toBe(fatal);
+  });
+});

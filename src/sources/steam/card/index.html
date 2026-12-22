@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Steam</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card" data-kind="loading">
+      <!-- Status / error card -->
+      <section id="message" class="message" hidden>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+      </section>
+
+      <!-- Profile card -->
+      <div id="profile" class="profile" hidden>
+        <header class="panel head">
+          <div class="avatar-frame"><img id="avatar" class="avatar" alt="" /></div>
+          <div class="head-main">
+            <h1 id="name" class="name"></h1>
+            <p class="state">
+              <span id="state-dot" class="dot"></span><span id="state-text" class="state-text"></span>
+            </p>
+            <div class="level-row">
+              <div class="level-ring" aria-label="Level">
+                <span class="level-label">Level</span>
+                <span id="level" class="level-value"></span>
+              </div>
+              <div class="xp">
+                <span id="xp-text" class="xp-text"></span>
+                <div class="xp-bar"><div id="xp-fill" class="xp-fill"></div></div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <section class="stats">
+          <div class="panel stat">
+            <span class="stat-label">Playtime</span>
+            <span id="recent-hours" class="stat-value"></span>
+            <span class="stat-note">in the last 2 weeks</span>
+          </div>
+          <div class="panel stat">
+            <span class="stat-label">Games</span>
+            <span id="games-owned" class="stat-value"></span>
+            <span class="stat-note">in the library</span>
+          </div>
+        </section>
+
+        <section class="panel friends">
+          <h2 class="panel-title">
+            <span>Friends online</span>
+            <span id="friends-count" class="count"></span>
+          </h2>
+          <ul id="friends" class="friend-list"></ul>
+          <p id="friends-empty" class="friends-empty" hidden>No one is online right now.</p>
+        </section>
+
+        <section id="favorite" class="panel favorite" hidden>
+          <h2 class="panel-title"><span>Most played</span></h2>
+          <div id="favorite-cover" class="cover">
+            <img id="favorite-img" alt="" />
+            <span id="favorite-fallback" class="cover-fallback"></span>
+          </div>
+          <p class="favorite-meta"><span id="favorite-name"></span><span id="favorite-hours"></span></p>
+        </section>
+      </div>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

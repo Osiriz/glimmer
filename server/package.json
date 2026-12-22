@@ -1,0 +1,42 @@
+{
+  "name": "glimmer-server",
+  "version": "0.16.0",
+  "private": true,
+  "description": "The Docker variant of Glimmer: a headless console server that drives the display and serves a configuration page",
+  "author": "Leonard Flake",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/Osiriz/glimmer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Osiriz/glimmer.git",
+    "directory": "server"
+  },
+  "bugs": "https://github.com/Osiriz/glimmer/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "npm@11.20.0",
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && npm run typecheck && node scripts/build.mjs",
+    "start": "node dist/server.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.pages.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "lint": "oxlint . --deny-warnings && node ../scripts/check-jsdoc.mjs src && node ../scripts/check-jsdoc.mjs web",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:integration": "node scripts/integration.mjs",
+    "test:smoke": "node scripts/smoke-image.mjs",
+    "test:mutation": "npm --prefix .. run test:mutation:server"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0",
+    "pngjs": "^7.0.0",
+    "serialport": "^13.0.0"
+  },
+  "allowScripts": {
+    "@serialport/bindings-cpp@13.0.0": false
+  }
+}

@@ -1,0 +1,33 @@
+<form id="mediaplayer-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <div class="gallery-inline">
+        <input
+          type="checkbox"
+          role="switch"
+          id="mediaplayer-priority"
+          name="mediaplayer-priority"
+          aria-describedby="info-mediaplayer"
+        />
+        <label for="mediaplayer-priority" data-i18n="mediaplayer.priority"></label>
+      </div>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-mediaplayer"
+        data-i18n-attrs="aria-label=mediaplayer.infoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-mediaplayer" class="info-panel" role="note" popover>
+      <p data-i18n="mediaplayer.info1"></p>
+      <p data-i18n="mediaplayer.info2"></p>
+    </div>
+  </div>
+  <div class="button-row">
+    <button id="mediaplayer-load" class="btn-secondary" type="submit" data-i18n="common.reload"></button>
+  </div>
+  <p id="mediaplayer-status" class="form-status" role="status"></p>
+</form>

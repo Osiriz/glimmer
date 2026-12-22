@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [],
+    "verbatimModuleSyntax": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true
+  },
+  "include": [
+    "src/renderer/**/*.ts",
+    "src/shared/**/*.ts",
+    "src/sourcekit/*.ts",
+    "src/sourcekit/card/**/*.ts",
+    "src/sourcekit/options/**/*.ts",
+    "src/sources/*.ts",
+    "src/sources/*/*.ts",
+    "src/sources/*/card/**/*.ts",
+    "src/sources/*/options/**/*.ts",
+    "src/web-serial.d.ts"
+  ],
+  "exclude": ["src/**/*.test.ts"]
+}

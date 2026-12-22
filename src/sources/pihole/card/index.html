@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pi-hole</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / error card -->
+      <section id="message" class="message" hidden>
+        <svg class="message-mark" width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 2C10.5 2 9.4 3 9 4.3C10.2 4.5 11.3 4.1 12 3.3C12.7 4.1 13.8 4.5 15 4.3C14.6 3 13.5 2 12 2Z"
+            fill="#6CC04A"
+          />
+          <circle cx="12" cy="13.5" r="7.5" fill="#96060C" />
+          <path
+            d="M12 8.2C14.8 8.2 16.5 10.2 15.8 12.6C15.2 14.8 13 15.6 11.3 14.8C10 14.1 9.7 12.6 10.6 11.6C11.3 10.8 12.6 11.1 12.8 12"
+            stroke="#E5534B"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+      </section>
+
+      <!-- Status card -->
+      <div id="status" class="status" hidden>
+        <header class="top">
+          <div class="brand">
+            <svg class="logo" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 2C10.5 2 9.4 3 9 4.3C10.2 4.5 11.3 4.1 12 3.3C12.7 4.1 13.8 4.5 15 4.3C14.6 3 13.5 2 12 2Z"
+                fill="#6CC04A"
+              />
+              <circle cx="12" cy="13.5" r="7.5" fill="#96060C" />
+              <path
+                d="M12 8.2C14.8 8.2 16.5 10.2 15.8 12.6C15.2 14.8 13 15.6 11.3 14.8C10 14.1 9.7 12.6 10.6 11.6C11.3 10.8 12.6 11.1 12.8 12"
+                stroke="#E5534B"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span class="name">Pi<span class="name-accent">-hole</span></span>
+            <span id="badge" class="badge" role="status" data-state="ok">
+              <span class="badge-dot"></span>
+              <span id="badge-text" class="badge-text"></span>
+            </span>
+            <span id="stale" class="stale" hidden>Stale</span>
+          </div>
+          <div class="top-right">
+            <span id="dns" class="pill mono"></span>
+            <span id="clock" class="clock mono"></span>
+          </div>
+        </header>
+
+        <section class="tiles" aria-label="Key figures">
+          <div class="tile" data-tile="total">
+            <div class="tile-main">
+              <span class="tile-label">Total Queries</span>
+              <span id="total-value" class="tile-value mono"></span>
+            </div>
+            <div class="tile-foot mono">
+              <span id="total-foot-left"></span>
+              <span id="total-foot-right"></span>
+            </div>
+          </div>
+          <div class="tile" data-tile="blocked">
+            <div class="tile-main">
+              <span class="tile-label">Queries Blocked</span>
+              <span id="blocked-value" class="tile-value mono"></span>
+            </div>
+            <div class="tile-foot mono">
+              <span id="blocked-foot-left"></span>
+              <span id="blocked-foot-right"></span>
+            </div>
+          </div>
+          <div class="tile" data-tile="percent">
+            <div class="tile-main">
+              <span class="tile-label">Percentage Blocked</span>
+              <span id="percent-value" class="tile-value mono"></span>
+            </div>
+            <div class="tile-foot mono">
+              <span id="percent-foot-left"></span>
+              <span id="percent-foot-right"></span>
+            </div>
+          </div>
+          <div class="tile" data-tile="domains">
+            <div class="tile-main">
+              <span class="tile-label">Domains on Lists</span>
+              <span id="domains-value" class="tile-value mono"></span>
+            </div>
+            <div class="tile-foot mono">
+              <span id="domains-foot-left"></span>
+              <span id="domains-foot-right"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel graph" aria-label="Total queries">
+          <div class="graph-head">
+            <div class="graph-title">
+              <span class="panel-title">Total queries</span>
+              <span id="peak" class="peak mono"></span>
+            </div>
+            <div class="legend mono">
+              <span class="legend-item"><span class="legend-dot" data-series="total"></span>Total</span>
+              <span class="legend-item"><span class="legend-dot" data-series="blocked"></span>Blocked</span>
+            </div>
+          </div>
+          <div id="graph-plot" class="plot">
+            <svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="0" y1="11" x2="300" y2="11" class="grid" />
+              <line x1="0" y1="27" x2="300" y2="27" class="grid" />
+              <line x1="75" y1="0" x2="75" y2="44" class="grid" />
+              <line x1="150" y1="0" x2="150" y2="44" class="grid" />
+              <line x1="225" y1="0" x2="225" y2="44" class="grid" />
+              <path id="total-area" class="area" data-series="total" d="" />
+              <polyline id="total-line" class="line" data-series="total" points="" />
+              <path id="blocked-area" class="area" data-series="blocked" d="" />
+              <polyline id="blocked-line" class="line" data-series="blocked" points="" />
+              <circle id="peak-dot" class="peak-dot" r="2.5" cx="0" cy="0" />
+            </svg>
+          </div>
+          <div id="graph-axis" class="axis mono">
+            <span id="axis-0"></span>
+            <span id="axis-1"></span>
+            <span id="axis-2"></span>
+            <span id="axis-3"></span>
+            <span id="axis-4"></span>
+          </div>
+        </section>
+
+        <section class="lists" aria-label="Top lists">
+          <article class="panel list" data-list="blocked">
+            <header class="list-head">
+              <h2 class="list-title">Top blocked</h2>
+              <span class="list-unit mono">Top 3</span>
+            </header>
+            <ul id="list-blocked" class="rows"></ul>
+          </article>
+          <article class="panel list" data-list="permitted">
+            <header class="list-head">
+              <h2 class="list-title">Top permitted</h2>
+              <span class="list-unit mono">Top 3</span>
+            </header>
+            <ul id="list-permitted" class="rows"></ul>
+          </article>
+          <article class="panel list" data-list="clients">
+            <header class="list-head">
+              <h2 class="list-title">Top clients</h2>
+              <span class="list-unit mono">Queries</span>
+            </header>
+            <ul id="list-clients" class="rows"></ul>
+          </article>
+        </section>
+      </div>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

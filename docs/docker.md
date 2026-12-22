@@ -1,0 +1,286 @@
+# Glimmer in Docker
+
+The Docker variant runs Glimmer without Windows and without a window: a small Node server in a container drives the display, renders the
+content sources in a headless Chromium, and has a configuration page in the browser. It is made for a home server that the display is
+plugged into. The Windows app is not affected by it and is described in the [README](../README.md).
+
+The reasoning behind the choices is in [decisions.md](decisions.md) (D62 and the ones after it).
+This page is the how-to.
+
+> **Status.** Tested with a real display on one Debian-based host. **Not** tested yet: a seven-day run, a run behind a real reverse proxy,
+> and any other host.
+
+## What you need
+
+- A Linux host with Docker and Docker Compose 2.24 or newer (the compose file loads a `.env` that may be missing).
+- The display (the Turing 3.5" USB screen) plugged into the host. The host's `cdc_acm` driver makes it `/dev/ttyACM0`.
+- Nothing else. The image brings its own Chromium and fonts.
+
+## Start
+
+From the folder `server/docker/`:
+
+```sh
+cp .env.example .env          # optional; every setting has a default
+docker compose up -d --build
+```
+
+Then open `http://<host>:8080/` in a browser. Pick a content source, fill in its form and press **Load**.
+
+> **The page has no login and is open to your whole network.** Everyone there can change the settings. Use it only in a network you trust,
+> never forward the port to the internet, and set `GLIMMER_PORTS=127.0.0.1:8080:8080` when only the host itself should reach it.
+> More under [Security](#security).
+
+> **Run it from that folder.** The file is `compose.yaml` in `server/docker/`; `server/` has none. When a folder has no compose file,
+> Docker Compose searches the parent folders and uses the first `docker-compose.yml` or `compose.yaml` it finds, which can belong to
+> something else entirely. If the first lines of the output name a file other than `server/docker/compose.yaml`, stop (Ctrl+C) and change
+> the folder. From `server/` the same thing works with `docker compose -f docker/compose.yaml up -d --build`.
+
+`.env` holds what is about the **host and the container** only. Everything that is a setting of the app (the content, colours,
+brightness, orientation, the Content Source Switcher, the language of the page) is chosen on the page and kept in the volume. Set these
+in `.env` before the first start (see the comments in [.env.example](../server/docker/.env.example)):
+
+| Setting          | Why                                                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `TZ`             | Without it the clock shows UTC (and the times of the dark mode are UTC).                                              |
+| `LANG`           | The language of the server's own texts (errors of a source, dates on the cards), e.g. `de_DE.UTF-8`; default English. |
+| `MEDIA_DIR`      | The host folder with the pictures of the image gallery (read-only at `/media/pictures`); default: an empty volume.    |
+| `GLIMMER_IMAGE`  | The image to run, once one is published; default: the one built here (`glimmer:local`).                               |
+| `DISPLAY_DEVICE` | The device on the host. With more than one `ttyACM` device use `/dev/serial/by-id/...`.                               |
+| `DEVICE_GID`     | The group of that device on the host: `stat -c %g /dev/ttyACM0` (Debian and Ubuntu: 20).                              |
+| `GLIMMER_PORTS`  | `127.0.0.1:8080:8080` opens the page only to the host (for a reverse proxy); the default opens it to the LAN.         |
+| `BIND_ADDRESS`   | Only with `network_mode: host`, which ignores `GLIMMER_PORTS`: `127.0.0.1` opens the page only to the host.           |
+| `GLIMMER_MEMORY` | The most memory the container may use; default `2g`.                                                                  |
+
+The container stays stopped when the display is unplugged at its start (Docker cannot map a missing device). Plug it in and run
+`docker compose up -d` again. See "The display" below for a variant that does not need this.
+
+## The configuration page
+
+The page looks and works like the Windows app: the same style sheet, the same controls and the same texts (it is built from the app's own
+files, see D72). Everything is set on the page; no file has to be edited. The language of the page is a choice of the browser (settings
+dialog, _Language_; default: the browser's language) and is not a setting of the container.
+
+- **Preview** of what the display shows, updated live, and the state of the connection.
+- **Content source:** one form per source (clock, webpage, image gallery, Steam, OpenRouter, Unraid, weather,
+  LibreHardwareMonitor, RSS, Discord, Pi-hole). **Load** checks the entries, stores typed secrets, saves the settings and puts the
+  source on the display. If the source cannot start, the page says why and keeps the settings, so you can fix and apply again. The
+  Media Player is not offered: it needs the media sessions of Windows.
+- **Settings dialog** (the gear): language of the page, Content Source Switcher (rotate several sources), orientation, brightness (capped
+  at 60 %) and the two colours of the app, which the sources follow unless they have their own.
+
+Two browsers show the same state; a change in one reaches the other without a reload.
+
+### Where the settings and secrets live
+
+All state is in the volume mounted at `/data`:
+
+| File                                 | Content                                                                     |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `settings.json`, `settings.json.bak` | The settings. Written atomically; the `.bak` is the previous version.       |
+| `secret.key`                         | The key of the secret encryption (created at the first start, mode 0600).   |
+| one `*.bin` file per stored secret   | The secrets, encrypted with AES-256-GCM.                                    |
+| `browser/`                           | The browser profile of the webpage source (logins and cookies of the page). |
+
+`settings.json` can still be edited by hand while the container is stopped. A field the server cannot use falls back to its default on
+its own; a file that cannot be read at all is replaced by the `.bak`, and then by the defaults. The server always starts.
+
+### Secrets: the page, variables or files
+
+A key, token or password can be entered on the page. It is stored encrypted and **never shown again**: the page only says that one is
+saved and offers to delete it. The API has no way to read a secret back.
+
+A secret can also come from the environment, which is how a container is usually configured:
+
+- `STEAM_API_KEY`, `OPENROUTER_API_KEY`, `UNRAID_API_KEY`, `DISCORD_BOT_TOKEN`, `PIHOLE_PASSWORD` and `LHM_LOGIN` (as `user:password`);
+- or the same name plus `_FILE` with the path of a file, for Docker secrets (`STEAM_API_KEY_FILE=/run/secrets/steam_key`).
+
+What the environment gives **replaces the stored value at every start**; leave the variables out to manage the secrets on the page.
+
+The encryption protects backups and copies of the volume against casual reading. It does not protect against someone who holds the
+volume **and** `secret.key`. To keep them apart, give the key as a Docker secret with `SECRET_KEY_FILE=/run/secrets/glimmer_key` (64
+hexadecimal characters, for example from `openssl rand -hex 32`).
+
+### What goes in `.env` and what in `compose.override.yaml`
+
+`compose.yaml` is the same for every host and is not edited. What differs per host is set in two places that are not part of the image:
+
+- `.env` (from [.env.example](../server/docker/.env.example)): values such as the display device, its group, the port and `MEDIA_DIR`.
+- `compose.override.yaml` next to it: mounts only the host has, each read-only: drives for the Drives card (`/hostfs/<name>`), network
+  adapters (`/hostnet/<name>`), further picture folders (`/media/<name>`) and `gpus: all`. Copy
+  [compose.override.example.yaml](../server/docker/compose.override.example.yaml) and keep what you need; Compose merges it by itself.
+  In the page, type the mounted path (for example `/media/pictures`) into the field of the source.
+
+## Update, backup, restore
+
+Update:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+The volume is kept, so settings and secrets survive. A setting that an older file lacks gets its default.
+
+Backup: stop the container so that no write is in flight, copy the volume, start it again.
+
+```sh
+docker compose stop
+docker run --rm -v glimmer_glimmer-data:/data -v "$PWD":/backup debian:bookworm-slim \
+  tar czf /backup/glimmer-data.tar.gz -C /data .
+docker compose start
+```
+
+Restore into an empty volume with the reverse (`tar xzf ... -C /data`), then `docker compose up -d`. Files must belong to uid 10001
+(`chown -R 10001:10001 /data` inside a throwaway container if they do not). Keep `secret.key` separate from the archive if you want the
+encryption to mean something (see above). The volume name depends on the project name; `docker volume ls` shows it.
+
+## The display
+
+**Variant A (default).** `compose.yaml` maps one host device to `/dev/ttyACM0` with `devices:`. A reset or a replug of the display comes
+back as `ttyACM0` on the tested host and the container follows. Two limits: Docker refuses to start the container while the display is
+unplugged, and a display that comes back under another name (`ttyACM1`) needs a container restart; the page and the log say so.
+
+**Variant B (option).** To let the container start without the display and follow a renamed device, replace `devices:` with a cgroup rule
+and a mount of `/dev`, and set `DISPLAY_PATH=auto`:
+
+```yaml
+device_cgroup_rules:
+  - "c 166:* rmw"
+volumes:
+  - /dev:/dev
+```
+
+Only major number 166 (`ttyACM`) can be opened, but every device node of the host is **visible** in the container. This worked in the
+tests; it is not the default for that reason.
+
+**The Python original.** Only one program may use the display. Glimmer locks the port exclusively, so a second Glimmer cannot take it,
+but a Python container that was started first keeps it. Stop it first. `docker ps` and `sudo fuser -v /dev/ttyACM*` on the host show who
+holds the device. The page says "Another program is using the display port" in this case. The exclusive lock is set a moment after
+Glimmer opened the port (by a small helper, within three seconds at most); a program that opens the port in exactly that moment still gets
+in. Start only one of them at a time.
+
+**A display that does not respond.** A panel that another program left in the middle of a picture ignores every command, even a reset.
+Software cannot repair it: unplug the display briefly. The page says so.
+
+**Simulated display.** `DISPLAY_PATH=simulated:3.5` needs no hardware and writes the picture to `/data/simulated.png`. It is what the tests
+and a first look at the page use.
+
+## Sensors of the host (LibreHardwareMonitor card)
+
+The LibreHardwareMonitor source can show the host's own sensors instead of those of a Windows PC.
+
+- CPU, memory and GPU of AMD and Intel are read from `/proc` and `sysfs`; an **NVIDIA** GPU needs the NVIDIA Container Toolkit
+  (`gpus: all` in the compose file), which provides `nvidia-smi`.
+- **Drives:** mount each drive read-only under `/hostfs/<name>`; `<name>` is the label on the card. Without a mount the card shows none.
+  The host's root is never mounted.
+- **Network:** in the default bridge network the container sees only its own adapter, so the Network card stays empty (the log says why).
+  There are two ways to show the host's adapters:
+  - **Mount the adapter read-only** (no host network needed): add `- /sys/class/net/eth0:/hostnet/eth0:ro` under `volumes:` for each adapter to
+    show (`eth0` is the name on the host, see `ip link`). The card then shows the download and upload speed, the traffic since boot and, where
+    the adapter reports a link speed, the utilization. The container gets read access to that one adapter's counters and nothing else of the
+    host's network. `/api/diagnostics` lists the mounted adapters under `hostnet` (a value `null` means the file is not there). If the adapter disappears and comes back (a bridge that is rebuilt), restart the container.
+  - Or use `network_mode: host` together with `HOST_NETWORK=true` and without `ports:` (the page then listens on `PORT` of the host). Mind
+    the security note below.
+
+In the bridge network, `.local` names usually do not resolve inside the container (no mDNS). Type the **IP address** or a DNS name of an
+Unraid, Pi-hole or LibreHardwareMonitor machine. For the LibreHardwareMonitor source, "localhost" (or `127.0.0.1`) is not a network address
+but means the host's own sensors, read directly; any other address connects to a LibreHardwareMonitor on that machine, with its port and login.
+For Unraid and Pi-hole, "localhost" is the container itself.
+
+## Behind a reverse proxy
+
+Set these in `.env`:
+
+| Setting         | Meaning                                                                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALLOWED_HOSTS` | The names the page answers to besides `localhost` and IP addresses, e.g. `glimmer.example.org`.                                                                                                                |
+| `PUBLIC_URL`    | The public address, e.g. `https://glimmer.example.org`. It is accepted as the origin of changes.                                                                                                               |
+| `BASE_PATH`     | A path prefix such as `/glimmer`, when the proxy leaves it on the path. A proxy that cuts it needs nothing.                                                                                                    |
+| `TRUST_PROXY`   | `true` to believe `X-Forwarded-Host` and `-Proto` of the proxy. The `Host` it sends must be known too: `localhost`, an IP address or a name in `ALLOWED_HOSTS` (also a Docker service name such as `glimmer`). |
+
+The page uses a stream of server-sent events, so the proxy must not buffer it. An Nginx location that matches the above (**not tested
+against a real Nginx yet**):
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;          # server-sent events (/api/events)
+    proxy_read_timeout 1h;
+}
+```
+
+Add the login of your choice (basic auth, an identity-aware proxy) there: the page has none of its own.
+
+## Security
+
+**The page has no login.** Whoever can reach the port can change the settings, put a website on the display and set keys. Reach it only
+from a network you trust; `GLIMMER_PORTS=127.0.0.1:8080:8080` plus a proxy with a login is the safe way to open it further. The server
+logs a warning about this at every start. Docker publishes ports by its own firewall rules, which **bypass `ufw` and similar host firewalls**:
+a mapping `8080:8080` is open to the whole network whatever the host firewall says, so use `127.0.0.1:8080:8080` unless you want that.
+
+What the server does on its own, without a login:
+
+- It answers only requests whose `Host` is `localhost`, an IP address or a name in `ALLOWED_HOSTS` (a defence against DNS rebinding).
+- A request that changes anything must be JSON, must come from the page's own origin (or `PUBLIC_URL`) and must not be marked
+  cross-site by the browser. No CORS headers are sent, so another web page cannot call the API.
+- The page is served with a strict Content-Security-Policy: its own script and styles only, no inline code.
+- The reads of the API (`/api/state`, `/api/events`, `/api/diagnostics`) answer GET only and refuse a request the browser marks as
+  coming from another site. Browsers send that mark only over HTTPS and to `localhost`; over plain HTTP, every answer still carries
+  `Cross-Origin-Resource-Policy: same-origin`, which keeps another site from embedding it.
+- Secrets can be written and deleted, never read. They never appear in logs or error messages.
+- A secret belongs to its address: when the address of Pi-hole, Unraid or LibreHardwareMonitor (host, port or scheme) changes, the stored
+  password, key or login of that source is deleted and has to be typed again. Otherwise anyone who reaches the page could point the address
+  at their own machine and let the server log in there. A secret saved while the address is still empty stays. A secret given by the environment
+  (`PIHOLE_PASSWORD` and so on) is written again at every start for whatever address is saved then, so with such a setup protect the page itself.
+- A request body is at most 64 KiB; the brightness is capped at 60 % no matter what is sent.
+- The container runs as an unprivileged user with a read-only root file system, all capabilities dropped except `SYS_CHROOT` (Chromium's
+  sandbox needs it), `no-new-privileges` and a seccomp profile that adds only what Chromium's sandbox needs.
+
+**What the page shows to everyone who reaches it.** `/api/state` returns the settings, including the addresses of the webpage source and
+the RSS feeds. Keep no token in such an address (`?token=...`) unless the page is closed to others. Secrets are not part of it.
+
+**Accepted risks.** The webpage source and the addresses of Unraid, Pi-hole and LibreHardwareMonitor make the server fetch any address a
+user of the page types, so anyone who can reach the page can make the server connect to your LAN; the answers of the feed check
+("unreachable", "not a feed") also tell which addresses and ports there answer. Anyone who reaches the page can also keep its live-update places
+(16) occupied, so that further pages get "Too many pages are open". A name that resolves to an internal
+address is not caught. The webpage source refuses loopback and link-local addresses, but not the server's own LAN address, and allows LAN addresses on
+purpose, so that a dashboard on the home server can be shown. A page that reaches the server itself by a detour (a redirect, a WebSocket,
+a frame) is no longer captured, and the log says so; what that page loaded before it was caught has been loaded, though. With `network_mode: host`, the host's loopback services are reachable and
+the preview would show them; do not combine host networking with a page that strangers can reach.
+
+For a server with a private certificate authority, give the container the CA with `NODE_EXTRA_CA_CERTS` (mount the file; Node does not
+use the system store). Not tested.
+
+## Other hosts
+
+Not tested; these are notes only.
+
+- **Unraid (the server OS):** it uses container templates rather than Compose, and usually user `99` and group `100`, which this image
+  does not use (it runs as uid 10001). The image was not tried there.
+- **Synology:** the `cdc_acm` kernel module can be missing (`lsmod | grep cdc_acm`), then there is no `/dev/ttyACM0`.
+- **Raspberry Pi and other ARM hosts:** the image is built for the architecture of the host it is built on. Not tried.
+
+## Resources
+
+Measured on a small x86 server with four cores, with the clock open and one capture per second: about
+**158 MiB** of memory and **4.5 %** of one CPU core. The spike image was 1.29 GB; the real image has not been measured yet. Other
+sources, especially the webpage source with its own browser, will use more. The 512 MB of shared memory (`shm_size`) are what Chromium
+needs for its render buffers. Memory and CPU over a longer run are **not measured yet**.
+
+## When something does not work
+
+| The page says                                     | Do this                                                                                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| The display is not there                          | Cable, `ls -l /dev/ttyACM*` on the host, `DISPLAY_DEVICE` in `.env`. Restart the container after a rename.                   |
+| Another program is using the display port         | Stop the Python container or whatever else holds the device.                                                                 |
+| The display does not respond                      | Unplug it briefly.                                                                                                           |
+| The configured path is not a serial device        | `DISPLAY_PATH` points at something else; use `/dev/ttyACM0` or `auto`.                                                       |
+| The content sources are not running on the server | Chromium could not start. Read the log (`docker compose logs glimmer`); check `shm_size`, `cap_add` and the seccomp profile. |
+| A request is refused (host)                       | The name in the address bar is not allowed: add it to `ALLOWED_HOSTS` (or use the IP address).                               |
+| Saved, but the source could not start: ...        | The reason follows; fix the entry or the service and press **Load** again.                                                   |
+
+The log is on stdout (`docker compose logs -f glimmer`); `LOG_LEVEL=debug` says more. The sensors the server can read are listed at
+`/api/diagnostics` (a JSON download).

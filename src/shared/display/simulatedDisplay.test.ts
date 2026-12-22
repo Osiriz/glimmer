@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { TURING_PID, TURING_VID } from "./deviceMatcher";
+import { TURING_3_5_SIZE } from "./lcdRevA";
+import {
+  SIMULATED_DISPLAYS,
+  describeSimulatedDisplay,
+  simulatedDisplayOf,
+  simulatedSerialNumber,
+} from "./simulatedDisplay";
+
+/**
+ * A port that only reports a serial number.
+ * @param serialNumber the serial number, or none
+ * @returns the port
+ */
+function portWithSerial(serialNumber?: string) {
+  return {
+    getInfo: () => ({
+      usbVendorId: TURING_VID,
+      usbProductId: TURING_PID,
+      ...(serialNumber === undefined ? {} : { serialNumber }),
+    }),
+  };
+}
+
+describe("SIMULATED_DISPLAYS", () => {
+  it("offers the 3.5 inch panel as it is, and bigger ones in portrait", () => {
+    expect(SIMULATED_DISPLAYS[0]?.size).toEqual(TURING_3_5_SIZE);
+    for (const display of SIMULATED_DISPLAYS) {
+      expect(display.size.width).toBeLessThan(display.size.height);
+    }
+  });
+
+  it("offers the 3.5, 5 and 7 inch panels, named by their diagonal", () => {
+    expect(SIMULATED_DISPLAYS.map((display) => display.inches)).toEqual(["3.5", "5", "7"]);
+  });
+
+  it("starts every serial number with SIMULATED- and the diagonal", () => {
+    for (const display of SIMULATED_DISPLAYS) {
+      expect(simulatedSerialNumber(display)).toBe(`SIMULATED-${display.inches}`);
+    }
+  });
+
+  it("has a unique serial number for every panel", () => {
+    const serials = SIMULATED_DISPLAYS.map(simulatedSerialNumber);
+    expect(new Set(serials).size).toBe(SIMULATED_DISPLAYS.length);
+  });
+});
+
+describe("simulatedDisplayOf", () => {
+  it.each(SIMULATED_DISPLAYS.map((display) => [display]))(
+    "recognizes the port of the %# simulated panel",
+    (display) => {
+      expect(simulatedDisplayOf(portWithSerial(simulatedSerialNumber(display)))).toBe(display);
+    },
+  );
+
+  it("knows no real port, with or without a serial number", () => {
+    expect(simulatedDisplayOf(portWithSerial("USB35INCHIPSV2"))).toBeNull();
+    expect(simulatedDisplayOf(portWithSerial())).toBeNull();
+  });
+});
+
+describe("describeSimulatedDisplay", () => {
+  it("names the diagonal and both sides of the size", () => {
+    const display = SIMULATED_DISPLAYS[2]!;
+    const text = describeSimulatedDisplay(display);
+    expect(text).toContain(display.inches);
+    expect(text).toContain(String(display.size.width));
+    expect(text).toContain(String(display.size.height));
+  });
+});

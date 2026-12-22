@@ -1,0 +1,33 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Builds via the "build" task, then launches Electron with the debugger
+      // attached to the main process (source maps from dist/*.js.map).
+      "name": "Debug Main (Electron)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron",
+      "windows": {
+        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron.cmd"
+      },
+      "args": [".", "--remote-debugging-port=9222"],
+      "preLaunchTask": "build",
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      // Attach to the renderer via Chrome DevTools Protocol. The main config
+      // above starts Electron with --remote-debugging-port=9222, so start
+      // "Debug Main" first, then run this config.
+      "name": "Debug Renderer (Chrome DevTools)",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "urlFilter": "file://*index.html*",
+      "webRoot": "${workspaceFolder}"
+    }
+  ]
+}

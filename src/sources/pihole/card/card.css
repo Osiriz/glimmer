@@ -1,0 +1,480 @@
+/* Pi-hole card, designed for the 320x480 smart screen (portrait) with a landscape variant (480x320:
+   four key figures in one row, the three top lists side by side). The colours follow the dark theme
+   of the Pi-hole v6 web interface. Static page: no animations and no transitions (every changed
+   pixel costs serial bandwidth). Fonts fall back to system fonts because the template view has no
+   network access. On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px
+   of the 3.5" layout; in portrait --extra is the extra height of the page and is shared by the gaps, the key
+   figures, the graph and the top bar (the lists take what is left). */
+:root {
+  --bg: #22252a;
+  --topbar: #2b3035;
+  --card: #2b2e33;
+  --border: #3a3e45;
+  --pill: #3e444c;
+  --text: #f1f5f9;
+  --muted: #a6b0bd;
+  --brand-blue: #5b9bd5;
+  --leaf: #6cc04a;
+  --cyan: #4fc3f7;
+  --red: #e5534b;
+  --amber: #f39c12;
+  --tile-blue: #2e6b8e;
+  --tile-blue-foot: #255875;
+  --tile-red: #8c3b2b;
+  --tile-red-foot: #743022;
+  --tile-amber: #9e731e;
+  --tile-amber-foot: #845f18;
+  --tile-green: #26693d;
+  --tile-green-foot: #1e5531;
+
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ---------- Message card ---------- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: block;
+  margin: 0 auto 16px;
+}
+.message-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+/* ---------- Status card ---------- */
+.status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.04);
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: calc(5px + var(--extra, 0px) * 0.02) 8px;
+  background: var(--topbar);
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 4px;
+}
+.brand,
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.brand {
+  flex: none;
+}
+.logo {
+  flex: none;
+}
+.name {
+  flex: none;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+}
+.name-accent {
+  color: var(--brand-blue);
+}
+/* A crowded header (a long blocking state, Stale, a slow DNS) cuts only the DNS pill with an ellipsis;
+   the logo, the name, the blocking state, Stale and the clock always stay whole. */
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--leaf);
+}
+.badge[data-state="off"] .badge-dot {
+  background: var(--amber);
+}
+.badge[data-state="failed"] .badge-dot {
+  background: var(--red);
+}
+.badge[data-state="unknown"] .badge-dot {
+  background: var(--muted);
+}
+.stale {
+  flex: none;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  color: var(--amber);
+  white-space: nowrap;
+}
+.top-right .pill {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--pill);
+  font-size: 10px;
+  line-height: 12px;
+}
+.clock {
+  flex: none;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---- key figures: 2x2 in portrait ---- */
+.tiles {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(6px + var(--extra, 0px) * 0.02);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 4px;
+  overflow: hidden;
+  color: #fff;
+}
+.tile[data-tile="total"] {
+  background: var(--tile-blue);
+}
+.tile[data-tile="blocked"] {
+  background: var(--tile-red);
+}
+.tile[data-tile="percent"] {
+  background: var(--tile-amber);
+}
+.tile[data-tile="domains"] {
+  background: var(--tile-green);
+}
+.tile-main {
+  display: flex;
+  flex-direction: column;
+  padding: calc(6px + var(--extra, 0px) * 0.04) 8px;
+  min-width: 0;
+}
+.tile-label {
+  font-size: 10px;
+  line-height: 13px;
+  font-weight: 500;
+  color: rgb(255 255 255 / 90%);
+  white-space: nowrap;
+}
+.tile-value {
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 700;
+}
+.tile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 16px;
+  padding: calc(2px + var(--extra, 0px) * 0.02) 8px;
+  font-size: 9px;
+  line-height: 12px;
+  color: rgb(255 255 255 / 90%);
+}
+.tile[data-tile="total"] .tile-foot {
+  background: var(--tile-blue-foot);
+}
+.tile[data-tile="blocked"] .tile-foot {
+  background: var(--tile-red-foot);
+}
+.tile[data-tile="percent"] .tile-foot {
+  background: var(--tile-amber-foot);
+}
+.tile[data-tile="domains"] .tile-foot {
+  background: var(--tile-green-foot);
+}
+
+/* ---- panels ---- */
+.panel {
+  background: var(--card);
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 4px;
+}
+.panel-title {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ---- graph ---- */
+.graph {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px + var(--extra, 0px) * 0.01);
+  padding: calc(6px + var(--extra, 0px) * 0.02) 10px;
+}
+.graph-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.graph-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.peak {
+  font-size: 10px;
+  color: var(--amber);
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  color: var(--muted);
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.legend-dot[data-series="total"] {
+  background: var(--cyan);
+}
+.legend-dot[data-series="blocked"] {
+  background: var(--red);
+}
+.plot {
+  height: calc(30px + var(--extra, 0px) * 0.15);
+}
+.plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.grid {
+  stroke: var(--border);
+  stroke-width: 0.7;
+}
+.line {
+  fill: none;
+  stroke-linejoin: round;
+}
+.line[data-series="total"] {
+  stroke: var(--cyan);
+  stroke-width: 1.6;
+}
+.line[data-series="blocked"] {
+  stroke: var(--red);
+  stroke-width: 1.4;
+}
+.area[data-series="total"] {
+  fill: var(--cyan);
+  fill-opacity: 0.16;
+}
+.area[data-series="blocked"] {
+  fill: var(--red);
+  fill-opacity: 0.2;
+}
+.peak-dot {
+  fill: var(--amber);
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  line-height: 12px;
+  color: var(--muted);
+}
+
+/* ---- top lists: two columns and the clients below in portrait ---- */
+.lists {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.list[data-list="clients"] {
+  grid-column: 1 / span 2;
+}
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-bottom: 4px;
+  border-bottom: var(--hair, 1px) solid var(--border);
+}
+.list-title {
+  font-size: 10px;
+  line-height: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.list[data-list="blocked"] .list-title {
+  color: var(--red);
+}
+.list[data-list="permitted"] .list-title {
+  color: var(--cyan);
+}
+.list-unit {
+  font-size: 9px;
+  color: var(--muted);
+}
+.rows {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 2px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 15px;
+}
+.row-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-count {
+  flex: none;
+  font-size: 10px;
+}
+.list[data-list="blocked"] .row-count {
+  color: var(--red);
+}
+.list[data-list="permitted"] .row-count {
+  color: var(--cyan);
+}
+.row[data-empty] {
+  color: var(--muted);
+}
+
+/* ---------- landscape (480x320): key figures in one row, the lists side by side ---------- */
+@media (orientation: landscape) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .tile-value {
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .top {
+    padding: 4px 10px;
+  }
+  .plot {
+    height: 28px;
+  }
+  .lists {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .list[data-list="clients"] {
+    grid-column: auto;
+  }
+}

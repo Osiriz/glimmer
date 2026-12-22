@@ -1,0 +1,125 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { FakeControlClass } = vi.hoisted(() => {
+  /** Minimal stand-in for a DOM control: an EventTarget with plain properties. */
+  class FakeControl extends EventTarget {
+    value = "";
+    textContent = "";
+  }
+  return { FakeControlClass: FakeControl };
+});
+type FakeControl = InstanceType<typeof FakeControlClass>;
+
+vi.mock("../elements", () => ({
+  brightnessRange: new FakeControlClass(),
+  brightnessReadout: new FakeControlClass(),
+  btnOrient: new FakeControlClass(),
+  logger: { info: vi.fn(), error: vi.fn() },
+}));
+vi.mock("../settings", () => ({ saveSettings: vi.fn(), updateMeta: vi.fn() }));
+vi.mock("../connection", () => ({ applyOrientation: vi.fn() }));
+
+import { applyOrientation } from "../connection";
+import * as elements from "../elements";
+import { saveSettings, updateMeta } from "../settings";
+import { state } from "../state";
+import { digitGroups } from "../../testUtils";
+import { wireDisplayControls } from "./display";
+
+const el = elements as unknown as Record<string, FakeControl>;
+const setBrightness = vi.fn();
+
+describe("display controls", () => {
+  beforeAll(() => wireDisplayControls());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.lcd = null;
+  });
+
+  it("brightness input updates the readout and meta line without persisting", () => {
+    el["brightnessRange"]!.value = "42";
+    el["brightnessRange"]!.dispatchEvent(new Event("input"));
+    expect(digitGroups(el["brightnessReadout"]!.textContent)).toEqual(["42", "60"]);
+    expect(updateMeta).toHaveBeenCalledTimes(1);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("brightness change without a device only clamps the UI value", async () => {
+    el["brightnessRange"]!.value = "95";
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await Promise.resolve();
+    expect(el["brightnessRange"]!.value).toBe("60");
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("brightness change with a device sends the clamped level and persists", async () => {
+    state.lcd = { setBrightness } as never;
+    setBrightness.mockResolvedValue(undefined);
+    el["brightnessRange"]!.value = "95";
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+    expect(setBrightness).toHaveBeenCalledWith(60);
+  });
+
+  it("a failed brightness send is not persisted", async () => {
+    state.lcd = { setBrightness } as never;
+    setBrightness.mockRejectedValue(new Error("usb gone"));
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(elements.logger.error).toHaveBeenCalledWith(expect.stringMatching(/\S/)));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("orientation apply does nothing without a device and persists after success", async () => {
+    el["btnOrient"]!.dispatchEvent(new Event("click"));
+    expect(applyOrientation).not.toHaveBeenCalled();
+    state.lcd = {} as never;
+    vi.mocked(applyOrientation).mockResolvedValue(undefined);
+    el["btnOrient"]!.dispatchEvent(new Event("click"));
+    await vi.waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+    expect(updateMeta).toHaveBeenCalled();
+    expect(elements.logger.info).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+  });
+
+  it("a failed orientation send is logged and not persisted", async () => {
+    state.lcd = {} as never;
+    vi.mocked(applyOrientation).mockRejectedValue(new Error("usb gone"));
+    el["btnOrient"]!.dispatchEvent(new Event("click"));
+    await vi.waitFor(() => expect(elements.logger.error).toHaveBeenCalledWith(expect.stringMatching(/\S/)));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("does not flag a level below the maximum as limited", async () => {
+    state.lcd = { setBrightness } as never;
+    setBrightness.mockResolvedValue(undefined);
+    const info = vi.mocked(elements.logger.info);
+    const send = async (value: string, calls: number): Promise<string> => {
+      el["brightnessRange"]!.value = value;
+      el["brightnessRange"]!.dispatchEvent(new Event("change"));
+      await vi.waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(calls));
+      return String(info.mock.calls.at(-1)?.[0]);
+    };
+    const normal = await send("30", 1);
+    const limited = await send("95", 2);
+    expect(digitGroups(normal)).toEqual(["30"]);
+    expect(digitGroups(limited)).toEqual(["60"]);
+    // Only the capped level carries the extra "limited" note.
+    expect(limited.length).toBeGreaterThan(normal.length);
+    expect(limited).toContain("(");
+    expect(normal).not.toContain("(");
+  });
+});
+
+describe("display controls, details", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.lcd = null;
+  });
+
+  it("a brightness change without a device refreshes the meta line and reports no failure", async () => {
+    el["brightnessRange"]!.value = "30";
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await Promise.resolve();
+    expect(updateMeta).toHaveBeenCalledTimes(1);
+    expect(elements.logger.error).not.toHaveBeenCalled();
+  });
+});

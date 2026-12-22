@@ -1,0 +1,72 @@
+<form id="rss-form" class="form-row form-row--stack" hidden>
+  <div class="form-row">
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="rss-feed" data-i18n="rss.feedLabel"></label>
+        <button
+          type="button"
+          class="info-btn"
+          aria-expanded="false"
+          aria-controls="info-rss-feed"
+          data-i18n-attrs="aria-label=rss.feedInfoLabel"
+        >
+          i
+        </button>
+      </div>
+      <div id="info-rss-feed" class="info-panel" role="note" popover>
+        <p data-i18n-rich="rss.feedInfo1"></p>
+        <p data-i18n="rss.feedInfo2"></p>
+      </div>
+      <input
+        id="rss-feed"
+        name="rss-feed"
+        type="text"
+        maxlength="2048"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="https://example.org/feed.xml"
+        aria-describedby="rss-status"
+      />
+    </div>
+    <button id="rss-add" class="btn-secondary btn-block" type="button" data-i18n="common.add"></button>
+  </div>
+  <ul id="rss-feeds" class="feed-list" data-i18n-attrs="aria-label=rss.feedList"></ul>
+  <div class="field">
+    <label class="field-label" for="rss-theme" data-i18n="common.theme"></label>
+    <select id="rss-theme" name="rss-theme">
+      <option value="dark" data-i18n="common.themeDark"></option>
+      <option value="light" data-i18n="common.themeLight"></option>
+    </select>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="rss-app-colors" name="rss-app-colors" checked />
+    <label for="rss-app-colors" data-i18n="common.useAppColors"></label>
+  </div>
+  <div class="field">
+    <label class="field-label" for="rss-hue" data-i18n="common.primaryColor"></label>
+    <div class="hue-row">
+      <input type="range" id="rss-hue" name="rss-hue" class="hue-range" min="0" max="255" step="1" />
+      <span id="rss-swatch" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="rss-hue2" data-i18n="common.secondaryColor"></label>
+    <div class="hue-row">
+      <input type="range" id="rss-hue2" name="rss-hue2" class="hue-range" min="0" max="255" step="1" />
+      <span id="rss-swatch2" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="rss-page-seconds" data-i18n="rss.pageChange"></label>
+    <select id="rss-page-seconds" name="rss-page-seconds">
+      <option value="30" data-i18n="rss.page30"></option>
+      <option value="60" data-i18n="rss.page60"></option>
+      <option value="100" data-i18n="rss.page100"></option>
+    </select>
+  </div>
+  <div class="button-row">
+    <button id="rss-load" class="btn-secondary" type="submit" disabled data-i18n="common.load"></button>
+  </div>
+  <p id="rss-status" class="form-status" role="status"></p>
+</form>

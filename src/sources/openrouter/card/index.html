@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenRouter</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / error card -->
+      <section id="message" class="message" hidden>
+        <svg class="message-mark" width="48" height="40" viewBox="0 0 28 22" fill="none" aria-hidden="true">
+          <path
+            fill-rule="evenodd"
+            clip-rule="evenodd"
+            d="M11 2C6.029 2 2 6.029 2 11s4.029 9 9 9h2.2l-2.6-3.4H11c-3.093 0-5.6-2.507-5.6-5.6S7.907 5.4 11 5.4s5.6 2.507 5.6 5.6c0 1.48-.574 2.825-1.512 3.826L20.4 20H25l-5.76-6.28A8.96 8.96 0 0 0 20 11c0-4.971-4.029-9-9-9Zm0 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z"
+            fill="#B8F500"
+          />
+        </svg>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+      </section>
+
+      <!-- Usage card -->
+      <div id="usage" class="usage" hidden>
+        <header class="top">
+          <div class="brand">
+            <svg class="logo" width="24" height="20" viewBox="0 0 28 22" fill="none" aria-hidden="true">
+              <path
+                fill-rule="evenodd"
+                clip-rule="evenodd"
+                d="M11 2C6.029 2 2 6.029 2 11s4.029 9 9 9h2.2l-2.6-3.4H11c-3.093 0-5.6-2.507-5.6-5.6S7.907 5.4 11 5.4s5.6 2.507 5.6 5.6c0 1.48-.574 2.825-1.512 3.826L20.4 20H25l-5.76-6.28A8.96 8.96 0 0 0 20 11c0-4.971-4.029-9-9-9Zm0 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z"
+                fill="#B8F500"
+              />
+            </svg>
+            <span class="name">openrouter</span>
+            <span id="badge" class="badge" role="status" data-state="ok">
+              <span class="badge-dot"></span>
+              <span id="badge-text" class="badge-text">API</span>
+            </span>
+          </div>
+          <div class="top-right">
+            <span class="requests-head landscape-only mono"><span id="requests-head"></span> requests</span>
+            <span class="period mono"
+              ><span id="month"></span><span class="year landscape-only"> <span id="year"></span></span
+            ></span>
+          </div>
+        </header>
+
+        <div class="body">
+          <div class="left">
+            <section class="kpis" aria-label="Cost and tokens">
+              <div class="tile" data-tile="cost">
+                <div class="tile-head">
+                  <span class="tile-label">Cost</span>
+                  <span id="cost-percent" class="tile-corner accent-lime mono"></span>
+                </div>
+                <span id="cost-value" class="tile-value mono"></span>
+                <div class="meter">
+                  <div id="cost-track" class="track"><div id="cost-bar" class="fill fill-cost"></div></div>
+                  <div class="tile-foot mono">
+                    <span id="cost-today"></span>
+                    <span id="cost-budget" class="portrait-only"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="tile" data-tile="tokens">
+                <div class="tile-head">
+                  <span class="tile-label">Tokens</span>
+                  <span class="tile-corner accent-violet portrait-only mono"
+                    ><span id="requests-tile"></span> req</span
+                  >
+                  <span class="tile-corner accent-violet landscape-only mono">I/O</span>
+                </div>
+                <span id="tokens-value" class="tile-value mono"></span>
+                <div class="meter">
+                  <div class="track">
+                    <div id="tokens-in-bar" class="fill fill-in"></div>
+                    <div id="tokens-out-bar" class="fill fill-out"></div>
+                  </div>
+                  <div class="tile-foot mono">
+                    <span class="foot-in"><span id="tokens-in"></span><span class="word"> In</span></span>
+                    <span class="foot-out"><span id="tokens-out"></span><span class="word"> Out</span></span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel chart" aria-label="Last 7 days">
+              <div class="panel-head">
+                <span class="panel-title">Spend · 7 days</span>
+                <span id="chart-peak" class="peak accent-lime mono"></span>
+              </div>
+              <div class="bars">
+                <div id="bar-0" class="bar"></div>
+                <div id="bar-1" class="bar"></div>
+                <div id="bar-2" class="bar"></div>
+                <div id="bar-3" class="bar"></div>
+                <div id="bar-4" class="bar"></div>
+                <div id="bar-5" class="bar"></div>
+                <div id="bar-6" class="bar"></div>
+              </div>
+              <div class="bar-labels mono">
+                <span id="bar-label-0"></span>
+                <span id="bar-label-1"></span>
+                <span id="bar-label-2"></span>
+                <span id="bar-label-3"></span>
+                <span id="bar-label-4"></span>
+                <span id="bar-label-5"></span>
+                <span id="bar-label-6"></span>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel models" aria-label="Models used">
+            <div class="panel-head panel-head--rule">
+              <span class="panel-title">Models used</span>
+              <span class="panel-unit mono">Tokens · Cost</span>
+            </div>
+            <ul id="models-list" class="rows"></ul>
+            <div class="models-foot landscape-only mono">
+              <span id="foot-balance"></span>
+              <span id="foot-budget" class="accent-lime"></span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { IpcArgsSchemas } from "../shared/ipc";
+import { TEMPLATE_MODES } from "../sources/names";
+import { clock } from "../sources/clock/options/bridge";
+import { discord } from "../sources/discord/options/bridge";
+import { lhm } from "../sources/lhm/options/bridge";
+import { mediaplayer } from "../sources/mediaplayer/options/bridge";
+import { openrouter } from "../sources/openrouter/options/bridge";
+import { pihole } from "../sources/pihole/options/bridge";
+import { rss } from "../sources/rss/options/bridge";
+import { steam } from "../sources/steam/options/bridge";
+import { unraid } from "../sources/unraid/options/bridge";
+import { weather } from "../sources/weather/options/bridge";
+
+type Bridge = Readonly<Record<string, (...args: never[]) => unknown>>;
+
+/** The calls of every source to the main process. */
+const BRIDGES: Readonly<Record<string, Bridge>> = {
+  clock,
+  steam,
+  openrouter,
+  unraid,
+  weather,
+  lhm,
+  rss,
+  discord,
+  pihole,
+  mediaplayer,
+};
+
+const listeners = new Map<string, (...args: unknown[]) => void>();
+const cardSources = {
+  invoke: vi.fn(() => Promise.resolve("reply")),
+  send: vi.fn(),
+  on: vi.fn(
+    (channel: string, callback: (...args: unknown[]) => void) => void listeners.set(channel, callback),
+  ),
+};
+/** The channels the bridges use, for the channel contract. */
+const channelsUsed = new Set<string>();
+
+/**
+ * Call a method of a bridge.
+ * @param name the source
+ * @param method the method
+ * @param args its arguments
+ * @returns what it returns
+ */
+function call(name: string, method: string, args: readonly unknown[]): unknown {
+  return BRIDGES[name]![method]!(...(args as never[]));
+}
+
+beforeAll(() => vi.stubGlobal("window", { cardSources }));
+afterAll(() => vi.unstubAllGlobals());
+beforeEach(() => vi.clearAllMocks());
+
+describe("request/response calls", () => {
+  const cases: Array<[string, string, unknown[], string, unknown[]]> = [
+    ["steam", "status", [], "steam:status", []],
+    ["steam", "saveSecret", ["k"], "steam:saveSecret", ["k"]],
+    ["steam", "clearSecret", [], "steam:clearSecret", []],
+    ["steam", "start", ["id"], "steam:start", ["id"]],
+    ["steam", "capture", [], "steam:capture", []],
+    ["unraid", "status", [], "unraid:status", []],
+    ["unraid", "saveSecret", ["k"], "unraid:saveSecret", ["k"]],
+    ["unraid", "clearSecret", [], "unraid:clearSecret", []],
+    ["unraid", "start", ["http://x"], "unraid:start", ["http://x"]],
+    ["unraid", "capture", [], "unraid:capture", []],
+    ["weather", "search", ["Berlin"], "weather:search", ["Berlin"]],
+    [
+      "weather",
+      "start",
+      [1, 2, "Europe/Berlin", "Berlin"],
+      "weather:start",
+      [1, 2, "Europe/Berlin", "Berlin"],
+    ],
+    ["weather", "capture", [], "weather:capture", []],
+    ["lhm", "status", [], "lhm:status", []],
+    ["lhm", "saveSecret", ["u", "p"], "lhm:saveSecret", ["u", "p"]],
+    ["lhm", "clearSecret", [], "lhm:clearSecret", []],
+    [
+      "lhm",
+      "start",
+      ["localhost", 8085, 132, 5, "dark", ["cpu", "ram"], true],
+      "lhm:start",
+      ["localhost", 8085, 132, 5, "dark", ["cpu", "ram"], true],
+    ],
+    ["lhm", "capture", [], "lhm:capture", []],
+    ["rss", "check", ["https://a.example/feed"], "rss:check", ["https://a.example/feed"]],
+    [
+      "rss",
+      "start",
+      [["https://a.example/feed"], 21, 150, "dark", 60],
+      "rss:start",
+      [["https://a.example/feed"], 21, 150, "dark", 60],
+    ],
+    ["rss", "capture", [], "rss:capture", []],
+    ["discord", "status", [], "discord:status", []],
+    ["discord", "saveSecret", ["a.b.c"], "discord:saveSecret", ["a.b.c"]],
+    ["discord", "clearSecret", [], "discord:clearSecret", []],
+    ["discord", "guilds", [], "discord:guilds", []],
+    ["discord", "channels", ["123456789012345678"], "discord:channels", ["123456789012345678"]],
+    ["discord", "start", ["123456789012345678", ""], "discord:start", ["123456789012345678", ""]],
+    ["discord", "capture", [], "discord:capture", []],
+    ["openrouter", "status", [], "openrouter:status", []],
+    ["openrouter", "saveSecret", ["sk-or-v1-secret"], "openrouter:saveSecret", ["sk-or-v1-secret"]],
+    ["openrouter", "clearSecret", [], "openrouter:clearSecret", []],
+    ["openrouter", "start", [25], "openrouter:start", [25]],
+    ["openrouter", "start", [null], "openrouter:start", [null]],
+    ["openrouter", "capture", [], "openrouter:capture", []],
+    ["pihole", "status", [], "pihole:status", []],
+    ["pihole", "saveSecret", ["secret"], "pihole:saveSecret", ["secret"]],
+    ["pihole", "clearSecret", [], "pihole:clearSecret", []],
+    ["pihole", "start", ["http://pi.hole"], "pihole:start", ["http://pi.hole"]],
+    ["pihole", "capture", [], "pihole:capture", []],
+    ["mediaplayer", "start", [], "mediaplayer:start", []],
+    ["mediaplayer", "capture", [], "mediaplayer:capture", []],
+    ["clock", "start", [12, 141, true], "clock:start", [12, 141, true]],
+    ["clock", "capture", [], "clock:capture", []],
+  ];
+
+  it.each(cases)("%s.%s invokes %s", async (name, method, args, channel, sent) => {
+    await expect(call(name, method, args)).resolves.toBe("reply");
+    expect(cardSources.invoke).toHaveBeenCalledWith(channel, ...sent);
+    channelsUsed.add(channel);
+  });
+});
+
+describe("one-way messages", () => {
+  const cases: Array<[string, string, unknown[], string, unknown[]]> = [
+    ["steam", "stop", [], "steam:stop", []],
+    ["unraid", "stop", [], "unraid:stop", []],
+    ["weather", "stop", [], "weather:stop", []],
+    ["lhm", "stop", [], "lhm:stop", []],
+    ["lhm", "setStyle", [10, 20, "light"], "lhm:setStyle", [10, 20, "light"]],
+    ["lhm", "setLayout", [["gpu", "cpu"]], "lhm:setLayout", [["gpu", "cpu"]]],
+    ["lhm", "setHistory", [true], "lhm:setHistory", [true]],
+    ["rss", "stop", [], "rss:stop", []],
+    ["rss", "setStyle", [10, 20, "light"], "rss:setStyle", [10, 20, "light"]],
+    ["rss", "setPageSeconds", [100], "rss:setPageSeconds", [100]],
+    ["discord", "stop", [], "discord:stop", []],
+    ["openrouter", "stop", [], "openrouter:stop", []],
+    ["pihole", "stop", [], "pihole:stop", []],
+    ["mediaplayer", "stop", [], "mediaplayer:stop", []],
+    ["mediaplayer", "watch", [true], "mediaplayer:watch", [true]],
+    ["clock", "stop", [], "clock:stop", []],
+    ["clock", "setStyle", [12, 141, true], "clock:setStyle", [12, 141, true]],
+  ];
+
+  it.each(cases)("%s.%s sends %s", (name, method, args, channel, sent) => {
+    call(name, method, args);
+    expect(cardSources.send).toHaveBeenCalledWith(channel, ...sent);
+    channelsUsed.add(channel);
+  });
+});
+
+describe("events from the main process", () => {
+  it.each(TEMPLATE_MODES)("%s forwards its painted signal", (name) => {
+    const callback = vi.fn();
+    call(name, "onRendered", [callback]);
+    listeners.get(`${name}:rendered`)!("ignored");
+    expect(callback).toHaveBeenCalledWith();
+  });
+
+  it.each(TEMPLATE_MODES)("%s forwards its connection flag as a boolean", (name) => {
+    const callback = vi.fn();
+    call(name, "onConnected", [callback]);
+    listeners.get(`${name}:connected`)!(true);
+    listeners.get(`${name}:connected`)!("yes");
+    expect(callback.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("forwards the playback flag of the media player as a boolean", () => {
+    const callback = vi.fn();
+    mediaplayer.onPlaying(callback);
+    listeners.get("mediaplayer:playing")!(true);
+    listeners.get("mediaplayer:playing")!("yes");
+    expect(callback.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+describe("the channel contract", () => {
+  it("uses every channel of the card sources and no other", () => {
+    const declared = Object.keys(IpcArgsSchemas).filter((channel) =>
+      TEMPLATE_MODES.some((name) => channel.startsWith(`${name}:`)),
+    );
+    expect([...channelsUsed].toSorted()).toEqual(declared.toSorted());
+  });
+});

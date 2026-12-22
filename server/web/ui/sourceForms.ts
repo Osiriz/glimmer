@@ -1,0 +1,29 @@
+/** The form of every source the server offers: one line per source, a missing one does not compile. */
+
+import type { FormMode } from "../formModes";
+import { clockForm } from "../sources/clock/form";
+import { discordForm } from "../sources/discord/form";
+import { galleryForm } from "../sources/gallery/form";
+import { lhmForm } from "../sources/lhm/form";
+import { openrouterForm } from "../sources/openrouter/form";
+import { piholeForm } from "../sources/pihole/form";
+import { rssForm } from "../sources/rss/form";
+import { steamForm } from "../sources/steam/form";
+import { unraidForm } from "../sources/unraid/form";
+import { weatherForm } from "../sources/weather/form";
+import { websiteForm } from "../sources/website/form";
+import type { BuildSourceForm } from "./formKit";
+
+export const SOURCE_FORMS: Readonly<Record<FormMode, BuildSourceForm>> = {
+  clock: clockForm,
+  website: websiteForm,
+  gallery: galleryForm,
+  steam: steamForm,
+  openrouter: openrouterForm,
+  unraid: unraidForm,
+  weather: weatherForm,
+  lhm: lhmForm,
+  rss: rssForm,
+  discord: discordForm,
+  pihole: piholeForm,
+};

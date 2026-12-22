@@ -1,0 +1,561 @@
+import { describe, expect, it, vi } from "vitest";
+import { Cmd, Orientation } from "../../../src/shared/display/lcdRevA";
+import { DARK_WHITE, darkenedCopy } from "../../../src/shared/display/darkMode";
+import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
+import { imageToRgb565LE } from "../../../src/shared/display/rgb565";
+import type { RgbaImage } from "../../../src/shared/display/rgb565";
+import { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import type { AppSettings } from "../../../src/shared/settings";
+import { TransferHistory } from "../../../src/shared/display/transferHistory";
+import { SimulatedPanel } from "../display/simulatedPanel";
+import type { DisplayLink } from "./connectionLifecycle";
+import { DARK_MODE_CHECK_MS, DisplayEngine, frameSizeOf } from "./displayEngine";
+import type { DisplayEngineOptions } from "./displayEngine";
+
+const SIZE = { width: 32, height: 48 };
+
+/**
+ * A link into a simulated panel whose next bitmap command can be made to fail. It fails before the panel got any of
+ * it: a bitmap cut off in the middle would leave the panel waiting for pixels, like a real one.
+ */
+class PanelLink implements DisplayLink {
+  failNextBitmap = false;
+  /** Bitmap commands that fail with an error the send loop retries. */
+  transientFailures = 0;
+  /** The next command with this code waits for `release()` before it reaches the panel. */
+  holdCommand: number | null = null;
+  held = false;
+  release: () => void = () => undefined;
+  // What the engine gave `openLink` to report a loss of the link on its own.
+  onLost: (error: FatalSerialError) => void = () => undefined;
+  /** The commands (6-byte headers) that reached the panel, in order. */
+  readonly commands: number[] = [];
+  readonly panel: SimulatedPanel;
+  constructor(panel: SimulatedPanel) {
+    this.panel = panel;
+  }
+
+  async write(data: Uint8Array): Promise<void> {
+    if (this.holdCommand !== null && data.length === 6 && data[5] === this.holdCommand) {
+      this.holdCommand = null;
+      this.held = true;
+      await new Promise<void>((resolve) => (this.release = resolve));
+    }
+    if (this.failNextBitmap && data.length === 6 && data[5] === Cmd.DISPLAY_BITMAP) {
+      this.failNextBitmap = false;
+      throw new FatalSerialError(new Error("EIO"));
+    }
+    if (this.transientFailures > 0 && data.length === 6 && data[5] === Cmd.DISPLAY_BITMAP) {
+      this.transientFailures--;
+      throw new Error("timeout");
+    }
+    if (data.length === 6) this.commands.push(data[5]!);
+    this.panel.receive(data);
+  }
+
+  async drain(): Promise<void> {}
+  async close(): Promise<void> {}
+}
+
+/**
+ * A picture in one grey.
+ * @param value the grey
+ * @param size its size
+ * @returns the picture
+ */
+function picture(value: number, size = SIZE): RgbaImage {
+  const data = new Uint8Array(size.width * size.height * 4);
+  for (let i = 0; i < data.length; i += 4) data.set([value, value, value, 255], i);
+  return { data, width: size.width, height: size.height };
+}
+
+/**
+ * An engine over one simulated panel (every connection opens the same one).
+ * @param settings settings that differ from the defaults
+ * @param overrides options that differ
+ * @returns the engine, the panel's link and the options
+ */
+function setup(settings: Partial<AppSettings> = {}, overrides: Partial<DisplayEngineOptions> = {}) {
+  const link = new PanelLink(new SimulatedPanel(SIZE));
+  const options: DisplayEngineOptions = {
+    openLink: vi.fn(async (onLost: (error: FatalSerialError) => void) => {
+      link.onLost = onLost;
+      return link;
+    }),
+    size: SIZE,
+    settings: () => ({ ...DEFAULT_SETTINGS, ...settings }),
+    resetOnStartup: false,
+    history: new TransferHistory(),
+    log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    sleep: () => new Promise((resolve) => setTimeout(resolve, 0)),
+    random: () => 0.5,
+    retryBaseDelayMs: 1,
+    ...overrides,
+  };
+  return { engine: new DisplayEngine(options), link, options };
+}
+
+/**
+ * Wait until a condition holds.
+ * @param condition what to wait for
+ */
+async function until(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 2000 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(condition()).toBe(true);
+}
+
+describe("frameSizeOf", () => {
+  it("turns the size for the landscape orientations", () => {
+    expect(frameSizeOf(SIZE, "portrait")).toEqual(SIZE);
+    expect(frameSizeOf(SIZE, "reverse_portrait")).toEqual(SIZE);
+    expect(frameSizeOf(SIZE, "landscape")).toEqual({ width: 48, height: 32 });
+    expect(frameSizeOf(SIZE, "reverse_landscape")).toEqual({ width: 48, height: 32 });
+  });
+});
+
+describe("DisplayEngine", () => {
+  it("sends a picture handed over before the connection in full once connected, with the settings", async () => {
+    const { engine, link, options } = setup({ brightness: 100 as number, orientation: "portrait" });
+    engine.submit(picture(200));
+    expect(engine.latestFrame()).toEqual(picture(200));
+    engine.start();
+    await until(() => engine.state === "connected" && options.history.list().length === 1);
+    const state = link.panel.state();
+    expect(state.screenOn).toBe(true);
+    expect(state.brightness).toBe(BRIGHTNESS_MAX);
+    expect(state.rgb565).toEqual(imageToRgb565LE(picture(200)));
+    expect(options.history.list()[0]!.kind).toBe("full");
+    expect(
+      vi.mocked(options.log.debug).mock.calls.some(([message]) => message.startsWith("Frame: full")),
+    ).toBe(true);
+    await engine.stop();
+  });
+
+  it("tells whoever listens that the preview changed", async () => {
+    const onFrame = vi.fn();
+    const { engine } = setup({}, { onFrame });
+    engine.submit(picture(5));
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+
+  it("is not busy without a connection and between transfers", async () => {
+    const { engine } = setup();
+    expect(engine.busy).toBe(false);
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(engine.busy).toBe(false);
+    await engine.stop();
+  });
+
+  it("sends only what changed while connected", async () => {
+    const { engine, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    engine.submit(picture(10));
+    await until(() => options.history.list().length === 1);
+    const next = picture(10);
+    next.data.set([250, 250, 250, 255], 0);
+    engine.submit(next);
+    await until(() => options.history.list().length === 2);
+    expect(options.history.list()[1]!.kind).toBe("region");
+    await engine.stop();
+  });
+
+  it("works in landscape: the frame size and the panel turn", async () => {
+    const { engine, link } = setup({ orientation: "landscape" });
+    expect(engine.frameSize()).toEqual({ width: 48, height: 32 });
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(link.panel.state().orientation).toBe(Orientation.LANDSCAPE);
+    engine.submit(picture(90, { width: 48, height: 32 }));
+    await until(() => link.panel.state().rgb565[0] !== 0);
+    await engine.stop();
+  });
+
+  it("drops a picture of another size and says so once", async () => {
+    const { engine, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    engine.submit(picture(10, { width: 48, height: 32 }));
+    engine.submit(picture(10, { width: 48, height: 32 }));
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    // The sizes of the dropped picture and of the display are in the message.
+    expect(vi.mocked(options.log.warn).mock.calls[0]![0]).toContain("48");
+    expect(options.history.list()).toEqual([]);
+    await engine.stop();
+  });
+
+  it("comes back after a failed transfer and sends the newest picture again in full", async () => {
+    const states: string[] = [];
+    const { engine, link, options } = setup({}, { onState: (state) => states.push(state) });
+    engine.start();
+    await until(() => engine.state === "connected");
+    link.failNextBitmap = true;
+    engine.submit(picture(120));
+    await until(() => states.at(-1) === "connected" && states.includes("connecting"));
+    expect(vi.mocked(options.openLink).mock.calls.length).toBeGreaterThanOrEqual(2);
+    await until(() => link.panel.state().rgb565[0] !== 0);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(120)));
+    expect(states).toContain("connecting");
+    await engine.stop();
+  });
+
+  it("gives up a transfer that keeps failing and reconnects", async () => {
+    const { engine, link, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    link.transientFailures = 100;
+    engine.submit(picture(70));
+    await until(() => vi.mocked(options.openLink).mock.calls.length >= 2);
+    link.transientFailures = 0;
+    await until(() => engine.state === "connected" && link.panel.state().rgb565[0] !== 0);
+    await engine.stop();
+  });
+
+  it("applies a changed brightness at once, capped, and only while connected", async () => {
+    let settings: AppSettings = { ...DEFAULT_SETTINGS, brightness: 20 };
+    const { engine, link } = setup({}, { settings: () => settings });
+    await engine.applyBrightness();
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(link.panel.state().brightness).toBe(20);
+    settings = { ...settings, brightness: 100 };
+    await engine.applyBrightness();
+    expect(link.panel.state().brightness).toBe(BRIGHTNESS_MAX);
+    settings = { ...settings, brightness: 35 };
+    await engine.applyBrightness();
+    expect(link.panel.state().brightness).toBe(35);
+    await engine.stop();
+  });
+
+  it("logs a brightness that could not be sent instead of throwing", async () => {
+    const { engine, link, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    link.write = async () => {
+      throw new Error("EIO");
+    };
+    await engine.applyBrightness();
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    // The reason is in the log (the text of the error is data, not wording).
+    expect(vi.mocked(options.log.warn).mock.calls[0]![0]).toContain("EIO");
+    link.write = async () => {
+      throw "plain text";
+    };
+    await engine.applyBrightness();
+    expect(options.log.warn).toHaveBeenCalledTimes(2);
+    await engine.stop();
+  });
+
+  it("applies a changed orientation by connecting again without a reset, with the new size", async () => {
+    let settings: AppSettings = DEFAULT_SETTINGS;
+    const states: string[] = [];
+    const { engine, link, options } = setup(
+      {},
+      { settings: () => settings, resetOnStartup: true, onState: (state) => states.push(state) },
+    );
+    engine.start();
+    await until(() => engine.state === "connected");
+    engine.submit(picture(50));
+    await until(() => options.history.list().length === 1);
+    const resets = vi.mocked(options.log.info).mock.calls.filter(([m]) => m.includes("resetting")).length;
+    settings = { ...settings, orientation: "landscape" };
+    engine.applyOrientation();
+    expect(engine.latestFrame()).toBeNull();
+    expect(engine.frameSize()).toEqual({ width: 48, height: 32 });
+    await until(
+      () => link.panel.state().orientation === Orientation.LANDSCAPE && engine.state === "connected",
+    );
+    expect(vi.mocked(options.log.info).mock.calls.filter(([m]) => m.includes("resetting"))).toHaveLength(
+      resets,
+    );
+    expect(options.log.warn).not.toHaveBeenCalled();
+    engine.submit(picture(90, { width: 48, height: 32 }));
+    await until(() => link.panel.state().rgb565[0] !== 0);
+    await engine.stop();
+  });
+
+  it("has nothing to reconnect while there is no connection", async () => {
+    const { engine, options } = setup();
+    engine.applyOrientation();
+    expect(options.openLink).not.toHaveBeenCalled();
+    await engine.stop();
+  });
+
+  it("finishes the running transfer before the screen goes off", async () => {
+    const { engine, link, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    engine.submit(picture(60));
+    await engine.stop();
+    expect(options.history.list()).toHaveLength(1);
+    expect(link.panel.state().screenOn).toBe(false);
+    expect(engine.state).toBe("stopped");
+  });
+
+  it("sends the waiting picture too before it turns the screen off", async () => {
+    const { engine, link, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    link.holdCommand = Cmd.DISPLAY_BITMAP;
+    engine.submit(picture(60));
+    await until(() => link.held);
+    engine.submit(picture(90));
+    const stopping = engine.stop();
+    link.release();
+    await stopping;
+    expect(options.history.list().map((record) => record.kind)).not.toContain("failed");
+    expect(options.history.list()).toHaveLength(2);
+    expect(link.panel.state().screenOn).toBe(false);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(90)));
+    // The screen goes off last: nothing is drawn after it.
+    expect(link.commands.at(-1)).toBe(Cmd.SCREEN_OFF);
+  });
+
+  it("stops cleanly while the connection is still being set up (no picture pipeline yet)", async () => {
+    const { engine, link, options } = setup();
+    link.holdCommand = Cmd.SCREEN_ON;
+    engine.start();
+    await until(() => link.held);
+    const stopping = engine.stop();
+    link.release();
+    await stopping;
+    expect(options.log.warn).not.toHaveBeenCalled();
+    expect(engine.state).toBe("stopped");
+  });
+
+  it("does not send a waiting picture over a link that was lost, and sends the newest one again on the new link", async () => {
+    const { engine, link, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    link.holdCommand = Cmd.DISPLAY_BITMAP;
+    engine.submit(picture(60));
+    await until(() => link.held);
+    engine.submit(picture(90));
+    expect(engine.busy).toBe(true);
+    link.onLost(new FatalSerialError(new Error("EIO")));
+    // The reset after a loss opens the link twice in quick succession: waiting for exactly two calls could miss them.
+    await until(() => vi.mocked(options.openLink).mock.calls.length >= 2);
+    await until(() => engine.state === "connected");
+    await until(() => options.history.list().length === 1);
+    link.release();
+    await until(() => options.history.list().length === 2);
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    // The interrupted transfer of 60, the full picture of 90 on the new link, and nothing else.
+    expect(options.history.list()).toHaveLength(2);
+    await engine.stop();
+  });
+
+  it("gives the reconnect delays the random source it was given", async () => {
+    const sleep = vi.fn((_ms: number) => new Promise<void>(() => undefined));
+    const openLink = vi.fn(async () => {
+      throw new Error("no panel");
+    });
+    const { engine } = setup({}, { openLink, sleep, random: () => 0 });
+    engine.start();
+    await until(() => sleep.mock.calls.length >= 1);
+    expect(sleep.mock.calls[0]![0]).toBe(nextReconnectDelayMs(0, () => 0));
+    await engine.stop();
+  });
+
+  it("says again that a picture has the wrong size after the display was turned", async () => {
+    let settings: AppSettings = DEFAULT_SETTINGS;
+    const { engine, options } = setup({}, { settings: () => settings });
+    engine.start();
+    await until(() => engine.state === "connected");
+    const wrong = picture(10, { width: 48, height: 32 });
+    engine.submit(wrong);
+    engine.submit(wrong);
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    // A turn of the display starts a new connection; its pictures are checked and reported anew.
+    settings = { ...settings, orientation: "reverse_portrait" };
+    engine.applyOrientation();
+    await until(() => vi.mocked(options.openLink).mock.calls.length === 2 && engine.state === "connected");
+    engine.submit(wrong);
+    expect(options.log.warn).toHaveBeenCalledTimes(2);
+    await engine.stop();
+  });
+
+  it("passes the reset check on, and works with the default timers", async () => {
+    const watchReset = vi.fn(async () => true);
+    const { engine } = setup({}, { resetOnStartup: true, watchReset });
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(watchReset).toHaveBeenCalledTimes(1);
+    await engine.stop();
+
+    const panel = new PanelLink(new SimulatedPanel(SIZE));
+    const bare = new DisplayEngine({
+      openLink: async () => panel,
+      size: SIZE,
+      settings: () => DEFAULT_SETTINGS,
+      resetOnStartup: false,
+      history: new TransferHistory(),
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    });
+    bare.start();
+    await until(() => bare.state === "connected");
+    await bare.stop();
+    expect(bare.state).toBe("stopped");
+  });
+});
+
+describe("DisplayEngine, dark mode", () => {
+  /** 12:00 and 23:00 of one day, in local time. */
+  const NOON = new Date(2026, 5, 15, 12, 0, 0).getTime();
+  const LATE = new Date(2026, 5, 15, 23, 0, 0).getTime();
+  const NIGHT = { darkModeEnabled: true, darkModeFrom: 22 * 60, darkModeTo: 6 * 60 };
+
+  it("sends and previews the picture darkened while the mode is on, and the source picture is kept", async () => {
+    const colour = picture(255);
+    colour.data.set([255, 0, 0, 255], 0);
+    const { engine, link, options } = setup({ ...NIGHT }, { wallClock: () => LATE });
+    engine.submit(colour);
+    expect(engine.latestFrame()).toEqual(darkenedCopy(colour));
+    expect(engine.latestFrame()).toBe(engine.latestFrame());
+    expect([...colour.data.subarray(0, 4)]).toEqual([255, 0, 0, 255]);
+    engine.start();
+    await until(() => engine.state === "connected" && options.history.list().length === 1);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(darkenedCopy(colour)));
+    expect(engine.latestFrame()!.data[4]).toBe(DARK_WHITE);
+    await engine.stop();
+  });
+
+  it("sends the picture as it is while the mode is off or outside its period", async () => {
+    const { engine, link, options } = setup({ ...NIGHT }, { wallClock: () => NOON });
+    const colour = picture(255);
+    engine.submit(colour);
+    expect(engine.latestFrame()).toBe(colour);
+    engine.start();
+    await until(() => engine.state === "connected" && options.history.list().length === 1);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(colour));
+    await engine.stop();
+  });
+
+  it("is never dark with the switch off, whatever the period", () => {
+    const { engine } = setup({ ...NIGHT, darkModeEnabled: false }, { wallClock: () => LATE });
+    const colour = picture(255);
+    engine.submit(colour);
+    expect(engine.latestFrame()).toBe(colour);
+  });
+
+  it("uses the wall clock of the machine when none is given", () => {
+    const { engine } = setup({ darkModeEnabled: true });
+    const colour = picture(255);
+    engine.submit(colour);
+    expect(engine.latestFrame()).toEqual(darkenedCopy(colour));
+  });
+
+  it("sends the same picture again when the mode starts, and again when it ends", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let clock = NOON;
+      const onFrame = vi.fn();
+      const { engine, link, options } = setup({ ...NIGHT }, { wallClock: () => clock, onFrame });
+      engine.start();
+      await until(() => engine.state === "connected");
+      engine.submit(picture(255));
+      await until(() => options.history.list().length === 1);
+      expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(255)));
+      onFrame.mockClear();
+
+      // Nothing changes while the time stays outside the period.
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      expect(onFrame).not.toHaveBeenCalled();
+
+      clock = LATE;
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      expect(onFrame).toHaveBeenCalledTimes(1);
+      await until(() => options.history.list().length === 2);
+      expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(darkenedCopy(picture(255))));
+
+      // Still dark: no second transfer.
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      expect(onFrame).toHaveBeenCalledTimes(1);
+
+      clock = NOON;
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      expect(onFrame).toHaveBeenCalledTimes(2);
+      await until(() => options.history.list().length === 3);
+      expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(255)));
+      await engine.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still sends the picture when the preview was looked at before the check ran", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let clock = NOON;
+      const { engine, link, options } = setup({ ...NIGHT }, { wallClock: () => clock });
+      engine.start();
+      await until(() => engine.state === "connected");
+      engine.submit(picture(255));
+      await until(() => options.history.list().length === 1);
+      clock = LATE;
+      // The page asks for the preview right after the mode started, before the check: it must not hide the change.
+      expect(engine.latestFrame()!.data[0]).toBe(DARK_WHITE);
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      await until(() => options.history.list().length === 2);
+      expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(darkenedCopy(picture(255))));
+      await engine.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("notices a change of the settings within a second", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let settings: AppSettings = { ...DEFAULT_SETTINGS };
+      const { engine } = setup({}, { settings: () => settings, wallClock: () => LATE });
+      engine.start();
+      engine.submit(picture(255));
+      const before = engine.latestFrame();
+      settings = { ...DEFAULT_SETTINGS, ...NIGHT };
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      expect(engine.latestFrame()).not.toBe(before);
+      expect(engine.latestFrame()!.data[0]).toBe(DARK_WHITE);
+      await engine.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has nothing to check before the first picture and after a turn of the display", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const onFrame = vi.fn();
+      const { engine } = setup({ ...NIGHT }, { wallClock: () => LATE, onFrame });
+      engine.start();
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      engine.submit(picture(255));
+      engine.applyOrientation();
+      onFrame.mockClear();
+      await vi.advanceTimersByTimeAsync(DARK_MODE_CHECK_MS);
+      expect(onFrame).not.toHaveBeenCalled();
+      expect(engine.latestFrame()).toBeNull();
+      await engine.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts one check only, however often it is started, and stops it", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { engine } = setup({ ...NIGHT }, { wallClock: () => LATE });
+      engine.start();
+      engine.start();
+      expect(vi.getTimerCount()).toBe(1);
+      await engine.stop();
+      expect(vi.getTimerCount()).toBe(0);
+      await engine.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

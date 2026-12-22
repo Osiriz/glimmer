@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [
+    "src/**/*.test.ts",
+    "src/web-serial.d.ts",
+    "src/renderer/globals.d.ts",
+    "src/sourcekit/card/bridge.d.ts",
+    "vitest.config.mts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

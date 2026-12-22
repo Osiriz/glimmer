@@ -1,0 +1,87 @@
+name: Glimmer (Windows)
+
+on:
+  push:
+    branches:
+      - main
+      - "releases/**"
+    paths:
+      - "**"
+      - "!server/**"
+      - ".github/workflows/glimmer.yml"
+  pull_request:
+    paths:
+      - "**"
+      - "!server/**"
+      - ".github/workflows/glimmer.yml"
+  # By hand: a push that replaces the first commit has nothing to compare, so the path filters start nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same ref makes the older run obsolete (3 Windows jobs per run).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck-and-tests:
+    name: Typecheck + lint + tests + build
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24", "26"]
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node ${{ matrix.node-version }}
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run unit tests with coverage (thresholds enforced)
+        run: npm run test:coverage
+
+      - name: Build
+        run: npm run build
+
+      - name: Contracts of the adapters in a real Electron
+        run: npm run test:electron
+
+      # Finds a broken packaging configuration before a release; nothing is published.
+      - name: Package the app (without an installer)
+        if: matrix.node-version == '24'
+        run: npm run build:prod && npx electron-builder --win --dir --publish never
+
+      # Dependency audit for the shipped app. The packaged app ships only two
+      # production dependencies (zod, bundled into dist/, and the native media
+      # session library), so moderate advisories count here; in the build toolchain only high ones do (next step).
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+
+      # Electron and esbuild are devDependencies and invisible to the step above;
+      # high/critical advisories anywhere in the tree (e.g. Electron itself) fail
+      # the build, the moderate electron-builder toolchain noise does not.
+      - name: Audit full tree (high and critical only)
+        run: npm audit --audit-level=high

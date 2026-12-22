@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { BASE_LONG_SIDE, BASE_SHORT_SIDE, displayScale } from "./displayScale";
+
+describe("displayScale", () => {
+  it("leaves the 3.5 inch panel as drawn, in both orientations", () => {
+    expect(displayScale(BASE_SHORT_SIDE, BASE_LONG_SIDE)).toEqual({ zoom: 1, extraHeight: 0, hairline: 1 });
+    expect(displayScale(BASE_LONG_SIDE, BASE_SHORT_SIDE)).toEqual({ zoom: 1, extraHeight: 0, hairline: 1 });
+  });
+
+  it("scales by the ratio of the short sides and reports the extra height in portrait", () => {
+    const five = displayScale(480, 800);
+    expect(five.zoom).toBeCloseTo(1.5, 10);
+    expect(five.extraHeight).toBeCloseTo(800 / 1.5 - BASE_LONG_SIDE, 10);
+    const seven = displayScale(600, 1024);
+    expect(seven.zoom).toBeCloseTo(1.875, 10);
+    expect(seven.extraHeight).toBeCloseTo(1024 / 1.875 - BASE_LONG_SIDE, 10);
+  });
+
+  it("scales the same way in landscape, without extra height (the grid takes the extra width)", () => {
+    expect(displayScale(800, 480)).toEqual({
+      zoom: 1.5,
+      extraHeight: 0,
+      hairline: expect.closeTo(2.01 / 1.5, 10),
+    });
+    expect(displayScale(1024, 600)).toEqual({
+      zoom: 1.875,
+      extraHeight: 0,
+      hairline: expect.closeTo(2.01 / 1.875, 10),
+    });
+  });
+
+  it("never shrinks and never reports a negative extra height", () => {
+    expect(displayScale(200, 300)).toEqual({ zoom: 1, extraHeight: 0, hairline: 1 });
+    expect(displayScale(320, 400).extraHeight).toBe(0);
+  });
+
+  it("does not scale a size that is not usable", () => {
+    for (const [width, height] of [
+      [0, 480],
+      [0, 1000],
+      [1000, 0],
+      [320, 0],
+      [-1, 480],
+      [Number.NaN, 480],
+      [320, Number.POSITIVE_INFINITY],
+    ] as const) {
+      expect(displayScale(width, height)).toEqual({ zoom: 1, extraHeight: 0, hairline: 1 });
+    }
+  });
+
+  it("gives a hairline that is a whole number of device pixels (plus a margin that rounding cannot eat)", () => {
+    for (const [width, height] of [
+      [480, 800],
+      [600, 1024],
+      [800, 480],
+      [1024, 600],
+    ] as const) {
+      const scale = displayScale(width, height);
+      const device = scale.hairline * scale.zoom;
+      expect(Math.floor(device)).toBe(2);
+      expect(device - 2).toBeGreaterThan(0.005);
+    }
+    expect(displayScale(320, 480).hairline).toBe(1);
+  });
+});

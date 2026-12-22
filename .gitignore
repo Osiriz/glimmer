@@ -1,0 +1,21 @@
+node_modules/
+dist/
+
+# Test coverage reports (Vitest)
+coverage/
+
+# Build outputs (electron-builder)
+release*/
+
+# Mutation testing (Stryker): report and sandbox copy
+reports/
+.stryker-tmp/
+.stryker-tmp*/
+
+# Pictures of a failed integration run (server/scripts/integration.mjs)
+server/integration/output/
+
+# Logs, and the host details of the Docker variant (they can hold secrets)
+*.log
+.env
+compose.override.yaml

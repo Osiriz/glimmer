@@ -1,0 +1,186 @@
+name: Glimmer server (Linux, Docker)
+
+# The Docker variant in server/. It also runs on changes
+# to the parts of the Electron app the server uses, so a break shows at once; it is not a required check for
+# Electron changes: a break is repaired on the server side and never holds up the Electron app.
+on:
+  push:
+    branches:
+      - main
+      - "releases/**"
+    paths:
+      - "server/**"
+      - "src/shared/**"
+      - "src/sourcekit/**"
+      - "src/sources/**"
+      - "src/core/**"
+      - "src/renderer/**"
+      - "src/testContracts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/*.mjs"
+      - ".oxlintrc.json"
+      - ".prettierrc*"
+      - "LICENSE"
+      - "COPYRIGHT"
+      - "tsconfig.json"
+      - ".github/workflows/glimmer-server.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "src/shared/**"
+      - "src/sourcekit/**"
+      - "src/sources/**"
+      - "src/core/**"
+      - "src/renderer/**"
+      - "src/testContracts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/*.mjs"
+      - ".oxlintrc.json"
+      - ".prettierrc*"
+      - "LICENSE"
+      - "COPYRIGHT"
+      - "tsconfig.json"
+      - ".github/workflows/glimmer-server.yml"
+  # By hand: a push that replaces the first commit has nothing to compare, so the path filters start nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck + lint + tests + build (server)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      # The server uses the development tools and zod of the Electron package.
+      - name: Install the Electron package's tools (without the Electron binary)
+        working-directory: .
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci
+
+      - name: Install the server's dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run unit tests with coverage (thresholds enforced)
+        run: npm run test:coverage
+
+      - name: Build (includes the boundary check)
+        run: npm run build
+
+      - name: Audit the server's runtime dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+
+  electron-tests-on-linux:
+    # The Electron suite on Linux: the server reuses its code, so it has to pass here too.
+    name: Electron unit tests on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies (without the Electron binary)
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci
+
+      - name: Run the unit tests
+        run: npm test
+
+  image:
+    # Both architectures on native runners; nothing is pushed.
+    name: Docker image (${{ matrix.platform }})
+    needs: checks
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/docker/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: glimmer:ci
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+
+      - name: Smoke test (the options of compose.yaml, a simulated display, a picture on it)
+        working-directory: server
+        run: node scripts/smoke-image.mjs glimmer:ci
+
+      # The reference pictures were taken on amd64; another processor may round a pixel differently.
+      - name: Build the image of the integration tests
+        if: matrix.platform == 'linux/amd64'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/docker/Dockerfile
+          target: integration
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: glimmer:integration
+          cache-from: type=gha,scope=${{ matrix.platform }}
+
+      - name: Integration tests (pictures of the cards, configuration page)
+        if: matrix.platform == 'linux/amd64'
+        working-directory: server
+        run: npm run test:integration -- --no-build

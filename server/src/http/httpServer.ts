@@ -1,0 +1,380 @@
+/**
+ * The HTTP server of the configuration page. Every request passes the
+ * host check first; a request that changes something must also pass the origin checks and carry JSON (`requestGuard.ts`).
+ *
+ * - `GET /healthz`, `/`, `/preview.png`, `/api/diagnostics`, `/api/state`: answers, nothing changes.
+ * - `GET /api/events`: server-sent events (`eventHub.ts`).
+ * - The reads of `/api/` answer GET only (a HEAD would build the whole answer, or hold a place of the event stream)
+ *   and refuse a foreign page by its `Sec-Fetch-Site`.
+ * - `POST /api/settings`: change settings; `POST /api/<channel>`: call a channel of the source modules
+ *   (`apiRegistrar.ts`). A GET to one of these is refused, so no link or image can change anything.
+ *
+ * Behind a reverse proxy under a path prefix (`BASE_PATH`) the prefix is cut off when the proxy leaves it on; a
+ * proxy that already cuts it off needs no setting. The page itself uses only relative addresses.
+ */
+
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { DisplayState } from "../engine/connectionLifecycle";
+import type { ApiResult } from "./apiRegistrar";
+import type { EventStream } from "./eventHub";
+import { HOST_REFUSED_TEXT, PROTECTION_HEADERS } from "./requestGuard";
+import type { RequestGuard } from "./requestGuard";
+
+/** What the health check reports. A missing display is not unhealthy (no restart loops). */
+export interface HealthReport {
+  readonly status: "ok";
+  readonly version: string;
+  readonly display: DisplayState;
+}
+
+/** The three files of the configuration page, as text (read once at the start). */
+export interface WebAssets {
+  readonly html: string;
+  readonly script: string;
+  readonly styles: string;
+}
+
+/**
+ * The Content-Security-Policy of the page: its own script and styles only, no inline code, no other origin, no frames.
+ * `connect-src 'self'` covers the calls and the event stream; `img-src data:` the preview and nothing else.
+ */
+export const PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/** What the routes answer with. */
+export interface HttpRoutes {
+  readonly health: () => HealthReport;
+  /** The page. */
+  readonly assets: WebAssets;
+  /** The preview as PNG; null before the first picture. */
+  readonly preview: () => Uint8Array | null;
+  /** The sensor diagnostics as JSON text. */
+  readonly diagnostics: () => Promise<string>;
+  /** The state the page shows. */
+  readonly state: () => Promise<unknown>;
+  /** Change settings. */
+  readonly updateSettings: (patch: unknown) => Promise<ApiResult>;
+  /** Call a channel of the source modules. */
+  readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
+  /** The server-sent events. */
+  readonly events: { subscribe(stream: EventStream): boolean };
+}
+
+/** What the handler needs. */
+export interface HttpOptions {
+  readonly routes: HttpRoutes;
+  readonly guard: RequestGuard;
+  /** `BASE_PATH`: the prefix a reverse proxy may leave on the path, "" for none. */
+  readonly basePath: string;
+}
+
+/** The paths that are answered to GET and HEAD. */
+const READ_PATHS = new Set([
+  "/",
+  "/web.js",
+  "/web.css",
+  "/healthz",
+  "/preview.png",
+  "/api/diagnostics",
+  "/api/state",
+  "/api/events",
+]);
+
+/** The reads of the API: GET only, and a foreign page is refused (`RequestGuard.checkFetchSite`). */
+const API_READ_PATHS = new Set(["/api/diagnostics", "/api/state", "/api/events"]);
+
+/** A channel path: `/api/<name>:<action>`. */
+const CHANNEL_PATH = /^\/api\/([a-z]+:[A-Za-z]+)$/;
+
+/** The largest request body (a list of feed addresses is the biggest thing the page sends). */
+export const MAX_BODY_BYTES = 64 * 1024;
+
+/** A request handler of node:http. */
+export type RequestHandler = (request: IncomingMessage, response: ServerResponse) => void;
+
+/** A listening server. */
+export interface RunningHttpServer {
+  /** The port it listens on (the real one when 0 was asked for). */
+  readonly port: number;
+  /** Stop accepting connections and close the open ones. */
+  close(): Promise<void>;
+}
+
+/**
+ * Send a short plain-text answer.
+ * @param response the response
+ * @param status the HTTP status
+ * @param text the body
+ * @param headers extra headers
+ */
+function sendText(
+  response: ServerResponse,
+  status: number,
+  text: string,
+  headers: Record<string, string> = {},
+): void {
+  response.writeHead(status, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...PROTECTION_HEADERS,
+    ...headers,
+  });
+  response.end(text);
+}
+
+/**
+ * Send a body with its type (no body for HEAD).
+ * @param request the request
+ * @param response the response
+ * @param type the Content-Type
+ * @param body the body
+ * @param headers extra headers
+ */
+function sendBody(
+  request: IncomingMessage,
+  response: ServerResponse,
+  type: string,
+  body: string | Uint8Array,
+  headers: Record<string, string> = {},
+): void {
+  response.writeHead(200, {
+    "Content-Type": type,
+    "Cache-Control": "no-store",
+    ...PROTECTION_HEADERS,
+    ...headers,
+  });
+  response.end(request.method === "HEAD" ? undefined : body);
+}
+
+/**
+ * Send a JSON answer.
+ * @param response the response
+ * @param status the HTTP status
+ * @param body the value
+ * @param headers extra headers
+ */
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): void {
+  response.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...PROTECTION_HEADERS,
+    ...headers,
+  });
+  response.end(`${JSON.stringify(body)}\n`);
+}
+
+/** The outcome of reading a JSON body. */
+type BodyResult =
+  { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly status: 400 | 413 };
+
+/**
+ * Read a JSON body of limited size. An oversized body is answered at once and the rest of it is read and thrown
+ * away, so that the connection can end cleanly (a client that is cut off while it still sends sees a reset instead of
+ * the answer).
+ * @param request the request
+ * @returns the parsed value, or why it could not be read
+ */
+function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
+  const declared = Number(request.headers["content-length"] ?? 0);
+  if (declared > MAX_BODY_BYTES) return Promise.resolve({ ok: false, status: 413 });
+  // Only the first outcome counts: a promise ignores every later `resolve`. After a 413 the `end` or `error` of the
+  // rest of the body may come or not (the connection closes after the answer); either way it changes nothing.
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) resolve({ ok: false, status: 413 });
+      else chunks.push(chunk);
+    });
+    request.on("end", () => {
+      try {
+        resolve({ ok: true, value: JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown });
+      } catch {
+        resolve({ ok: false, status: 400 });
+      }
+    });
+    request.on("error", () => resolve({ ok: false, status: 400 }));
+  });
+}
+
+/**
+ * Answer a read request.
+ * @param routes what the routes answer with
+ * @param request the request
+ * @param response the response
+ * @param pathname the path without the prefix
+ */
+function answerRead(
+  routes: HttpRoutes,
+  request: IncomingMessage,
+  response: ServerResponse,
+  pathname: string,
+): void {
+  if (pathname === "/healthz") {
+    sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(routes.health())}\n`);
+  } else if (pathname === "/") {
+    sendBody(request, response, "text/html; charset=utf-8", routes.assets.html, {
+      "Content-Security-Policy": PAGE_CSP,
+      "Referrer-Policy": "no-referrer",
+    });
+  } else if (pathname === "/web.js") {
+    sendBody(request, response, "text/javascript; charset=utf-8", routes.assets.script);
+  } else if (pathname === "/web.css") {
+    sendBody(request, response, "text/css; charset=utf-8", routes.assets.styles);
+  } else if (pathname === "/api/diagnostics") {
+    routes.diagnostics().then(
+      (text) =>
+        sendBody(request, response, "application/json; charset=utf-8", text, {
+          "Content-Disposition": 'attachment; filename="glimmer-diagnostics.json"',
+        }),
+      () => sendText(response, 500, "Diagnostics failed\n"),
+    );
+  } else if (pathname === "/api/state") {
+    routes.state().then(
+      (state) => sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(state)}\n`),
+      () => sendText(response, 500, "The state could not be read\n"),
+    );
+  } else if (pathname === "/api/events") {
+    if (!routes.events.subscribe(response)) sendText(response, 503, "Too many pages are open\n");
+  } else {
+    const png = routes.preview();
+    if (png) sendBody(request, response, "image/png", png);
+    else sendText(response, 404, "No picture yet\n");
+  }
+}
+
+/**
+ * Answer a request that changes something: the checks, the body, then the route.
+ * @param options the routes and the guard
+ * @param request the request
+ * @param response the response
+ * @param pathname the path without the prefix
+ */
+async function answerChange(
+  options: HttpOptions,
+  request: IncomingMessage,
+  response: ServerResponse,
+  pathname: string,
+): Promise<void> {
+  const verdict = options.guard.checkChange(request.headers);
+  if (!verdict.ok) {
+    sendJson(response, verdict.status, { ok: false, error: "refused", reason: verdict.reason });
+    return;
+  }
+  const body = await readJsonBody(request);
+  if (!body.ok) {
+    // The connection ends after the answer; what is still coming is read and discarded until then.
+    sendJson(response, body.status, { ok: false, error: "invalidBody" }, { Connection: "close" });
+    request.resume();
+    return;
+  }
+  const channel = CHANNEL_PATH.exec(pathname)?.[1];
+  const result =
+    pathname === "/api/settings"
+      ? await options.routes.updateSettings(body.value)
+      : await options.routes.call(channel as string, body.value);
+  sendJson(response, result.status, result.body);
+}
+
+/**
+ * Create the request handler.
+ * @param options the routes, the guard and the path prefix
+ * @returns the handler
+ */
+export function createRequestHandler(options: HttpOptions): RequestHandler {
+  const { routes, guard, basePath } = options;
+  const answer: RequestHandler = (request, response) => {
+    const host = guard.checkHost(request.headers);
+    if (!host.ok) {
+      sendText(response, host.status, HOST_REFUSED_TEXT);
+      return;
+    }
+    // Node accepts targets that are no valid URL (`GET //`): refuse them instead of throwing.
+    const target = URL.parse(request.url ?? "/", "http://localhost");
+    if (target === null) {
+      sendText(response, 400, "Bad request\n");
+      return;
+    }
+    let pathname = target.pathname;
+    if (basePath !== "" && pathname === basePath) {
+      // The relative addresses of the page need the slash.
+      sendText(response, 308, "", { Location: `${basePath}/` });
+      return;
+    }
+    if (basePath !== "" && pathname.startsWith(`${basePath}/`)) pathname = pathname.slice(basePath.length);
+    const change = pathname === "/api/settings" || CHANNEL_PATH.test(pathname);
+    if (!change && !READ_PATHS.has(pathname)) {
+      sendText(response, 404, "Not found\n");
+      return;
+    }
+    // A request of node:http always has a method; the type allows none.
+    const method = String(request.method);
+    const apiRead = API_READ_PATHS.has(pathname);
+    const allowed = change ? "POST" : apiRead ? "GET" : "GET, HEAD";
+    if (!allowed.split(", ").includes(method)) {
+      sendText(response, 405, "Method not allowed\n", { Allow: allowed });
+      return;
+    }
+    const site = apiRead ? guard.checkFetchSite(request.headers) : null;
+    if (site !== null && !site.ok) {
+      sendJson(response, site.status, { ok: false, error: "refused", reason: site.reason });
+      return;
+    }
+    if (change) {
+      void answerChange(options, request, response, pathname).catch(() =>
+        sendJson(response, 500, { ok: false, error: "failed" }),
+      );
+    } else {
+      answerRead(routes, request, response, pathname);
+    }
+  };
+  return (request, response) => {
+    // An error thrown here would be an uncaught exception and end the process: one request must never do that.
+    try {
+      answer(request, response);
+    } catch {
+      if (response.headersSent) response.destroy();
+      else sendText(response, 500, "Internal error\n");
+    }
+  };
+}
+
+/**
+ * Start listening.
+ * @param handler the request handler
+ * @param port the port (0 picks a free one)
+ * @param host the address to listen on (all addresses inside the container)
+ * @returns the running server
+ */
+export function startHttpServer(
+  handler: RequestHandler,
+  port: number,
+  host = "0.0.0.0",
+): Promise<RunningHttpServer> {
+  // A request must arrive within 30 s (the default is five minutes): the page sends a few kilobytes.
+  const server = createServer({ requestTimeout: 30_000 }, handler);
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      server.off("error", reject);
+      // A TCP listener always has an AddressInfo (a string comes only from a Unix socket or pipe).
+      const address = server.address() as AddressInfo;
+      resolve({
+        port: address.port,
+        close: () =>
+          new Promise<void>((done) => {
+            server.close(() => done());
+            server.closeAllConnections();
+          }),
+      });
+    });
+  });
+}

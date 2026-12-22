@@ -1,0 +1,69 @@
+<form id="pihole-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="pihole-url" data-i18n="pihole.urlLabel"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-pihole-url"
+        data-i18n-attrs="aria-label=pihole.urlInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-pihole-url" class="info-panel" role="note" popover>
+      <p data-i18n-rich="pihole.urlInfo"></p>
+    </div>
+    <input
+      id="pihole-url"
+      name="pihole-url"
+      type="text"
+      required
+      maxlength="2048"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="http://pi.hole"
+    />
+  </div>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="pihole-password" data-i18n="common.password"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-pihole-password"
+        data-i18n-attrs="aria-label=pihole.passwordInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-pihole-password" class="info-panel" role="note" popover>
+      <p data-i18n-rich="pihole.passwordInfo1"></p>
+      <p data-i18n="pihole.passwordInfo2"></p>
+    </div>
+    <input
+      id="pihole-password"
+      name="pihole-password"
+      type="password"
+      maxlength="256"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="pihole-login-hint pihole-status"
+      data-i18n-attrs="placeholder=common.password"
+    />
+  </div>
+  <p id="pihole-login-hint" class="form-status"></p>
+  <div class="button-row">
+    <button id="pihole-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="pihole-clear-password"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredPassword"
+    ></button>
+  </div>
+  <p id="pihole-status" class="form-status" role="status"></p>
+</form>

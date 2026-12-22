@@ -1,0 +1,291 @@
+/* RSS card, designed for the 320x480 smart screen; in landscape (480x320) the same list simply
+   holds fewer entries. It shares the look of the LibreHardwareMonitor card (header, badge, panels, palette). The newest
+   entries of all feeds are shown three per page in rows of equal height; card.ts fits the texts
+   into the rows and turns the pages.
+   On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout;
+   in portrait --extra is the extra height of the page: shares of it go to the paddings and gaps below (about 55 %)
+   and the list takes the rest, so its rows grow and show more lines. --hair is the width of a 1 px line.
+   Static page: no animations and no transitions (every changed pixel costs serial bandwidth).
+   Fonts fall back to system fonts because the template view has no network access. The colours
+   are set by card.ts from the accent slider and the theme (cardPalette.ts); the values below are
+   the dark default until the first card. */
+:root {
+  --accent: hsl(185.6 100% 51%);
+  --ambient: hsl(185.6 100% 51% / 0.12);
+  --ambient-2: hsl(7 100% 50% / 0.08);
+  --icon-2: hsl(7 85% 50%);
+  --subline-2: hsl(7 55% 71%);
+  --glow: hsl(185.6 100% 51% / 0.55);
+  --glow-soft: hsl(185.6 100% 51% / 0.08);
+  --surface: hsl(219.6 60% 5%);
+  --surface-low: hsl(217.6 55% 9%);
+  --surface-high: hsl(213.6 52% 18%);
+  --icon-box: hsl(215.6 52% 13%);
+  --outline: hsl(209.6 56% 21%);
+  --on-surface: hsl(205.6 100% 95%);
+  --on-surface-variant: hsl(207.6 45% 71%);
+  --badge-bg: hsl(212.6 61% 18%);
+  --badge-text: hsl(200.6 94% 86%);
+
+  /* The dark theme looks like the Clock card: a near-black page, tiles of white glass (4 %) with a
+     faint white edge, the soft gradient shining through. */
+  --page: #07090d;
+  --panel: rgba(255, 255, 255, 0.04);
+  --panel-inner: rgba(255, 255, 255, 0.04);
+  --panel-line: rgba(255, 255, 255, 0.16);
+  --chip: rgba(255, 255, 255, 0.08);
+  --chip-line: rgba(255, 255, 255, 0.2);
+
+  --warn: #fbbf24;
+  --critical: #ff6b5e;
+
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  --page: var(--surface);
+  --panel: rgba(255, 255, 255, 0.6);
+  --panel-inner: rgba(255, 255, 255, 0.5);
+  --panel-line: var(--outline);
+  --chip: var(--badge-bg);
+  --chip-line: var(--outline);
+  --warn: #b45309;
+  --critical: #c62828;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+
+/* The soft gradient of the page: the accent behind the upper part, the secondary accent at the lower
+   left (a static gradient like the glows of the Clock card, no animation). */
+body {
+  background:
+    radial-gradient(circle at 50% 30%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--ambient-2), transparent 55%), var(--page);
+}
+
+body {
+  font-family: var(--font-display);
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: calc(10px + var(--extra, 0px) * 0.04) 12px calc(12px + var(--extra, 0px) * 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- waiting / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+  box-shadow: 0 0 18px var(--glow-soft);
+}
+.message-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--subline-2);
+}
+.message-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.message-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.message-dots span:nth-child(2) {
+  opacity: 0.6;
+}
+.message-dots span:nth-child(3) {
+  opacity: 0.3;
+}
+.message[data-reason="unauthorized"] .message-mark,
+.message[data-reason="internal"] .message-mark {
+  color: var(--critical);
+}
+
+/* ---- live card (portrait) ---- */
+.status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.04);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(2px + var(--extra, 0px) * 0.04) 4px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+}
+.brand-title {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  border: var(--hair, 1px) solid var(--chip-line);
+  color: var(--badge-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.badge[data-state="stale"] .badge-dot {
+  background: var(--warn);
+}
+
+/* ---- the entries ---- */
+.entries {
+  /* The rest of the height, split into equal rows (--rows is set by card.ts). */
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+  gap: calc(6px + var(--extra, 0px) * 0.04);
+  list-style: none;
+}
+.entry {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  border-radius: 12px;
+  padding: calc(7px + var(--extra, 0px) * 0.04) 12px calc(8px + var(--extra, 0px) * 0.04);
+}
+.entry-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+}
+.entry-feed {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--accent);
+}
+.entry-date {
+  flex: none;
+  color: var(--subline-2);
+}
+/* Title and text end in an ellipsis; card.ts sets the number of lines that fit the row. */
+.entry-title,
+.entry-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.entry-title {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.entry-text {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--subline-2);
+}
+.entry-text:empty {
+  display: none;
+}
+
+/* ---- page indicator ---- */
+.pager {
+  flex: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--subline-2);
+}

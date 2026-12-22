@@ -1,0 +1,81 @@
+/**
+ * What the page says, decided without a DOM: which text belongs to a display state, a failed call or a saved
+ * form. The DOM files only put the result on the screen. What only one source says is in its folder in `sources/`.
+ */
+
+import type { MessageKey } from "../../src/shared/i18n/messages";
+import type { MessageParams } from "../../src/shared/i18n/translate";
+import type { Problem } from "./api";
+import type { DisplayStateName } from "./state";
+
+/** A text of the catalogue with its values. */
+export interface Say {
+  readonly key: MessageKey;
+  readonly params?: MessageParams;
+}
+
+/** The text of every display state. */
+const DISPLAY_TEXTS: Readonly<Record<DisplayStateName, MessageKey>> = {
+  connecting: "web.display.connecting",
+  connected: "web.display.connected",
+  notResponding: "web.display.notResponding",
+  missing: "web.display.missing",
+  locked: "web.display.locked",
+  notASerialPort: "web.display.notASerialPort",
+  error: "web.display.error",
+  stopped: "web.display.stopped",
+};
+
+/**
+ * The text for the state of the display connection.
+ * @param state the state
+ * @returns the catalogue key
+ */
+export function displayText(state: DisplayStateName): MessageKey {
+  return DISPLAY_TEXTS[state];
+}
+
+/**
+ * Whether the display needs the user's attention (anything but a connection that is up or coming up).
+ * @param state the state
+ * @returns true for a state the user can do something about
+ */
+export function displayNeedsAttention(state: DisplayStateName): boolean {
+  return state !== "connected" && state !== "connecting" && state !== "stopped";
+}
+
+/**
+ * The text for a failed call.
+ * @param problem what went wrong
+ * @returns the text; a module's own message is passed as `reason`
+ */
+export function problemText(problem: Problem): Say {
+  switch (problem.kind) {
+    case "network":
+      return { key: "web.error.network" };
+    case "refused":
+      return { key: "web.error.refused" };
+    case "invalid":
+      return { key: "web.error.invalid" };
+    case "writeFailed":
+      return { key: "web.error.writeFailed" };
+    case "sourcesNotRunning":
+      return { key: "web.error.sourcesNotRunning" };
+    case "module":
+      return { key: "web.startFailed", params: { reason: problem.message } };
+    case "other":
+      return { key: "web.error.refused" };
+  }
+}
+
+/**
+ * The text after settings were saved.
+ * @param shown the source the server put on the display (null: none)
+ * @param startError why a source could not start (null: it started or none was needed)
+ * @param name the title of the source in the form
+ * @returns the text
+ */
+export function savedText(shown: string | null, startError: string | null, name: string): Say {
+  if (startError !== null) return { key: "web.startFailed", params: { reason: startError } };
+  return shown === null ? { key: "web.saved" } : { key: "web.showing", params: { name } };
+}

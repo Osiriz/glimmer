@@ -1,0 +1,582 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./elements", () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+vi.mock("./scene", () => ({ transferFrame: vi.fn(), setDisplaySize: vi.fn() }));
+vi.mock("./settings", () => ({ updateMeta: vi.fn() }));
+
+import { TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "../shared/display/simulatedDisplay";
+import { BAUDRATE } from "./constants";
+import { logger } from "./elements";
+import { setDisplaySize, transferFrame } from "./scene";
+import { FatalSerialError } from "../shared/display/serialErrors";
+import {
+  SERIAL_WRITE_TIMEOUT_MS,
+  attachDisconnectListener,
+  closeSession,
+  createSerialWriter,
+  openSession,
+} from "./serialSession";
+import { updateMeta } from "./settings";
+import { state } from "./state";
+import { SERIAL_WRITER_CONTRACT } from "../testContracts/serialWriterContract";
+
+interface FakePortOptions {
+  /** The first N open() calls reject because the port is still open (InvalidStateError). */
+  alreadyOpen?: number;
+  /** open() never settles (a driver that does not answer). */
+  openHangs?: boolean;
+  /** The first N open() calls reject (hardware flow control unsupported). */
+  readonly failOpens?: number;
+  readonly withoutWritable?: boolean;
+  readonly withoutReadable?: boolean;
+  /** The port hands out no new writable after the first one was closed. */
+  readonly noWritableAfterClose?: boolean;
+  /** The USB serial number the port reports. */
+  readonly serialNumber?: string;
+}
+
+/**
+ * A Web Serial port on real streams: what the app writes ends up in `written`,
+ * what the "device" sends is pushed with `send()`.
+ * @param options which parts of the port are missing or failing
+ * @returns the port and the handles a test needs
+ */
+function fakePort(options: FakePortOptions = {}) {
+  const written: Uint8Array[] = [];
+  let stalled = false;
+  let writable: WritableStream<Uint8Array> | null = null;
+  let writableController: WritableStreamDefaultController | null = null;
+  const newWritable = (): WritableStream<Uint8Array> =>
+    new WritableStream<Uint8Array>({
+      start(controller) {
+        writableController = controller;
+      },
+      write(chunk) {
+        // A stalled panel (flow control held) never takes the data: the write never settles.
+        if (stalled) return new Promise<void>(() => undefined);
+        written.push(chunk);
+        return undefined;
+      },
+      close() {
+        // Like the real port after a drain: a closed writer is replaced by a fresh stream (or by none).
+        writable = options.noWritableAfterClose ? null : newWritable();
+      },
+    });
+  writable = newWritable();
+  let readableController: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const readable = new ReadableStream<Uint8Array>({
+    start(controller) {
+      readableController = controller;
+    },
+  });
+  let opensLeftToFail = options.failOpens ?? 0;
+  let opensStillOpen = options.alreadyOpen ?? 0;
+  const target = new EventTarget();
+  const port = {
+    open: vi.fn((): Promise<void> => {
+      if (options.openHangs) return new Promise<void>(() => undefined);
+      if (opensStillOpen > 0) {
+        opensStillOpen--;
+        return Promise.reject(new DOMException("The port is already open.", "InvalidStateError"));
+      }
+      if (opensLeftToFail > 0) {
+        opensLeftToFail--;
+        return Promise.reject(new Error("no hardware flow control"));
+      }
+      return Promise.resolve();
+    }),
+    close: vi.fn(() => Promise.resolve()),
+    addEventListener: vi.fn(target.addEventListener.bind(target)),
+    removeEventListener: vi.fn(target.removeEventListener.bind(target)),
+    getInfo: () => ({
+      usbVendorId: 0x1a86,
+      usbProductId: 0x5722,
+      ...(options.serialNumber === undefined ? {} : { serialNumber: options.serialNumber }),
+    }),
+    get writable() {
+      return options.withoutWritable ? null : writable;
+    },
+    get readable() {
+      return options.withoutReadable ? null : readable;
+    },
+  };
+  return {
+    port: port as unknown as SerialPort,
+    mocks: port,
+    written,
+    send: (data: Uint8Array) => readableController?.enqueue(data),
+    errorReadable: (reason: Error) => readableController?.error(reason),
+    // What Chromium does to the stream of a device that is gone.
+    loseDevice: () =>
+      writableController?.error(new DOMException("The device has been lost.", "NetworkError")),
+    unplug: () => target.dispatchEvent(new Event("disconnect")),
+    stall: () => {
+      stalled = true;
+    },
+  };
+}
+
+/** Let the reader loop and pending promises run. */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Forget the session of the previous test. */
+function resetSession(): void {
+  Object.assign(state, { lcd: null, serialPort: null, writerRef: null, readerRef: null, sendLoop: null });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetSession();
+});
+
+afterEach(() => {
+  resetSession();
+});
+
+describe("the serial writer (contract shared with the server)", () => {
+  it.each(SERIAL_WRITER_CONTRACT)("$name", async ({ check }) => {
+    vi.useFakeTimers();
+    try {
+      const { port, written, stall, loseDevice } = fakePort();
+      await check({
+        writer: createSerialWriter(port),
+        received: () => written.flatMap((chunk) => [...chunk]),
+        stall,
+        unplug: loseDevice,
+        advance: (ms) => vi.advanceTimersByTimeAsync(ms),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("openSession", () => {
+  it("opens with hardware flow control and publishes the session", async () => {
+    const { port, mocks } = fakePort();
+    const lcd = await openSession(port, vi.fn());
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+    expect(mocks.open.mock.calls[0]).toEqual([expect.objectContaining({ flowControl: "hardware" })]);
+    expect(state.serialPort).toBe(port);
+    expect(state.lcd).toBe(lcd);
+    expect(state.writerRef).not.toBeNull();
+    expect(state.readerRef).not.toBeNull();
+    expect(state.sendLoop).not.toBeNull();
+    expect(lcd.getDrainWrites()).toBe(true);
+  });
+
+  it("hands the size the panel reported to the scene", async () => {
+    const { port } = fakePort();
+    await openSession(port, vi.fn());
+    expect(setDisplaySize).toHaveBeenCalledTimes(1);
+    expect(setDisplaySize).toHaveBeenCalledWith(TURING_3_5_SIZE);
+  });
+
+  it("shows the resolution of the new size, after the scene has it", async () => {
+    const { port } = fakePort();
+    await openSession(port, vi.fn());
+    expect(updateMeta).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(setDisplaySize).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(updateMeta).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it.each(SIMULATED_DISPLAYS.map((display) => [display]))(
+    "gives a simulated display the size of its panel (%#)",
+    async (display) => {
+      const { port } = fakePort({ serialNumber: simulatedSerialNumber(display) });
+      const lcd = await openSession(port, vi.fn());
+      expect(setDisplaySize).toHaveBeenCalledWith(display.size);
+      await lcd.setOrientation(0);
+      expect(lcd.getWidth()).toBe(display.size.width);
+      expect(lcd.getHeight()).toBe(display.size.height);
+    },
+  );
+
+  it("treats a real port with another serial number as the 3.5 inch panel", async () => {
+    const { port } = fakePort({ serialNumber: "USB35INCHIPSV2" });
+    await openSession(port, vi.fn());
+    expect(setDisplaySize).toHaveBeenCalledWith(TURING_3_5_SIZE);
+  });
+
+  it("falls back to no flow control when the driver refuses it", async () => {
+    const { port, mocks } = fakePort({ failOpens: 1 });
+    await openSession(port, vi.fn());
+    expect(mocks.open).toHaveBeenCalledTimes(2);
+    expect(mocks.open.mock.calls[1]).toEqual([
+      expect.not.objectContaining({ flowControl: expect.anything() }),
+    ]);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up on an open that never answers, without a second attempt", async () => {
+    vi.useFakeTimers();
+    try {
+      const { port, mocks } = fakePort({ openHangs: true });
+      const opening = expect(openSession(port, vi.fn())).rejects.toBeInstanceOf(FatalSerialError);
+      await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
+      await opening;
+      expect(mocks.open).toHaveBeenCalledTimes(1);
+      expect(state.serialPort).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("closes a port that is still open from the last connection and opens it again", async () => {
+    const { port, mocks } = fakePort({ alreadyOpen: 1 });
+    await openSession(port, vi.fn());
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(mocks.open).toHaveBeenCalledTimes(2);
+    expect(mocks.open.mock.calls[1]).toEqual([expect.objectContaining({ flowControl: "hardware" })]);
+    expect(state.serialPort).toBe(port);
+  });
+
+  it("closes nothing when the port cannot be opened for another reason", async () => {
+    const { port, mocks } = fakePort({ failOpens: 2 });
+    await expect(openSession(port, vi.fn())).rejects.toThrow("no hardware flow control");
+    // With and without flow control, but no third attempt after a close.
+    expect(mocks.open).toHaveBeenCalledTimes(2);
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(state.serialPort).toBeNull();
+  });
+
+  it("fails when a port that is still open cannot be closed", async () => {
+    const { port, mocks } = fakePort({ alreadyOpen: 1 });
+    mocks.close.mockRejectedValueOnce(new Error("locked"));
+    await expect(openSession(port, vi.fn())).rejects.toThrow("locked");
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+    expect(state.serialPort).toBeNull();
+  });
+
+  it("fails when the port cannot be opened at all", async () => {
+    const { port } = fakePort({ failOpens: 2 });
+    await expect(openSession(port, vi.fn())).rejects.toThrow();
+    expect(state.serialPort).toBeNull();
+  });
+
+  it("fails when the port has no writable stream", async () => {
+    const { port } = fakePort({ withoutWritable: true });
+    await expect(openSession(port, vi.fn())).rejects.toThrow();
+    expect(state.lcd).toBeNull();
+  });
+
+  it("works without a readable stream", async () => {
+    const { port } = fakePort({ withoutReadable: true });
+    await openSession(port, vi.fn());
+    expect(state.readerRef).toBeNull();
+    expect(state.lcd).not.toBeNull();
+  });
+
+  it("writes the LCD commands to the port and drains each write", async () => {
+    const { port, written } = fakePort();
+    const lcd = await openSession(port, vi.fn());
+    const writerBefore = state.writerRef;
+    await lcd.setOrientation(0);
+    expect(written.length).toBeGreaterThan(0);
+    expect(state.writerRef).not.toBe(writerBefore);
+  });
+
+  it("fails a drain when the port hands out no new stream", async () => {
+    const { port } = fakePort({ noWritableAfterClose: true });
+    const lcd = await openSession(port, vi.fn());
+    await expect(lcd.setOrientation(0)).rejects.toThrow();
+  });
+
+  it("discards what the display sends and only counts the bytes", async () => {
+    const { port, send } = fakePort();
+    await openSession(port, vi.fn());
+    send(new Uint8Array([1, 2, 3]));
+    send(new Uint8Array(0));
+    await settle();
+    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.debug).mock.calls[0]?.[0]).toContain("3");
+  });
+
+  it("ends the reader loop quietly when the stream errors", async () => {
+    const { port, errorReadable } = fakePort();
+    await openSession(port, vi.fn());
+    errorReadable(new Error("aborted"));
+    await settle();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("ends the reader loop when the stream is closed", async () => {
+    const { port } = fakePort();
+    await openSession(port, vi.fn());
+    await state.readerRef?.cancel();
+    await settle();
+    expect(logger.debug).not.toHaveBeenCalled();
+  });
+
+  it("reports a fatal send error as a connection loss", async () => {
+    const { port } = fakePort();
+    const onLoss = vi.fn();
+    vi.mocked(transferFrame).mockRejectedValueOnce(
+      Object.assign(new Error("gone"), { name: "NetworkError" }),
+    );
+    await openSession(port, onLoss);
+    state.sendLoop?.submit(new Uint8Array(4));
+    await settle();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(onLoss).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(onLoss).mock.calls[0]?.[0]).toContain("gone");
+  });
+});
+
+describe("attachDisconnectListener", () => {
+  it("calls back when the USB device disappears", () => {
+    const { port, unplug } = fakePort();
+    const onDisconnect = vi.fn();
+    attachDisconnectListener(port, onDisconnect);
+    unplug();
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the listener of an earlier attach on the same port", () => {
+    const { port, unplug } = fakePort();
+    const first = vi.fn();
+    const second = vi.fn();
+    attachDisconnectListener(port, first);
+    attachDisconnectListener(port, second);
+    unplug();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("closeSession", () => {
+  it("does nothing without a session", async () => {
+    const onError = vi.fn();
+    await closeSession(onError);
+    expect(onError).not.toHaveBeenCalled();
+    expect(state.lcd).toBeNull();
+  });
+
+  it("stops the send loop, releases reader and writer, closes the port", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    const loop = state.sendLoop;
+    const stop = vi.spyOn(loop!, "stop");
+    const onError = vi.fn();
+    await closeSession(onError);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+    expect(state).toMatchObject({
+      sendLoop: null,
+      readerRef: null,
+      writerRef: null,
+      serialPort: null,
+      lcd: null,
+    });
+  });
+
+  it("releases reader and writer before it closes the port (a locked port refuses to close)", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    const order: string[] = [];
+    const reader = state.readerRef!;
+    const writer = state.writerRef!;
+    const cancel = reader.cancel.bind(reader);
+    const close = writer.close.bind(writer);
+    vi.spyOn(reader, "cancel").mockImplementation((reason) => {
+      order.push("reader");
+      return cancel(reason);
+    });
+    vi.spyOn(writer, "close").mockImplementation(() => {
+      order.push("writer");
+      return close();
+    });
+    mocks.close.mockImplementation(() => {
+      order.push("port");
+      return Promise.resolve();
+    });
+    await closeSession();
+    expect(order).toEqual(["reader", "writer", "port"]);
+  });
+
+  it("detaches the USB listener before closing, so a disconnect the close causes does not look like a loss", async () => {
+    const { port, mocks, unplug } = fakePort();
+    await openSession(port, vi.fn());
+    const onDisconnect = vi.fn();
+    attachDisconnectListener(port, onDisconnect);
+    mocks.close.mockImplementation(() => {
+      unplug();
+      return Promise.resolve();
+    });
+    await closeSession();
+    unplug();
+    expect(onDisconnect).not.toHaveBeenCalled();
+  });
+
+  it("still closes the port when removing the listener fails", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    attachDisconnectListener(port, vi.fn());
+    mocks.removeEventListener.mockImplementation(() => {
+      throw new Error("detached");
+    });
+    await closeSession();
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("works for a port without an attached listener", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    await closeSession();
+    expect(mocks.removeEventListener).not.toHaveBeenCalled();
+  });
+
+  it("reports each failing step and carries on", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    vi.spyOn(state.readerRef!, "cancel").mockRejectedValue(new Error("reader"));
+    vi.spyOn(state.writerRef!, "close").mockRejectedValue(new Error("writer"));
+    vi.spyOn(state.writerRef!, "abort").mockRejectedValue(new Error("abort"));
+    mocks.close.mockRejectedValue(new Error("port"));
+    const onError = vi.fn();
+    await closeSession(onError);
+    expect(onError.mock.calls.map((call) => call[0])).toEqual([
+      "Closing reader",
+      "Closing writer",
+      "Closing port",
+    ]);
+    expect(state.serialPort).toBeNull();
+    expect(state.lcd).toBeNull();
+  });
+
+  it("swallows close failures when nobody listens", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    vi.spyOn(state.readerRef!, "cancel").mockRejectedValue(new Error("reader"));
+    vi.spyOn(state.writerRef!, "close").mockRejectedValue(new Error("writer"));
+    mocks.close.mockRejectedValue(new Error("port"));
+    await expect(closeSession()).resolves.toBeUndefined();
+  });
+});
+
+/**
+ * The error a promise rejects with.
+ * @param promise the promise expected to reject
+ * @returns the error, or undefined when it resolved
+ */
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
+describe("how the port is opened", () => {
+  it("asks for the baud rate, a 1 MiB buffer and hardware flow control", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    expect(mocks.open.mock.calls[0]).toEqual([
+      { baudRate: BAUDRATE, bufferSize: 1024 * 1024, flowControl: "hardware" },
+    ]);
+  });
+
+  it("asks for the same baud rate and buffer when it falls back to no flow control", async () => {
+    const { port, mocks } = fakePort({ failOpens: 1 });
+    await openSession(port, vi.fn());
+    expect(mocks.open.mock.calls[1]).toEqual([{ baudRate: BAUDRATE, bufferSize: 1024 * 1024 }]);
+  });
+});
+
+describe("a port without streams", () => {
+  it("reports a missing writable as a plain error with a message", async () => {
+    const { port } = fakePort({ withoutWritable: true });
+    const error = await rejection(openSession(port, vi.fn()));
+    expect(Object.getPrototypeOf(error)).toBe(Error.prototype);
+    expect((error as Error).message).not.toBe("");
+  });
+
+  it("reports a missing writable after a drain as a plain error with a message", async () => {
+    const { port } = fakePort({ noWritableAfterClose: true });
+    const lcd = await openSession(port, vi.fn());
+    const error = await rejection(lcd.setOrientation(0));
+    expect(Object.getPrototypeOf(error)).toBe(Error.prototype);
+    expect((error as Error).message).not.toBe("");
+  });
+});
+
+describe("closing twice", () => {
+  it("removes the USB listener only once", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    attachDisconnectListener(port, vi.fn());
+    await closeSession();
+    expect(mocks.removeEventListener).toHaveBeenCalledTimes(1);
+    state.serialPort = port;
+    await closeSession();
+    expect(mocks.removeEventListener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a stalled panel", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("fails a write that does not finish in time as a fatal error", async () => {
+    const { port, stall } = fakePort();
+    const lcd = await openSession(port, vi.fn());
+    stall();
+    vi.useFakeTimers();
+    const result = rejection(lcd.setOrientation(0));
+    await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
+    expect(await result).toBeInstanceOf(FatalSerialError);
+  });
+
+  it("reports the stalled send as a connection loss", async () => {
+    const { port, stall } = fakePort();
+    const onLoss = vi.fn();
+    await openSession(port, onLoss);
+    stall();
+    vi.useFakeTimers();
+    vi.mocked(transferFrame).mockImplementationOnce(() => state.lcd!.setOrientation(0));
+    state.sendLoop?.submit(new Uint8Array(4));
+    await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
+    expect(onLoss).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts a writer that cannot close and still closes the port", async () => {
+    const { port, mocks, stall } = fakePort();
+    const lcd = await openSession(port, vi.fn());
+    stall();
+    void rejection(lcd.setOrientation(0));
+    const abort = vi.spyOn(state.writerRef!, "abort");
+    // Like Chromium: a port whose stream is locked refuses to close.
+    mocks.close.mockImplementation(() =>
+      mocks.writable?.locked ? Promise.reject(new TypeError("locked")) : Promise.resolve(),
+    );
+    const onError = vi.fn();
+    vi.useFakeTimers();
+    const closing = closeSession(onError);
+    await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
+    await closing;
+    expect(onError.mock.calls.map((call) => call[0])).toEqual(["Closing writer"]);
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(state.writerRef).toBeNull();
+  });
+
+  it("gives up on a port that does not close in time", async () => {
+    const { port, mocks } = fakePort();
+    await openSession(port, vi.fn());
+    mocks.close.mockReturnValue(new Promise<void>(() => undefined));
+    const onError = vi.fn();
+    vi.useFakeTimers();
+    const closing = closeSession(onError);
+    await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
+    await closing;
+    expect(onError.mock.calls.map((call) => call[0])).toEqual(["Closing port"]);
+    expect(state.serialPort).toBeNull();
+  });
+});

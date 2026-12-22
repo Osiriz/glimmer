@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { InProcessIpc } from "./inProcessIpc";
+import type { SafeStorageLike } from "../../../src/core/keyStore";
+import { nodeSourceEnvironment } from "./nodeEnvironment";
+import { FETCH_CONTRACT, startContractServer } from "../../../src/testContracts/fetchContract";
+
+const safeStorage = {} as SafeStorageLike;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("nodeSourceEnvironment", () => {
+  it("passes the registrar, the data folder and the encryption, and offers no file dialog", () => {
+    const ipc = new InProcessIpc();
+    const env = nodeSourceEnvironment({ ipc, dataDir: "/data", safeStorage });
+    expect(env.ipc).toBe(ipc);
+    expect(env.dataDir).toBe("/data");
+    expect(env.pickPath).toBeUndefined();
+    expect(env.safeStorage).toBe(safeStorage);
+  });
+
+  it("uses Node's own fetch and WebSocket", async () => {
+    const response = { ok: true };
+    const fetchMock = vi.fn(async () => response);
+    const sockets: string[] = [];
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal(
+      "WebSocket",
+      vi.fn(function (url: string) {
+        sockets.push(url);
+      }),
+    );
+    const env = nodeSourceEnvironment({ ipc: new InProcessIpc(), dataDir: "/data", safeStorage });
+    const init = { signal: new AbortController().signal };
+    await expect(env.fetchFn("http://example.test/", init)).resolves.toBe(response);
+    expect(fetchMock).toHaveBeenCalledWith("http://example.test/", init);
+    env.openWebSocket("wss://gateway.example.test/");
+    expect(sockets).toEqual(["wss://gateway.example.test/"]);
+  });
+});
+
+describe("fetchFn (contract shared with the app)", () => {
+  it.each(FETCH_CONTRACT)("$name", async ({ check }) => {
+    const server = await startContractServer();
+    try {
+      const { fetchFn } = nodeSourceEnvironment({ ipc: new InProcessIpc(), dataDir: "/data", safeStorage });
+      await check({ fetchFn, server });
+    } finally {
+      await server.close();
+    }
+  });
+});

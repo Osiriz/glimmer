@@ -1,0 +1,388 @@
+/* Media player card, designed for the 320x480 smart screen (portrait) with a landscape variant
+   (480x320, any landscape page: cover and text side by side). On a bigger panel the page is enlarged by zoom
+   (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the extra height of
+   the page and is handed to the padding, the gaps of the stage and the progress bar (the stage's centred content
+   keeps what is left). 1 px lines use --hair. The look follows the mockup: the
+   blurred cover as the ambient background, a status pill, the cover, title, artist, an album pill
+   and a progress bar with a glowing knob. Static page: no animations and no transitions (every
+   changed pixel costs serial bandwidth). Fonts fall back to system fonts because the template view
+   has no network access. */
+:root {
+  --bg: #090b10;
+  --blue: #38bdf8;
+  --purple: #a855f7;
+  --orange: #fb923c;
+
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+/* ---------- Equalizer bars (a static mark, not an animation) ---------- */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+.eq > span {
+  width: 2px;
+  border-radius: 9999px;
+}
+.eq > span:nth-child(1) {
+  height: 6px;
+  background: var(--blue);
+}
+.eq > span:nth-child(2) {
+  height: 10px;
+  background: var(--purple);
+}
+.eq > span:nth-child(3) {
+  height: 4px;
+  background: var(--orange);
+}
+.eq-large {
+  gap: 5px;
+  height: 36px;
+}
+.eq-large > span {
+  width: 6px;
+}
+.eq-large > span:nth-child(1) {
+  height: 22px;
+}
+.eq-large > span:nth-child(2) {
+  height: 36px;
+}
+.eq-large > span:nth-child(3) {
+  height: 14px;
+}
+
+/* ---------- Message card ---------- */
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 24px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.16), transparent 55%),
+    radial-gradient(circle at 75% 60%, rgba(168, 85, 247, 0.18), transparent 55%), var(--bg);
+}
+.message-title {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.message-detail {
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ---------- Track card ---------- */
+.player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(16px + var(--extra, 0px) * 0.1) 16px;
+}
+
+/* The blurred cover, tinted so the text stays readable. */
+.ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ambient-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(2.35);
+  filter: blur(42px) saturate(1.9) brightness(0.9);
+  opacity: 0.9;
+}
+.ambient-tint {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.22), transparent 55%),
+    radial-gradient(circle at 75% 60%, rgba(168, 85, 247, 0.26), transparent 55%),
+    linear-gradient(180deg, rgba(9, 11, 16, 0.28) 0%, rgba(9, 11, 16, 0.45) 55%, rgba(9, 11, 16, 0.86) 100%);
+}
+
+/* ---------- Top bar ---------- */
+.top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+.badge-text {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.85);
+}
+/* Paused and stopped: the bars dim. */
+.player:not([data-state="playing"]) .status-pill .eq {
+  opacity: 0.45;
+}
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.app-pill {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.1);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+}
+.clock {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* ---------- Center stage ---------- */
+.stage {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(16px + var(--extra, 0px) * 0.15);
+  padding: calc(8px + var(--extra, 0px) * 0.15) 0;
+}
+.cover {
+  position: relative;
+  width: 216px;
+  height: 216px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow:
+    0 24px 48px -12px rgba(0, 0, 0, 0.85),
+    0 0 32px rgba(168, 85, 247, 0.22),
+    0 0 0 var(--hair, 1px) rgba(255, 255, 255, 0.2);
+}
+.cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* No cover from the player: the same box with a note on the mockup's colours. */
+.cover-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.6);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(168, 85, 247, 0.35));
+}
+.cover-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 var(--hair, 1px) rgba(255, 255, 255, 0.15);
+  pointer-events: none;
+}
+
+.info {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+.title {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.artist {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.375;
+  color: rgba(255, 255, 255, 0.85);
+}
+.album-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+.album-pill svg {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+.album {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* ---------- Progress ---------- */
+.progress {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + var(--extra, 0px) * 0.05);
+}
+.bar {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.bar-fill {
+  width: 0;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--blue), var(--purple), var(--orange));
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.75);
+}
+.bar-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+}
+.times {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.remaining {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---------- Landscape (480x320 and wider): cover and text side by side ---------- */
+@media (orientation: landscape) {
+  .player {
+    padding: 20px;
+  }
+  .stage {
+    flex-direction: row;
+    gap: 20px;
+  }
+  .cover {
+    width: 186px;
+    height: 186px;
+  }
+  .info {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .title {
+    font-size: 22px;
+  }
+}

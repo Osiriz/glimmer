@@ -1,0 +1,162 @@
+{
+  "name": "glimmer",
+  "version": "0.16.0",
+  "description": "Electron + TypeScript: detects a Turing Smart Screen 3.5\" (Rev. A) and uses it as a live display for a clock, webpages, an image gallery and status cards for Steam, Unraid, weather, LibreHardwareMonitor, RSS feeds, Discord, Pi-hole and the Windows media player",
+  "author": "Leonard Flake",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/Osiriz/glimmer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Osiriz/glimmer.git"
+  },
+  "bugs": "https://github.com/Osiriz/glimmer/issues",
+  "private": true,
+  "main": "dist/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "npm@11.20.0",
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && npm run typecheck && node scripts/build.mjs && node scripts/copy-assets.mjs",
+    "build:prod": "npm run clean && npm run typecheck && node scripts/build.mjs --production && node scripts/copy-assets.mjs",
+    "build:watch": "node scripts/copy-assets.mjs && node scripts/build.mjs --watch",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "oxlint . --deny-warnings && node scripts/check-jsdoc.mjs",
+    "lint:fix": "oxlint . --fix",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:electron": "node scripts/electron-contracts.mjs",
+    "test:mutation": "stryker run",
+    "test:mutation:server": "stryker run stryker.server.config.json",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage",
+    "check:server": "npm --prefix server run typecheck && npm --prefix server run lint && npm --prefix server run format:check && npm --prefix server run test:coverage",
+    "check:all": "npm run check && npm run check:server",
+    "test:release": "npm run test:coverage && npm run test:mutation && npm run test:mutation:server",
+    "build:icons": "electron scripts/build-icons.mjs",
+    "dist": "npm run build:prod && electron-builder --win",
+    "dist:portable": "npm run build:prod && electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.github.osiriz.glimmer",
+    "productName": "Glimmer",
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "package.json",
+      "LICENSE",
+      "COPYRIGHT",
+      "!node_modules/**/*",
+      "node_modules/@coooookies/**/*",
+      "!**/*.map"
+    ],
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "COPYRIGHT",
+        "to": "COPYRIGHT.txt"
+      },
+      {
+        "from": "dist/THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/@coooookies/**/*.node"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "enableCookieEncryption": true,
+      "grantFileProtocolExtraPrivileges": true
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/app-icon.ico"
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Glimmer",
+      "deleteAppDataOnUninstall": true
+    }
+  },
+  "dependencies": {
+    "@coooookies/windows-smtc-monitor": "^1.0.12",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "oxlint": "^1.97.0",
+    "prettier": "3.10.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true,
+    "esbuild@0.28.2": true,
+    "electron@45.8.2": true,
+    "electron-builder@26.18.0": true
+  },
+  "overrides": {
+    "plist": "^5.0.1",
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.10",
+      "typed-rest-client": {
+        "qs": "6.17.2"
+      }
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.10",
+      "dir-compare": {
+        "minimatch": "3.1.5"
+      }
+    },
+    "app-builder-lib": {
+      "minimatch": "11.0.10",
+      "tar": "8.1.0",
+      "@electron/asar": "4.3.4",
+      "@electron/universal": "3.0.6",
+      "filelist": {
+        "minimatch": "5.1.9"
+      }
+    },
+    "electron-winstaller": {
+      "temp": {
+        "rimraf": "4.1.4"
+      },
+      "@electron/asar": "4.3.4"
+    },
+    "node-gyp": {
+      "tar": "8.1.0"
+    }
+  }
+}

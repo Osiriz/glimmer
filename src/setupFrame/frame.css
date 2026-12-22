@@ -1,0 +1,39 @@
+/* The frame page of the website's setup window (D55). Only its scrollbars are ever seen: the webpage covers the rest. */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #000;
+}
+
+html {
+  overflow: auto;
+}
+
+#page {
+  /* The display's size is set by the preload; until then the frame does not scroll. */
+  width: 0;
+  height: 0;
+}
+
+/* A fixed thickness, so the main process knows how much room the scrollbars take (SETUP_SCROLLBAR_PX = 14). */
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: #1b1b1f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #6b6b75;
+  border: 3px solid #1b1b1f;
+  border-radius: 7px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8c8c96;
+}

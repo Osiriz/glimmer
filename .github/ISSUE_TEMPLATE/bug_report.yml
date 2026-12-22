@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out real keys, tokens and addresses. Vulnerabilities belong in a private report (Security tab), not here.
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Variant
+      options:
+        - Windows app
+        - Docker
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report or log
+      description: "Windows: the flag button in the top bar copies a report. Docker: `docker compose logs --tail 100`."
+      render: text
+  - type: input
+    id: display
+    attributes:
+      label: Display
+      placeholder: Turing Smart Screen 3.5" Rev. A

@@ -1,0 +1,544 @@
+/* Discord card, designed for the 320x480 smart screen (portrait) with a landscape variant
+   (480x320: two columns, the online list left, voice and the newest message right). The
+   colours follow Discord's dark theme. Static page: no animations and no transitions (every
+   changed pixel costs serial bandwidth). Fonts fall back to system fonts because the template
+   view has no network access.
+
+   Bigger panels: fitToDisplay() (runtime.ts, D56) zooms the page so that every px below stays a px of the
+   3.5" layout. On the portrait 5" and 7" the page is --extra px higher than 480; the shares of it added to
+   the paddings and gaps below (about 0.67 of it for a typical card) keep the people list from taking all
+   of it. --extra is 0 on the 3.5" and in landscape, so the values there are the plain ones. --hair is the
+   width of a 1 px line (a whole number of device pixels). */
+:root {
+  --primary: #5865f2;
+  --on-primary: #ffffff;
+  --surface: #313338;
+  --surface-low: #2b2d31;
+  --surface-lowest: #1e1f22;
+  --surface-high: #383a40;
+  --outline: #3f4147;
+  --on-surface: #f2f3f5;
+  --on-surface-low: #b5bac1;
+  --muted: #949ba4;
+  --online: #23a55a;
+  --idle: #f0b232;
+  --dnd: #f23f43;
+  --offline: #80848e;
+  --streaming: #593695;
+
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Message card ---------- */
+
+.message {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--surface-lowest);
+}
+
+.message-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.message-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+.message-detail {
+  color: var(--on-surface-low);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.message-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.message-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+/* ---------- Live card ---------- */
+
+.server {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(8px + var(--extra, 0px) * 0.04) 12px;
+  background: var(--surface-low);
+  border-bottom: var(--hair, 1px) solid var(--outline);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.icon-frame {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--primary);
+}
+
+.icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.icon:not([src]) {
+  display: none;
+}
+
+.icon-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--on-primary);
+}
+
+.icon[src] + .icon-fallback {
+  display: none;
+}
+
+.name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--online);
+}
+
+.badge[data-state="stale"] .badge-dot {
+  background: var(--offline);
+}
+
+.badge[data-state="stale"] .badge-text {
+  color: var(--muted);
+}
+
+.columns {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + var(--extra, 0px) * 0.04);
+  padding: calc(8px + var(--extra, 0px) * 0.03) 8px;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.015);
+  min-height: 0;
+  /* card.ts hides the voice channels and rows that do not fit. */
+  overflow: hidden;
+}
+
+.col-people {
+  flex: 1;
+}
+
+.label {
+  flex: none;
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.6px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* Voice channels */
+
+.voice {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.02);
+}
+
+.vc {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--extra, 0px) * 0.02);
+  padding: calc(6px + var(--extra, 0px) * 0.025) 8px;
+  border-radius: 8px;
+  border: var(--hair, 1px) solid var(--outline);
+  background: var(--surface-high);
+}
+
+.vc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vc-icon {
+  flex: none;
+  color: var(--online);
+}
+
+.vc-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-live {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dnd);
+  color: var(--on-primary);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.vc-count {
+  flex: none;
+  color: var(--on-surface-low);
+  font-size: 11px;
+}
+
+.vc-members {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vm {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.vm-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-lowest);
+  box-shadow: 0 0 0 2px var(--surface-high);
+}
+
+.vm[data-live="true"] .vm-avatar {
+  box-shadow: 0 0 0 2px var(--streaming);
+}
+
+/* Muted or deafened: a small red disc with a slash in the lower right corner. */
+.vm-flag {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-high);
+  background: linear-gradient(135deg, var(--dnd) 42%, var(--on-primary) 42% 58%, var(--dnd) 58%);
+}
+
+.vm-more {
+  margin-left: 2px;
+  color: var(--on-surface-low);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* The newest message */
+
+.channel {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px + var(--extra, 0px) * 0.02);
+  padding: calc(6px + var(--extra, 0px) * 0.03) 8px;
+  border-radius: 8px;
+  border: var(--hair, 1px) solid var(--outline);
+  background: var(--surface-low);
+}
+
+.channel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.channel-name {
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.channel-ago {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.channel-line {
+  color: var(--on-surface-low);
+  font-size: 11px;
+  line-height: 14px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.mini-avatar {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.mini-avatar:not([src]) {
+  display: none;
+}
+
+.author {
+  color: var(--on-surface);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.channel[data-empty="true"] .message-text {
+  font-style: italic;
+}
+
+/* Online members */
+
+.people {
+  /* The offsets of the rows (fitRows in card.ts) are measured from the list. */
+  position: relative;
+  list-style: none;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px + var(--extra, 0px) * 0.015);
+}
+
+.person {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(4px + var(--extra, 0px) * 0.02) 8px;
+  border-radius: 8px;
+  background: var(--surface-low);
+}
+
+.avatar-wrap {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.person-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-high);
+}
+
+/* An avatar that could not be loaded is a plain disc: without a picture of its own Chromium would draw the frame of
+   a broken image. */
+.vm-avatar:not([src]),
+.person-avatar:not([src]) {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E");
+}
+
+.person-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-low);
+  background: var(--online);
+}
+
+.person[data-status="idle"] .person-status {
+  background: var(--idle);
+}
+
+.person[data-status="dnd"] .person-status {
+  background: var(--dnd);
+}
+
+.person-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.person-name,
+.person-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-name {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.person-sub {
+  color: var(--on-surface-low);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.person-elapsed {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--on-surface-low);
+}
+
+/* ---------- Landscape (480x320): two columns like the mockup ---------- */
+
+@media (min-aspect-ratio: 1/1) {
+  .columns {
+    flex-direction: row;
+    gap: 12px;
+    padding: 10px 12px;
+  }
+
+  .col-people {
+    order: 1;
+    flex: 7 1 0;
+  }
+
+  .col-activity {
+    order: 2;
+    flex: 5 1 0;
+    min-width: 0;
+  }
+
+  .channel-line {
+    -webkit-line-clamp: 4;
+  }
+}

@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import { SECRET_MODES } from "../../../src/sources/registry";
+import { availableModes } from "../sources/sourceTable";
+import { buildState } from "./stateReport";
+import type { StateDeps } from "./stateReport";
+
+/**
+ * Dependencies of a server with the given answers.
+ * @param answers `<name>:status` → answer, or an Error to throw
+ * @returns the dependencies
+ */
+function deps(answers: Record<string, unknown> = {}): StateDeps {
+  return {
+    version: "1.2.3",
+    language: "de",
+    target: "/dev/ttyACM0",
+    display: { state: "connected", frameSize: () => ({ width: 320, height: 480 }) },
+    settings: () => DEFAULT_SETTINGS,
+    current: () => "clock",
+    usableModes: async () => ["clock", "weather"],
+    invoke: vi.fn(async (channel: string) => {
+      const answer = answers[channel];
+      if (answer instanceof Error) throw answer;
+      return answer;
+    }),
+    hostNetwork: false,
+    galleryRoots: ["/data", "/media"],
+    transfers: () => [],
+  };
+}
+
+describe("buildState", () => {
+  it("reports the display, the settings and which sources are set up", async () => {
+    const state = await buildState(deps());
+    expect(state).toMatchObject({
+      version: "1.2.3",
+      language: "de",
+      display: { state: "connected", target: "/dev/ttyACM0", width: 320, height: 480 },
+      mode: "clock",
+      settings: DEFAULT_SETTINGS,
+      hostNetwork: false,
+      galleryRoots: ["/data", "/media"],
+      transfers: [],
+    });
+    expect(state.modes.map((entry) => entry.mode)).toEqual(availableModes());
+    expect(state.modes.filter((entry) => entry.usable).map((entry) => entry.mode)).toEqual([
+      "clock",
+      "weather",
+    ]);
+    expect(state.modes.some((entry) => entry.mode === "mediaplayer")).toBe(false);
+  });
+
+  it("names the options the server does not offer", async () => {
+    expect((await buildState(deps())).unavailable).toEqual({
+      appUseWindowColors: "windowsAccentColor",
+      mediaplayerPriority: "windowsMediaSessions",
+    });
+  });
+
+  it("asks every source with a secret, and reports two booleans, never the secret", async () => {
+    const answers = Object.fromEntries(
+      SECRET_MODES.map((mode) => [
+        `${mode}:status`,
+        { hasKey: mode === "steam", encryptionAvailable: true, key: "s3cr3t-value" },
+      ]),
+    );
+    const state = await buildState(deps(answers));
+    expect(Object.keys(state.secrets)).toEqual([...SECRET_MODES]);
+    expect(state.secrets.steam).toEqual({ hasKey: true, encryptionAvailable: true });
+    expect(state.secrets.lhm).toEqual({ hasKey: false, encryptionAvailable: true });
+    expect(JSON.stringify(state)).not.toContain("s3cr3t-value");
+  });
+
+  it("counts a source that cannot answer as having no secret", async () => {
+    const state = await buildState(
+      deps({ "steam:status": new Error("no handler"), "discord:status": "nonsense" }),
+    );
+    expect(state.secrets.steam).toEqual({ hasKey: false, encryptionAvailable: false });
+    expect(state.secrets.discord).toEqual({ hasKey: false, encryptionAvailable: false });
+  });
+});

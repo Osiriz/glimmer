@@ -1,0 +1,61 @@
+<form id="clock-form" class="form-row form-row--stack" hidden>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="clock-app-colors" name="clock-app-colors" checked />
+    <label for="clock-app-colors" data-i18n="common.useAppColors"></label>
+  </div>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="clock-hue-primary" data-i18n="common.primaryColor"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-clock"
+        data-i18n-attrs="aria-label=clock.infoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-clock" class="info-panel" role="note" popover>
+      <p data-i18n="clock.info1"></p>
+      <p data-i18n="clock.info2"></p>
+      <p data-i18n="clock.info3"></p>
+      <p data-i18n-rich="clock.info4"></p>
+    </div>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="clock-hue-primary"
+        name="clock-hue-primary"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="clock-swatch-primary" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="clock-hue-secondary" data-i18n="common.secondaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="clock-hue-secondary"
+        name="clock-hue-secondary"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="clock-swatch-secondary" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="clock-minimal" name="clock-minimal" />
+    <label for="clock-minimal" data-i18n="clock.minimal"></label>
+  </div>
+  <div class="button-row">
+    <button id="clock-load" class="btn-secondary" type="submit" data-i18n="common.reload"></button>
+  </div>
+  <p id="clock-status" class="form-status" role="status"></p>
+</form>

@@ -1,0 +1,84 @@
+/**
+ * Entry of the server process (`node dist/server.mjs`): wires the process to {@link startServer}.
+ * Everything with a decision in it lives in main.ts and is tested there.
+ */
+
+import { execFile } from "node:child_process";
+import { readFileSync, statfsSync } from "node:fs";
+import * as fs from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { hostname } from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { SerialPort } from "serialport";
+import { Logger } from "../../src/shared/diagnostics/logger";
+import { programRunner } from "./display/exclusiveLock";
+import { nodeSysfs } from "./display/nodeSysfs";
+import { createLineSink } from "./log/stdoutSink";
+import type { WebAssets } from "./http/httpServer";
+import { startServer } from "./main";
+import { launchCardBrowser, launchWebsiteBrowser } from "./render/chromiumBrowser";
+import { outputRunner } from "./sensors/readers/nvidiaSmi";
+import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
+
+/** Set by scripts/build.mjs from package.json. */
+declare const GLIMMER_SERVER_VERSION: string | undefined;
+
+/**
+ * Read the three files of the configuration page, built next to this bundle (scripts/build.mjs).
+ * @param dir the folder `dist/web`
+ * @returns the files as text
+ */
+function readWebAssets(dir: string): WebAssets {
+  const read = (name: string): string => readFileSync(path.join(dir, name), "utf8");
+  return { html: read("index.html"), script: read("web.js"), styles: read("web.css") };
+}
+
+// Files the server creates are private: the data folder holds the encrypted secrets.
+process.umask(0o077);
+
+const logger = new Logger();
+logger.addSink(createLineSink((line) => process.stdout.write(line)));
+
+process.on("unhandledRejection", (reason) => {
+  logger.error(
+    `Unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`,
+  );
+});
+process.on("uncaughtException", (error) => {
+  logger.error(`Uncaught exception: ${error.stack ?? error.message}`);
+  process.exit(1);
+});
+
+startServer({
+  env: process.env,
+  logger,
+  fs,
+  randomBytes,
+  version: typeof GLIMMER_SERVER_VERSION === "string" ? GLIMMER_SERVER_VERSION : "dev",
+  onSignal: (signal, handler) => process.once(signal, handler),
+  exit: (code) => process.exit(code),
+  portFactory: (options) => new SerialPort(options),
+  runProgram: programRunner(execFile),
+  sysfs: nodeSysfs,
+  statfs: (file) => {
+    try {
+      return statfsSync(file);
+    } catch {
+      return null;
+    }
+  },
+  runForOutput: outputRunner(execFile),
+  now: () => performance.now(),
+  wallClock: () => Date.now(),
+  hostname,
+  launchBrowser: launchCardBrowser,
+  launchWebsite: launchWebsiteBrowser,
+  galleryFs: fs,
+  // The card pages and the configuration page are built next to this bundle (scripts/build.mjs).
+  templatesDir: path.join(path.dirname(fileURLToPath(import.meta.url)), "templates"),
+  webAssets: readWebAssets(path.join(path.dirname(fileURLToPath(import.meta.url)), "web")),
+}).catch((error: unknown) => {
+  logger.error(errorMessage(error));
+  process.exit(1);
+});

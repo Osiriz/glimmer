@@ -1,0 +1,21 @@
+/* Gallery page: one image on black, the whole display. "cover" fills the display and crops the overflow, otherwise the
+   whole image is shown with black bars (the exe's two scalings). Static: no animation, no transition. */
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+#image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#image.cover {
+  object-fit: cover;
+}

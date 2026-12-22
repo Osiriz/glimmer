@@ -1,0 +1,80 @@
+<form id="steam-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="steam-id">SteamID64</label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-steam-id"
+        data-i18n-attrs="aria-label=steam.idInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-steam-id" class="info-panel" role="note" popover>
+      <p data-i18n-rich="steam.idInfo1"></p>
+      <p data-i18n-rich="steam.idInfo2"></p>
+    </div>
+    <input
+      id="steam-id"
+      name="steam-id"
+      type="text"
+      inputmode="numeric"
+      required
+      maxlength="17"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="76561198…"
+    />
+  </div>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="steam-key" data-i18n="steam.keyLabel"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-steam-key"
+        data-i18n-attrs="aria-label=steam.keyInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-steam-key" class="info-panel" role="note" popover>
+      <p data-i18n-rich="steam.keyInfo1"></p>
+      <p data-i18n-rich="steam.keyInfo2"></p>
+      <p>
+        <a class="info-link" href="https://steamcommunity.com/dev/apikey" data-i18n="steam.keyCreate"></a>
+      </p>
+      <p>
+        <a
+          class="info-link"
+          href="https://partner.steamgames.com/doc/webapi_overview"
+          data-i18n="steam.keyDocs"
+        ></a>
+      </p>
+    </div>
+    <input
+      id="steam-key"
+      name="steam-key"
+      type="password"
+      maxlength="32"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="steam-status"
+      data-i18n-attrs="placeholder=steam.keyPlaceholder"
+    />
+  </div>
+  <div class="button-row">
+    <button id="steam-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="steam-clear-key"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredKey"
+    ></button>
+  </div>
+  <p id="steam-status" class="form-status" role="status"></p>
+</form>

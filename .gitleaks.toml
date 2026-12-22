@@ -1,0 +1,12 @@
+# Secret scan: `gitleaks dir . --config .gitleaks.toml` (or `gitleaks git` for the history).
+# The default rules apply. The only findings so far are made-up fixtures in the unit tests (keys like
+# 0123456789abcdef..., Discord IDs like 123456789012345678), which are allowed by path and rule.
+title = "Glimmer"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up API key and Discord ID fixtures in unit tests"
+targetRules = ["generic-api-key", "discord-client-id"]
+paths = ['''\.test\.ts$''']

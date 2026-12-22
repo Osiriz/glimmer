@@ -1,0 +1,14 @@
+{
+  // Keep build output out of the file watcher so VS Code does not lock
+  // files inside the release folder (which blocks electron-builder cleanup).
+  "files.watcherExclude": {
+    "**/release/**": true
+  },
+  // Format with Prettier on save (TypeScript, JSON, HTML, Markdown).
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[html]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[markdown]": { "editor.defaultFormatter": "esbenp.prettier-vscode" }
+}

@@ -1,0 +1,204 @@
+/**
+ * Renderer-side settings persistence and application. The schema lives in
+ * src/shared/settings.ts; this module reads/writes localStorage and applies
+ * the validated values to the UI controls and runtime state.
+ */
+
+import { t } from "../shared/i18n/translate";
+import {
+  DEFAULT_SETTINGS,
+  hasCompleteSettings,
+  parseOrientationSetting,
+  parseScreenMode,
+  parseSettings,
+  SETTINGS_KEY,
+} from "../shared/settings";
+import type { AppSettings, SwitcherSource, TemplateMode } from "../shared/settings";
+import { GalleryFolderSchema } from "../shared/ipc";
+import { describeRefresh } from "../shared/content/refreshRate";
+import {
+  brightnessRange,
+  brightnessReadout,
+  gallery,
+  galleryCoverCheckbox,
+  galleryDurationSelect,
+  galleryFolderLabel,
+  galleryRow,
+  logger,
+  orientationSelect,
+  previewTitle,
+  previewUrlLabel,
+  refreshLabel,
+  refreshValue,
+  screenModeSelect,
+  telemetryRes,
+  websiteForm,
+  websiteUrlInput,
+} from "./elements";
+import { clampBrightness, describeOrientation, formatBrightnessReadout } from "./format";
+import {
+  readAppSavedStyle,
+  readAppStyle,
+  readColorCycleSince,
+  readUseWindowColors,
+  showAppTheme,
+} from "./appThemeForm";
+import { showDarkMode } from "./darkModeForm";
+import { drawGalleryImage, prepareGallery, showGalleryError, showGalleryFolder } from "./gallery";
+import { presentScreenMode } from "./screenModeView";
+import { state } from "./state";
+import { syncTrayModes } from "./trayModes";
+import { readSourceSettings, showSourceSettings, SOURCE_FORMS } from "./sourceForms";
+import { loadWindowAccent } from "./windowAccent";
+
+/** The parts of the Content Source card that belong to the app's own modes; those of the card sources are in SOURCE_FORMS. */
+const APP_SECTIONS: Readonly<Record<Exclude<SwitcherSource, TemplateMode>, HTMLElement>> = {
+  website: websiteForm,
+  gallery: galleryRow,
+};
+
+/** Read the raw persisted settings (unvalidated).
+ *  @returns the parsed localStorage payload, or null when absent/corrupt */
+export function loadSettingsRaw(): unknown {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist the current UI/runtime state to localStorage (best effort). */
+export function saveSettings(): void {
+  const settings: AppSettings = {
+    brightness: Number(brightnessRange.value),
+    orientation: parseOrientationSetting(orientationSelect.value),
+    screenMode: state.screenMode,
+    websiteUrl: websiteUrlInput.value.trim(),
+    galleryFolder: galleryFolderLabel.dataset.path ?? "",
+    galleryDurationSec: Number(galleryDurationSelect.value),
+    galleryCover: galleryCoverCheckbox.checked,
+    ...readSourceSettings(),
+    switcherEnabled: state.switcherEnabled,
+    switcherIntervalMin: state.switcherIntervalMin,
+    switcherOrder: state.switcherOrder,
+    websiteScroll: state.websiteScroll,
+    appHuePrimary: readAppSavedStyle().primary,
+    appHueSecondary: readAppSavedStyle().secondary,
+    appUseWindowColors: readUseWindowColors(),
+    appColorCycleSince: readColorCycleSince(),
+    darkModeEnabled: state.darkMode.enabled,
+    darkModeFrom: state.darkMode.from,
+    darkModeTo: state.darkMode.to,
+  };
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore quota / serialization errors
+  }
+  // URL / folder / SteamID / server / place may have changed: keep the tray shortcuts current.
+  syncTrayModes();
+}
+
+/** Read and validate persisted settings; missing keys fall back to defaults.
+ *  @returns the validated settings */
+export function loadSettings(): AppSettings {
+  return parseSettings(loadSettingsRaw()) ?? DEFAULT_SETTINGS;
+}
+
+/** Recompute the resolution telemetry from the current orientation. */
+export function updateMeta(): void {
+  telemetryRes.textContent = describeOrientation(orientationSelect.value, state.displaySize).resolution;
+}
+
+/** Show how often the active content source refreshes (the Refresh Rate box of the Content Source card). */
+export function showRefreshRate(): void {
+  const info = describeRefresh(state.screenMode, state.galleryDurationMs / 1000);
+  refreshLabel.textContent = info.label;
+  refreshValue.textContent = info.value;
+}
+
+/** Read the content mode from its <select> into state and update the
+ *  dependent UI (form/row visibility, preview title, footer label and refresh rate). */
+export function applyScreenModeUi(): void {
+  state.screenMode = parseScreenMode(screenModeSelect.value);
+  const view = presentScreenMode(
+    state.screenMode,
+    websiteUrlInput.value,
+    galleryFolderLabel.dataset.path ?? "",
+  );
+  for (const [name, section] of Object.entries(APP_SECTIONS)) section.hidden = name !== state.screenMode;
+  for (const [name, { section }] of Object.entries(SOURCE_FORMS)) section.hidden = name !== state.screenMode;
+  previewTitle.textContent = view.title;
+  previewUrlLabel.textContent = view.footerLabel;
+  showRefreshRate();
+  syncTrayModes();
+}
+
+/** Restore persisted settings into the UI controls and state, then load the
+ *  saved gallery folder (if any) so the gallery works right after startup. */
+export async function applySettings(): Promise<void> {
+  const saved = loadSettings();
+  // The colours of the app first: the cards that follow them take them over below.
+  showAppTheme(
+    { primary: saved.appHuePrimary, secondary: saved.appHueSecondary },
+    saved.appUseWindowColors,
+    await loadWindowAccent(),
+    saved.appColorCycleSince,
+  );
+  const appStyle = readAppStyle();
+  showDarkMode({ enabled: saved.darkModeEnabled, from: saved.darkModeFrom, to: saved.darkModeTo });
+
+  const level = clampBrightness(saved.brightness);
+  brightnessRange.value = String(level);
+  brightnessReadout.textContent = formatBrightnessReadout(level);
+
+  if ([...orientationSelect.options].some((o) => o.value === saved.orientation)) {
+    orientationSelect.value = saved.orientation;
+  }
+
+  screenModeSelect.value = saved.screenMode;
+  websiteUrlInput.value = saved.websiteUrl;
+  showSourceSettings(saved, appStyle);
+
+  state.switcherEnabled = saved.switcherEnabled;
+  state.switcherIntervalMin = saved.switcherIntervalMin;
+  state.switcherOrder = saved.switcherOrder;
+  state.websiteScroll = saved.websiteScroll;
+
+  galleryDurationSelect.value = String(saved.galleryDurationSec);
+  state.galleryDurationMs = saved.galleryDurationSec * 1000;
+
+  galleryCoverCheckbox.checked = saved.galleryCover;
+  state.galleryCover = saved.galleryCover;
+
+  // Restore the gallery folder (rescans it so galleryRoot is set again).
+  const folder = saved.galleryFolder;
+  if (folder) {
+    try {
+      const result = GalleryFolderSchema.parse(await gallery.useFolder(folder));
+      state.galleryFiles = result.files;
+      showGalleryFolder(result.folder);
+    } catch (error) {
+      state.galleryFiles = [];
+      // Keep showing (and saving) the path so it is not lost, and tell the user what to do.
+      showGalleryFolder(folder);
+      showGalleryError(t("gallery.unavailable"));
+      logger.warn(`Saved gallery folder unavailable: ${error}`);
+    }
+  }
+
+  // Apply the restored screen mode to the UI (row visibility), without sending
+  // anything to the device yet (not connected at boot).
+  applyScreenModeUi();
+
+  // If the gallery mode was restored, prepare its scene so the preview shows
+  // the first image right away (startAnimation's drawFrame relies on it).
+  if (state.screenMode === "gallery") {
+    await prepareGallery();
+    drawGalleryImage();
+  }
+  updateMeta();
+}
+
+export { hasCompleteSettings };
