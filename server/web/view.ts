@@ -6,12 +6,21 @@
 import type { MessageKey } from "../../src/shared/i18n/messages";
 import type { MessageParams } from "../../src/shared/i18n/translate";
 import type { Problem } from "./api";
-import type { DisplayStateName } from "./state";
+import type { DisplayStateName, PageState } from "./state";
 
 /** A text of the catalogue with its values. */
 export interface Say {
   readonly key: MessageKey;
   readonly params?: MessageParams;
+}
+
+/**
+ * The part of the state a form shows.
+ * @param state the state of the page
+ * @returns a text that differs when the form has to be drawn again
+ */
+export function formSource(state: Pick<PageState, "settings" | "secrets" | "modes">): string {
+  return JSON.stringify([state.settings, state.secrets, state.modes]);
 }
 
 /** The text of every display state. */

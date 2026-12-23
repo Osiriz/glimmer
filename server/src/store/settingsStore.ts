@@ -43,7 +43,12 @@ export type UpdateResult =
       readonly changed: readonly SettingKey[];
     }
   | { readonly ok: false; readonly reason: "invalid"; readonly invalid: readonly string[] }
+  /** The caller did not allow this change. */
+  | { readonly ok: false; readonly reason: "refused" }
   | { readonly ok: false; readonly reason: "writeFailed" };
+
+/** Decides about a valid change before it is written, with the settings before and after it. */
+export type AllowChange = (previous: AppSettings, next: AppSettings) => boolean;
 
 /** What the store needs. */
 export interface SettingsStoreOptions {
@@ -88,10 +93,11 @@ export class SettingsStore {
   /**
    * Change some settings. Nothing changes unless every given field is valid and the file could be written.
    * @param patch the fields to change, as an object (untrusted)
+   * @param allowed whether the change may be made
    * @returns the new settings and which fields changed, or why not
    */
-  update(patch: unknown): Promise<UpdateResult> {
-    const result = this.queue.then(() => this.apply(patch));
+  update(patch: unknown, allowed: AllowChange = () => true): Promise<UpdateResult> {
+    const result = this.queue.then(() => this.apply(patch, allowed));
     this.queue = result.catch(() => undefined);
     return result;
   }
@@ -99,9 +105,10 @@ export class SettingsStore {
   /**
    * Check, write and take over one change.
    * @param patch the fields to change
+   * @param allowed whether the change may be made
    * @returns the outcome
    */
-  private async apply(patch: unknown): Promise<UpdateResult> {
+  private async apply(patch: unknown, allowed: AllowChange): Promise<UpdateResult> {
     if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
       return { ok: false, reason: "invalid", invalid: ["(body)"] };
     }
@@ -126,6 +133,7 @@ export class SettingsStore {
     );
     const previous = this.current;
     if (changed.length === 0) return { ok: true, settings: previous, previous, changed };
+    if (!allowed(previous, settings)) return { ok: false, reason: "refused" };
     try {
       await this.write(settings);
     } catch {

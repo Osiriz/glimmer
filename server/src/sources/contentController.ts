@@ -55,6 +55,8 @@ export interface ContentControllerOptions {
   readonly display: DisplayControl;
   /** The settings now. */
   readonly settings: () => AppSettings;
+  /** Stop the Content Source Switcher until it is started again. */
+  readonly stopSwitcher: () => void;
   /** Start the Content Source Switcher again with the new settings. */
   readonly restartSwitcher: () => void;
   /** Start the colour cycle again with the new settings (its start time changed). */
@@ -110,6 +112,8 @@ export class ContentController {
       ) {
         target = current;
       }
+      // A turn of the rotation while the picked source starts would queue behind it and replace it.
+      if (changed.includes("screenMode")) this.options.stopSwitcher();
       const outcome = await this.show(target);
       // Also after a source was picked by hand: it stays for a whole interval, counted from when it is shown.
       if (changed.includes("screenMode") || changed.some((key) => SWITCHER_KEYS.has(key))) {

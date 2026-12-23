@@ -57,7 +57,7 @@ export interface LifecycleDeps {
   readonly openLink: (onLost: (error: FatalSerialError) => void) => Promise<DisplayLink>;
   /** The panel in portrait. */
   readonly size: DisplaySize;
-  /** The settings at the moment of the init (read anew for every connection). */
+  /** The settings now (read for every init, and again after it to catch up with changes). */
   readonly settings: () => DisplaySettings;
   /** Reset the panel at the first connection (`RESET_ON_STARTUP`). */
   readonly resetOnStartup: boolean;
@@ -253,6 +253,8 @@ export class ConnectionLifecycle {
     // The check may take seconds; a stop must not wait for it.
     const responding = watch.obeyed === null ? true : await this.interruptible(watch.obeyed);
     await this.catchUp(lcd, settings);
+    // A stop during these writes had nothing to interrupt: untilLost() would wait forever.
+    if (this.stopped) throw new Stopped();
     this.setState(responding ? "connected" : "notResponding");
     this.deps.onConnected(lcd, { width: lcd.getWidth(), height: lcd.getHeight() });
   }
@@ -263,7 +265,7 @@ export class ConnectionLifecycle {
    * @param lcd the driver
    * @param sent the settings the init sequence sent
    */
-  private async catchUp(lcd: LcdCommRevA, sent: ReturnType<LifecycleDeps["settings"]>): Promise<void> {
+  private async catchUp(lcd: LcdCommRevA, sent: DisplaySettings): Promise<void> {
     for (
       let latest = this.deps.settings();
       latest.brightness !== sent.brightness || latest.orientation !== sent.orientation;

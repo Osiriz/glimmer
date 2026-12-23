@@ -49,15 +49,26 @@ export function mountPreview(): PreviewCard {
   };
   window.addEventListener("resize", layout);
   // Before the first picture the server answers 404: show the black screen, not a broken image.
-  image.addEventListener("error", () => {
-    image.style.visibility = "hidden";
-  });
-  image.addEventListener("load", () => {
-    image.style.visibility = "visible";
-  });
+  image.addEventListener("error", () => loaded("hidden"));
+  image.addEventListener("load", () => loaded("visible"));
 
+  // One picture at a time: on a slow connection the next one would cancel the one on its way, and none would arrive.
+  let loading = false;
+  let again = false;
   const reload = (): void => {
+    if (loading) {
+      again = true;
+      return;
+    }
+    loading = true;
     image.src = `preview.png?t=${Date.now()}`;
+  };
+  const loaded = (visibility: "hidden" | "visible"): void => {
+    image.style.visibility = visibility;
+    loading = false;
+    if (!again) return;
+    again = false;
+    reload();
   };
 
   return {

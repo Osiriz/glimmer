@@ -258,6 +258,53 @@ describe("startServer", () => {
     expect(browser.close).toHaveBeenCalledTimes(1);
   });
 
+  it("stops on SIGTERM while the sources are being created, and shows none afterwards", async () => {
+    const { value, signals, exit, browser } = deps({});
+    let reading!: () => void;
+    // Removing old files is the first thing the creation of the sources waits for, after Chromium started.
+    const fs = {
+      ...value.fs,
+      rm: () => new Promise<void>((resolve) => (reading = resolve)),
+    } as ServerDeps["fs"];
+    const starting = startServer({ ...value, fs });
+    await eventually(() => expect(reading).toBeTypeOf("function"));
+    signals.get("SIGTERM")?.();
+    await eventually(() => expect(exit).toHaveBeenCalledWith(0));
+    fs.rm = async () => undefined;
+    reading();
+    running = await starting;
+    expect(browser.pages).toHaveLength(0);
+    expect(browser.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns the screen off although a source is still loading", async () => {
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    try {
+      const browser = fakeBrowser();
+      const { value, signals, exit } = deps(
+        {},
+        {
+          launchBrowser: async (options) => ({
+            ...(await browser.launch(options)),
+            newPage: () => new Promise(() => undefined),
+          }),
+        },
+      );
+      void startServer(value);
+      await eventually(() => expect(browser.launched).toHaveLength(1));
+      await new Promise((resolve) => setImmediate(resolve));
+      timers.mockClear();
+      signals.get("SIGTERM")?.();
+      const deadline = timers.mock.calls.find(([, ms]) => ms === 5000)?.[0] as (() => void) | undefined;
+      expect(deadline).toBeDefined();
+      deadline!();
+      await eventually(() => expect(exit).toHaveBeenCalledWith(0));
+      expect(browser.close).toHaveBeenCalledTimes(1);
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
   it("logs a step of the stop that fails, runs the others and still exits 0", async () => {
     const { value, signals, exit, records } = deps({});
     const broken: ServerDeps = {

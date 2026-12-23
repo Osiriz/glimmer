@@ -78,8 +78,10 @@ describe("before the sources exist", () => {
 
 describe("the running content", () => {
   it("shows the source of the settings", async () => {
-    const { content, sources, map } = setup({ screenMode: "weather" });
+    const { content, sources, map, onSwitched } = setup({ screenMode: "weather" });
     await content.start(map);
+    // A page that was opened before the sources ran hears about them.
+    expect(onSwitched).toHaveBeenCalledTimes(1);
     expect(content.running).toBe(true);
     expect(content.current).toBe("weather");
     expect(await content.usableModes()).toEqual(["clock", "weather"]);
@@ -137,7 +139,7 @@ describe("the running content", () => {
     await content.start(map);
     await vi.advanceTimersByTimeAsync(5000);
     expect(sources.clock.restyle).toHaveBeenCalled();
-    expect(onSwitched).not.toHaveBeenCalled();
+    onSwitched.mockClear();
     await vi.advanceTimersByTimeAsync(56_000);
     expect(content.current).toBe("weather");
     expect(onSwitched).toHaveBeenCalledTimes(1);
@@ -146,5 +148,34 @@ describe("the running content", () => {
     expect(content.current).toBeNull();
     expect(sources.clock.shutdown).toHaveBeenCalledTimes(1);
     expect(sources.weather.shutdown).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing when it was stopped before the sources existed", async () => {
+    const { content, sources, map } = setup();
+    await content.stop();
+    await content.start(map);
+    expect(sources.clock.show).not.toHaveBeenCalled();
+    expect(content.running).toBe(false);
+  });
+
+  it("starts no clock and no timer when it was stopped while the first source was starting", async () => {
+    const { content, sources, map } = setup({
+      screenMode: "weather",
+      switcherEnabled: true,
+      switcherOrder: ["clock", "weather"],
+      appColorCycleSince: Date.now(),
+    });
+    let fail!: () => void;
+    sources.weather.show.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = () => reject(new Error("no place")))),
+    );
+    const starting = content.start(map);
+    await vi.advanceTimersByTimeAsync(0);
+    const stopping = content.stop();
+    fail();
+    await Promise.all([starting, stopping]);
+    expect(sources.clock.show).not.toHaveBeenCalled();
+    expect(content.current).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

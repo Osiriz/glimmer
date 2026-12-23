@@ -24,7 +24,7 @@ export interface ContentRuntimeOptions {
   readonly display: SwitcherOptions["display"];
   /** The time now, in milliseconds since 1970, for the colour cycle. */
   readonly wallClock: () => number;
-  /** Called after the rotation put another source on the display. */
+  /** Called when the source on the display changed without a request: after the start and by the rotation. */
   readonly onSwitched: () => void;
   readonly log: Record<"info" | "warn" | "error", (message: string) => void>;
 }
@@ -35,6 +35,8 @@ export class ContentRuntime implements SourceControl {
   private manager: SourceManager | null = null;
   private switcher: RunningSwitcher | null = null;
   private colorCycle: RunningColorCycle | null = null;
+  /** Set for good by {@link stop}: nothing is started any more. */
+  private stopped = false;
 
   /** @param options the settings, the display, the clock and the log */
   constructor(options: ContentRuntimeOptions) {
@@ -75,7 +77,8 @@ export class ContentRuntime implements SourceControl {
    * @throws Error when not even the clock can be shown
    */
   async start(sources: ReadonlyMap<ServerScreenMode, ManagedSource>): Promise<void> {
-    const { settings, wallClock, log } = this.options;
+    if (this.stopped) return;
+    const { settings, wallClock, log, onSwitched } = this.options;
     // The sources read the app colours of the moment: with the colour cycle on, not the ones the user picked.
     this.manager = new SourceManager({
       sources,
@@ -85,21 +88,29 @@ export class ContentRuntime implements SourceControl {
     await this.showFirst(this.manager);
     this.restartSwitcher();
     this.restartColorCycle();
+    onSwitched();
+  }
+
+  /** Stop the rotation until {@link restartSwitcher}. */
+  stopSwitcher(): void {
+    this.switcher?.stop();
   }
 
   /** Start the rotation again with the settings now (the old one stops); without sources there is none. */
   restartSwitcher(): void {
     const { settings, display, log, onSwitched } = this.options;
-    this.switcher?.stop();
-    this.switcher = this.manager
-      ? startSwitcher({ sources: this.manager, settings, display, log, onSwitched })
-      : null;
+    this.stopSwitcher();
+    this.switcher =
+      this.manager && !this.stopped
+        ? startSwitcher({ sources: this.manager, settings, display, log, onSwitched })
+        : null;
   }
 
   /** Start the colour cycle again with the settings now (the old one stops). */
   restartColorCycle(): void {
     const { settings, wallClock } = this.options;
     this.colorCycle?.stop();
+    if (this.stopped) return;
     this.colorCycle = startColorCycle({
       settings,
       restyle: () => this.manager?.restyle(),
@@ -112,7 +123,8 @@ export class ContentRuntime implements SourceControl {
    * @returns resolves once every source has ended
    */
   async stop(): Promise<void> {
-    this.switcher?.stop();
+    this.stopped = true;
+    this.stopSwitcher();
     this.colorCycle?.stop();
     await this.manager?.stop();
   }
@@ -137,6 +149,6 @@ export class ContentRuntime implements SourceControl {
         );
       }
     }
-    await manager.show("clock");
+    if (!this.stopped) await manager.show("clock");
   }
 }

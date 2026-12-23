@@ -1,7 +1,8 @@
 /**
  * The HTTP form of the IPC channels. The page calls the channels of the source
  * modules that hold a secret or answer a question (`steam:saveSecret`, `weather:search`, `discord:guilds`, …) as
- * `POST /api/<channel>` with the argument list as a JSON array. The modules are the ones of the exe, and so are their
+ * `POST /api/<channel>` with the argument list as a JSON array (a form sends a secret as `{args, settings}`, see
+ * `apiRoutes.ts`). The modules are the ones of the exe, and so are their
  * schemas: the arguments are checked with `IpcArgsSchemas` here and once more by the module itself.
  *
  * Only the channels in {@link WEB_CHANNELS} are reachable. What starts and stops a source (`<name>:start`, `capture`,

@@ -44,16 +44,18 @@ function placeSearch(kit: FormKit): Control {
       kit.touched();
     },
   });
-  let searching = false;
+  /** The text of the search that is running. */
+  let searching: string | null = null;
   const search = async (): Promise<void> => {
-    // Enter can arrive while a search is running.
-    if (searching) return;
     const text = query.input.value.trim();
+    // Enter can arrive while a search is running: the same text is not searched twice, another one replaces it.
+    if (text === searching) return;
     if (text.length < 2) return status.say(t("weather.queryTooShort"));
     status.say(t("weather.searching"));
-    searching = true;
+    searching = text;
     const answer = await kit.ctx.api.call("weather:search", [text]);
-    searching = false;
+    if (text !== searching) return;
+    searching = null;
     if (!answer.ok) return status.say(failure(answer.problem));
     const places = WeatherPlacesSchema.safeParse(answer.value);
     if (!places.success) return status.say(t("web.error.refused"));

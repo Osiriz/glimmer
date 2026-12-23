@@ -42,8 +42,10 @@ function serverLists(kit: FormKit): HTMLElement {
   const load = async (
     channel: string,
     args: readonly unknown[],
+    stale: () => boolean = () => false,
   ): Promise<readonly DiscordOption[] | null> => {
     const answer = await kit.ctx.api.call(channel, args);
+    if (stale()) return null;
     if (!answer.ok) {
       status.say(failure(answer.problem));
       return null;
@@ -62,9 +64,10 @@ function serverLists(kit: FormKit): HTMLElement {
   };
   const drawChannels = async (): Promise<void> => {
     const guild = kit.draft.discordGuildId;
-    const items = guild === "" ? [] : ((await load("discord:channels", [guild])) ?? []);
     // The server was changed while the list was on its way: that change loads its own.
-    if (guild !== kit.draft.discordGuildId) return;
+    const stale = (): boolean => guild !== kit.draft.discordGuildId;
+    const items = guild === "" ? [] : ((await load("discord:channels", [guild], stale)) ?? []);
+    if (stale()) return;
     fillOptions(
       channels.select,
       t("discord.noChannel"),

@@ -16,7 +16,7 @@ import { type FetchFn, createApi } from "../api";
 import { type FormMode, SOURCE_GROUPS } from "../formModes";
 import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
-import { displayNeedsAttention, displayText, problemText } from "../view";
+import { displayNeedsAttention, displayText, formSource, problemText } from "../view";
 import type { Context } from "./context";
 import { byId, el } from "./dom";
 import { secureLinks, wireInfo } from "./info";
@@ -25,6 +25,9 @@ import { mountSettingsDialog } from "./settingsDialog";
 import { type FormView, sourceForm } from "./sourceForm";
 import { SOURCE_FORMS } from "./sourceForms";
 import { showAppColors } from "./theme";
+
+/** The time until the page tries to reach the server again. */
+const RETRY_MS = 3000;
 
 /** The state of the badge in the top bar for a state of the display. */
 const BADGE_STATES = {
@@ -83,7 +86,7 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
   const begin = (): void => {
     void load().then((first) => {
       if (first !== null) build(offline, first, api, load, openEvents);
-      else setTimeout(begin, 3000);
+      else setTimeout(begin, RETRY_MS);
     });
   };
   begin();
@@ -117,7 +120,8 @@ function build(
   const ctx: Context = {
     api,
     state: () => state,
-    notify: (text, failed) => {
+    notify: (mode, text, failed) => {
+      if (mode !== selected) return;
       notice = { text, failed };
       drawnFrom = null;
     },
@@ -191,15 +195,9 @@ function build(
     byId("refresh-value").textContent = info.value;
   };
 
-  /**
-   * The part of the state a form shows.
-   * @returns a text that differs when the form has to be drawn again
-   */
-  const formSource = (): string => JSON.stringify([state.settings, state.secrets, state.modes]);
-
   const drawForm = (): void => {
     formHost.replaceChildren();
-    drawnFrom = formSource();
+    drawnFrom = formSource(state);
     form = null;
     drawRefresh();
     if (selected === null) return;
@@ -229,7 +227,7 @@ function build(
     showAppColors(state.settings);
     preview.show(state);
     settings.show(state);
-    if (form === null || (!form.dirty() && drawnFrom !== formSource())) {
+    if (form === null || (!form.dirty() && drawnFrom !== formSource(state))) {
       drawSource();
       drawForm();
     }
@@ -260,7 +258,7 @@ function build(
       offline.hidden = false;
       // The browser opens a lost connection again by itself, but not a stream that was answered with an HTTP error
       // (a proxy while the container restarts).
-      if (events.readyState === EventSource.CLOSED) setTimeout(listen, 3000);
+      if (events.readyState === EventSource.CLOSED) setTimeout(listen, RETRY_MS);
     });
   };
   listen();

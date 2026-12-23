@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Cmd, Orientation } from "../../../src/shared/display/lcdRevA";
+import { Cmd, LcdCommRevA, Orientation } from "../../../src/shared/display/lcdRevA";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import { DeviceMissingError, NotASerialPortError, PortLockedError } from "../display/serialErrorMap";
 import { ConnectionLifecycle, stateOfError } from "./connectionLifecycle";
@@ -98,6 +98,29 @@ function logged(log: (message: string) => void): string[] {
   return vi.mocked(log).mock.calls.map(([message]) => message);
 }
 
+/**
+ * Bring a lifecycle to the end of its init, with a new brightness that it has not sent yet.
+ * @param links the links the opens produce
+ * @returns the lifecycle, its first link and a way to change the settings
+ */
+async function changedDuringInit(...links: [FakeLink, ...FakeLink[]]) {
+  let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation };
+  const [link] = links;
+  link.holdCommand = Cmd.SCREEN_ON;
+  const { lifecycle, deps } = setup(links, { resetOnStartup: false, settings: () => settings });
+  lifecycle.start();
+  await until(() => link.held);
+  settings = { ...settings, brightness: 40 };
+  link.held = false;
+  link.holdCommand = null;
+  link.release();
+  await until(() => link.commands.length === INIT.length);
+  const turn = (): void => {
+    settings = { ...settings, orientation: Orientation.LANDSCAPE };
+  };
+  return { lifecycle, deps, link, turn };
+}
+
 describe("before and after the connection", () => {
   it("starts out connecting, and ignores a loss, a brightness or a reconfigure while nothing is up", async () => {
     const { lifecycle, deps } = setup([new FakeLink()]);
@@ -133,6 +156,7 @@ describe("before and after the connection", () => {
     { change: { brightness: 40 }, command: Cmd.SET_BRIGHTNESS, width: 320 },
   ])("sends what changed during the init: $change", async ({ change, command, width }) => {
     let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation };
+    const level = vi.spyOn(LcdCommRevA.prototype, "setBrightness");
     const link = new FakeLink();
     link.holdCommand = Cmd.SET_BRIGHTNESS;
     const { lifecycle, deps } = setup([link], { resetOnStartup: false, settings: () => settings });
@@ -143,8 +167,46 @@ describe("before and after the connection", () => {
     link.release();
     await until(() => lifecycle.current === "connected");
     expect(link.commands.slice(0, INIT.length)).toEqual(INIT);
-    expect(link.commands.slice(INIT.length)).toContain(command);
+    expect(link.commands.slice(INIT.length)).toEqual([command]);
+    expect(level).toHaveBeenLastCalledWith(settings.brightness);
+    level.mockRestore();
     expect(vi.mocked(deps.onConnected).mock.calls[0]![1]).toMatchObject({ width });
+    await lifecycle.stop();
+  });
+
+  it("stops, and turns the screen off, while a change after the init is being sent", async () => {
+    const { lifecycle, deps, link } = await changedDuringInit(new FakeLink());
+    link.holdCommand = Cmd.SET_BRIGHTNESS;
+    await until(() => link.held);
+    let stopped = false;
+    void lifecycle.stop().then(() => (stopped = true));
+    link.holdCommand = null;
+    link.release();
+    await until(() => stopped);
+    expect(lifecycle.current).toBe("stopped");
+    expect(link.commands.at(-1)).toBe(Cmd.SCREEN_OFF);
+    expect(deps.onConnected).not.toHaveBeenCalled();
+  });
+
+  it("sends a second change that arrives while the first one goes out, and only what changed", async () => {
+    const { lifecycle, deps, link, turn } = await changedDuringInit(new FakeLink());
+    link.holdCommand = Cmd.SET_BRIGHTNESS;
+    await until(() => link.held);
+    turn();
+    link.holdCommand = null;
+    link.release();
+    await until(() => lifecycle.current === "connected");
+    expect(link.commands.slice(INIT.length)).toEqual([Cmd.SET_BRIGHTNESS, Cmd.SET_ORIENTATION]);
+    expect(deps.onConnected).toHaveBeenCalledWith(expect.anything(), { width: 480, height: 320 });
+    await lifecycle.stop();
+  });
+
+  it("connects again when a change after the init cannot be sent", async () => {
+    const { lifecycle, deps, link } = await changedDuringInit(new FakeLink(), new FakeLink());
+    link.failWrites = true;
+    await until(() => lifecycle.current === "connected");
+    expect(link.close).toHaveBeenCalledTimes(1);
+    expect(deps.onConnected).toHaveBeenCalledTimes(1);
     await lifecycle.stop();
   });
 

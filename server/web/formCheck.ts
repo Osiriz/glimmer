@@ -1,6 +1,7 @@
 /**
- * What the check of a form answers, and the parts several forms share. Pure, so that it is tested without a DOM. The
- * rules are the exe's (`src/`), so a form refuses what the exe refuses; the server checks everything again.
+ * What the check of a form answers, the parts several forms share, and the order in which a checked form is sent. No
+ * DOM, and the calls come in as an argument, so that it is tested without a browser. The rules are the exe's (`src/`),
+ * so a form refuses what the exe refuses; the server checks everything again.
  */
 
 import type { MessageKey } from "../../src/shared/i18n/messages";
@@ -20,7 +21,7 @@ export type FormCheck =
       readonly ok: true;
       /** The settings to send: the form's own and nothing else. */
       readonly patch: Readonly<Partial<AppSettings>>;
-      /** The secrets to store first, in order. */
+      /** The secrets to store, in order; `sendForm` sends them after the settings. */
       readonly secrets: readonly SecretCall[];
     }
   | {
@@ -33,7 +34,7 @@ export type FormCheck =
  * The outcome for a form whose fields were checked.
  * @param problems the text per field, null for a field that is fine
  * @param patch the settings to send
- * @param secrets the secrets to store first
+ * @param secrets the secrets to store
  * @returns the errors when a field is wrong, else what to send
  */
 export function formCheck(
@@ -107,7 +108,7 @@ export async function sendForm(
     if (!saved.ok) return saved;
   }
   for (const { channel, args } of form.secrets) {
-    const stored = await api.call(channel, args);
+    const stored = await api.call(channel, args, form.patch);
     if (!stored.ok) return stored;
   }
   return api.saveSettings({ ...form.patch, screenMode: mode });

@@ -77,7 +77,7 @@ describe("sendForm", () => {
     const { api, order } = setup();
     expect(await sendForm(api, form, "pihole")).toEqual(saved);
     expect(order).toEqual([form.patch, "pihole:saveSecret", { ...form.patch, screenMode: "pihole" }]);
-    expect(api.call).toHaveBeenCalledWith("pihole:saveSecret", ["typed"]);
+    expect(api.call).toHaveBeenCalledWith("pihole:saveSecret", ["typed"], form.patch);
   });
 
   it("saves once without a secret", async () => {
@@ -98,5 +98,12 @@ describe("sendForm", () => {
     api.call.mockResolvedValueOnce(failed);
     expect(await sendForm(api, form, "pihole")).toEqual(failed);
     expect(api.saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers with the problem when the source could not be shown after the secret was stored", async () => {
+    const { api } = setup();
+    api.saveSettings.mockResolvedValueOnce(saved).mockResolvedValueOnce(failed);
+    expect(await sendForm(api, form, "pihole")).toEqual(failed);
+    expect(api.call).toHaveBeenCalledTimes(1);
   });
 });

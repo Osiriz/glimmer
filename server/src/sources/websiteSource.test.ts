@@ -2,13 +2,16 @@ import { crc32 } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
-import { encodePng } from "../render/pngFrame";
+import { decodePng, encodePng } from "../render/pngFrame";
 import { createWebsiteSource } from "./websiteSource";
 import type { WebsiteBrowser, WebsitePage } from "./websiteSource";
+
+vi.mock("../render/pngFrame", { spy: true });
 
 const SETTINGS: AppSettings = { ...DEFAULT_SETTINGS, websiteUrl: "https://example.com/dashboard" };
 
 beforeEach(() => {
+  vi.mocked(decodePng).mockClear();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -44,6 +47,7 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
     closed: boolean;
     shade: number;
     commented: boolean;
+    captureFails: boolean;
     blocked: boolean;
     onCrash: () => void;
     size: { width: number; height: number };
@@ -57,6 +61,7 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
         closed: false,
         shade: 10,
         commented: false,
+        captureFails: false,
         blocked: false,
         onCrash: events.onCrash,
         size,
@@ -73,6 +78,7 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
           page.scrolls.push([x, y]);
         },
         screenshot: async () => {
+          if (page.captureFails) throw new Error("no picture");
           const png = encodePng({ width: 1, height: 1, data: new Uint8Array([page.shade, 0, 0, 255]) });
           return page.commented ? withComment(png) : png;
         },
@@ -154,6 +160,30 @@ describe("createWebsiteSource", () => {
     await source.show(SETTINGS);
     await vi.advanceTimersByTimeAsync(1000);
     expect(submit).toHaveBeenCalledTimes(2);
+    await source.hide();
+  });
+
+  it("decodes an unchanged picture only once", async () => {
+    const { source } = setup();
+    await source.show(SETTINGS);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(decodePng).toHaveBeenCalledTimes(1);
+    await source.hide();
+  });
+
+  it("warns again when a capture fails after an unchanged picture in between", async () => {
+    const { source, pages, log, submit } = setup();
+    await source.show(SETTINGS);
+    await vi.advanceTimersByTimeAsync(1000);
+    pages[0]!.captureFails = true;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    pages[0]!.captureFails = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(submit).toHaveBeenCalledTimes(1);
+    pages[0]!.captureFails = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(log.warn).toHaveBeenCalledTimes(2);
     await source.hide();
   });
 
