@@ -14,7 +14,9 @@
 import { z } from "zod";
 import { DISCORD_GATEWAY_URL_PATTERN, errorKind } from "./api";
 import type { GatewayInfo } from "./api";
+import { networkCause } from "../../../core/http";
 import type { GatewaySocket } from "../../../sourcekit/host/gatewaySocket";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
 
 /** A passing problem: the gateway keeps trying. */
 export type GatewayTrouble = "network" | "server" | "rate";
@@ -32,10 +34,10 @@ export interface GatewayDeps {
   readonly onDispatch: (type: string, data: unknown) => void;
   /** A session started (true: READY, a new session; false: RESUMED, the missed events follow). */
   readonly onConnected: (fresh: boolean) => void;
-  /** The connection is lost or cannot be made right now; a retry is planned. */
-  readonly onTrouble: (kind: GatewayTrouble) => void;
+  /** The connection is lost or cannot be made right now; a retry is planned. The report is for the log (codes only). */
+  readonly onTrouble: (kind: GatewayTrouble, report: string) => void;
   /** The gateway gave up (wrong token, intents not allowed, a protocol problem). */
-  readonly onFatal: (kind: GatewayFatal) => void;
+  readonly onFatal: (kind: GatewayFatal, report: string) => void;
   /** Random number in [0, 1) for the heartbeat jitter (default Math.random). */
   readonly random?: () => number;
 }
@@ -55,6 +57,8 @@ const MAX_HEARTBEAT_MS = 600_000;
 const HELLO_TIMEOUT_MS = 30_000;
 /** Failed attempts in a row after which the session is given up: its resume address may be gone for good. */
 const MAX_RESUME_ATTEMPTS = 5;
+/** Reconnects without a session in between after which they count as trouble: one or two are everyday life. */
+const SILENT_RECONNECTS = 3;
 /** Members of a server above this size are sent online only (the highest value allowed). */
 const LARGE_THRESHOLD = 250;
 /** Close code of a deliberate reconnect that keeps the session resumable (1000/1001 end it). */
@@ -111,6 +115,8 @@ export class Gateway {
   private heartbeat: ReturnType<typeof setTimeout> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
+  /** Reconnects since the last session that no close event or failed request explains. */
+  private silent = 0;
   /** Counts stops and dropped sockets: a connection attempt started before one is abandoned. */
   private epoch = 0;
 
@@ -135,6 +141,7 @@ export class Gateway {
     if (this.running) return;
     this.running = true;
     this.attempts = 0;
+    this.silent = 0;
     this.schedule(0);
   }
 
@@ -160,6 +167,18 @@ export class Gateway {
     if (!this.running) return;
     this.dropSocket();
     this.schedule(delayMs);
+  }
+
+  /**
+   * Reconnect for a reason that belongs to the protocol. Only when that goes on without a session in between, it is
+   * trouble: otherwise the display would stay empty and nobody could tell why.
+   * @param delayMs the wait before the new connection
+   * @param cause why, for the log
+   */
+  private reconnectSilently(delayMs: number, cause: string): void {
+    this.silent += 1;
+    if (this.silent >= SILENT_RECONNECTS) this.deps.onTrouble("server", `server: ${cause}`);
+    this.reconnectSoon(delayMs);
   }
 
   /**
@@ -213,7 +232,7 @@ export class Gateway {
       if (!this.running || epoch !== this.epoch) return;
       if (info.remaining === 0) {
         // The daily identify budget is used up: wait for its reset instead of losing the token.
-        this.deps.onTrouble("rate");
+        this.deps.onTrouble("rate", "rate: no identify left");
         this.schedule(Math.max(info.resetAfterMs, RATE_LIMIT_MIN_MS));
         return;
       }
@@ -222,8 +241,8 @@ export class Gateway {
     let socket: GatewaySocket;
     try {
       socket = this.deps.createSocket(`${base.replace(/\/$/, "")}${QUERY}`);
-    } catch {
-      this.lost();
+    } catch (error) {
+      this.lost(networkCause(error) ?? "no socket");
       return;
     }
     this.socket = socket;
@@ -238,7 +257,7 @@ export class Gateway {
     // Hello replaces this timer with the heartbeat; the end of the socket clears it.
     this.heartbeat = setTimeout(() => {
       this.dropSocket();
-      this.lost();
+      this.lost("no Hello");
     }, HELLO_TIMEOUT_MS);
   }
 
@@ -248,17 +267,18 @@ export class Gateway {
    */
   private restFailed(error: unknown): void {
     const kind = errorKind(error);
+    const report = failureReport(error);
     if (kind === "auth") {
       this.running = false;
-      this.deps.onFatal("auth");
+      this.deps.onFatal("auth", report);
       return;
     }
     if (kind === "rate") {
-      this.deps.onTrouble("rate");
+      this.deps.onTrouble("rate", report);
       this.schedule(Math.max(this.backoff(), RATE_LIMIT_MIN_MS));
       return;
     }
-    this.deps.onTrouble(kind === "network" ? "network" : "server");
+    this.deps.onTrouble(kind === "network" ? "network" : "server", report);
     this.schedule(this.backoff());
   }
 
@@ -288,12 +308,15 @@ export class Gateway {
         break;
       case 7:
         // Reconnect: resume on a new socket.
-        this.reconnectSoon(0);
+        this.reconnectSilently(0, "reconnect asked for");
         break;
       case 9:
         // Invalid Session: resumable only when d is true; wait 1–5 s either way.
         if (payload.d !== true) this.forgetSession();
-        this.reconnectSoon(INVALID_SESSION_MIN_MS + Math.floor(this.random() * INVALID_SESSION_SPAN_MS));
+        this.reconnectSilently(
+          INVALID_SESSION_MIN_MS + Math.floor(this.random() * INVALID_SESSION_SPAN_MS),
+          "invalid session",
+        );
         break;
       case 0:
         this.dispatch(payload.t ?? "", payload.d);
@@ -310,7 +333,7 @@ export class Gateway {
   private hello(data: unknown): void {
     const parsed = HelloSchema.safeParse(data);
     if (!parsed.success) {
-      this.reconnectSoon(this.backoff());
+      this.reconnectSilently(this.backoff(), "unreadable Hello");
       return;
     }
     const interval = parsed.data.heartbeat_interval;
@@ -318,7 +341,7 @@ export class Gateway {
       this.heartbeat = setTimeout(() => {
         if (!this.acked) {
           // No ACK for the last heartbeat: the connection is a zombie. Resume on a new one.
-          this.reconnectSoon(0);
+          this.reconnectSilently(0, "no heartbeat answer");
           return;
         }
         this.sendHeartbeat();
@@ -356,10 +379,12 @@ export class Gateway {
       }
       this.ready = true;
       this.attempts = 0;
+      this.silent = 0;
       this.deps.onConnected(true);
     } else if (type === "RESUMED") {
       this.ready = true;
       this.attempts = 0;
+      this.silent = 0;
       this.deps.onConnected(false);
     }
     this.deps.onDispatch(type, data);
@@ -377,17 +402,20 @@ export class Gateway {
     if (fatal) {
       this.running = false;
       this.forgetSession();
-      this.deps.onFatal(fatal);
+      this.deps.onFatal(fatal, `${fatal} close ${code}`);
       return;
     }
     if (NEW_SESSION_CLOSE_CODES.has(code)) this.forgetSession();
-    this.lost();
+    this.lost(`close ${code}`);
   }
 
-  /** The connection is gone: report it and try again after the backoff (resuming when possible). */
-  private lost(): void {
+  /**
+   * The connection is gone: report it and try again after the backoff (resuming when possible).
+   * @param cause why, as a code for the log
+   */
+  private lost(cause: string): void {
     if (this.attempts >= MAX_RESUME_ATTEMPTS) this.forgetSession();
-    this.deps.onTrouble("network");
+    this.deps.onTrouble("network", `network ${cause}`);
     this.schedule(this.backoff());
   }
 

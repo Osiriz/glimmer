@@ -42,7 +42,7 @@ function setup(initial: Record<string, Answer>) {
   const answers = new Map(Object.entries(initial));
   const cards: RssCard[] = [];
   const warnings: string[] = [];
-  const infos: string[] = [];
+  const notices: string[] = [];
   const requested: string[] = [];
   const hold = { promise: null as Promise<void> | null };
   const fetchFn: FetchLike = async (url) => {
@@ -52,7 +52,8 @@ function setup(initial: Record<string, Answer>) {
     return result instanceof Error ? Promise.reject(result) : result;
   };
   const log = {
-    info: vi.fn((message: string) => void infos.push(message)),
+    info: vi.fn(),
+    notice: vi.fn((message: string) => void notices.push(message)),
     warn: (message: string) => void warnings.push(message),
   };
   const service = new RssService({
@@ -64,7 +65,7 @@ function setup(initial: Record<string, Answer>) {
     service,
     cards,
     warnings,
-    infos,
+    notices,
     log,
     hold,
     requested,
@@ -280,7 +281,7 @@ describe("RssService failures", () => {
     s.answer(A, ok("Feed A", ["a1"]));
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     expect(s.cards.at(-1)?.body).toMatchObject({ stale: false });
-    expect(s.infos).toHaveLength(1);
+    expect(s.notices).toHaveLength(1);
     s.service.stop();
   });
 
@@ -291,7 +292,7 @@ describe("RssService failures", () => {
     s.answer(A, down);
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     s.answer(A, ok("Feed A", ["a1"]));
-    s.log.info.mockImplementation(() => {
+    s.log.notice.mockImplementation(() => {
       throw new Error("log broke");
     });
     await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
@@ -496,7 +497,7 @@ describe("RssService: lifecycle details", () => {
         return new Promise<FetchResponse>(() => undefined);
       },
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start([A], RSS_DEFAULT_STYLE, 30);
     await settle();
@@ -581,12 +582,12 @@ describe("RssService: logs and messages", () => {
     s.service.stop();
   });
 
-  it("logs a failure without an HTTP status by its kind only", async () => {
+  it("logs a failure without an HTTP status by its kind and cause", async () => {
     const s = setup({ [A]: ok("Feed A", ["a1"]), [B]: down });
     s.service.start([A, B], RSS_DEFAULT_STYLE, 30);
     await settle();
     expect(s.warnings).toHaveLength(1);
-    expect(parenthesized(s.warnings[0])).toBe("network");
+    expect(parenthesized(s.warnings[0])).toBe("network Error");
     s.service.stop();
   });
 
@@ -596,8 +597,22 @@ describe("RssService: logs and messages", () => {
     await settle();
     s.answer(B, ok("Feed B", ["b1"]));
     await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
-    expect(s.infos).toHaveLength(1);
-    expect(digitGroups(s.infos[0] ?? "")).toEqual(["2"]);
+    expect(s.notices).toHaveLength(1);
+    expect(digitGroups(s.notices[0] ?? "")[0]).toBe("2");
+    s.service.stop();
+  });
+
+  it("reports a failing feed once over several starts, and anew when it moves in the list", async () => {
+    const s = setup({ [A]: ok("Feed A", ["a1"]), [B]: down });
+    s.service.start([A, B], RSS_DEFAULT_STYLE, 30);
+    await settle();
+    s.service.start([A, B], RSS_DEFAULT_STYLE, 30);
+    await settle();
+    expect(s.warnings).toHaveLength(1);
+    s.service.start([B, A], RSS_DEFAULT_STYLE, 30);
+    await settle();
+    expect(s.warnings).toHaveLength(2);
+    expect(digitGroups(s.warnings[1] ?? "")[0]).toBe("1");
     s.service.stop();
   });
 
@@ -614,14 +629,21 @@ describe("RssService: logs and messages", () => {
     s.service.start([A], RSS_DEFAULT_STYLE, 30);
     await settle();
     expect(reason(s.cards[0])).toBe("offline");
-    s.answer(A, ok("Feed A", ["a1"]));
-    s.log.info.mockImplementation(() => {
-      throw new Error(`cannot log ${A}`);
+    s.answer(A, () => {
+      const answer = reply(200, "");
+      // A bug while the answer is handled, not a failed request.
+      Object.defineProperty(answer, "status", {
+        get: () => {
+          throw new Error(`cannot read ${A}`);
+        },
+      });
+      return answer;
     });
     await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
     expect(reason(s.cards.at(-1))).toBe("internal");
     // Only the name: the text of such an error could hold the address of the feed.
-    expect(s.warnings.at(-1)).toBe("RSS: feed 1 failed (internal: Error).");
+    expect(s.warnings.at(-1)).toMatch(/\(internal\b[^)]*Error\)/);
+    expect(s.warnings.join()).not.toContain("a.example");
     s.service.stop();
   });
 });

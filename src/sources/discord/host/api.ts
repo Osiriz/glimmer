@@ -5,15 +5,17 @@
  * channel lists of the form, and the newest message of a channel when the card starts.
  *
  * The network function is injected so the client is unit-tested without a network. The token
- * travels in a header, so every failure is reported as a DiscordApiError carrying only a kind
- * and an HTTP status — never a header, a URL or a body.
+ * travels in a header, so every failure is reported as a DiscordApiError carrying only a kind,
+ * an HTTP status and a cause code — never a header, a URL or a body.
  */
 
 import { z } from "zod";
 import type { DiscordList, DiscordListReason, DiscordOption } from "../model";
 import { clip, DISCORD_ID_PATTERN, DISCORD_MAX_LIST, DISCORD_MAX_NAME_LENGTH } from "../model";
-import { BodyTooLargeError, discardBody, readJsonBody } from "../../../core/http";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
+import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 import { CHANNEL_TYPE, lenientArray, WireChannelSchema, WireMessageSchema } from "./wire";
 import type { WireMessage } from "./wire";
 
@@ -23,19 +25,15 @@ export type { FetchLike, FetchResponse };
 export type DiscordErrorKind = "auth" | "forbidden" | "not-found" | "rate" | "network" | "server" | "shape";
 
 /** A failed Discord call; never contains the token. */
-export class DiscordApiError extends Error {
-  readonly kind: DiscordErrorKind;
-  readonly status: number;
-
+export class DiscordApiError extends SourceApiError<DiscordErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: DiscordErrorKind, status: number) {
-    super(`Discord request failed (${kind}${status ? ` ${status}` : ""})`);
+  constructor(kind: DiscordErrorKind, status: number, causeCode: string | null = null) {
+    super("Discord request", kind, status, causeCode);
     this.name = "DiscordApiError";
-    this.kind = kind;
-    this.status = status;
   }
 }
 
@@ -105,11 +103,10 @@ export class DiscordApi {
    * One GET request that must succeed with a valid body.
    * @param path the path below the API base
    * @param schema validates (and narrows) the body
-   * @param schema.parse the schema's parse function
    * @returns the parsed body
    * @throws DiscordApiError by HTTP status, "network" without a response, "shape" for unexpected bodies
    */
-  private async get<T>(path: string, schema: { parse(value: unknown): T }): Promise<T> {
+  private async get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
     let response: FetchResponse;
     try {
       response = await this.fetchFn(`${API_BASE}${path}`, {
@@ -118,8 +115,8 @@ export class DiscordApi {
         redirect: "error",
         signal: AbortSignal.any([this.outerSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
       });
-    } catch {
-      throw new DiscordApiError("network", 0);
+    } catch (error) {
+      throw new DiscordApiError("network", 0, networkCause(error));
     }
     const status = response.status;
     if (status < 200 || status >= 300) await discardBody(response);
@@ -134,16 +131,11 @@ export class DiscordApi {
     try {
       body = await readJsonBody(response, MAX_BODY_BYTES);
     } catch (error) {
-      throw new DiscordApiError(
-        error instanceof SyntaxError || error instanceof BodyTooLargeError ? "shape" : "network",
-        status,
-      );
+      throw new DiscordApiError(bodyErrorKind(error), status, networkCause(error));
     }
-    try {
-      return schema.parse(body);
-    } catch {
-      throw new DiscordApiError("shape", status);
-    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) throw new DiscordApiError("shape", status, shapeCause(parsed.error));
+    return parsed.data;
   }
 
   /**
@@ -194,12 +186,12 @@ export class DiscordApi {
 }
 
 /**
- * The kind of a failure (anything that is not a DiscordApiError counts as an unexpected answer).
+ * The kind of a failure.
  * @param error what a request threw
- * @returns the failure kind
+ * @returns the failure kind; "internal" for anything that is not a DiscordApiError (a bug)
  */
-export function errorKind(error: unknown): DiscordErrorKind {
-  return error instanceof DiscordApiError ? error.kind : "shape";
+export function errorKind(error: unknown): DiscordErrorKind | "internal" {
+  return error instanceof DiscordApiError ? error.kind : "internal";
 }
 
 /**
@@ -226,12 +218,17 @@ export function listReason(error: unknown): DiscordListReason {
 /**
  * Run a list request for the form and turn its outcome into the IPC answer.
  * @param request the request (servers or channels)
+ * @param onFailure told why it failed, for the log
  * @returns the entries, or the reason they could not be read
  */
-export async function readList(request: () => Promise<DiscordOption[]>): Promise<DiscordList> {
+export async function readList(
+  request: () => Promise<DiscordOption[]>,
+  onFailure: (report: string) => void,
+): Promise<DiscordList> {
   try {
     return { ok: true, items: await request() };
   } catch (error) {
+    onFailure(failureReport(error));
     return { ok: false, reason: listReason(error) };
   }
 }

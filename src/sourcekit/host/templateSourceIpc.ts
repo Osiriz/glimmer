@@ -14,8 +14,10 @@ import { parseIpcArgs, tryParseIpcArgs } from "../../shared/ipc";
 import type { IpcArgs, IpcChannel, SourceChannel, WebsiteCaptureResult } from "../../shared/ipc";
 import type { TemplateMode } from "../../sources/names";
 import type { IpcSenderEvent, IsMainRenderer } from "../../core/ipcAuth";
-import { isTrustedRendererFrame } from "../../core/security";
+import { errorCode, isTrustedRendererFrame } from "../../core/security";
+import { t } from "../../shared/i18n/translate";
 import { StartGuard, START_ABORTED } from "./startGuard";
+import type { SourceLog } from "./polling/outageLog";
 
 /** Channel prefix of a source (`steam:stop`, `steam:rendered`, ...). */
 export type SourcePrefix = TemplateMode;
@@ -37,7 +39,8 @@ export interface SourceHost {
   isTemplateContents(sender: unknown): boolean;
   open(): Promise<void>;
   close(): void;
-  sendCard(card: unknown): void;
+  /** Show a card; false when it was rejected (it does not match the schema of the source). */
+  sendCard(card: unknown): boolean | void;
   capture(): Promise<WebsiteCaptureResult | null>;
 }
 
@@ -52,7 +55,7 @@ export interface TemplateSourceOptions<W extends SourceWindow = SourceWindow> {
   readonly host: SourceHost;
   /** Absolute path of the template's index.html (sender check of the page). */
   readonly templateIndex: string;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
 }
 
 /** What the shared IPC needs from a source's polling service. */
@@ -159,29 +162,56 @@ export class TemplateSourceIpc {
     this.handle(`${prefix}:status`, () => store.status());
     this.handle(`${prefix}:saveSecret`, async (...parts: string[]) => {
       secret.beforeSave?.();
-      // A login has two parts (user name and password), every other secret one.
-      await store.save(parts.join(":"));
-      await binding?.reset();
+      try {
+        // A login has two parts (user name and password), every other secret one.
+        await store.save(parts.join(":"));
+        await binding?.reset();
+      } catch (error) {
+        throw this.secretFailure(error, `${name} could not be saved`, "error.secretNotSaved");
+      }
       secret.afterSave?.();
       this.options.log.info(`${name} saved.`);
     });
     this.handle(`${prefix}:clearSecret`, async () => {
       secret.beforeClear?.();
-      await store.clear();
-      await binding?.reset();
+      try {
+        await store.clear();
+        await binding?.reset();
+      } catch (error) {
+        throw this.secretFailure(error, `${name} could not be deleted`, "error.secretNotDeleted");
+      }
       this.options.log.info(`${name} deleted.`);
     });
   }
 
   /**
+   * Log that a secret could not be saved or deleted, and word it for the user. The message of a file error quotes the
+   * path, so the log and the user get its code; an error without a code (an invalid secret, no encryption) has a
+   * translated message already.
+   * @param error what the store threw
+   * @param what what failed, for the log
+   * @param key the text for the user
+   * @returns the error to throw
+   */
+  private secretFailure(
+    error: unknown,
+    what: string,
+    key: "error.secretNotSaved" | "error.secretNotDeleted",
+  ): unknown {
+    const code = errorCode(error);
+    this.options.log.warn(`${what} (${code}).`);
+    return code === "unknown" ? error : new Error(t(key, { code }), { cause: error });
+  }
+
+  /**
    * Show a card on the template and tell the main window whether it carries real data.
-   * The badge next to Sync shows that flag.
+   * The badge next to Sync shows that flag; a card the page rejected is not connected.
    * @param card the card of the source's service
    * @param connected true when the card shows fresh, real data (not a message or stale data)
    */
   publishCard(card: unknown, connected: boolean): void {
-    this.options.host.sendCard(card);
-    this.sendToWindow(`${this.prefix}:connected`, connected);
+    const shown = this.options.host.sendCard(card) !== false;
+    this.sendToWindow(`${this.prefix}:connected`, connected && shown);
   }
 
   /**
@@ -202,7 +232,8 @@ export class TemplateSourceIpc {
       // A stop meanwhile destroyed the window and with it the load (ERR_ABORTED, with the file path): that is
       // the abort, not a failure to show the user.
       if (ticket.aborted()) throw new Error(START_ABORTED, { cause: error });
-      throw error;
+      // The message of a failed load quotes the path of the page.
+      throw new Error(t("error.cardPage", { code: errorCode(error) }), { cause: error });
     }
     if (ticket.aborted()) {
       // A stop arrived while the view was loading: do not leave it open.

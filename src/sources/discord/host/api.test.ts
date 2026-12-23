@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DISCORD_MAX_LIST } from "../model";
 import { digitGroups, unreadBody } from "../../../testUtils";
 import { DiscordApi, DiscordApiError, errorKind, listReason, readList } from "./api";
@@ -205,10 +205,10 @@ describe("DiscordApi failures", () => {
 });
 
 describe("errorKind", () => {
-  it("keeps the kind of a Discord error and treats anything else as an unexpected answer", () => {
+  it("keeps the kind of a Discord error and calls anything else internal", () => {
     expect(errorKind(new DiscordApiError("rate", 429))).toBe("rate");
-    expect(errorKind(new Error("boom"))).toBe("shape");
-    expect(errorKind("boom")).toBe("shape");
+    expect(errorKind(new Error("boom"))).toBe("internal");
+    expect(errorKind("boom")).toBe("internal");
   });
 });
 
@@ -225,14 +225,17 @@ describe("listReason and readList", () => {
   });
 
   it("answers with the items or the reason", async () => {
-    expect(await readList(() => Promise.resolve([{ id: GUILD, name: "a" }]))).toEqual({
+    const onFailure = vi.fn();
+    expect(await readList(() => Promise.resolve([{ id: GUILD, name: "a" }]), onFailure)).toEqual({
       ok: true,
       items: [{ id: GUILD, name: "a" }],
     });
-    expect(await readList(() => Promise.reject(new DiscordApiError("rate", 429)))).toEqual({
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(await readList(() => Promise.reject(new DiscordApiError("rate", 429)), onFailure)).toEqual({
       ok: false,
       reason: "rate-limited",
     });
+    expect(onFailure.mock.calls).toEqual([["rate 429"]]);
   });
 });
 

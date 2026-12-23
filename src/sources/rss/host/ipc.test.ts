@@ -60,7 +60,7 @@ vi.mock("./api", () => ({ checkFeed: api.checkFeed }));
 
 import { registerRssIpc } from "./ipc";
 
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const isMainRenderer = vi.fn(() => true);
 const options = { host: {}, log, isMainRenderer, getMainWindow: () => null };
 let handle: unknown;
@@ -129,7 +129,23 @@ describe("rss:check", () => {
       title: "News",
       entries: 3,
     });
-    expect(api.checkFeed).toHaveBeenCalledWith(expect.any(Function), "https://a.example/feed");
+    expect(api.checkFeed).toHaveBeenCalledWith(
+      expect.any(Function),
+      "https://a.example/feed",
+      expect.any(Function),
+    );
+  });
+
+  it("logs why a check failed, without the address", async () => {
+    api.checkFeed.mockImplementation(async (_fetch, _text, onFailure: (report: string) => void) => {
+      onFailure("network ENOTFOUND");
+      return { ok: false, reason: "unreachable" };
+    });
+    await call("rss:check", "https://a.example/feed");
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    const line = String(options.log.warn.mock.calls[0]?.[0]);
+    expect(line).toContain("(network ENOTFOUND)");
+    expect(line).not.toContain("a.example");
   });
 });
 

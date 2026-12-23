@@ -30,7 +30,7 @@ export function registerUnraidIpc(
   env: SourceEnvironment,
 ): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "unraid");
-  const keyStore = openKeyStore(env, unraidSource.secret);
+  const keyStore = openKeyStore(env, unraidSource.secret, options.log);
   const binding = openOriginBinding(env, unraidSource.secret.address);
   const service = new UnraidService({
     loadKey: () => keyStore.load(),
@@ -44,7 +44,11 @@ export function registerUnraidIpc(
     store: keyStore,
     binding,
     name: "Unraid: API key",
-    beforeClear: () => shared.halt(service),
+    afterSave: () => service.secretChanged(),
+    beforeClear: () => {
+      shared.halt(service);
+      service.secretChanged();
+    },
   });
 
   shared.handle("unraid:start", async (url) => {

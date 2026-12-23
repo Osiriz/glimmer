@@ -8,6 +8,8 @@
  */
 
 import type { KeyFileSystem } from "../../core/keyStore";
+import { errorCode } from "../../core/security";
+import { t } from "../../shared/i18n/translate";
 
 /** Remembers which address a secret was typed for. */
 export class OriginBinding {
@@ -31,15 +33,28 @@ export class OriginBinding {
    * @throws Error when the file cannot be read or written: an unknown address is no permission
    */
   async allows(origin: string): Promise<boolean> {
-    let bound: string;
     try {
-      bound = (await this.fs.readFile(this.file)).toString("utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw error;
+      const bound = await this.read();
+      if (bound !== null) return bound === origin;
       await this.fs.writeFile(this.file, Buffer.from(origin, "utf8"));
       return true;
+    } catch (error) {
+      // The message of a file error quotes the path; the user gets the code only.
+      throw new Error(t("error.addressFile", { code: errorCode(error) }), { cause: error });
     }
-    return bound === origin;
+  }
+
+  /**
+   * Read the remembered address.
+   * @returns the address, null when there is none yet
+   */
+  private async read(): Promise<string | null> {
+    try {
+      return (await this.fs.readFile(this.file)).toString("utf8");
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    }
   }
 
   /** Forget the address: the secret was typed again or deleted. */

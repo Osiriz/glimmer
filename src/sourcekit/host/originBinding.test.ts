@@ -52,8 +52,18 @@ describe("OriginBinding", () => {
 
   it("gives no permission when the file cannot be read, and overwrites nothing", async () => {
     const { binding, fs } = setup();
-    fs.readFile.mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EBUSY" }));
-    await expect(binding.allows(HOME)).rejects.toThrow("locked");
+    fs.readFile.mockRejectedValueOnce(Object.assign(new Error(`locked ${FILE}`), { code: "EBUSY" }));
+    const failure = binding.allows(HOME);
+    await expect(failure).rejects.toThrow("EBUSY");
+    await expect(failure).rejects.not.toThrow(FILE);
     expect(fs.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("gives no permission when the address cannot be remembered, and names the code without the path", async () => {
+    const { binding, fs } = setup();
+    fs.writeFile.mockRejectedValueOnce(Object.assign(new Error(`full ${FILE}`), { code: "ENOSPC" }));
+    const failure = binding.allows(HOME);
+    await expect(failure).rejects.toThrow("ENOSPC");
+    await expect(failure).rejects.not.toThrow(FILE);
   });
 });

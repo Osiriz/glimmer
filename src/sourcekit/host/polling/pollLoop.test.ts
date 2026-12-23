@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backoffDelay, PollLoop } from "./pollLoop";
+import { backoffDelay, BROKEN_CYCLE_RETRY_MS, PollLoop } from "./pollLoop";
 import type { PollLoopOptions } from "./pollLoop";
 import { SourceApiError } from "./sourceApiError";
 
@@ -132,12 +132,12 @@ describe("PollLoop timing", () => {
 });
 
 describe("PollLoop failures", () => {
-  it("reports a kind once and counts it separately from the total", () => {
+  it("counts a kind separately from the total", () => {
     const { loop } = setup();
     const server = new SourceApiError("Test request", "server", 503);
     expect(loop.noteFailure(server)).toEqual({ kind: "server", report: "server 503" });
     loop.countFailure();
-    expect(loop.noteFailure(server)).toEqual({ kind: "server", report: null });
+    expect(loop.noteFailure(server)).toEqual({ kind: "server", report: "server 503" });
     loop.countFailure();
     expect(loop).toMatchObject({ failures: 2, kindFailures: 2 });
 
@@ -168,7 +168,61 @@ describe("PollLoop failures", () => {
     });
   });
 
+  it("adds the cause code of the request", () => {
+    const refused = new SourceApiError("Test request", "network", 0, "ECONNREFUSED");
+    expect(setup().loop.noteFailure(refused).report).toBe("network ECONNREFUSED");
+  });
+
   it("names only the type of a thrown value that is no error", () => {
     expect(setup().loop.noteFailure("https://example.com").report).toBe("internal: string");
+  });
+});
+
+describe("PollLoop with a cycle that throws", () => {
+  const rejections: unknown[] = [];
+  const keep = (reason: unknown) => void rejections.push(reason);
+  beforeEach(() => {
+    rejections.length = 0;
+    process.on("unhandledRejection", keep);
+  });
+  afterEach(() => {
+    process.off("unhandledRejection", keep);
+  });
+
+  it("tries again later and passes the error on", async () => {
+    const bug = new Error("bug");
+    const cycle = vi.fn(() => Promise.reject(bug));
+    const { loop } = setup({ cycle });
+    loop.schedule(0);
+    await vi.advanceTimersByTimeAsync(0);
+    await new Promise((resolve) => process.nextTick(resolve));
+    await vi.advanceTimersByTimeAsync(BROKEN_CYCLE_RETRY_MS - 1);
+    expect(cycle).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cycle).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(rejections).toEqual([bug, bug]));
+  });
+
+  it("plans nothing when it was stopped meanwhile, and keeps a plan there is", async () => {
+    const stopping = vi.fn(() => {
+      stopped.loop.stop();
+      return Promise.reject(new Error("bug"));
+    });
+    const stopped = setup({ cycle: stopping });
+    stopped.loop.schedule(0);
+    const planning = vi.fn(() => {
+      planned.loop.schedule(100);
+      return Promise.reject(new Error("bug"));
+    });
+    const planned = setup({ cycle: planning });
+    planned.loop.schedule(0);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(planning).toHaveBeenCalledTimes(2);
+    planned.loop.stop();
+    await vi.advanceTimersByTimeAsync(2 * BROKEN_CYCLE_RETRY_MS);
+    expect(stopping).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(rejections).toHaveLength(3));
   });
 });

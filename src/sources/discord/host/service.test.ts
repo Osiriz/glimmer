@@ -142,7 +142,7 @@ function setup(options: { defaultRandom?: boolean } = {}) {
   let tokenReads = 0;
   const cards: DiscordCard[] = [];
   const sockets: FakeSocket[] = [];
-  const log = { info: vi.fn(), warn: vi.fn() };
+  const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
   const fetchFn: FetchLike = async (href, init) => {
     const url = new URL(href);
     calls.push(url);
@@ -1013,5 +1013,32 @@ describe("DiscordService after the system clock was set back", () => {
     socket.dispatch("PRESENCE_UPDATE", { guild_id: GUILD, user: { id: uid(4) }, status: "online" });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(memberRequests()).toHaveLength(2);
+  });
+});
+
+describe("DiscordService: what the log tells", () => {
+  it("reports a message that cannot be read once, and that it can be read again", async () => {
+    const world = setup();
+    world.world.messages = () => json(500, {});
+    await live(world);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(world.count("/messages")).toBeGreaterThan(2);
+    expect(world.log.warn).toHaveBeenCalledTimes(1);
+    expect(String(world.log.warn.mock.calls[0]?.[0])).toContain("(server 500)");
+    world.world.messages = () => json(200, [latest]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(world.log.notice).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("DiscordService with a channel without messages", () => {
+  it("shows the server without a message, asks once and logs nothing", async () => {
+    const world = setup();
+    world.world.messages = () => json(200, []);
+    await live(world);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(world.server().channel?.message).toBeNull();
+    expect(world.count("/messages")).toBe(1);
+    expect(world.log.warn).not.toHaveBeenCalled();
   });
 });

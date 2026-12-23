@@ -5,7 +5,7 @@
  *
  * The key travels as a query parameter (that is how the API works), so request
  * URLs must never reach a log or an error message: every failure is reported
- * as a SteamApiError carrying only a kind and an HTTP status.
+ * as a SteamApiError carrying only a kind, an HTTP status and a cause code.
  */
 
 import {
@@ -16,7 +16,8 @@ import {
   SUMMARY_BATCH_SIZE,
 } from "../model";
 import type { BadgesResponse, Game, PlayerSummary } from "../model";
-import { discardBody, readJsonBody } from "../../../core/http";
+import type { z } from "zod";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
@@ -30,9 +31,10 @@ export class SteamApiError extends SourceApiError<SteamErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: SteamErrorKind, status: number) {
-    super("Steam request", kind, status);
+  constructor(kind: SteamErrorKind, status: number, causeCode: string | null = null) {
+    super("Steam request", kind, status, causeCode);
     this.name = "SteamApiError";
   }
 }
@@ -83,8 +85,8 @@ export class SteamApi {
         redirect: "error",
         signal: AbortSignal.any([this.outerSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
       });
-    } catch {
-      throw new SteamApiError("network", 0);
+    } catch (error) {
+      throw new SteamApiError("network", 0, networkCause(error));
     }
     // 429 and 5xx are decided by the status alone; other answers are read (an error body can still hold JSON).
     if (response.status === 429 || response.status >= 500) await discardBody(response);
@@ -93,7 +95,11 @@ export class SteamApi {
     let body: unknown = null;
     try {
       body = await readJsonBody(response, MAX_BODY_BYTES);
-    } catch {
+    } catch (error) {
+      // The connection broke or timed out while the answer was read.
+      if (bodyErrorKind(error) === "network") {
+        throw new SteamApiError("network", response.status, networkCause(error));
+      }
       // Not JSON (e.g. an HTML 403 page) or oversized: the status decides.
     }
     return { status: response.status, body };
@@ -104,23 +110,16 @@ export class SteamApi {
    * @param path interface/method/version path
    * @param params the query parameters
    * @param schema validates (and narrows) the body
-   * @param schema.parse the schema's parse function
    * @returns the parsed body
    * @throws SteamApiError "auth" for 401/403, "server" for other failures, "shape" for unexpected bodies
    */
-  private async get<T>(
-    path: string,
-    params: Record<string, string>,
-    schema: { parse(value: unknown): T },
-  ): Promise<T> {
+  private async get<T>(path: string, params: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
     const { status, body } = await this.request(path, params);
     if (status === 401 || status === 403) throw new SteamApiError("auth", status);
     if (status < 200 || status >= 300) throw new SteamApiError("server", status);
-    try {
-      return schema.parse(body);
-    } catch {
-      throw new SteamApiError("shape", status);
-    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) throw new SteamApiError("shape", status, shapeCause(parsed.error));
+    return parsed.data;
   }
 
   /**
@@ -195,10 +194,8 @@ export class SteamApi {
     // a null friend list can be cached.
     if (status === 401 || status === 403) return null;
     if (status < 200 || status >= 300) throw new SteamApiError("server", status);
-    try {
-      return FriendListResponseSchema.parse(body).friendslist.friends.map((f) => f.steamid);
-    } catch {
-      throw new SteamApiError("shape", status);
-    }
+    const parsed = FriendListResponseSchema.safeParse(body);
+    if (!parsed.success) throw new SteamApiError("shape", status, shapeCause(parsed.error));
+    return parsed.data.friendslist.friends.map((f) => f.steamid);
   }
 }

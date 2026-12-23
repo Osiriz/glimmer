@@ -50,7 +50,7 @@ function setup(prefix: SourcePrefix, options: { mainRenderer?: boolean; windowDe
     isTemplateContents: vi.fn((sender: unknown) => sender === templateSender),
     open: vi.fn(() => Promise.resolve()),
     close: vi.fn(),
-    sendCard: vi.fn(),
+    sendCard: vi.fn((_card: unknown): boolean | void => undefined),
     capture: vi.fn(() => Promise.resolve(null)),
   } satisfies SourceHost;
   const state = { mainRenderer: options.mainRenderer ?? true, window: window as SourceWindow | null };
@@ -60,7 +60,7 @@ function setup(prefix: SourcePrefix, options: { mainRenderer?: boolean; windowDe
       getMainWindow: () => state.window,
       host,
       templateIndex: TEMPLATE_INDEX,
-      log: { info: vi.fn(), warn: vi.fn() },
+      log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn() },
     },
     ipc,
     prefix,
@@ -170,6 +170,14 @@ describe.each(PREFIXES)("TemplateSourceIpc (%s)", (prefix) => {
       ]);
     });
 
+    it("does not call a card connected that the page rejected", () => {
+      const t = setup(prefix);
+      t.host.sendCard.mockReturnValueOnce(false).mockReturnValueOnce(true);
+      t.shared.publishCard({}, true);
+      t.shared.publishCard({}, true);
+      expect(t.sent.map((message) => message.args)).toEqual([[false], [true]]);
+    });
+
     it("still shows the card when the window is gone", () => {
       const t = setup(prefix, { windowDestroyed: true });
       t.shared.publishCard({}, true);
@@ -238,7 +246,7 @@ describe("TemplateSourceIpc on one shared registrar", () => {
             capture: vi.fn(),
           } as unknown as SourceHost,
           templateIndex: TEMPLATE_INDEX,
-          log: { info: vi.fn(), warn: vi.fn() },
+          log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn() },
         },
         ipc,
         prefix,
@@ -296,10 +304,15 @@ describe("TemplateSourceIpc.start", () => {
     await expect(started).rejects.toThrow(START_ABORTED);
   });
 
-  it("passes a load error through when no stop came", async () => {
+  it("names the code of a load error when no stop came, without the path in its message", async () => {
     const t = setup("steam");
-    t.host.open.mockImplementationOnce(() => Promise.reject(new Error("load failed")));
-    await expect(t.shared.start(null, vi.fn())).rejects.toThrow("load failed");
+    const error = Object.assign(new Error("loading 'file:///C:/Users/someone/index.html'"), {
+      code: "ERR_FILE_NOT_FOUND",
+    });
+    t.host.open.mockImplementationOnce(() => Promise.reject(error));
+    const started = t.shared.start(null, vi.fn());
+    await expect(started).rejects.toThrow("ERR_FILE_NOT_FOUND");
+    await expect(started).rejects.not.toThrow("someone");
   });
 
   it("closes the view again when a stop arrives while it loads", async () => {
@@ -434,6 +447,39 @@ describe("handleSecret", () => {
     await t.call("lhm:saveSecret", t.mainEvent, ...LOGIN);
     await t.call("lhm:clearSecret", t.mainEvent);
     expect(t.steps).toEqual(["save", "clear"]);
+  });
+
+  it("logs a secret that cannot be stored or deleted by its code, and shows no path", async () => {
+    const t = withSecret(true);
+    const denied = Object.assign(new Error("denied, open 'C:/Users/someone/key.bin'"), { code: "EPERM" });
+    t.store.save.mockRejectedValueOnce(denied);
+    t.store.clear.mockRejectedValueOnce(denied);
+    const failures = [
+      Promise.resolve(t.call("lhm:saveSecret", t.mainEvent, ...LOGIN)),
+      Promise.resolve(t.call("lhm:clearSecret", t.mainEvent)),
+    ];
+    for (const failure of failures) {
+      await expect(failure).rejects.toThrow("EPERM");
+      await expect(failure).rejects.not.toThrow("someone");
+    }
+    const lines = vi.mocked(t.log.warn).mock.calls.map(([line]) => line);
+    expect(lines).toHaveLength(2);
+    expect(new Set(lines).size).toBe(2);
+    for (const line of lines) {
+      expect(line).toContain("(EPERM)");
+      expect(line).not.toContain("someone");
+      expect(line).not.toContain("pässword");
+    }
+    expect(t.steps).not.toContain("afterSave");
+    expect(t.log.info).not.toHaveBeenCalled();
+  });
+
+  it("keeps the wording of an error that has no code, and does not put it in the log", async () => {
+    const t = withSecret(false);
+    t.store.save.mockRejectedValueOnce(new Error("worded for the user"));
+    await expect(t.call("lhm:saveSecret", t.mainEvent, ...LOGIN)).rejects.toThrow("worded for the user");
+    expect(t.log.warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(t.log.warn).mock.calls)).not.toContain("worded");
   });
 
   it("refuses every other sender and invalid arguments", async () => {

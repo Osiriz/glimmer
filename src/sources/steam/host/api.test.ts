@@ -239,3 +239,22 @@ describe("SteamApiError", () => {
     expect(without.message).toMatch(/\(network\)$/);
   });
 });
+
+describe("SteamApi causes", () => {
+  it("reports an answer that breaks off while it is read as a network failure", async () => {
+    const broken = {
+      ...res(200, {}),
+      arrayBuffer: () => Promise.reject(new DOMException("timed out", "TimeoutError")),
+    };
+    const failure = api(() => broken).api.players(["1"]);
+    await expect(failure).rejects.toMatchObject({ kind: "network", status: 200, causeCode: "TIMEOUT" });
+  });
+
+  it("names the place where an answer has another format, without its content", async () => {
+    const failure = api(() => res(200, { response: { players: "secret" } })).api.players(["1"]);
+    await expect(failure).rejects.toMatchObject({
+      kind: "shape",
+      causeCode: "at response.players (invalid_type)",
+    });
+  });
+});

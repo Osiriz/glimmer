@@ -1,7 +1,8 @@
 /** The form of the weather with its location search. Thin DOM code: the rules are in `check.ts`. */
 
 import { t } from "../../../../src/shared/i18n/translate";
-import { type WeatherPlace, WeatherPlacesSchema } from "../../../../src/sources/weather/model";
+import { type WeatherPlace, WeatherSearchSchema } from "../../../../src/sources/weather/model";
+import { weatherSearchText } from "../../../../src/sources/weather/searchText";
 import { type Control, dropdown, textInput } from "../../ui/controls";
 import { button, el } from "../../ui/dom";
 import { failure, type FormKit, onEnter, type SourceForm, statusLine } from "../../ui/formKit";
@@ -57,9 +58,10 @@ function placeSearch(kit: FormKit): Control {
     if (text !== searching) return;
     searching = null;
     if (!answer.ok) return status.say(failure(answer.problem));
-    const places = WeatherPlacesSchema.safeParse(answer.value);
-    if (!places.success) return status.say(t("web.error.refused"));
-    found = places.data;
+    const outcome = WeatherSearchSchema.safeParse(answer.value);
+    if (!outcome.success) return status.say(t("web.error.refused"));
+    if (!outcome.data.ok) return status.say(t(weatherSearchText(outcome.data.reason)));
+    found = outcome.data.places;
     show(found, 0);
     if (found.length === 0) return status.say(t("weather.noPlaces"));
     status.say(t("weather.found", { count: found.length }));

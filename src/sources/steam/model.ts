@@ -43,7 +43,7 @@ export type PlayerSummary = z.infer<typeof PlayerSummarySchema>;
 
 /** Response of ISteamUser/GetPlayerSummaries. */
 export const PlayersResponseSchema = z.object({
-  response: z.object({ players: z.array(PlayerSummarySchema).catch([]) }),
+  response: z.object({ players: z.array(PlayerSummarySchema) }),
 });
 
 /** Response of IPlayerService/GetBadges (level + XP part only). */

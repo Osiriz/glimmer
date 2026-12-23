@@ -20,7 +20,7 @@
  *    key is re-checked slowly (30 s / 10 min) so a fixed key is picked up even
  *    without a restart, without hammering Steam.
  *
- * Logs contain error kinds and HTTP statuses only — never URLs, keys, names.
+ * Logs contain error kinds, HTTP statuses and cause codes only — never URLs, keys, names.
  */
 
 import { buildProfileCard, MAX_FRIENDS_SHOWN, pickFavorite, selectFriends } from "../model";
@@ -35,6 +35,8 @@ import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop
 import type { PollState } from "../../../sourcekit/host/polling/pollLoop";
 import { ImageCache } from "../../../sourcekit/host/imageCache";
 import { coverUrl, isAllowedImageUrl } from "./images";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 
 /** Interval of the cheap request (own + friends' states). */
 export const FAST_INTERVAL_MS = STEAM_FAST_INTERVAL_MS;
@@ -56,7 +58,7 @@ export interface SteamServiceDeps {
   readonly fetchFn: FetchLike;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: SteamCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -92,7 +94,10 @@ export class SteamService {
   private readonly deps: SteamServiceDeps;
   private readonly images: ImageCache;
   private readonly now: () => number;
+  private readonly outage: OutageLog;
   private run: Run | null = null;
+  /** The user of the last start: another one gets nothing of the one before. */
+  private steamId: string | null = null;
   private memo: Memo | null = null;
 
   /**
@@ -102,6 +107,7 @@ export class SteamService {
     this.deps = deps;
     this.images = new ImageCache(deps.fetchFn, isAllowedImageUrl);
     this.now = deps.now ?? Date.now;
+    this.outage = new OutageLog(deps.log, "Steam", this.now);
   }
 
   /**
@@ -111,7 +117,8 @@ export class SteamService {
    */
   start(steamId: string): void {
     this.stop();
-    if (this.memo?.steamId !== steamId) this.forget();
+    if (this.steamId !== steamId) this.forget();
+    this.steamId = steamId;
     const memo = this.memo;
     const run: Run = {
       steamId,
@@ -154,10 +161,16 @@ export class SteamService {
     if (!this.memo) this.images.clear();
   }
 
-  /** Drop the remembered card and the cached images (the user or the key changed). */
+  /** Drop the remembered card, the cached images and what the log said (the user or the key changed). */
   forget(): void {
+    this.outage.reset();
     this.memo = null;
     this.images.clear();
+  }
+
+  /** Start anew in the log: another key was saved, so the next failure is a new one. */
+  secretChanged(): void {
+    this.outage.reset();
   }
 
   /** Refresh shortly (after the system resumed from sleep), but never inside a running failure backoff
@@ -201,6 +214,7 @@ export class SteamService {
       if (this.run !== run) return;
       const self = players.find((p) => p.steamid === run.steamId);
       if (!self) {
+        this.outage.failed("not-found", "not-found: Steam knows no such user");
         run.card = null;
         run.output.publish(
           messageCard("not-found", "SteamID not found", "Please check the SteamID64 under Content → Steam."),
@@ -237,6 +251,7 @@ export class SteamService {
       run.card = card;
       run.output.publish(card);
       run.loop.succeeded();
+      this.outage.answered();
       run.loop.schedule(FAST_INTERVAL_MS);
     } catch (error) {
       if (this.run !== run) return;
@@ -246,7 +261,7 @@ export class SteamService {
 
   private handleFailure(run: Run, error: unknown): void {
     const { kind, report } = run.loop.noteFailure(error);
-    if (report !== null) this.deps.log.warn(`Steam: request failed (${report}).`);
+    this.outage.failed(kind, report);
 
     if (kind === "auth") {
       run.card = null;

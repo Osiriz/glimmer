@@ -17,6 +17,9 @@ export const weatherTexts = defineTexts({
     "weather.searching": "Searching…",
     "weather.noPlaces": "No locations found.",
     "weather.found": "{count} found. Pick one and click Load.",
+    "weather.unreachable": "Couldn't reach the search service. Check your connection.",
+    "weather.rateLimited": "Too many searches. Try again in a few minutes.",
+    "weather.searchFailed": "The search failed. Try again later.",
   },
   de: {
     "mode.weather": "Wetter",
@@ -32,6 +35,9 @@ export const weatherTexts = defineTexts({
     "weather.searching": "Suche läuft…",
     "weather.noPlaces": "Keine Orte gefunden.",
     "weather.found": "Treffer: {count}. Einen auswählen und auf „Laden“ klicken.",
+    "weather.unreachable": "Der Suchdienst ist nicht erreichbar. Bitte die Verbindung prüfen.",
+    "weather.rateLimited": "Zu viele Suchanfragen. Bitte in ein paar Minuten erneut versuchen.",
+    "weather.searchFailed": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen.",
   },
   fr: {
     "mode.weather": "Météo",
@@ -47,6 +53,9 @@ export const weatherTexts = defineTexts({
     "weather.searching": "Recherche en cours…",
     "weather.noPlaces": "Aucun lieu trouvé.",
     "weather.found": "Résultats\u00A0: {count}. Choisissez-en un et cliquez sur «\u00A0Charger\u00A0».",
+    "weather.unreachable": "Impossible de joindre le service de recherche. Vérifiez votre connexion.",
+    "weather.rateLimited": "Trop de recherches. Réessayez dans quelques minutes.",
+    "weather.searchFailed": "La recherche a échoué. Réessayez plus tard.",
   },
   es: {
     "mode.weather": "Clima",
@@ -62,5 +71,8 @@ export const weatherTexts = defineTexts({
     "weather.searching": "Buscando…",
     "weather.noPlaces": "No se encontró ninguna ubicación.",
     "weather.found": "Resultados: {count}. Elige uno y haz clic en «Cargar».",
+    "weather.unreachable": "No se pudo conectar con el servicio de búsqueda. Comprueba la conexión.",
+    "weather.rateLimited": "Demasiadas búsquedas. Vuelve a intentarlo en unos minutos.",
+    "weather.searchFailed": "La búsqueda falló. Vuelve a intentarlo más tarde.",
   },
 });

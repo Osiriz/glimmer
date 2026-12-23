@@ -28,6 +28,7 @@ const { handlers, listeners, env, shared, keyStore, keyStoreArgs, binding, servi
     keyStoreArgs: [] as unknown[][],
     binding: { allows: vi.fn(async (_origin: string) => true), reset: vi.fn(), file: "" },
     service: {
+      secretChanged: vi.fn(),
       options: null as Record<string, unknown> | null,
       start: vi.fn(),
       setStyle: vi.fn(),
@@ -76,6 +77,7 @@ vi.mock("../../../core/keyStore", () => ({
 vi.mock("./service", () => ({
   LhmService: class {
     start = service.start;
+    secretChanged = service.secretChanged;
     setStyle = service.setStyle;
     setLayout = service.setLayout;
     setHistory = service.setHistory;
@@ -89,7 +91,7 @@ import { LHM_LOGIN_PATTERN } from "../model";
 import * as path from "node:path";
 import { registerLhmIpc } from "./ipc";
 
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const isMainRenderer = vi.fn(() => true);
 const options = { host: {}, log, isMainRenderer, getMainWindow: () => null };
 let handle: unknown;

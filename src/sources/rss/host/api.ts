@@ -4,15 +4,16 @@
  *
  * The network function is injected so the client is unit-tested without a network. The address
  * is the user's own data (it may carry a private token), so every failure is reported as an
- * RssApiError carrying only a kind and an HTTP status — never the address or a part of the body.
+ * RssApiError carrying only a kind, an HTTP status and a cause code — never the address or a part of the body.
  */
 
 import { normalizeFeedUrl } from "../model";
 import type { RssCheck } from "../model";
-import { decodeFeedBytes, parseFeed } from "../feed";
+import { decodeFeedBytes, FeedParseError, parseFeed } from "../feed";
 import type { ParsedFeed } from "../feed";
-import { BodyTooLargeError, discardBody, readBodyBytes } from "../../../core/http";
+import { BodyTooLargeError, discardBody, networkCause, readBodyBytes } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
 /**
@@ -30,9 +31,10 @@ export class RssApiError extends SourceApiError<RssErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: RssErrorKind, status: number) {
-    super("Feed request", kind, status);
+  constructor(kind: RssErrorKind, status: number, causeCode: string | null = null) {
+    super("Feed request", kind, status, causeCode);
     this.name = "RssApiError";
   }
 }
@@ -62,8 +64,8 @@ export async function fetchFeed(fetchFn: FetchLike, url: string, signal?: AbortS
       signal: AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...(signal ? [signal] : [])]),
       headers: { "User-Agent": USER_AGENT, Accept: ACCEPT },
     });
-  } catch {
-    throw new RssApiError("network", 0);
+  } catch (error) {
+    throw new RssApiError("network", 0, networkCause(error));
   }
   const status = response.status;
   if (status < 200 || status >= 300) await discardBody(response);
@@ -74,13 +76,16 @@ export async function fetchFeed(fetchFn: FetchLike, url: string, signal?: AbortS
     bytes = await readBodyBytes(response, MAX_BODY_BYTES);
   } catch (error) {
     // Reading can still time out, abort or drop (the signal covers it): a network failure.
-    throw new RssApiError(error instanceof BodyTooLargeError ? "too-large" : "network", status);
+    throw error instanceof BodyTooLargeError
+      ? new RssApiError("too-large", status)
+      : new RssApiError("network", status, networkCause(error));
   }
   try {
     return parseFeed(decodeFeedBytes(bytes, response.headers.get("content-type")));
-  } catch {
-    // The reader only throws FeedParseError: whatever it is, the body is no feed.
-    throw new RssApiError("shape", status);
+  } catch (error) {
+    // Anything else is a bug in the reader: it must not look like a bad feed in the log.
+    if (!(error instanceof FeedParseError)) throw error;
+    throw new RssApiError("shape", status, error.kind);
   }
 }
 
@@ -88,17 +93,24 @@ export async function fetchFeed(fetchFn: FetchLike, url: string, signal?: AbortS
  * Check an address the user typed: it must be an http(s) address that answers with a feed.
  * @param fetchFn the network function
  * @param text the address as typed
+ * @param onFailure told why the check failed, for the log (never the address)
  * @returns the feed's title and entry count, or the reason the address was refused
  */
-export async function checkFeed(fetchFn: FetchLike, text: string): Promise<RssCheck> {
+export async function checkFeed(
+  fetchFn: FetchLike,
+  text: string,
+  onFailure: (report: string) => void,
+): Promise<RssCheck> {
   const url = normalizeFeedUrl(text);
   if (url === null) return { ok: false, reason: "invalid-url" };
   try {
     const feed = await fetchFeed(fetchFn, url);
     return { ok: true, title: feed.title, entries: feed.entries.length };
   } catch (error) {
-    // fetchFeed throws nothing but RssApiError.
-    switch ((error as RssApiError).kind) {
+    onFailure(failureReport(error));
+    // A bug in the reader: to the user, the address has no feed that can be read.
+    const kind = error instanceof RssApiError ? error.kind : "shape";
+    switch (kind) {
       case "network":
         return { ok: false, reason: "unreachable" };
       case "too-large":

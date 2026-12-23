@@ -62,7 +62,7 @@ vi.mock("./service", () => ({
 
 import { registerMediaplayerIpc } from "./ipc";
 
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 let mainRenderer = true;
 const options = { host: {}, log, isMainRenderer: () => mainRenderer, getMainWindow: () => null };
 let handle: unknown;

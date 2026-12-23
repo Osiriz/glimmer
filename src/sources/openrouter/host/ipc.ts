@@ -29,7 +29,7 @@ export function registerOpenrouterIpc(
   env: SourceEnvironment,
 ): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "openrouter");
-  const keyStore = openKeyStore(env, openrouterSource.secret);
+  const keyStore = openKeyStore(env, openrouterSource.secret, options.log);
   const service = new OpenrouterService({
     loadKey: () => keyStore.load(),
     fetchFn: env.fetchFn,

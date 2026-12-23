@@ -51,7 +51,7 @@ describe("SessionBook", () => {
     const book = new SessionBook();
     expect(book.known).toBe(false);
     expect(book.select()).toBeNull();
-    book.apply({ type: "fatal" }, 1000);
+    book.apply({ type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" }, 1000);
     expect(book.known).toBe(false);
   });
 

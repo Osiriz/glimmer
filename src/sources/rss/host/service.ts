@@ -16,7 +16,7 @@
  *    429 waits much longer). When every feed with data is failing the card is marked stale; only
  *    feeds that never answered are replaced by a message.
  *
- * Logs contain error kinds, HTTP statuses and the position of the feed in the list only —
+ * Logs contain error kinds, HTTP statuses, cause codes and the position of the feed in the list only —
  * never an address, a feed name or an entry.
  */
 
@@ -31,6 +31,8 @@ import { CardOutput } from "../../../sourcekit/host/polling/cardOutput";
 import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop";
 import type { PollState } from "../../../sourcekit/host/polling/pollLoop";
 import { fetchFeed } from "./api";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 
 /** Interval between two successful refreshes of a feed. */
 export const POLL_INTERVAL_MS = RSS_POLL_INTERVAL_MS;
@@ -48,7 +50,7 @@ export interface RssServiceDeps {
   readonly fetchFn: FetchLike;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: RssCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -61,9 +63,8 @@ interface Memo {
 
 interface FeedState {
   readonly url: string;
-  /** The position in the list (for the log). */
-  readonly index: number;
   readonly loop: PollLoop;
+  readonly outage: OutageLog;
   /** The last good answer. */
   feed: ParsedFeed | null;
   /** Whether the feed answered or failed once in this run (the first card waits for all). */
@@ -84,6 +85,8 @@ export class RssService {
   private readonly now: () => number;
   private run: Run | null = null;
   private memo = new Map<string, Memo>();
+  /** What the log said about every feed of the list, in its order. */
+  private outages: readonly { readonly url: string; readonly outage: OutageLog }[] = [];
   private style: CardStyle = RSS_DEFAULT_STYLE;
   private pageSeconds: RssPageSeconds = RSS_DEFAULT_PAGE_SECONDS;
 
@@ -113,6 +116,13 @@ export class RssService {
       if (remembered) kept.set(url, remembered);
     }
     this.memo = kept;
+    // The log names a feed by its position, so one that moved in the list starts anew.
+    const known = this.outages;
+    this.outages = urls.map((url, index) => {
+      const before = known[index];
+      if (before?.url === url) return before;
+      return { url, outage: new OutageLog(this.deps.log, `RSS feed ${index + 1}`, this.now) };
+    });
     const run: Run = {
       abort: new AbortController(),
       feeds: [],
@@ -120,7 +130,7 @@ export class RssService {
       body: null,
     };
     this.run = run;
-    for (const [index, url] of urls.entries()) run.feeds.push(this.startFeed(run, url, index));
+    for (const { url, outage } of this.outages) run.feeds.push(this.startFeed(run, url, outage));
     // Every feed is still fresh: no request is due, so no answer will trigger the first card.
     this.publish(run);
   }
@@ -170,16 +180,16 @@ export class RssService {
    * Start asking a feed: at once, or when its remembered answer has expired.
    * @param run the run
    * @param url the feed address
-   * @param index the position in the list
+   * @param outage what the log said about the feed
    * @returns the state of the feed; settled (no request due) when the remembered answer is still fresh
    */
-  private startFeed(run: Run, url: string, index: number): FeedState {
+  private startFeed(run: Run, url: string, outage: OutageLog): FeedState {
     const memo = this.memo.get(url);
     const fresh = memo !== undefined && memo.poll.nextPollAt > this.now();
     const feed: FeedState = {
       url,
-      index,
       loop: new PollLoop({ cycle: () => this.cycle(run, feed), now: this.now, internalErrors: "name" }),
+      outage,
       // Even an expired answer is kept, so a failing first request degrades to "old entries" instead of nothing.
       feed: memo?.feed ?? null,
       settled: fresh,
@@ -193,9 +203,9 @@ export class RssService {
     try {
       const parsed = await fetchFeed(this.deps.fetchFn, feed.url, run.abort.signal);
       if (this.run !== run) return;
-      if (feed.loop.lastErrorKind !== null) this.deps.log.info(`RSS: feed ${feed.index + 1} answers again.`);
       feed.feed = parsed;
       feed.loop.succeeded();
+      feed.outage.answered();
       feed.loop.schedule(POLL_INTERVAL_MS);
     } catch (error) {
       if (this.run !== run) return;
@@ -207,7 +217,7 @@ export class RssService {
 
   private handleFailure(feed: FeedState, error: unknown): void {
     const { kind, report } = feed.loop.noteFailure(error);
-    if (report !== null) this.deps.log.warn(`RSS: feed ${feed.index + 1} failed (${report}).`);
+    feed.outage.failed(kind, report);
     feed.loop.countFailure();
     feed.loop.backOff(
       kind === "rate"

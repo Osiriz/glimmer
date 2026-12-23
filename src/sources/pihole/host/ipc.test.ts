@@ -22,7 +22,7 @@ const { handlers, env, shared, keyStore, keyStoreArgs, binding, service } = vi.h
     keyStore: { status: vi.fn(), save: vi.fn(), clear: vi.fn(), load: vi.fn() },
     keyStoreArgs: [] as unknown[][],
     binding: { allows: vi.fn(async (_origin: string) => true), reset: vi.fn(), file: "" },
-    service: { options: null as Record<string, unknown> | null, start: vi.fn() },
+    service: { options: null as Record<string, unknown> | null, start: vi.fn(), secretChanged: vi.fn() },
   };
 });
 
@@ -65,6 +65,7 @@ vi.mock("../../../core/keyStore", () => ({
 vi.mock("./service", () => ({
   PiholeService: class {
     start = service.start;
+    secretChanged = service.secretChanged;
     constructor(options: Record<string, unknown>) {
       service.options = options;
     }
@@ -78,7 +79,7 @@ import { registerPiholeIpc } from "./ipc";
 const URL_TEXT = "192.168.1.53";
 const ORIGIN = "http://192.168.1.53";
 const KEY = "pässword with space";
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const options = { host: {}, log, isMainRenderer: () => true, getMainWindow: () => null };
 let handle: unknown;
 

@@ -17,14 +17,17 @@
  *  - With the priority option on (`watch`), the worker also runs while the mode is not shown and
  *    the service says when media starts and when it stopped.
  *
- * Logs contain error kinds only — never titles, artists, albums or app names.
+ * Logs contain error kinds, types and codes only — never titles, artists, albums or app names.
  */
 
 import { buildPlayerCard, sameProgress, sniffImageType } from "../model";
 import { messageCard } from "../../../sourcekit/messageCard";
 import type { MediaplayerCard, PlayerCard } from "../model";
 import { SessionBook } from "./sessionBook";
-import { parseWireMessage } from "./wire";
+import { errorName, parseWireMessage } from "./wire";
+import { errorCode } from "../../../core/security";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 
 /** How long the worker stays after the mode was left (see the module comment). */
 export const LINGER_MS = 600_000;
@@ -32,6 +35,8 @@ export const LINGER_MS = 600_000;
 export const RETRY_BASE_MS = 2000;
 /** Upper bound of the restart delay. */
 export const RETRY_MAX_MS = 60_000;
+/** How long a worker has to live before the failures before it are forgotten. */
+export const HEALTHY_AFTER_MS = 60_000;
 /** Failures in a row before the card says that the media controls do not answer. */
 export const UNRESPONSIVE_AFTER_FAILURES = 2;
 /** Delay of the restart after the system resumed from sleep. */
@@ -55,7 +60,7 @@ export interface MediaplayerServiceDeps {
   readonly onCard: (card: MediaplayerCard) => void;
   /** Called when media starts playing (true) or has stopped (false). */
   readonly onPlaying: (playing: boolean) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -92,13 +97,15 @@ export class MediaplayerService {
   private reportedPlaying: boolean | null = null;
   private fatal = false;
   private failures = 0;
-  private lastErrorKind: string | null = null;
+  private readonly outage: OutageLog;
   private lastJson: string | null = null;
   private lastPlayer: PlayerCard | null = null;
   /** The cover that was encoded last, with its data URL (see coverDataUrl). */
   private encodedCover: { readonly bytes: Uint8Array; readonly dataUrl: string } | null = null;
   private lingerTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Runs from the first message of a worker that follows a failure. */
+  private healthyTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * @param deps the environment (worker, platform, card sink, logger)
@@ -106,6 +113,7 @@ export class MediaplayerService {
   constructor(deps: MediaplayerServiceDeps) {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
+    this.outage = new OutageLog(deps.log, "Media player worker", this.now);
   }
 
   /**
@@ -170,6 +178,7 @@ export class MediaplayerService {
   /** End the worker and everything that waits for it (the book is kept). */
   private shutdown(): void {
     this.clearTimer("retry");
+    this.clearHealthyTimer();
     const worker = this.worker;
     this.worker = null;
     this.generation += 1;
@@ -182,6 +191,11 @@ export class MediaplayerService {
     if (timer) clearTimeout(timer);
     if (which === "linger") this.lingerTimer = null;
     else this.retryTimer = null;
+  }
+
+  private clearHealthyTimer(): void {
+    if (this.healthyTimer) clearTimeout(this.healthyTimer);
+    this.healthyTimer = null;
   }
 
   /**
@@ -211,14 +225,16 @@ export class MediaplayerService {
     let worker: WorkerLike;
     try {
       worker = this.deps.createWorker();
-    } catch {
-      this.handleEnd(id, "start");
+    } catch (error) {
+      this.handleEnd(id, "start", `start ${errorName(error)} ${errorCode(error)}`);
       return;
     }
     this.worker = worker;
     worker.on("message", (value) => this.handleMessage(id, value));
-    worker.on("error", () => this.handleEnd(id, "error"));
-    worker.on("exit", () => this.handleEnd(id, "exit"));
+    worker.on("error", (error) =>
+      this.handleEnd(id, "error", `error ${errorName(error)} ${errorCode(error)}`),
+    );
+    worker.on("exit", (code) => this.handleEnd(id, "exit", `exit code ${code}`));
   }
 
   private handleMessage(id: number, value: unknown): void {
@@ -227,34 +243,41 @@ export class MediaplayerService {
     if (message === null) return;
     if (message.type === "fatal") {
       this.fatal = true;
-      this.deps.log.warn("Media player: the Windows media controls could not be started.");
+      this.deps.log.warn(
+        `Media player: the Windows media controls could not be started (${message.name} ${message.code}); not tried again until the app restarts.`,
+      );
       this.shutdown();
       this.settlePlaying(false);
       if (this.active) this.publish(UNSUPPORTED_CARD);
       return;
     }
-    this.failures = 0;
-    this.lastErrorKind = null;
+    if (this.failures > 0) this.healthyTimer ??= setTimeout(() => this.recovered(), HEALTHY_AFTER_MS);
     this.book.apply(message, this.now());
     this.settlePlaying(this.book.playing);
     if (this.active) this.update();
+  }
+
+  /** The worker lives long enough: one that dies right after its first message is no recovery. */
+  private recovered(): void {
+    this.healthyTimer = null;
+    this.failures = 0;
+    this.outage.answered();
   }
 
   /**
    * The worker ended or could not be started.
    * @param id the worker's number (an older worker is ignored)
    * @param kind how it ended; logged when it differs from the last time
+   * @param report the text for the log (type and code of the error, never its message)
    */
-  private handleEnd(id: number, kind: string): void {
+  private handleEnd(id: number, kind: string, report: string): void {
     if (id !== this.generation) return;
     // A worker that fails emits "error" and then "exit": one failure, counted once.
     this.generation += 1;
     this.worker = null;
     this.failures += 1;
-    if (this.lastErrorKind !== kind) {
-      this.lastErrorKind = kind;
-      this.deps.log.warn(`Media player: the worker ended (${kind}).`);
-    }
+    this.clearHealthyTimer();
+    this.outage.failed(kind, report);
     // Nobody knows what plays while the media controls do not answer: treat it as stopped.
     if (this.failures >= UNRESPONSIVE_AFTER_FAILURES) this.settlePlaying(false);
     if (this.active && this.failures >= UNRESPONSIVE_AFTER_FAILURES) this.publish(UNRESPONSIVE_CARD);

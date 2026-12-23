@@ -11,10 +11,25 @@ import type { SourceEnvironment } from "./sourceEnvironment";
  * The encrypted store of a secret.
  * @param env the encryption and the data folder of the platform
  * @param secret the secret of the source table
+ * @param log told when the stored secret cannot be used (the name of the file and a code, never a path)
  * @returns the store
  */
-export function openKeyStore(env: SourceEnvironment, secret: SourceSecret): KeyStore {
-  return new KeyStore(path.join(env.dataDir, secret.file), env.safeStorage, fs, secret.pattern, secret.label);
+export function openKeyStore(
+  env: SourceEnvironment,
+  secret: SourceSecret,
+  log: { warn(message: string): void },
+): KeyStore {
+  return new KeyStore(
+    path.join(env.dataDir, secret.file),
+    env.safeStorage,
+    fs,
+    secret.pattern,
+    secret.label,
+    (reason) =>
+      log.warn(
+        `The stored secret ${secret.file} cannot be used (${reason}); the source acts as if there was none.`,
+      ),
+  );
 }
 
 /**

@@ -15,7 +15,7 @@
  *    a drop the session is resumed (no new identify). forget() closes everything.
  *  - Avatars are downloaded once and cached.
  *
- * Logs contain error kinds and HTTP statuses only — never tokens, names or messages.
+ * Logs contain error kinds, HTTP statuses, close codes and cause codes only — never tokens, names or messages.
  */
 
 import { buildDiscordCard, discordIntents, selectionImageUrls } from "../model";
@@ -31,6 +31,9 @@ import type { GatewayFatal, GatewayTrouble } from "./gateway";
 import type { GatewaySocket } from "../../../sourcekit/host/gatewaySocket";
 import { GuildState } from "./guildState";
 import { isDiscordImageUrl } from "./wire";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 
 /** How long the connection stays open after the mode was left (see the module comment). */
 export const LINGER_MS = 600_000;
@@ -56,7 +59,7 @@ export interface DiscordServiceDeps {
   readonly createSocket: (url: string) => GatewaySocket;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: DiscordCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Random number in [0, 1) for the gateway's heartbeat jitter (default Math.random). */
   readonly random?: () => number;
 }
@@ -75,7 +78,6 @@ interface Run {
   fatal: GatewayFatal | null;
   trouble: GatewayTrouble | null;
   stale: boolean;
-  lastTroubleLogged: string | null;
   lastJson: string | null;
   lastPublishAt: number;
   building: boolean;
@@ -96,6 +98,11 @@ interface Run {
 export class DiscordService {
   private readonly deps: DiscordServiceDeps;
   private readonly images: ImageCache;
+  private readonly outage: OutageLog;
+  /** The newest message is read on its own: it can fail while the connection is fine. */
+  private readonly messageOutage: OutageLog;
+  /** The channel of the last start. */
+  private channelId: string | null = null;
   private run: Run | null = null;
 
   /**
@@ -104,6 +111,8 @@ export class DiscordService {
   constructor(deps: DiscordServiceDeps) {
     this.deps = deps;
     this.images = new ImageCache(deps.fetchFn, isDiscordImageUrl, IMAGE_CACHE_ENTRIES);
+    this.outage = new OutageLog(deps.log, "Discord", Date.now);
+    this.messageOutage = new OutageLog(deps.log, "Discord newest message", Date.now);
   }
 
   /**
@@ -125,6 +134,9 @@ export class DiscordService {
       this.markDirty(current);
       return;
     }
+    // Another channel is another request; the connection to Discord stays the same matter.
+    if (this.channelId !== channelId) this.messageOutage.reset();
+    this.channelId = channelId;
     this.close();
     const run: Run = {
       guildId,
@@ -139,7 +151,6 @@ export class DiscordService {
       fatal: null,
       trouble: null,
       stale: false,
-      lastTroubleLogged: null,
       lastJson: null,
       lastPublishAt: 0,
       building: false,
@@ -170,6 +181,8 @@ export class DiscordService {
 
   /** Close the connection at once and drop the cached avatars (the token was changed or deleted). */
   forget(): void {
+    this.outage.reset();
+    this.messageOutage.reset();
     this.close();
   }
 
@@ -219,8 +232,8 @@ export class DiscordService {
       loadGateway: () => api.gateway(),
       onDispatch: (type, data) => this.event(run, type, data),
       onConnected: () => this.connected(run),
-      onTrouble: (kind) => this.trouble(run, kind),
-      onFatal: (kind) => this.fatal(run, kind),
+      onTrouble: (kind, report) => this.trouble(run, kind, report),
+      onFatal: (kind, report) => this.fatal(run, kind, report),
       ...(this.deps.random ? { random: this.deps.random } : {}),
     });
     run.gateway.start();
@@ -262,7 +275,7 @@ export class DiscordService {
     if (run.timers.stale) clearTimeout(run.timers.stale);
     run.timers.stale = null;
     run.trouble = null;
-    run.lastTroubleLogged = null;
+    this.outage.answered();
     // A new session sends every member again: names asked for before may be asked again.
     run.requested.clear();
     if (run.stale) {
@@ -275,12 +288,10 @@ export class DiscordService {
    * The connection is lost or cannot be made; the gateway keeps trying.
    * @param run the run
    * @param kind what went wrong
+   * @param report the text for the log
    */
-  private trouble(run: Run, kind: GatewayTrouble): void {
-    if (run.lastTroubleLogged !== kind) {
-      run.lastTroubleLogged = kind;
-      this.deps.log.warn(`Discord: connection problem (${kind}).`);
-    }
+  private trouble(run: Run, kind: GatewayTrouble, report: string): void {
+    this.outage.failed(kind, report);
     run.trouble = kind;
     run.timers.stale ??= setTimeout(() => {
       run.timers.stale = null;
@@ -294,9 +305,10 @@ export class DiscordService {
    * The gateway gave up; it is tried again slowly.
    * @param run the run
    * @param kind why
+   * @param report the text for the log
    */
-  private fatal(run: Run, kind: GatewayFatal): void {
-    this.deps.log.warn(`Discord: connection refused (${kind}).`);
+  private fatal(run: Run, kind: GatewayFatal, report: string): void {
+    this.outage.failed(kind, report, "tried again every 10 minutes until it is fixed");
     run.fatal = kind;
     run.timers.retry = setTimeout(() => {
       run.timers.retry = null;
@@ -387,12 +399,14 @@ export class DiscordService {
     void api
       .latestMessage(channelId)
       .then((message) => {
-        if (this.run === run && state.setLatestMessage(message)) this.markDirty(run);
+        if (this.run !== run) return;
+        this.messageOutage.answered();
+        if (state.setLatestMessage(message)) this.markDirty(run);
       })
       .catch((error: unknown) => {
         if (this.run !== run) return;
         const kind = errorKind(error);
-        this.deps.log.warn(`Discord: the newest message could not be read (${kind}).`);
+        this.messageOutage.failed(kind, failureReport(error));
         if (kind === "forbidden" || kind === "not-found") {
           // No access to the channel (or it is gone): new messages still arrive live.
           state.setLatestMessage(null);

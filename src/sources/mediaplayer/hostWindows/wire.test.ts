@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COVER_MAX_BYTES } from "../model";
-import { parseWireMessage, toCoverMessage, toWireSession, trackKey } from "./wire";
+import { errorName, parseWireMessage, toCoverMessage, toFatalMessage, toWireSession, trackKey } from "./wire";
 import type { SessionInfoLike } from "./wire";
 
 /**
@@ -24,6 +24,30 @@ function info(overrides: Partial<SessionInfoLike["media"]> = {}, thumbnail?: Uin
     timeline: { position: 138.2, duration: 225 },
   };
 }
+
+describe("toFatalMessage", () => {
+  it("carries the code and the type of the error, never its message", () => {
+    const error = Object.assign(new TypeError("C:/Users/someone/library.node"), {
+      code: "ERR_DLOPEN_FAILED",
+    });
+    const message = toFatalMessage(error);
+    expect(message).toEqual({ type: "fatal", code: "ERR_DLOPEN_FAILED", name: "TypeError" });
+    expect(parseWireMessage(message)).toEqual(message);
+  });
+
+  it("stays readable for anything that was thrown", () => {
+    const odd = new Error("x");
+    odd.name = "with a path C:/";
+    for (const thrown of [odd, "text", null]) {
+      expect(errorName(thrown)).toBe("unknown");
+      expect(parseWireMessage(toFatalMessage(thrown))).toEqual({
+        type: "fatal",
+        code: "unknown",
+        name: "unknown",
+      });
+    }
+  });
+});
 
 describe("toWireSession", () => {
   it("maps the library's fields", () => {
@@ -91,7 +115,11 @@ describe("parseWireMessage", () => {
     expect(
       parseWireMessage({ type: "cover", appId: "a", key: "k", bytes: new Uint8Array([1]) }),
     ).not.toBeNull();
-    expect(parseWireMessage({ type: "fatal" })).toEqual({ type: "fatal" });
+    expect(parseWireMessage({ type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" })).toEqual({
+      type: "fatal",
+      code: "ERR_DLOPEN_FAILED",
+      name: "Error",
+    });
   });
 
   it.each([

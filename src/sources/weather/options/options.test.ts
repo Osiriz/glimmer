@@ -142,7 +142,7 @@ async function search(): Promise<void> {
 describe("the place search", () => {
   it("lists the places found", async () => {
     controls.weatherSearchInput.value = "Berlin";
-    bridge.search.mockResolvedValue([berlin]);
+    bridge.search.mockResolvedValue({ ok: true, places: [berlin] });
     await search();
     expect(bridge.search).toHaveBeenCalledWith("Berlin");
     expect(showWeatherPlaces).toHaveBeenCalledWith([berlin]);
@@ -152,10 +152,10 @@ describe("the place search", () => {
 
   it("tells the user when nothing was found", async () => {
     controls.weatherSearchInput.value = "Nowhereville";
-    bridge.search.mockResolvedValue([]);
+    bridge.search.mockResolvedValue({ ok: true, places: [] });
     await search();
     const none = controls.weatherStatus.textContent;
-    bridge.search.mockResolvedValue([berlin]);
+    bridge.search.mockResolvedValue({ ok: true, places: [berlin] });
     await search();
     expect(showWeatherPlaces).toHaveBeenCalledWith([]);
     expect(controls.weatherStatus.textContent).not.toBe(none);
@@ -180,7 +180,7 @@ describe("the place search", () => {
 
   it("treats a malformed reply as a failure", async () => {
     controls.weatherSearchInput.value = "Berlin";
-    bridge.search.mockResolvedValue([{ nonsense: true }]);
+    bridge.search.mockResolvedValue({ ok: true, places: [{ nonsense: true }] });
     await search();
     expect(showWeatherPlaces).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(1);
@@ -195,7 +195,7 @@ describe("the place search", () => {
 
   it("searches on Enter without submitting the form", async () => {
     controls.weatherSearchInput.value = "Berlin";
-    bridge.search.mockResolvedValue([berlin]);
+    bridge.search.mockResolvedValue({ ok: true, places: [berlin] });
     const event = press("Enter");
     await settle();
     expect(event.defaultPrevented).toBe(true);
@@ -224,23 +224,37 @@ describe("the place search, details", () => {
     await settle();
     expect(controls.weatherSearchBtn.disabled).toBe(true);
     expect(controls.weatherStatus.textContent).not.toBe("");
-    answer([berlin]);
+    answer({ ok: true, places: [berlin] });
     await settle();
     expect(controls.weatherSearchBtn.disabled).toBe(false);
   });
 
   it("tells how many places were found, and that none were found", async () => {
     controls.weatherSearchInput.value = "Berlin";
-    bridge.search.mockResolvedValue([]);
+    bridge.search.mockResolvedValue({ ok: true, places: [] });
     await search();
     expect(controls.weatherStatus.textContent).not.toBe("");
     expect(digitGroups(controls.weatherStatus.textContent)).toEqual([]);
-    bridge.search.mockResolvedValue([berlin]);
+    bridge.search.mockResolvedValue({ ok: true, places: [berlin] });
     await search();
     expect(digitGroups(controls.weatherStatus.textContent)).toEqual(["1"]);
-    bridge.search.mockResolvedValue([berlin, berlin]);
+    bridge.search.mockResolvedValue({ ok: true, places: [berlin, berlin] });
     await search();
     expect(digitGroups(controls.weatherStatus.textContent)).toEqual(["2"]);
+  });
+
+  it("says why the main process found nothing, each reason in its own words", async () => {
+    controls.weatherSearchInput.value = "Berlin";
+    const texts = new Set<string | null>();
+    for (const reason of ["unreachable", "rate-limited", "error"]) {
+      bridge.search.mockResolvedValue({ ok: false, reason });
+      await search();
+      expect(controls.weatherStatus.textContent).not.toBe("");
+      texts.add(controls.weatherStatus.textContent);
+    }
+    expect(texts.size).toBe(3);
+    expect(showWeatherPlaces).not.toHaveBeenCalled();
+    expect(controls.weatherSearchBtn.disabled).toBe(false);
   });
 
   it("shows the reason of a failing search", async () => {
