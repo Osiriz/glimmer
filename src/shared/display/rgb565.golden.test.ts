@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import golden from "./fixtures/rgb565-golden.json";
 import { imageToRgb565LE } from "./rgb565";
 

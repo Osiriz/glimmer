@@ -13,7 +13,7 @@
  * app (autostart), so the service waits for it instead of giving up.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import type { MessageKey } from "../../shared/i18n/messages";
 import { CardStyleSchema } from "../../shared/appearance/cardStyle";
 import type { CardStyle } from "../../shared/appearance/cardStyle";

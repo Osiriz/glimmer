@@ -1,6 +1,6 @@
 /** The IPC channels of the OpenRouter source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels, secretChannels } from "../../sourcekit/ipcSchemas";
 import { OPENROUTER_KEY_PATTERN, OpenrouterBudgetSchema } from "./model";
 

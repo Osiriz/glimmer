@@ -12,7 +12,7 @@
  * and an answer that has rows but none usable is a "shape" error instead of a wrong card.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 
 /** OpenRouter keys start with `sk-or-`; the tail is URL-safe characters (a space or control character can never be sent in a header). */

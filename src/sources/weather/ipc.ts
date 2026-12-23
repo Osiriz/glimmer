@@ -1,6 +1,6 @@
 /** The IPC channels of the Weather source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels } from "../../sourcekit/ipcSchemas";
 import { WeatherPlaceSchema, WeatherSearchQuerySchema } from "./model";
 

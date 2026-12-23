@@ -7,7 +7,7 @@
  * (`z.infer`), so the schema is the single source of truth.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { APP_DEFAULT_STYLE } from "./appearance/appTheme";
 import { t } from "./i18n/translate";
 import { DARK_MODE_DEFAULT, DayMinuteSchema } from "./display/darkMode";

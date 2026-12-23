@@ -12,7 +12,7 @@
  * degrades the card instead of breaking it.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { CardImage } from "../../sourcekit/cardImage";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 import { isOnline } from "./format";

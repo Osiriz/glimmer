@@ -3,7 +3,7 @@
  * number is ever taken from GitHub's answer; the address of the release page is built from it here.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 /** The newest published release (drafts and pre-releases are left out by GitHub). */
 export const LATEST_RELEASE_URL = "https://api.github.com/repos/Osiriz/glimmer/releases/latest";

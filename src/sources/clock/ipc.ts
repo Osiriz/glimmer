@@ -1,6 +1,6 @@
 /** The IPC channels of the Clock source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels } from "../../sourcekit/ipcSchemas";
 import { ClockStyleSchema } from "./model";
 

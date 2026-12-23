@@ -3,7 +3,7 @@
  * hue.ts, because the card pages use that file without zod.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { HUE_STEPS } from "./hue";
 
 /** A position of a colour slider. */

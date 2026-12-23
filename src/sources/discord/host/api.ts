@@ -9,7 +9,7 @@
  * an HTTP status and a cause code — never a header, a URL or a body.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import type { DiscordList, DiscordListReason, DiscordOption } from "../model";
 import { clip, DISCORD_ID_PATTERN, DISCORD_MAX_LIST, DISCORD_MAX_NAME_LENGTH } from "../model";
 import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";

@@ -1,6 +1,6 @@
 /** The IPC channels of the RSS source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
 import { cardChannels } from "../../sourcekit/ipcSchemas";
 import { RSS_MAX_FEEDS, RSS_URL_MAX_LENGTH, RssPageSecondsSchema } from "./model";

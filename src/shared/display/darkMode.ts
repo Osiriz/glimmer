@@ -9,7 +9,7 @@
  * server.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import type { RgbaImage } from "./rgb565";
 
 /** A time of day in minutes since midnight (0 = 00:00, 1439 = 23:59). */

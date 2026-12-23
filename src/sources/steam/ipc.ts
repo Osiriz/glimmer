@@ -1,6 +1,6 @@
 /** The IPC channels of the Steam source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels, secretChannels } from "../../sourcekit/ipcSchemas";
 import { STEAM_ID_PATTERN, STEAM_KEY_PATTERN } from "./model";
 

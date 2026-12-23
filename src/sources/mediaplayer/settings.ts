@@ -3,7 +3,7 @@
  * stay complete. A field name is the key in the saved file and never changes.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 export const mediaplayerSettings = {
   // The priority option: while media plays, the display shows the Media Player card.

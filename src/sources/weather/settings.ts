@@ -3,7 +3,7 @@
  * stay complete. A field name is the key in the saved file and never changes.
  */
 
-import type { z } from "zod";
+import type * as z from "zod";
 import { WeatherPlaceSchema } from "./model";
 
 export const weatherSettings = {

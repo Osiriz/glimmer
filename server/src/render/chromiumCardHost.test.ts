@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
 import { ChromiumCardHost } from "./chromiumCardHost";
 import type { CardBrowser, CardPage, CardPageEvents, ChromiumCardHostOptions } from "./chromiumCardHost";

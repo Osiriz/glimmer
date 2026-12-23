@@ -3,7 +3,7 @@
  * opens nothing else: a compromised renderer cannot make the app open an arbitrary address.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 /** Every address an info text links to (an exact match is required). */
 export const INFO_LINK_URLS = [

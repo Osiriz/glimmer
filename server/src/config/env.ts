@@ -4,7 +4,7 @@
  * A wrong value stops the start with the names of the wrong variables, never with their values.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { FALLBACK_LANGUAGE, resolveLanguage } from "../../../src/shared/i18n/languages";
 import { parseDisplayTarget } from "./displayTarget";
 

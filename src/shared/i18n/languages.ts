@@ -6,7 +6,7 @@
  * `LOCALE_TAGS`, and a file in `locales/` (docs/i18n.md). English is the fallback of everything.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 /** The languages the app is translated into (the first one is the fallback). */
 export const LANGUAGES = ["en", "de", "fr", "es"] as const;

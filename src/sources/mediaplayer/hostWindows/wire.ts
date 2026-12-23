@@ -5,7 +5,7 @@
  * worker is our own code, but the data in it comes from other programs.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { errorCode } from "../../../core/security";
 import { COVER_MAX_BYTES } from "../model";
 
