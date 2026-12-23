@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
 ### Added
 
 - Settings: a button against image retention. The display alternates between white and black for one minute, with a countdown, and then shows the content again.
