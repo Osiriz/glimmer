@@ -268,8 +268,9 @@ Not tested; these are notes only.
 
 Measured on a small x86 server with four cores, with the clock open and one capture per second: about
 **158 MiB** of memory and **4.5 %** of one CPU core. The spike image was 1.29 GB; the real image has not been measured yet. Other
-sources, especially the webpage source with its own browser, will use more. The 512 MB of shared memory (`shm_size`) are what Chromium
-needs for its render buffers. Memory and CPU over a longer run are **not measured yet**.
+sources, especially the webpage source with its own browser, will use more. Chromium does not use the container's
+`/dev/shm`: it keeps its shared memory in anonymous memory (memfd), so `shm_size` makes no difference (checked with 512 MB and 1 MB). What
+limits it is `GLIMMER_MEMORY`. Memory and CPU over a longer run are **not measured yet**.
 
 ## When something does not work
 
@@ -279,7 +280,7 @@ needs for its render buffers. Memory and CPU over a longer run are **not measure
 | Another program is using the display port                                                                 | Stop the Python container or whatever else holds the device.                                                                                                                                |
 | The display does not respond                                                                              | Unplug it briefly.                                                                                                                                                                          |
 | The configured path is not a serial device                                                                | `DISPLAY_PATH` points at something else; use `/dev/ttyACM0` or `auto`.                                                                                                                      |
-| The content sources are not running on the server                                                         | Chromium could not start. Read the log (`docker compose logs glimmer`); check `shm_size`, `cap_add` and the seccomp profile.                                                                |
+| The content sources are not running on the server                                                         | Chromium could not start. Read the log (`docker compose logs glimmer`); check `cap_add` and the seccomp profile.                                                                            |
 | A request is refused (host)                                                                               | The name in the address bar is not allowed: add it to `ALLOWED_HOSTS` (or use the IP address).                                                                                              |
 | Saved, but the source could not start: ...                                                                | The reason follows; fix the entry or the service and press **Load** again.                                                                                                                  |
 | The container may not open the display                                                                    | The container is not in the group of the device. Run `stat -c %g /dev/ttyACM0` on the host, set the number as `DEVICE_GID` in `.env` and recreate the container (`docker compose up -d`).   |

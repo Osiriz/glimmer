@@ -27,7 +27,7 @@ services:
     # Limits so that a webpage that runs wild cannot take the host down (Chromium is what needs the memory).
     pids_limit: 512
     mem_limit: ${GLIMMER_MEMORY:-2g}
-    shm_size: 512m # Chromium's shared memory, instead of ipc: host
+    shm_size: 512m # a reserve only: Chromium keeps its shared memory in memfd, not in /dev/shm
     # The folders of this host (the drives and network adapters of the LibreHardwareMonitor card, more picture
     # folders) and the NVIDIA GPU (`gpus: all`) are NOT set in this file but in
     # compose.override.yaml, next to it (a copy of compose.override.example.yaml). That keeps this file as it is in the
