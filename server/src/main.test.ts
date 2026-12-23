@@ -208,7 +208,7 @@ describe("startServer", () => {
     const info = messages(records, "info");
     const line = info.find((message) => message.includes("PUBLIC_URL="));
     expect(line).toMatch(/TZ=Europe\/Berlin\b.*ALLOWED_HOSTS=1\b.*PUBLIC_URL=set\b.*BASE_PATH=not set\b/);
-    expect(info.some((message) => message.includes("example.org"))).toBe(false);
+    expect(info.join("\n")).not.toContain("example.org");
   });
 
   it("tells an unset public address and a path prefix apart in the log", async () => {
