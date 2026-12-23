@@ -53,12 +53,19 @@ export async function loadGalleryImage(index: number): Promise<HTMLImageElement 
   }
 }
 
+/** How many files one switch tries: in a folder that is gone, every file fails. The next switch goes on behind them. */
+const MAX_TRIES = 10;
+
+/** The file list a switch is running for: reading slow or broken files can take longer than the time per image. */
+let advancing: readonly string[] | null = null;
+
 /** Show the first readable image from `start` on; the shown one stays when none can be read.
  *  @param start index of the image to try first
- *  @returns "none" when no file can be read, "replaced" when the list changed meanwhile (the new one has its own start) */
+ *  @returns "none" when none of the tried files can be read, "replaced" when the list changed meanwhile (the new one has its own start) */
 async function showReadableImage(start: number): Promise<"shown" | "none" | "replaced"> {
   const files = state.galleryFiles;
-  for (let step = 0; step < files.length; step++) {
+  const tries = Math.min(files.length, MAX_TRIES);
+  for (let step = 0; step < tries; step++) {
     const index = (start + step) % files.length;
     const image = await loadGalleryImage(index);
     if (state.galleryFiles !== files) return "replaced";
@@ -68,14 +75,17 @@ async function showReadableImage(start: number): Promise<"shown" | "none" | "rep
       return "shown";
     }
   }
+  state.galleryIndex = (start + tries - 1) % files.length;
   return "none";
 }
 
 /** Load the image after the shown one in the background. */
 function preloadFollowing(): void {
-  const following = (state.galleryIndex + 1) % state.galleryFiles.length;
+  const files = state.galleryFiles;
+  const following = (state.galleryIndex + 1) % files.length;
   void loadGalleryImage(following).then((img) => {
-    if (img) {
+    // A picture of the folder before must not appear in the new one.
+    if (img && state.galleryFiles === files) {
       state.galleryNextImage = img;
       state.galleryNextIndex = following;
     }
@@ -85,13 +95,17 @@ function preloadFollowing(): void {
 /** Advance the gallery: swap to the preloaded next image (or load it now, skipping files that cannot be read) and
  *  start preloading the one after, so the screen never shows a black gap. */
 export async function advanceGallery(): Promise<void> {
-  if (state.galleryFiles.length === 0) return;
-  const nextIndex = (state.galleryIndex + 1) % state.galleryFiles.length;
+  const files = state.galleryFiles;
+  if (files.length === 0 || advancing === files) return;
+  const nextIndex = (state.galleryIndex + 1) % files.length;
   if (state.galleryNextImage && state.galleryNextIndex === nextIndex) {
     state.galleryIndex = nextIndex;
     state.galleryImage = state.galleryNextImage;
-  } else if ((await showReadableImage(nextIndex)) === "replaced") {
-    return;
+  } else {
+    advancing = files;
+    const outcome = await showReadableImage(nextIndex);
+    if (outcome === "replaced") return;
+    advancing = null;
   }
   state.galleryNextImage = null;
   state.galleryNextIndex = -1;
