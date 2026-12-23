@@ -147,11 +147,14 @@
       "@electron/universal": "3.0.6",
       "filelist": {
         "minimatch": "5.1.9"
+      },
+      "@electron/get": {
+        "global-agent": "4.1.11"
       }
     },
     "electron-winstaller": {
       "temp": {
-        "rimraf": "4.1.4"
+        "rimraf": "6.1.6"
       },
       "@electron/asar": "4.3.4"
     },
