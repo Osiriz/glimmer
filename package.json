@@ -91,6 +91,7 @@
       "icon": "assets/app-icon.ico"
     },
     "portable": {
+      "useZip": true,
       "artifactName": "${productName}-Portable-${version}.${ext}"
     },
     "nsis": {
