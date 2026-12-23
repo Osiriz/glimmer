@@ -24,7 +24,12 @@ const { handlers, env, shared, keyStore, keyStoreArgs, service } = vi.hoisted(()
     },
     keyStore: { status: vi.fn(), save: vi.fn(), clear: vi.fn(), load: vi.fn() },
     keyStoreArgs: [] as unknown[][],
-    service: { options: null as Record<string, unknown> | null, start: vi.fn(), forget: vi.fn() },
+    service: {
+      options: null as Record<string, unknown> | null,
+      start: vi.fn(),
+      forget: vi.fn(),
+      secretChanged: vi.fn(),
+    },
   };
 });
 
@@ -58,6 +63,7 @@ vi.mock("../../../core/keyStore", () => ({
 vi.mock("./service", () => ({
   SteamService: class {
     start = service.start;
+    secretChanged = service.secretChanged;
     forget = service.forget;
     constructor(options: Record<string, unknown>) {
       service.options = options;
@@ -70,7 +76,7 @@ import { registerSteamIpc } from "./ipc";
 
 const STEAM_ID = "76561198000000000";
 const KEY = "0123456789ABCDEF0123456789ABCDEF";
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const options = { host: {}, log, isMainRenderer: () => true, getMainWindow: () => null };
 let handle: unknown;
 

@@ -300,3 +300,36 @@ describe("OpenrouterApiError", () => {
     expect(without.message).toMatch(/\(network\)$/);
   });
 });
+
+describe("OpenrouterApi.missing", () => {
+  it("is empty for a complete answer", async () => {
+    const { api } = setup(standard());
+    await api.usage(NOW);
+    expect(api.missing).toEqual([]);
+  });
+
+  it("names the balance and the rows that could not be used, without their content", async () => {
+    const { api } = setup(
+      standard({
+        daily: res(200, { data: { data: [...DAILY.data.data, { date__day: 5 }] } }),
+        credits: res(403, {}),
+      }),
+    );
+    await api.usage(NOW);
+    expect(api.missing).toEqual([
+      { name: "balance", kind: "scope", report: "scope 403" },
+      { name: "days", kind: "shape", report: "1 unreadable" },
+    ]);
+  });
+
+  it("passes a bug on instead of leaving out the balance", async () => {
+    const broken = res(200, CREDITS);
+    Object.defineProperty(broken, "status", {
+      get: () => {
+        throw new TypeError("bug");
+      },
+    });
+    const { api } = setup(standard({ credits: broken }));
+    await expect(api.usage(NOW)).rejects.toThrow(TypeError);
+  });
+});

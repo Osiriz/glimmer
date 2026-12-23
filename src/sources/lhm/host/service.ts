@@ -20,7 +20,7 @@
  *  - The history is optional (off by default): while it is off nothing is recorded and the card carries
  *    no history; turning it off drops what was recorded, turning it on starts an empty history.
  *
- * Logs contain error kinds and HTTP statuses only — never the login, host or values.
+ * Logs contain error kinds, HTTP statuses and cause codes only — never the login, host or values.
  */
 
 import { LHM_DEFAULT_LAYOUT, LHM_DEFAULT_STYLE, buildLhmStatus } from "../model";
@@ -34,6 +34,8 @@ import { CardOutput } from "../../../sourcekit/host/polling/cardOutput";
 import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop";
 import { LhmApi } from "./api";
 import { LhmHistoryLog } from "./history";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 
 /** Interval between two successful refreshes. */
 export const POLL_INTERVAL_MS = LHM_POLL_INTERVAL_MS;
@@ -61,7 +63,7 @@ export interface LhmServiceDeps {
   readonly fetchFn: FetchLike;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: LhmCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -100,6 +102,9 @@ export const WAITING_PROXY_CARD: LhmBody = messageCard(
 export class LhmService {
   private readonly deps: LhmServiceDeps;
   private readonly now: () => number;
+  private readonly outage: OutageLog;
+  /** The server of the last start: another one starts a new outage in the log. */
+  private origin: string | null = null;
   private run: Run | null = null;
   private style: CardStyle = LHM_DEFAULT_STYLE;
   private layout: LhmLayout = LHM_DEFAULT_LAYOUT;
@@ -111,6 +116,7 @@ export class LhmService {
   constructor(deps: LhmServiceDeps) {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
+    this.outage = new OutageLog(deps.log, "LibreHardwareMonitor", this.now);
   }
 
   /**
@@ -122,6 +128,8 @@ export class LhmService {
    */
   start(origin: string, style: CardStyle, layout: LhmLayout, history: boolean): void {
     this.stop();
+    if (this.origin !== origin) this.secretChanged();
+    this.origin = origin;
     this.style = style;
     this.layout = layout;
     this.historyOn = history;
@@ -192,6 +200,11 @@ export class LhmService {
     );
   }
 
+  /** Start anew in the log: the login or the server changed, so the next failure is a new one. */
+  secretChanged(): void {
+    this.outage.reset();
+  }
+
   /** Refresh shortly (after the system resumed from sleep); a waiting run gets the fast pace again. */
   refreshSoon(): void {
     const run = this.run;
@@ -211,12 +224,13 @@ export class LhmService {
       if (this.run !== run) return;
       const tree = await new LhmApi(this.deps.fetchFn, run.origin, login, run.abort.signal).read();
       if (this.run !== run) return;
-      if (run.loop.lastErrorKind !== null) this.deps.log.info("LibreHardwareMonitor: API available.");
+      // Built first: only an answer that makes a card is a success and may be shown again later.
+      const fresh = buildLhmStatus(tree, false, this.layout);
       run.lastTree = tree;
       run.lastSuccessAt = this.now();
       run.waitingSince = null;
       run.loop.succeeded();
-      const fresh = buildLhmStatus(tree, false, this.layout);
+      this.outage.answered();
       if (this.historyOn) run.history.record(fresh);
       this.publish(run, this.withHistory(run, fresh));
       run.loop.schedule(POLL_INTERVAL_MS);
@@ -228,9 +242,8 @@ export class LhmService {
 
   private handleFailure(run: Run, error: unknown, hadLogin: boolean): void {
     const { kind, report } = run.loop.noteFailure(error);
-    if (report !== null) this.deps.log.warn(`LibreHardwareMonitor: request failed (${report}).`);
-
     if (kind === "auth") {
+      this.outage.failed(kind, report, "stopped until a login is saved or the card is loaded again");
       // Retrying with the same login is pointless; saving a login restarts the service.
       this.publish(
         run,
@@ -250,6 +263,7 @@ export class LhmService {
       return;
     }
 
+    this.outage.failed(kind, report);
     run.loop.countFailure();
 
     if (kind === "network" || kind === "server") {

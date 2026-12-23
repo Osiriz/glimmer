@@ -15,7 +15,7 @@
  *    the card by a message.
  *  - A rejected password stops the polling: the user has to fix it, start() runs again after saving.
  *
- * Logs contain error kinds and HTTP statuses only — never passwords, session ids, URLs or values.
+ * Logs contain error kinds, HTTP statuses and cause codes only — never passwords, session ids, URLs or values.
  */
 
 import { buildStatusCard } from "../model";
@@ -24,8 +24,13 @@ import type { PiholeCard, PiholeData } from "../model";
 import { PIHOLE_POLL_INTERVAL_MS } from "../intervals";
 import { PiholeApi, closePiholeSession } from "./api";
 import type { FetchLike } from "../../../core/http";
+import { isCertificateFailure } from "../../../sourcekit/host/polling/failureReport";
 import { CardOutput } from "../../../sourcekit/host/polling/cardOutput";
 import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
+import { SectionLog } from "../../../sourcekit/host/polling/sectionLog";
+import type { MissingSection } from "../../../sourcekit/host/polling/sectionLog";
 
 /** Interval between two successful refreshes. */
 export const POLL_INTERVAL_MS = PIHOLE_POLL_INTERVAL_MS;
@@ -47,7 +52,7 @@ export interface PiholeServiceDeps {
   readonly fetchFn: FetchLike;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: PiholeCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -67,6 +72,10 @@ interface Run {
 export class PiholeService {
   private readonly deps: PiholeServiceDeps;
   private readonly now: () => number;
+  private readonly outage: OutageLog;
+  private readonly sections: SectionLog;
+  /** The server of the last start: another one starts a new outage in the log. */
+  private origin: string | null = null;
   private run: Run | null = null;
 
   /**
@@ -75,6 +84,8 @@ export class PiholeService {
   constructor(deps: PiholeServiceDeps) {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
+    this.outage = new OutageLog(deps.log, "Pi-hole", this.now);
+    this.sections = new SectionLog(deps.log, "Pi-hole");
   }
 
   /**
@@ -83,6 +94,8 @@ export class PiholeService {
    */
   start(origin: string): void {
     void this.stop();
+    if (this.origin !== origin) this.secretChanged();
+    this.origin = origin;
     const run: Run = {
       origin,
       abort: new AbortController(),
@@ -109,6 +122,12 @@ export class PiholeService {
     if (run.sid !== null) await closePiholeSession(this.deps.fetchFn, run.origin, run.sid);
   }
 
+  /** Start anew in the log: the password or the server changed, so the next failure is a new one. */
+  secretChanged(): void {
+    this.outage.reset();
+    this.sections.reset();
+  }
+
   /** Refresh shortly (after the system resumed from sleep), without cutting a running backoff short. */
   refreshSoon(): void {
     this.run?.loop.refreshSoon(RESUME_DELAY_MS);
@@ -128,11 +147,15 @@ export class PiholeService {
         );
         return;
       }
-      const data = await this.refresh(run, password);
+      const { data, missing } = await this.refresh(run, password);
       if (this.run !== run) return;
+      // Built first: only an answer that makes a card is a success and may be shown again later.
+      const card = buildStatusCard(data, false, this.now());
       run.last = data;
       run.loop.succeeded();
-      run.output.publish(buildStatusCard(data, false, this.now()));
+      this.outage.answered();
+      this.sections.report(missing);
+      run.output.publish(card);
       run.loop.schedule(POLL_INTERVAL_MS);
     } catch (error) {
       if (this.run !== run) return;
@@ -144,13 +167,17 @@ export class PiholeService {
    * One refresh with the session of the run; a session opened by it is kept for the next one.
    * @param run the current run
    * @param password the stored password
-   * @returns the answers
+   * @returns the answers and the sections that are missing
    */
-  private async refresh(run: Run, password: string): Promise<PiholeData> {
+  private async refresh(
+    run: Run,
+    password: string,
+  ): Promise<{ data: PiholeData; missing: readonly MissingSection[] }> {
     const sidBefore = run.sid;
     const api = new PiholeApi(this.deps.fetchFn, run.origin, password, run.abort.signal, sidBefore);
     try {
-      return await api.status();
+      const data = await api.status();
+      return { data, missing: api.missing };
     } finally {
       run.sid = api.sid;
       // stop() ran while the login was under way: it could not know this session, so close it here.
@@ -162,9 +189,8 @@ export class PiholeService {
 
   private handleFailure(run: Run, error: unknown): void {
     const { kind, report } = run.loop.noteFailure(error);
-    if (report !== null) this.deps.log.warn(`Pi-hole: request failed (${report}).`);
-
     if (kind === "auth") {
+      this.outage.failed(kind, report, "stopped until the password is saved or the card is loaded again");
       // Retrying with the same password is pointless; the user has to fix it (saving restarts the service).
       run.output.publish(
         messageCard(
@@ -177,24 +203,33 @@ export class PiholeService {
       return;
     }
 
+    this.outage.failed(kind, report);
     run.loop.countFailure();
+    // Planned before the card: nothing that goes wrong with it can end the retries.
+    const base = kind === "rate" ? RATE_RETRY_BASE_MS : RETRY_BASE_MS;
+    run.loop.backOff(backoffDelay(base, RETRY_MAX_MS, run.loop.kindFailures));
     if (run.last === null) {
-      run.output.publish(failureMessage(kind));
+      run.output.publish(failureMessage(kind, error));
     } else if (run.loop.failures >= STALE_AFTER_FAILURES) {
       run.output.publish(buildStatusCard(run.last, true, this.now()));
     }
-    const base = kind === "rate" ? RATE_RETRY_BASE_MS : RETRY_BASE_MS;
-    const delay = backoffDelay(base, RETRY_MAX_MS, run.loop.kindFailures);
-    run.loop.backOff(delay);
   }
 }
 
 /**
  * The message card for a failure before any data arrived.
  * @param kind the failure category (not auth)
+ * @param error the failure itself (a certificate problem gets a card of its own)
  * @returns the message card
  */
-function failureMessage(kind: string): PiholeCard {
+function failureMessage(kind: string, error: unknown): PiholeCard {
+  if (isCertificateFailure(error)) {
+    return messageCard(
+      "offline",
+      "Trusted certificate needed",
+      "The certificate of this address is not trusted. Set up a trusted one. Retrying automatically.",
+    );
+  }
   switch (kind) {
     case "network":
       return messageCard(

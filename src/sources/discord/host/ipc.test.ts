@@ -71,10 +71,11 @@ vi.mock("./api", () => ({
       api.args.push(args);
     }
   },
-  readList: async (request: () => Promise<unknown>) => {
+  readList: async (request: () => Promise<unknown>, onFailure: (report: string) => void) => {
     try {
       return { ok: true, items: await request() };
     } catch {
+      onFailure("network 0");
       return { ok: false, reason: "unreachable" };
     }
   },
@@ -86,7 +87,7 @@ import { registerDiscordIpc } from "./ipc";
 const TOKEN = `${"M".repeat(26)}.${"G".repeat(6)}.${"x".repeat(38)}`;
 const GUILD = "123456789012345678";
 const CHANNEL = "223456789012345678";
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const options = { host: {}, log, isMainRenderer: () => true, getMainWindow: () => null };
 let handle: unknown;
 
@@ -209,7 +210,7 @@ describe("the server and channel lists", () => {
     await call("discord:channels", GUILD);
     expect(log.warn).toHaveBeenCalledTimes(2);
     for (const [message] of log.warn.mock.calls) expect(String(message)).not.toContain(TOKEN);
-    expect(String(log.warn.mock.calls[0]?.[0])).toContain("unreachable");
+    expect(String(log.warn.mock.calls[0]?.[0])).toContain("(network 0)");
   });
 
   it("are read with the stored token", async () => {

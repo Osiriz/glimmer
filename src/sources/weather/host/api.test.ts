@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WeatherLocation } from "../model";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
-import { searchPlaces, WeatherApi, WeatherApiError } from "./api";
+import { findPlaces, searchPlaces, WeatherApi, WeatherApiError } from "./api";
 
 const LOCATION: WeatherLocation = {
   latitude: 52.516275,
@@ -258,6 +258,43 @@ const RESULT = {
   country: "Germany",
   admin1: "State of Berlin",
 };
+
+const answered = (response: FetchResponse | Error): FetchLike =>
+  vi.fn(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
+
+describe("findPlaces", () => {
+  it("answers with the places", async () => {
+    const onFailure = vi.fn();
+    const answer = await findPlaces(answered(res(200, { results: [RESULT] })), "Berlin", onFailure);
+    expect(answer).toMatchObject({ ok: true, places: [{ name: "Berlin" }] });
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Error("offline Berlin"), "unreachable", "network Error"],
+    [res(429), "rate-limited", "rate 429"],
+    [res(503), "error", "server 503"],
+    [res(200, []), "error", "shape 200 at top (invalid_type)"],
+  ])(
+    "answers with a reason code and reports the cause without the term (%#)",
+    async (response, reason, report) => {
+      const onFailure = vi.fn();
+      expect(await findPlaces(answered(response), "Berlin", onFailure)).toEqual({ ok: false, reason });
+      expect(onFailure.mock.calls).toEqual([[report]]);
+    },
+  );
+
+  it("reports a bug as internal", async () => {
+    const onFailure = vi.fn();
+    const broken = {
+      get status(): number {
+        throw new TypeError("Berlin");
+      },
+    } as unknown as FetchResponse;
+    expect(await findPlaces(answered(broken), "Berlin", onFailure)).toEqual({ ok: false, reason: "error" });
+    expect(onFailure.mock.calls).toEqual([["internal TypeError"]]);
+  });
+});
 
 describe("searchPlaces", () => {
   // The search term the tests must never find in an error.

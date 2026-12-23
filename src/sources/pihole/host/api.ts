@@ -5,7 +5,7 @@
  *
  * The network function is injected so the client is unit-tested without a network. The password
  * and the session id are credentials, so every failure is reported as a PiholeApiError carrying
- * only a kind and an HTTP status — never a header, a URL or a body.
+ * only a kind, an HTTP status and a cause code — never a header, a URL or a body.
  */
 
 import { z } from "zod";
@@ -19,8 +19,10 @@ import {
   UpstreamsResponseSchema,
 } from "../model";
 import type { PiholeData } from "../model";
-import { bodyErrorKind, discardBody, readJsonBody } from "../../../core/http";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
+import type { MissingSection } from "../../../sourcekit/host/polling/sectionLog";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
 /** Why a Pi-hole call failed. */
@@ -31,9 +33,10 @@ export class PiholeApiError extends SourceApiError<PiholeErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: PiholeErrorKind, status: number) {
-    super("Pi-hole request", kind, status);
+  constructor(kind: PiholeErrorKind, status: number, causeCode: string | null = null) {
+    super("Pi-hole request", kind, status, causeCode);
     this.name = "PiholeApiError";
   }
 }
@@ -61,7 +64,7 @@ async function readJson(response: FetchResponse): Promise<unknown> {
   try {
     return await readJsonBody(response, MAX_BODY_BYTES);
   } catch (error) {
-    throw new PiholeApiError(bodyErrorKind(error), response.status);
+    throw new PiholeApiError(bodyErrorKind(error), response.status, networkCause(error));
   }
 }
 
@@ -105,6 +108,7 @@ export class PiholeApi {
   private readonly password: string;
   private readonly outerSignal: AbortSignal;
   private sessionId: string | null;
+  private missingSections: MissingSection[] = [];
 
   /**
    * @param fetchFn the network function
@@ -127,6 +131,11 @@ export class PiholeApi {
    */
   get sid(): string | null {
     return this.sessionId;
+  }
+
+  /** @returns the sections the last answer lacked, in the order of their requests */
+  get missing(): readonly MissingSection[] {
+    return this.missingSections;
   }
 
   /**
@@ -165,8 +174,8 @@ export class PiholeApi {
         headers: { "Content-Type": "application/json", Accept: "application/json", "User-Agent": USER_AGENT },
         body: JSON.stringify({ password: this.password }),
       });
-    } catch {
-      throw new PiholeApiError("network", 0);
+    } catch (error) {
+      throw new PiholeApiError("network", 0, networkCause(error));
     }
     const status = response.status;
     // A wrong password is answered with 401 and a session that is not valid; a missing 2FA code with 400.
@@ -174,7 +183,7 @@ export class PiholeApi {
     if (status === 400) throw new PiholeApiError("auth", status);
     if (status !== 200 && status !== 401) throw statusError(status);
     const answer = SessionAnswerSchema.safeParse(await readJson(response));
-    if (!answer.success) throw new PiholeApiError("shape", status);
+    if (!answer.success) throw new PiholeApiError("shape", status, shapeCause(answer.error));
     const { valid, sid } = answer.data.session;
     if (!valid || sid === null) throw new PiholeApiError("auth", status);
     this.sessionId = sid;
@@ -196,8 +205,8 @@ export class PiholeApi {
         signal: AbortSignal.any([this.outerSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
         headers: { Accept: "application/json", "X-FTL-SID": sid, "User-Agent": USER_AGENT },
       });
-    } catch {
-      throw new PiholeApiError("network", 0);
+    } catch (error) {
+      throw new PiholeApiError("network", 0, networkCause(error));
     }
     if (response.status < 200 || response.status >= 300) {
       await discardBody(response);
@@ -216,23 +225,32 @@ export class PiholeApi {
    */
   private async section<T>(path: string, schema: z.ZodType<T>, sid: string): Promise<T> {
     const parsed = schema.safeParse(await this.get(path, sid));
-    if (!parsed.success) throw new PiholeApiError("shape", 200);
+    if (!parsed.success) throw new PiholeApiError("shape", 200, shapeCause(parsed.error));
     return parsed.data;
   }
 
   /**
-   * A section that may be missing: every failure but a refused session becomes null.
+   * A section that may be missing: every failure but a refused session becomes null and is noted.
+   * @param name the name of the section, for the log
    * @param path the path with its query, below `/api`
    * @param schema the schema of the answer
    * @param sid the session id
    * @returns the answer, or null
-   * @throws PiholeApiError "auth" (the session is no longer accepted)
+   * @throws PiholeApiError "auth" (the session is no longer accepted); a bug is passed through
    */
-  private async optional<T>(path: string, schema: z.ZodType<T>, sid: string): Promise<T | null> {
+  private async optional<T>(
+    name: string,
+    path: string,
+    schema: z.ZodType<T>,
+    sid: string,
+  ): Promise<T | null> {
+    // A request of an earlier refresh that fails late must not add to the list of the current one.
+    const noted = this.missingSections;
     try {
       return await this.section(path, schema, sid);
     } catch (error) {
-      if (error instanceof PiholeApiError && error.kind === "auth") throw error;
+      if (!(error instanceof PiholeApiError) || error.kind === "auth") throw error;
+      noted.push({ name, kind: error.kind, report: failureReport(error) });
       return null;
     }
   }
@@ -244,15 +262,18 @@ export class PiholeApi {
    */
   private async fetchAll(sid: string): Promise<PiholeData> {
     const top = `count=${PIHOLE_TOP_COUNT}`;
+    this.missingSections = [];
     const [summary, history, topBlocked, topPermitted, topClients, upstreams, blocking] = await Promise.all([
       this.section("/stats/summary", SummaryResponseSchema, sid),
-      this.optional("/history", HistoryResponseSchema, sid),
-      this.optional(`/stats/top_domains?blocked=true&${top}`, TopDomainsResponseSchema, sid),
-      this.optional(`/stats/top_domains?blocked=false&${top}`, TopDomainsResponseSchema, sid),
-      this.optional(`/stats/top_clients?${top}`, TopClientsResponseSchema, sid),
-      this.optional("/stats/upstreams", UpstreamsResponseSchema, sid),
-      this.optional("/dns/blocking", BlockingResponseSchema, sid),
+      this.optional("history", "/history", HistoryResponseSchema, sid),
+      this.optional("topBlocked", `/stats/top_domains?blocked=true&${top}`, TopDomainsResponseSchema, sid),
+      this.optional("topPermitted", `/stats/top_domains?blocked=false&${top}`, TopDomainsResponseSchema, sid),
+      this.optional("topClients", `/stats/top_clients?${top}`, TopClientsResponseSchema, sid),
+      this.optional("upstreams", "/stats/upstreams", UpstreamsResponseSchema, sid),
+      this.optional("blocking", "/dns/blocking", BlockingResponseSchema, sid),
     ]);
+    // They are noted as they fail; the log compares the order.
+    this.missingSections.sort((a, b) => a.name.localeCompare(b.name));
     return { summary, history, topBlocked, topPermitted, topClients, upstreams, blocking };
   }
 }

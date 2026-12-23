@@ -28,7 +28,7 @@ import type { TemplateSourceHandle, TemplateSourceOptions } from "../../../sourc
  */
 export function registerLhmIpc(options: TemplateSourceOptions, env: SourceEnvironment): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "lhm");
-  const loginStore = openKeyStore(env, lhmSource.secret);
+  const loginStore = openKeyStore(env, lhmSource.secret, options.log);
   const binding = openOriginBinding(env, lhmSource.secret.address);
   // Whether the stored login belongs to the address of the running card (decided at its start).
   let loginAllowed = false;
@@ -49,7 +49,9 @@ export function registerLhmIpc(options: TemplateSourceOptions, env: SourceEnviro
     beforeSave: () => {
       loginAllowed = false;
     },
+    afterSave: () => service.secretChanged(),
     // Deleting stops nothing: the login is optional, the next request goes out without one.
+    beforeClear: () => service.secretChanged(),
   });
 
   shared.handle("lhm:start", async (host, port, hue, hue2, theme, layout, history) => {

@@ -16,7 +16,7 @@
  *  - A refused key (401) or a key that is not a management key (403) stops the polling: the user has
  *    to fix it, start() runs again after saving.
  *
- * Logs contain error kinds and HTTP statuses only — never keys, amounts or model names.
+ * Logs contain error kinds, HTTP statuses and cause codes only — never keys, amounts or model names.
  */
 
 import { buildUsageCard } from "../model";
@@ -29,6 +29,9 @@ import type { FetchLike } from "../../../core/http";
 import { CardOutput } from "../../../sourcekit/host/polling/cardOutput";
 import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop";
 import type { PollState } from "../../../sourcekit/host/polling/pollLoop";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
+import { SectionLog } from "../../../sourcekit/host/polling/sectionLog";
 
 /** Interval between two successful refreshes. */
 export const POLL_INTERVAL_MS = OPENROUTER_POLL_INTERVAL_MS;
@@ -54,7 +57,7 @@ export interface OpenrouterServiceDeps {
   readonly fetchFn: FetchLike;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: OpenrouterCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -81,6 +84,8 @@ interface Run {
 export class OpenrouterService {
   private readonly deps: OpenrouterServiceDeps;
   private readonly now: () => number;
+  private readonly outage: OutageLog;
+  private readonly sections: SectionLog;
   private run: Run | null = null;
   private memo: Memo | null = null;
 
@@ -90,6 +95,8 @@ export class OpenrouterService {
   constructor(deps: OpenrouterServiceDeps) {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
+    this.outage = new OutageLog(deps.log, "OpenRouter", this.now);
+    this.sections = new SectionLog(deps.log, "OpenRouter");
   }
 
   /**
@@ -136,8 +143,10 @@ export class OpenrouterService {
       : null;
   }
 
-  /** Drop the remembered response (the key changed or was removed). */
+  /** Drop the remembered response and what the log said about it (the key changed or was removed). */
   forget(): void {
+    this.outage.reset();
+    this.sections.reset();
     this.memo = null;
     // A running poll would hand its last response back to the memo on stop(): drop it there as well.
     if (this.run) this.run.last = null;
@@ -170,11 +179,16 @@ export class OpenrouterService {
         return;
       }
       run.lastRequestAt = this.now();
-      const data = await new OpenrouterApi(this.deps.fetchFn, key, run.abort.signal).usage(run.lastRequestAt);
+      const api = new OpenrouterApi(this.deps.fetchFn, key, run.abort.signal);
+      const data = await api.usage(run.lastRequestAt);
       if (this.run !== run) return;
+      // Built first: only an answer that makes a card is a success and may be shown again later.
+      const card = buildUsageCard(data, run.budget, false);
       run.last = data;
       run.loop.succeeded();
-      run.output.publish(buildUsageCard(data, run.budget, false));
+      this.outage.answered();
+      this.sections.report(api.missing);
+      run.output.publish(card);
       run.loop.schedule(POLL_INTERVAL_MS);
     } catch (error) {
       if (this.run !== run) return;
@@ -184,9 +198,8 @@ export class OpenrouterService {
 
   private handleFailure(run: Run, error: unknown): void {
     const { kind, report } = run.loop.noteFailure(error);
-    if (report !== null) this.deps.log.warn(`OpenRouter: request failed (${report}).`);
-
     if (kind === "auth" || kind === "scope") {
+      this.outage.failed(kind, report, "stopped until another key is saved or the card is loaded again");
       // Retrying with the same key is pointless; the user has to fix it (saving restarts the service).
       run.output.publish(
         kind === "auth"
@@ -207,7 +220,14 @@ export class OpenrouterService {
       return;
     }
 
+    this.outage.failed(kind, report);
     run.loop.countFailure();
+    // Planned before the card: nothing that goes wrong with it can end the retries.
+    run.loop.backOff(
+      kind === "rate"
+        ? backoffDelay(RATE_LIMIT_BASE_MS, RATE_LIMIT_MAX_MS, run.loop.kindFailures)
+        : backoffDelay(RETRY_BASE_MS, RETRY_MAX_MS, run.loop.kindFailures),
+    );
     if (run.last === null) {
       run.output.publish(failureMessage(kind));
     } else if (run.output.empty || run.loop.failures >= STALE_AFTER_FAILURES) {
@@ -215,11 +235,6 @@ export class OpenrouterService {
       // beat a blank card while the retry is pending.
       run.output.publish(buildUsageCard(run.last, run.budget, true));
     }
-    const delay =
-      kind === "rate"
-        ? backoffDelay(RATE_LIMIT_BASE_MS, RATE_LIMIT_MAX_MS, run.loop.kindFailures)
-        : backoffDelay(RETRY_BASE_MS, RETRY_MAX_MS, run.loop.kindFailures);
-    run.loop.backOff(delay);
   }
 }
 

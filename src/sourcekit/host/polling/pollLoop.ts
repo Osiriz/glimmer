@@ -6,7 +6,7 @@
 
 import { timeLeft } from "../../../shared/content/wallClock";
 import { redactPaths } from "../../../core/security";
-import { SourceApiError } from "./sourceApiError";
+import { describeFailure, SourceApiError } from "./sourceApiError";
 
 /** What a service remembers of a loop over stop() and start(). */
 export interface PollState {
@@ -26,6 +26,9 @@ export interface PollState {
   readonly pollDelayMs: number;
 }
 
+/** Wait after a cycle that threw instead of handling its error (a bug): the source goes on, but slowly. */
+export const BROKEN_CYCLE_RETRY_MS = 300_000;
+
 /** How a loop is set up. */
 export interface PollLoopOptions {
   /** One request with everything that follows from it; it schedules the next one and handles its own errors. */
@@ -43,8 +46,8 @@ export interface PollLoopOptions {
 export interface NotedFailure {
   /** The kind of the API error, "internal" for anything else. */
   readonly kind: string;
-  /** The text for the log; null when the last failure was of the same kind, so a long outage cannot flood the log. */
-  readonly report: string | null;
+  /** The text for the log; {@link OutageLog} writes it once per outage and kind. */
+  readonly report: string;
 }
 
 /**
@@ -64,6 +67,7 @@ export class PollLoop {
   private state: PollState;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
+  private stopped = false;
 
   /** @param options the request, the clock and what the log may say */
   constructor(options: PollLoopOptions) {
@@ -113,7 +117,8 @@ export class PollLoop {
    * @param delayMs the wait until then
    */
   schedule(delayMs: number): void {
-    this.stop();
+    this.clearTimer();
+    this.stopped = false;
     this.state = { ...this.state, nextPollAt: this.options.now() + delayMs, pollDelayMs: delayMs };
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -123,6 +128,11 @@ export class PollLoop {
 
   /** Forget the planned request (the run ended). */
   stop(): void {
+    this.stopped = true;
+    this.clearTimer();
+  }
+
+  private clearTimer(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
@@ -159,10 +169,11 @@ export class PollLoop {
   noteFailure(error: unknown): NotedFailure {
     const known = error instanceof SourceApiError;
     const kind = known ? error.kind : "internal";
-    if (this.state.lastErrorKind === kind) return { kind, report: null };
-    this.state = { ...this.state, lastErrorKind: kind, kindFailures: 0 };
+    if (this.state.lastErrorKind !== kind) {
+      this.state = { ...this.state, lastErrorKind: kind, kindFailures: 0 };
+    }
     if (!known) return { kind, report: `${kind}: ${this.describe(error)}` };
-    return { kind, report: `${kind}${error.status ? ` ${error.status}` : ""}` };
+    return { kind, report: describeFailure(kind, error.status, error.causeCode) };
   }
 
   /** Count the failure that was noted last. */
@@ -187,6 +198,11 @@ export class PollLoop {
     this.running = true;
     try {
       await this.options.cycle();
+    } catch (error) {
+      // The cycle handles its own errors, so this is a bug in the handling. Without a new plan the source would be
+      // silent until the next start. The error goes on to the log of unhandled rejections.
+      if (!this.stopped && this.timer === null) this.backOff(BROKEN_CYCLE_RETRY_MS);
+      throw error;
     } finally {
       this.running = false;
     }

@@ -105,7 +105,7 @@ function setup(options: { password?: string | null; passwordGate?: Promise<void>
     },
     fetchFn,
     onCard: (card) => cards.push(PiholeCardSchema.parse(card)),
-    log: { info: () => undefined, warn: (m) => warnings.push(m) },
+    log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     now: () => clock,
   });
   return {
@@ -280,7 +280,7 @@ describe("PiholeService polling", () => {
         return url.endsWith("/stats/summary") ? json(200, summary(7)) : json(500);
       },
       onCard: (card) => cards.push(PiholeCardSchema.parse(card)),
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -301,7 +301,7 @@ describe("PiholeService polling", () => {
         return json(200, { session: { valid: true, sid: "x" } });
       },
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -337,7 +337,7 @@ describe("PiholeService polling", () => {
               : json(500),
         ),
       onCard: (card) => cards.push(PiholeCardSchema.parse(card)),
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -545,7 +545,7 @@ describe("PiholeService failures", () => {
       loadPassword: () => Promise.reject(new Error("disk")),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: (card) => cards.push(PiholeCardSchema.parse(card)),
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -562,7 +562,7 @@ describe("PiholeService failures", () => {
       loadPassword: () => Promise.reject("secret-looking text"),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -578,7 +578,7 @@ describe("PiholeService failures", () => {
       loadPassword: () => Promise.reject(new Error("x".repeat(5000))),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -596,7 +596,8 @@ describe("PiholeService failures", () => {
     await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
     s.world.failWith = () => new Error("offline");
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-    expect(s.warnings).toHaveLength(2);
+    // The answer in between lacked its optional sections, which is a line of its own.
+    expect(s.warnings.filter((line) => line.includes("request failed"))).toHaveLength(2);
     s.service.stop();
   });
 
@@ -744,7 +745,7 @@ describe("survivors of the mutation run", () => {
               : json(500),
         ),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -811,7 +812,7 @@ describe("survivors of the mutation run", () => {
         return json(500);
       },
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settleAll();
@@ -821,12 +822,12 @@ describe("survivors of the mutation run", () => {
     expect(methods).toEqual(["POST"]);
   });
 
-  it("logs the failure kind without any extra text for a failure of the Pi-hole API", async () => {
+  it("logs the kind and the cause of a failure of the Pi-hole API", async () => {
     const s = setup();
     s.world.failWith = () => new Error("offline");
     s.service.start(ORIGIN);
     await settleAll();
-    expect(s.warnings[0]).toContain("(network)");
+    expect(s.warnings[0]).toContain("(network Error)");
     s.service.stop();
   });
 
@@ -864,5 +865,44 @@ describe("survivors of the mutation run", () => {
       expect(card.title.trim()).not.toBe("");
       expect(card.detail.trim()).not.toBe("");
     }
+  });
+});
+
+describe("PiholeService: what the log tells over several runs", () => {
+  it("reports an outage once over several starts, and anew for another server or secret", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    const start = async (origin: string): Promise<void> => {
+      s.service.start(origin);
+      await settleAll();
+    };
+    await start(ORIGIN);
+    await start(ORIGIN);
+    expect(s.warnings).toHaveLength(1);
+    await start("http://other.local");
+    expect(s.warnings).toHaveLength(2);
+    s.service.secretChanged();
+    await start("http://other.local");
+    expect(s.warnings).toHaveLength(3);
+    void s.service.stop();
+  });
+
+  it("tells a certificate that is not trusted from a server that is off", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("net::ERR_CERT_AUTHORITY_INVALID");
+    s.service.start(ORIGIN);
+    await settleAll();
+    s.world.failWith = () => new Error("net::ERR_CONNECTION_REFUSED");
+    s.service.start("http://other.local");
+    await settleAll();
+    void s.service.stop();
+    expect(s.cards).toHaveLength(2);
+    expect(s.cards).toEqual([
+      expect.objectContaining({ kind: "message", reason: "offline" }),
+      expect.objectContaining({ kind: "message", reason: "offline" }),
+    ]);
+    expect(s.cards[0]).not.toEqual(s.cards[1]);
+    expect(s.warnings[0]).toContain("(network ERR_CERT_AUTHORITY_INVALID)");
+    expect(s.warnings[1]).toContain("(network ERR_CONNECTION_REFUSED)");
   });
 });

@@ -59,6 +59,17 @@ export type WeatherPlace = z.infer<typeof WeatherPlaceSchema>;
 /** The list a search returns over IPC (validated again in the renderer). */
 export const WeatherPlacesSchema = z.array(WeatherPlaceSchema).max(MAX_PLACES);
 
+/** Why a place search failed (codes; the form words them). */
+const WEATHER_SEARCH_FAILURES = ["unreachable", "rate-limited", "error"] as const;
+export type WeatherSearchFailure = (typeof WEATHER_SEARCH_FAILURES)[number];
+
+/** The answer of the place search: the places found, or why there are none. */
+export const WeatherSearchSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), places: WeatherPlacesSchema }),
+  z.object({ ok: z.literal(false), reason: z.enum(WEATHER_SEARCH_FAILURES) }),
+]);
+export type WeatherSearch = z.infer<typeof WeatherSearchSchema>;
+
 /** Where the forecast is wanted: a place without its detail line (the card shows only the name). */
 export type WeatherLocation = Omit<WeatherPlace, "detail">;
 

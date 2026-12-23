@@ -11,7 +11,7 @@
  */
 
 import { t } from "../../../shared/i18n/translate";
-import type { DiscordList } from "../model";
+import type { DiscordList, DiscordOption } from "../model";
 import { discordSource } from "../source";
 import { DiscordApi, readList } from "./api";
 import { DiscordService } from "./service";
@@ -34,7 +34,7 @@ export function registerDiscordIpc(
   env: SourceEnvironment,
 ): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "discord");
-  const tokenStore = openKeyStore(env, discordSource.secret);
+  const tokenStore = openKeyStore(env, discordSource.secret, options.log);
   const service = new DiscordService({
     loadToken: () => tokenStore.load(),
     fetchFn: env.fetchFn,
@@ -46,20 +46,23 @@ export function registerDiscordIpc(
 
   /**
    * Run a list request with the stored token; a list that could not be read is logged with its
-   * reason code (never a token or a name), because the form only shows it to the user.
+   * failure code (never a token or a name), because the form only shows it to the user.
    * @param what what is listed (for the log)
    * @param request the request on a client bound to the token
    * @returns the list, or why there is none
    */
   async function listWithToken(
     what: "servers" | "channels",
-    request: (api: DiscordApi) => Promise<DiscordList>,
+    request: (api: DiscordApi) => Promise<DiscordOption[]>,
   ): Promise<DiscordList> {
     const token = await tokenStore.load();
-    let list: DiscordList = { ok: false, reason: "no-token" };
-    if (token !== null) list = await request(new DiscordApi(env.fetchFn, token, NEVER));
-    if (!list.ok) options.log.warn(`Discord: the ${what} list could not be read (${list.reason}).`);
-    return list;
+    const failed = (report: string): void =>
+      options.log.warn(`Discord: the ${what} list could not be read (${report}).`);
+    if (token === null) {
+      failed("no-token");
+      return { ok: false, reason: "no-token" };
+    }
+    return readList(() => request(new DiscordApi(env.fetchFn, token, NEVER)), failed);
   }
 
   /** Close the connection and forget what it showed. */
@@ -76,11 +79,9 @@ export function registerDiscordIpc(
     beforeClear: dropConnection,
   });
 
-  shared.handle("discord:guilds", () => listWithToken("servers", (api) => readList(() => api.guilds())));
+  shared.handle("discord:guilds", () => listWithToken("servers", (api) => api.guilds()));
 
-  shared.handle("discord:channels", (guildId) =>
-    listWithToken("channels", (api) => readList(() => api.channels(guildId))),
-  );
+  shared.handle("discord:channels", (guildId) => listWithToken("channels", (api) => api.channels(guildId)));
 
   shared.handle("discord:start", async (guildId, channelId) => {
     await shared.start(

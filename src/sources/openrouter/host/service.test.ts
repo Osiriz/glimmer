@@ -86,7 +86,7 @@ function setup(options: { key?: string | null; keyGate?: Promise<void> } = {}) {
     },
     fetchFn,
     onCard: (card) => cards.push(OpenrouterCardSchema.parse(card)),
-    log: { info: () => undefined, warn: (message) => warnings.push(message) },
+    log: { info: () => undefined, notice: () => undefined, warn: (message) => warnings.push(message) },
     now: () => clock,
   });
   return {
@@ -348,7 +348,7 @@ describe("OpenrouterService failures", () => {
       loadKey: () => Promise.reject(new Error("disk")),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: (card) => s.cards.push(OpenrouterCardSchema.parse(card)),
-      log: { info: () => undefined, warn: (message) => s.warnings.push(message) },
+      log: { info: () => undefined, notice: () => undefined, warn: (message) => s.warnings.push(message) },
     });
     service.start(null);
     await settle();
@@ -365,7 +365,7 @@ describe("OpenrouterService failures", () => {
       loadKey: () => Promise.reject("secret-looking text"),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: (card) => s.cards.push(OpenrouterCardSchema.parse(card)),
-      log: { info: () => undefined, warn: (message) => s.warnings.push(message) },
+      log: { info: () => undefined, notice: () => undefined, warn: (message) => s.warnings.push(message) },
     });
     service.start(null);
     await settle();
@@ -675,7 +675,7 @@ async function warningsOf(failWith: () => FetchResponse | Error): Promise<string
 
 describe("OpenrouterService log lines", () => {
   it("names the kind, and the HTTP status only when there is one", async () => {
-    expect((await warningsOf(() => new Error("offline")))[0]).toMatch(/\(network\)/);
+    expect((await warningsOf(() => new Error("offline")))[0]).toMatch(/\(network Error\)/);
     expect((await warningsOf(() => json(429, {})))[0]).toMatch(/\(rate 429\)/);
     expect((await warningsOf(() => json(500, {})))[0]).toMatch(/\(server 500\)/);
     expect((await warningsOf(() => json(401, {})))[0]).toMatch(/\(auth 401\)/);
@@ -688,7 +688,7 @@ describe("OpenrouterService log lines", () => {
         loadKey: () => Promise.reject(new Error(message)),
         fetchFn: () => Promise.reject(new Error("unused")),
         onCard: () => undefined,
-        log: { info: () => undefined, warn: (line) => warnings.push(line) },
+        log: { info: () => undefined, notice: () => undefined, warn: (line) => warnings.push(line) },
       });
     const long = failing("x".repeat(1000));
     long.start(null);

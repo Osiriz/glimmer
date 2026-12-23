@@ -286,7 +286,7 @@ describe("Gateway resume", () => {
     const world = setup();
     const socket = await ready(world);
     socket.closeFromServer({ code: 1006 });
-    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network");
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network", expect.any(String));
     await vi.advanceTimersByTimeAsync(1000);
     expect(world.last().url).toContain("resume.discord.gg");
     world.last().closeFromServer(null);
@@ -334,7 +334,7 @@ describe("Gateway giving up", () => {
     const world = setup();
     const socket = await ready(world);
     socket.closeFromServer({ code });
-    expect(world.deps.onFatal).toHaveBeenCalledWith(kind);
+    expect(world.deps.onFatal).toHaveBeenCalledWith(kind, `${kind} close ${code}`);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(world.sockets).toHaveLength(1);
     expect(world.gateway.connected).toBe(false);
@@ -345,7 +345,7 @@ describe("Gateway giving up", () => {
     world.setInfo(new DiscordApiError("auth", 401));
     world.gateway.start();
     await flush();
-    expect(world.deps.onFatal).toHaveBeenCalledWith("auth");
+    expect(world.deps.onFatal).toHaveBeenCalledWith("auth", expect.any(String));
     await vi.advanceTimersByTimeAsync(120_000);
     expect(world.deps.loadGateway).toHaveBeenCalledTimes(1);
   });
@@ -357,7 +357,7 @@ describe("Gateway rate limits and REST trouble", () => {
     world.setInfo({ url: GATEWAY_URL, remaining: 0, resetAfterMs: 90_000 });
     world.gateway.start();
     await flush();
-    expect(world.deps.onTrouble).toHaveBeenCalledWith("rate");
+    expect(world.deps.onTrouble).toHaveBeenCalledWith("rate", expect.any(String));
     expect(world.sockets).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(89_999);
     expect(world.deps.loadGateway).toHaveBeenCalledTimes(1);
@@ -375,7 +375,7 @@ describe("Gateway rate limits and REST trouble", () => {
     world.setInfo(new DiscordApiError("rate", 429));
     world.gateway.start();
     await flush();
-    expect(world.deps.onTrouble).toHaveBeenCalledWith("rate");
+    expect(world.deps.onTrouble).toHaveBeenCalledWith("rate", expect.any(String));
     await vi.advanceTimersByTimeAsync(59_999);
     expect(world.deps.loadGateway).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -387,13 +387,13 @@ describe("Gateway rate limits and REST trouble", () => {
     world.setInfo(new DiscordApiError("network", 0));
     world.gateway.start();
     await flush();
-    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network");
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network", expect.any(String));
     world.setInfo(new DiscordApiError("server", 502));
     await vi.advanceTimersByTimeAsync(1000);
-    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("server");
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("server", expect.any(String));
     world.setInfo(new Error("odd"));
     await vi.advanceTimersByTimeAsync(2000);
-    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("server");
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("server", expect.any(String));
     expect(world.deps.loadGateway).toHaveBeenCalledTimes(3);
   });
 
@@ -423,7 +423,7 @@ describe("Gateway rate limits and REST trouble", () => {
     });
     world.gateway.start();
     await flush();
-    expect(world.deps.onTrouble).toHaveBeenCalledWith("network");
+    expect(world.deps.onTrouble).toHaveBeenCalledWith("network", expect.any(String));
     fail = false;
     await vi.advanceTimersByTimeAsync(1000);
     expect(sockets).toHaveLength(1);
@@ -453,7 +453,7 @@ describe("Gateway robustness", () => {
     expect(world.last().closedWith).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(world.last().closedWith).toEqual([4000]);
-    expect(world.deps.onTrouble.mock.calls).toEqual([["network"]]);
+    expect(world.deps.onTrouble.mock.calls).toEqual([["network", "network no Hello"]]);
     await vi.advanceTimersByTimeAsync(1000);
     expect(world.sockets).toHaveLength(2);
     world.gateway.stop();
@@ -636,7 +636,7 @@ describe("Gateway close codes and sessions", () => {
     const socket = await ready(world);
     socket.closeFromServer({ code: "4004" });
     expect(world.deps.onFatal).not.toHaveBeenCalled();
-    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network");
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network", expect.any(String));
     await vi.advanceTimersByTimeAsync(1000);
     expect(world.sockets).toHaveLength(2);
   });
@@ -645,7 +645,7 @@ describe("Gateway close codes and sessions", () => {
     const world = setup();
     const socket = await ready(world);
     socket.closeFromServer({ code: 4004 });
-    expect(world.deps.onFatal).toHaveBeenCalledWith("auth");
+    expect(world.deps.onFatal).toHaveBeenCalledWith("auth", expect.any(String));
     world.gateway.start();
     await flush();
     expect(world.deps.loadGateway).toHaveBeenCalledTimes(2);
@@ -782,5 +782,66 @@ describe("Gateway frames of another type", () => {
     await flush();
     expect(socket.closedWith).toEqual([]);
     expect(world.sockets).toHaveLength(1);
+  });
+});
+
+const reconnect = async (world: ReturnType<typeof setup>): Promise<void> => {
+  world.last().emit({ op: 7 });
+  await flush();
+};
+
+describe("Gateway reconnects without a session", () => {
+  it("counts the third one in a row as trouble and names its reason", async () => {
+    const world = setup();
+    await ready(world);
+    await reconnect(world);
+    await reconnect(world);
+    expect(world.deps.onTrouble).not.toHaveBeenCalled();
+    await reconnect(world);
+    expect(world.deps.onTrouble).toHaveBeenCalledTimes(1);
+    expect(world.deps.onTrouble).toHaveBeenCalledWith("server", "server: reconnect asked for");
+    world.last().emit({ op: 9, d: false });
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("server", "server: invalid session");
+  });
+
+  it("starts counting again with every session", async () => {
+    const world = setup();
+    await ready(world);
+    for (let round = 0; round < 4; round += 1) {
+      await reconnect(world);
+      await reconnect(world);
+      world.last().emit({ op: 10, d: { heartbeat_interval: INTERVAL } });
+      world.last().emit({ op: 0, t: "RESUMED", d: null });
+    }
+    expect(world.deps.onTrouble).not.toHaveBeenCalled();
+  });
+});
+
+describe("Gateway reports for the log", () => {
+  it("names the close code, the HTTP status and a socket that cannot be made", async () => {
+    const world = setup();
+    (await ready(world)).closeFromServer({ code: 1006 });
+    expect(world.deps.onTrouble).toHaveBeenLastCalledWith("network", "network close 1006");
+
+    const refused = setup();
+    refused.setInfo(new DiscordApiError("server", 502));
+    refused.gateway.start();
+    await flush();
+    expect(refused.deps.onTrouble).toHaveBeenLastCalledWith("server", "server 502");
+
+    for (const [thrown, report] of [
+      [new SyntaxError("wss://secret"), "network SyntaxError"],
+      ["text", "network no socket"],
+    ] as const) {
+      const broken = setup({
+        createSocket: () => {
+          throw thrown;
+        },
+      });
+      broken.gateway.start();
+      await flush();
+      expect(broken.deps.onTrouble).toHaveBeenLastCalledWith("network", report);
+      broken.gateway.stop();
+    }
   });
 });

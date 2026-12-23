@@ -71,7 +71,7 @@ function setup(options: { login?: string | null; loginError?: unknown } = {}) {
   const world: World = { cpu: 40, failWith: null, hold: null };
   const cards: LhmCard[] = [];
   const warnings: string[] = [];
-  const infos: string[] = [];
+  const notices: string[] = [];
   const auth: (string | undefined)[] = [];
   const urls: string[] = [];
   let login = options.login === undefined ? null : options.login;
@@ -95,7 +95,7 @@ function setup(options: { login?: string | null; loginError?: unknown } = {}) {
     },
     fetchFn,
     onCard: (card) => cards.push(LhmCardSchema.parse(card)),
-    log: { info: (m) => infos.push(m), warn: (m) => warnings.push(m) },
+    log: { info: () => undefined, notice: (m) => notices.push(m), warn: (m) => warnings.push(m) },
     now: () => Date.now(),
   });
   return {
@@ -103,7 +103,7 @@ function setup(options: { login?: string | null; loginError?: unknown } = {}) {
     world,
     cards,
     warnings,
-    infos,
+    notices,
     auth,
     urls,
     requests: () => requests,
@@ -228,7 +228,7 @@ describe("LhmService polling", () => {
       onCard: () => {
         throw new Error("must not publish");
       },
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN, DARK, ALL, false);
     await settle();
@@ -243,7 +243,7 @@ describe("LhmService polling", () => {
       loadLogin: () => Promise.resolve(null),
       fetchFn: () => Promise.resolve(json(200, treeBody(1))),
       onCard: (card) => cards.push(card),
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN, DARK, ALL, false);
     await settle();
@@ -382,7 +382,7 @@ describe("LhmService waiting for the server", () => {
     s.world.failWith = null;
     await vi.advanceTimersByTimeAsync(WAIT_SLOW_RETRY_MS);
     expect(status(s.last()).cpu?.percent).toBe(40);
-    expect(s.infos).toHaveLength(1);
+    expect(s.notices).toHaveLength(1);
     s.service.stop();
   });
 
@@ -591,7 +591,7 @@ describe("LhmService failures", () => {
     await settle();
     s.world.failWith = () => json(500, {});
     await vi.advanceTimersByTimeAsync(WAIT_RETRY_MS);
-    for (const line of [...s.warnings, ...s.infos]) {
+    for (const line of [...s.warnings, ...s.notices]) {
       expect(line).not.toContain("localhost");
       expect(line).not.toContain("secret");
     }
@@ -625,7 +625,7 @@ function hangingService(): { service: LhmService; signals: AbortSignal[]; loginR
       return new Promise<FetchResponse>(() => undefined);
     },
     onCard: () => undefined,
-    log: { info: () => undefined, warn: () => undefined },
+    log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
   });
   return { service, signals, loginReads: () => reads };
 }
@@ -659,7 +659,7 @@ describe("LhmService: cancelling", () => {
       },
       fetchFn: () => Promise.resolve(json(200, treeBody(1))),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN, DARK, ALL, false);
     await settle();
@@ -676,7 +676,7 @@ describe("LhmService: cancelling", () => {
       loadLogin: () => new Promise((resolve) => (releaseLogin = resolve)),
       fetchFn,
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN, DARK, ALL, false);
     await settle();
@@ -767,18 +767,36 @@ describe("LhmService: how long it waits", () => {
 });
 
 describe("LhmService: logs", () => {
+  it("reports an outage once over several starts, and anew for another server or login", async () => {
+    const s = setup();
+    s.world.failWith = refused;
+    const start = async (origin: string): Promise<void> => {
+      s.service.start(origin, DARK, ALL, false);
+      await settle();
+    };
+    await start(ORIGIN);
+    await start(ORIGIN);
+    expect(s.warnings).toHaveLength(1);
+    await start("http://localhost:8086");
+    expect(s.warnings).toHaveLength(2);
+    s.service.secretChanged();
+    await start("http://localhost:8086");
+    expect(s.warnings).toHaveLength(3);
+    s.service.stop();
+  });
+
   it("logs nothing while every poll succeeds, and the recovery once", async () => {
     const s = setup();
     s.service.start(ORIGIN, DARK, ALL, false);
     await settle();
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3);
-    expect(s.infos).toHaveLength(0);
+    expect(s.notices).toHaveLength(0);
     s.world.failWith = refused;
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     s.world.failWith = null;
     await vi.advanceTimersByTimeAsync(WAIT_RETRY_MS);
-    expect(s.infos).toHaveLength(1);
-    expect(s.infos[0]).not.toBe("");
+    expect(s.notices).toHaveLength(1);
+    expect(s.notices[0]).not.toBe("");
     s.service.stop();
   });
 
@@ -787,7 +805,7 @@ describe("LhmService: logs", () => {
     s.world.failWith = refused;
     s.service.start(ORIGIN, DARK, ALL, false);
     await settle();
-    expect(parenthesized(s.warnings[0])).toBe("network");
+    expect(parenthesized(s.warnings[0])).toBe("network TypeError");
     s.world.failWith = () => json(500, {});
     await vi.advanceTimersByTimeAsync(WAIT_RETRY_MS);
     expect(s.warnings).toHaveLength(2);

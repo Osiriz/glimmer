@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaplayerCard } from "../model";
 import {
+  HEALTHY_AFTER_MS,
   LINGER_MS,
   MediaplayerService,
   RESUME_DELAY_MS,
@@ -34,7 +35,7 @@ let workers: FakeWorker[];
 let createWorker: ReturnType<typeof vi.fn>;
 let cards: MediaplayerCard[];
 let playing: boolean[];
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 
 /**
  * A wire session with sensible defaults.
@@ -96,6 +97,7 @@ beforeEach(() => {
   playing = [];
   log.info.mockClear();
   log.warn.mockClear();
+  log.notice.mockClear();
   createWorker = vi.fn(() => {
     const worker = new FakeWorker();
     workers.push(worker);
@@ -137,7 +139,7 @@ describe("start", () => {
   it("says so when the library could not be started, and does not try again", () => {
     const service = make();
     service.start();
-    workers[0]!.emit("message", { type: "fatal" });
+    workers[0]!.emit("message", { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" });
     expect(last()).toMatchObject({ reason: "unsupported" });
     expect(workers[0]!.terminated).toBe(1);
     service.stop();
@@ -150,7 +152,7 @@ describe("start", () => {
     const service = make();
     service.start();
     service.stop();
-    workers[0]!.emit("message", { type: "fatal" });
+    workers[0]!.emit("message", { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" });
     expect(cards).toHaveLength(0);
     service.start();
     expect(last()).toMatchObject({ reason: "unsupported" });
@@ -364,9 +366,25 @@ describe("a worker that dies", () => {
     vi.advanceTimersByTime(RETRY_BASE_MS);
     report(workers[1]!, [wire()]);
     expect(last()).toMatchObject({ kind: "player" });
+    vi.advanceTimersByTime(HEALTHY_AFTER_MS);
+    expect(log.notice).toHaveBeenCalledTimes(1);
     workers[1]!.emit("exit");
     vi.advanceTimersByTime(RETRY_BASE_MS);
     expect(createWorker).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not count a worker that dies after its first message as recovered", () => {
+    make().start();
+    for (let index = 0; index < UNRESPONSIVE_AFTER_FAILURES; index += 1) {
+      report(workers.at(-1)!, [wire()]);
+      vi.advanceTimersByTime(HEALTHY_AFTER_MS - 1);
+      workers.at(-1)!.emit("exit", 1);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(RETRY_MAX_MS);
+    }
+    expect(last()).toMatchObject({ kind: "message", reason: "unresponsive" });
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.notice).not.toHaveBeenCalled();
   });
 
   it("is logged when the kind of the failure changes, not on every retry", () => {
@@ -411,7 +429,7 @@ describe("a worker that dies", () => {
     const old = workers[0]!;
     service.refreshSoon();
     old.emit("exit");
-    old.emit("message", { type: "fatal" });
+    old.emit("message", { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" });
     vi.advanceTimersByTime(RESUME_DELAY_MS);
     expect(createWorker).toHaveBeenCalledTimes(2);
     expect(log.warn).not.toHaveBeenCalled();
@@ -540,7 +558,7 @@ describe("watch", () => {
     service.watch(true);
     const worker = workers[0]!;
     report(worker, [wire()]);
-    worker.emit("message", { type: "fatal" });
+    worker.emit("message", { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" });
     expect(playing).toEqual([false, true, false]);
     service.watch(true);
     expect(createWorker).toHaveBeenCalledTimes(1);
@@ -674,7 +692,7 @@ describe("survivors of the mutation run", () => {
     expect(workers).toHaveLength(2);
     old.emit("exit");
     old.emit("error", new Error("x"));
-    old.emit("message", { type: "fatal" });
+    old.emit("message", { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" });
     report(old, [wire()]);
     expect(log.warn).not.toHaveBeenCalled();
     expect(workers[1]!.terminated).toBe(0);
@@ -688,19 +706,19 @@ describe("survivors of the mutation run", () => {
       throw new Error("no file");
     });
     make().start();
-    expect(log.warn.mock.calls.at(-1)?.[0]).toContain("(start)");
+    expect(log.warn.mock.calls.at(-1)?.[0]).toContain("(start Error unknown)");
     vi.advanceTimersByTime(RETRY_BASE_MS);
     workers[0]!.emit("error", new Error("x"));
-    expect(log.warn.mock.calls.at(-1)?.[0]).toContain("(error)");
+    expect(log.warn.mock.calls.at(-1)?.[0]).toContain("(error Error unknown)");
     vi.advanceTimersByTime(RETRY_MAX_MS);
-    workers[1]!.emit("exit");
-    expect(log.warn.mock.calls.at(-1)?.[0]).toContain("(exit)");
+    workers[1]!.emit("exit", 1);
+    expect(log.warn.mock.calls.at(-1)?.[0]).toContain("(exit code 1)");
     expect(log.warn).toHaveBeenCalledTimes(3);
   });
 
   it("logs when the library could not be started", () => {
     make().start();
-    workers[0]!.emit("message", { type: "fatal" });
+    workers[0]!.emit("message", { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error" });
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(String(log.warn.mock.calls[0]?.[0]).trim()).not.toBe("");
   });

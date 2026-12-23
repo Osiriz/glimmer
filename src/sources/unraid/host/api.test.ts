@@ -311,3 +311,49 @@ describe("UnraidApiError", () => {
     expect(new UnraidApiError("shape", 200).message).toMatch(/\(shape 200\)$/);
   });
 });
+
+const missingOf = async (body: unknown) => {
+  const { api } = setup(() => res(200, body));
+  await api.status();
+  return api.missing;
+};
+
+const sectionError = (section: string, code?: string) => ({
+  message: "secret text",
+  path: [section, "domains"],
+  ...(code === undefined ? {} : { extensions: { code } }),
+});
+
+describe("UnraidApi.missing", () => {
+  it("is empty for a complete answer and for a service the server does not have", async () => {
+    expect(await missingOf({ data: DATA })).toEqual([]);
+    expect(await missingOf({ data: { ...DATA, vms: null, docker: undefined } })).toEqual([]);
+  });
+
+  it("names a section the server refused with its error code, but no unknown text", async () => {
+    const missing = await missingOf({
+      data: { ...DATA, docker: null, vms: null, array: null },
+      errors: [
+        sectionError("docker", "FORBIDDEN"),
+        sectionError("vms", "tower.local is off"),
+        sectionError("array"),
+        { message: "x" },
+      ],
+    });
+    expect(missing.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: "array", kind: "unknown error", report: "unknown error" },
+      { name: "docker", kind: "FORBIDDEN", report: "FORBIDDEN" },
+      { name: "vms", kind: "unknown error", report: "unknown error" },
+    ]);
+  });
+
+  it("names a section that arrived in an unknown form", async () => {
+    expect(await missingOf({ data: { ...DATA, docker: "nope" } })).toEqual([
+      { name: "docker", kind: "shape", report: "shape" },
+    ]);
+  });
+
+  it("does not take missing sensors for a failure", async () => {
+    expect(await missingOf({ data: { ...DATA, cpuSensors: "nope" } })).toEqual([]);
+  });
+});

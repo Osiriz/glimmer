@@ -379,3 +379,35 @@ describe("survivors of the mutation run", () => {
     }
   });
 });
+
+describe("PiholeApi.missing", () => {
+  it("names the sections that failed in a fixed order, and none after a complete answer", async () => {
+    let broken = true;
+    const { api } = setup(
+      server((url) => {
+        if (!broken) return undefined;
+        if (url.endsWith("/stats/upstreams")) return res(200, []);
+        return url.endsWith("/history") ? res(500, {}) : undefined;
+      }),
+    );
+    await api.status();
+    expect(api.missing).toEqual([
+      { name: "history", kind: "server", report: "server 500" },
+      { name: "upstreams", kind: "shape", report: "shape 200 at top (invalid_type)" },
+    ]);
+    broken = false;
+    await api.status();
+    expect(api.missing).toEqual([]);
+  });
+
+  it("passes a bug on instead of leaving a gap", async () => {
+    const broken = res(200, {});
+    Object.defineProperty(broken, "status", {
+      get: () => {
+        throw new TypeError("bug");
+      },
+    });
+    const { api } = setup(server((url) => (url.endsWith("/history") ? broken : undefined)));
+    await expect(api.status()).rejects.toThrow(TypeError);
+  });
+});

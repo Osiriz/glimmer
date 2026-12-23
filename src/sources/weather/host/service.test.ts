@@ -79,7 +79,7 @@ function setup() {
   const service = new WeatherService({
     fetchFn,
     onCard: (card) => cards.push(WeatherCardSchema.parse(card)),
-    log: { info: () => undefined, warn: (m) => warnings.push(m) },
+    log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     now: () => clock,
   });
   return {
@@ -164,7 +164,7 @@ describe("WeatherService polling", () => {
         return json(200, body(1));
       },
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(LOCATION);
     await settle();
@@ -194,7 +194,7 @@ describe("WeatherService polling", () => {
     const service = new WeatherService({
       fetchFn: () => Promise.resolve(json(200, body(1))),
       onCard: (card) => cards.push(WeatherCardSchema.parse(card)),
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(LOCATION);
     await settle();
@@ -318,7 +318,7 @@ describe("WeatherService failures", () => {
     const service = new WeatherService({
       fetchFn: () => Promise.resolve(response),
       onCard: (card) => cards.push(WeatherCardSchema.parse(card)),
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(LOCATION);
     await settle();
@@ -586,12 +586,26 @@ describe("survivors of the mutation run", () => {
     expect(s.requests()).toBe(1);
   });
 
-  it("logs a failure without a status as its kind alone", async () => {
+  it("reports an outage once over several starts, and anew for another place", async () => {
     const s = setup();
     s.world.failWith = () => new Error("offline");
     s.service.start(LOCATION);
     await settle();
-    expect(s.warnings[0]).toContain("(network)");
+    s.service.start(LOCATION);
+    await settle();
+    expect(s.warnings).toHaveLength(1);
+    s.service.start({ ...LOCATION, latitude: 1 });
+    await settle();
+    expect(s.warnings).toHaveLength(2);
+    s.service.stop();
+  });
+
+  it("logs a failure without a status with its kind and cause", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    s.service.start(LOCATION);
+    await settle();
+    expect(s.warnings[0]).toContain("(network Error)");
     s.service.stop();
   });
 

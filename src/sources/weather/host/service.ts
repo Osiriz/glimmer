@@ -16,7 +16,7 @@
  *    is marked outdated. Only a failure before the first success replaces the card by
  *    a message.
  *
- * Logs contain error kinds and HTTP statuses only — never coordinates or place names.
+ * Logs contain error kinds, HTTP statuses and cause codes only — never coordinates or place names.
  */
 
 import { buildForecastCard } from "../model";
@@ -28,6 +28,8 @@ import type { FetchLike } from "../../../core/http";
 import { CardOutput } from "../../../sourcekit/host/polling/cardOutput";
 import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop";
 import type { PollState } from "../../../sourcekit/host/polling/pollLoop";
+import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
+import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 
 /** Interval between two successful refreshes. */
 export const POLL_INTERVAL_MS = WEATHER_POLL_INTERVAL_MS;
@@ -49,7 +51,7 @@ export interface WeatherServiceDeps {
   readonly fetchFn: FetchLike;
   /** Called with every card that differs from the previous one. */
   readonly onCard: (card: WeatherCard) => void;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** Clock (injectable for tests). */
   readonly now?: () => number;
 }
@@ -74,6 +76,9 @@ interface Run {
 export class WeatherService {
   private readonly deps: WeatherServiceDeps;
   private readonly now: () => number;
+  private readonly outage: OutageLog;
+  /** The place of the last start: another one starts a new outage in the log. */
+  private place: string | null = null;
   private run: Run | null = null;
   private memo: Memo | null = null;
 
@@ -83,6 +88,7 @@ export class WeatherService {
   constructor(deps: WeatherServiceDeps) {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
+    this.outage = new OutageLog(deps.log, "Weather", this.now);
   }
 
   /**
@@ -92,7 +98,10 @@ export class WeatherService {
    */
   start(location: WeatherLocation): void {
     this.stop();
-    const memo = this.memo?.place === JSON.stringify(location) ? this.memo : null;
+    const place = JSON.stringify(location);
+    if (this.place !== place) this.outage.reset();
+    this.place = place;
+    const memo = this.memo?.place === place ? this.memo : null;
     const fresh = memo !== null && memo.poll.nextPollAt > this.now();
     const run: Run = {
       location,
@@ -138,9 +147,12 @@ export class WeatherService {
     try {
       const response = await new WeatherApi(this.deps.fetchFn, run.location, run.abort.signal).forecast();
       if (this.run !== run) return;
+      // Built first: only an answer that makes a card is a success and may be shown again later.
+      const card = buildForecastCard(response, false, run.location.name);
       run.last = response;
       run.loop.succeeded();
-      run.output.publish(buildForecastCard(response, false, run.location.name));
+      this.outage.answered();
+      run.output.publish(card);
       run.loop.schedule(POLL_INTERVAL_MS);
     } catch (error) {
       if (this.run !== run) return;
@@ -150,9 +162,15 @@ export class WeatherService {
 
   private handleFailure(run: Run, error: unknown): void {
     const { kind, report } = run.loop.noteFailure(error);
-    if (report !== null) this.deps.log.warn(`Weather: request failed (${report}).`);
+    this.outage.failed(kind, report);
 
     run.loop.countFailure();
+    // Planned before the card: nothing that goes wrong with it can end the retries.
+    run.loop.backOff(
+      kind === "rate"
+        ? backoffDelay(RATE_LIMIT_BASE_MS, RATE_LIMIT_MAX_MS, run.loop.kindFailures)
+        : backoffDelay(RETRY_BASE_MS, RETRY_MAX_MS, run.loop.kindFailures),
+    );
     if (run.last === null) {
       run.output.publish(failureMessage(kind));
     } else if (run.output.empty || run.loop.failures >= STALE_AFTER_FAILURES) {
@@ -160,11 +178,6 @@ export class WeatherService {
       // beats a blank card while the retry is pending.
       run.output.publish(buildForecastCard(run.last, true, run.location.name));
     }
-    const delay =
-      kind === "rate"
-        ? backoffDelay(RATE_LIMIT_BASE_MS, RATE_LIMIT_MAX_MS, run.loop.kindFailures)
-        : backoffDelay(RETRY_BASE_MS, RETRY_MAX_MS, run.loop.kindFailures);
-    run.loop.backOff(delay);
   }
 }
 

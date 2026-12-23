@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod";
+import { errorCode } from "../../../core/security";
 import { COVER_MAX_BYTES } from "../model";
 
 /** One media session as the worker reports it (no cover: that is a message of its own). */
@@ -41,9 +42,33 @@ export const WireMessageSchema = z.discriminatedUnion("type", [
       .refine((bytes) => bytes.byteLength > 0 && bytes.byteLength <= COVER_MAX_BYTES),
   }),
   /** The media session library could not be started (Windows too old, or not Windows). */
-  z.object({ type: z.literal("fatal") }),
+  z.object({
+    type: z.literal("fatal"),
+    /** The code of the error (`ERR_DLOPEN_FAILED`), "unknown" without one. */
+    code: z.string().regex(/^[A-Za-z0-9_]{1,40}$/),
+    /** The type of the error. Its message stays in the worker: it can quote a path. */
+    name: z.string().regex(/^[A-Za-z0-9_]{1,40}$/),
+  }),
 ]);
 export type WireMessage = z.infer<typeof WireMessageSchema>;
+
+/**
+ * The type of an error for the log.
+ * @param error what was thrown
+ * @returns its name, "unknown" for anything that is no plain identifier
+ */
+export function errorName(error: unknown): string {
+  return error instanceof Error && /^[A-Za-z0-9_]{1,40}$/.test(error.name) ? error.name : "unknown";
+}
+
+/**
+ * The message for a library that cannot be started.
+ * @param error what loading or starting it threw
+ * @returns the message with the code and the type of the error
+ */
+export function toFatalMessage(error: unknown): WireMessage {
+  return { type: "fatal", code: errorCode(error), name: errorName(error) };
+}
 
 /**
  * Check a message of the worker.

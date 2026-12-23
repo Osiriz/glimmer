@@ -75,7 +75,7 @@ function setup(options: { key?: string | null; keyGate?: Promise<void> } = {}) {
     },
     fetchFn,
     onCard: (card) => cards.push(UnraidCardSchema.parse(card)),
-    log: { info: () => undefined, warn: (m) => warnings.push(m) },
+    log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     now: () => clock,
   });
   return {
@@ -165,7 +165,7 @@ describe("UnraidService polling", () => {
         return json(200, dataBody(1));
       },
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settle();
@@ -193,7 +193,7 @@ describe("UnraidService polling", () => {
       loadKey: () => Promise.resolve(KEY),
       fetchFn: () => Promise.resolve(json(200, dataBody(1))),
       onCard: (card) => cards.push(UnraidCardSchema.parse(card)),
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settle();
@@ -373,7 +373,7 @@ describe("UnraidService failures", () => {
       loadKey: () => Promise.reject(new Error("disk")),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: (card) => cards.push(UnraidCardSchema.parse(card)),
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settle();
@@ -390,7 +390,7 @@ describe("UnraidService failures", () => {
       loadKey: () => Promise.reject("secret-looking text"),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settle();
@@ -406,7 +406,7 @@ describe("UnraidService failures", () => {
       loadKey: () => Promise.reject(new Error("x".repeat(5000))),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settle();
@@ -585,7 +585,7 @@ describe("UnraidService: lifecycle details", () => {
         return json(200, dataBody(1));
       },
       onCard: () => undefined,
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start("http://one");
     await settle();
@@ -678,7 +678,7 @@ describe("UnraidService: message cards are complete", () => {
       loadKey: () => Promise.reject(new Error("disk")),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: (card) => cards.push(UnraidCardSchema.parse(card)),
-      log: { info: () => undefined, warn: () => undefined },
+      log: { info: () => undefined, notice: () => undefined, warn: () => undefined },
     });
     service.start(ORIGIN);
     await settle();
@@ -697,9 +697,9 @@ describe("UnraidService: the failure log line", () => {
     expect(line).toMatch(/\(server 503\)\.$/);
   });
 
-  it("names the kind alone when there was no response", async () => {
+  it("names the kind and the cause when there was no response", async () => {
     const [line] = await warningsOf(() => new Error("offline"));
-    expect(line).toMatch(/\(network\)\.$/);
+    expect(line).toMatch(/\(network Error\)\.$/);
   });
 
   it("adds the error type and message of an internal failure", async () => {
@@ -708,11 +708,50 @@ describe("UnraidService: the failure log line", () => {
       loadKey: () => Promise.reject(new Error("disk")),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: () => undefined,
-      log: { info: () => undefined, warn: (m) => warnings.push(m) },
+      log: { info: () => undefined, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ORIGIN);
     await settle();
     service.stop();
     expect(warnings[0]).toMatch(/\(internal: Error: disk\)\.$/);
+  });
+});
+
+describe("UnraidService: what the log tells over several runs", () => {
+  it("reports an outage once over several starts, and anew for another server or secret", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    const start = async (origin: string): Promise<void> => {
+      s.service.start(origin);
+      await settle();
+    };
+    await start(ORIGIN);
+    await start(ORIGIN);
+    expect(s.warnings).toHaveLength(1);
+    await start("http://other.local");
+    expect(s.warnings).toHaveLength(2);
+    s.service.secretChanged();
+    await start("http://other.local");
+    expect(s.warnings).toHaveLength(3);
+    void s.service.stop();
+  });
+
+  it("tells a certificate that is not trusted from a server that is off", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("net::ERR_CERT_AUTHORITY_INVALID");
+    s.service.start(ORIGIN);
+    await settle();
+    s.world.failWith = () => new Error("net::ERR_CONNECTION_REFUSED");
+    s.service.start("http://other.local");
+    await settle();
+    void s.service.stop();
+    expect(s.cards).toHaveLength(2);
+    expect(s.cards).toEqual([
+      expect.objectContaining({ kind: "message", reason: "offline" }),
+      expect.objectContaining({ kind: "message", reason: "offline" }),
+    ]);
+    expect(s.cards[0]).not.toEqual(s.cards[1]);
+    expect(s.warnings[0]).toContain("(network ERR_CERT_AUTHORITY_INVALID)");
+    expect(s.warnings[1]).toContain("(network ERR_CONNECTION_REFUSED)");
   });
 });

@@ -80,13 +80,14 @@ describe("API response schemas", () => {
     });
   });
 
-  it("falls back per field and to an empty list", () => {
+  it("falls back per field", () => {
     const parsed = PlayersResponseSchema.parse({
       response: { players: [{ steamid: "1", personastate: "x", personaname: 5 }] },
     });
     expect(parsed.response.players[0]?.personaname).toBe("");
     expect(parsed.response.players[0]?.personastate).toBe(0);
-    expect(PlayersResponseSchema.parse({ response: { players: "nope" } }).response.players).toEqual([]);
+    // A changed format must not look like a user that Steam does not know.
+    expect(PlayersResponseSchema.safeParse({ response: { players: "nope" } }).success).toBe(false);
   });
 
   it("rejects a response without the wrapper object", () => {

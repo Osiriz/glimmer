@@ -12,7 +12,7 @@
 import { parentPort } from "node:worker_threads";
 import type * as SmtcLibrary from "@coooookies/windows-smtc-monitor";
 import type { SMTCMonitor } from "@coooookies/windows-smtc-monitor";
-import { toCoverMessage, toWireSession } from "./wire";
+import { toCoverMessage, toFatalMessage, toWireSession } from "./wire";
 import type { SessionInfoLike } from "./wire";
 
 /** Start listening; does nothing when the file is not run as a worker. */
@@ -27,8 +27,8 @@ function run(): void {
     const library = require("@coooookies/windows-smtc-monitor") as typeof SmtcLibrary;
     monitor = new library.SMTCMonitor();
     current = library.SMTCMonitor.getCurrentMediaSession()?.sourceAppId ?? "";
-  } catch {
-    port.postMessage({ type: "fatal" });
+  } catch (error) {
+    port.postMessage(toFatalMessage(error));
     return;
   }
 

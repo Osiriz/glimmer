@@ -17,7 +17,7 @@ const { handlers, env, shared, service, api } = vi.hoisted(() => {
       args: [] as unknown[],
     },
     service: { options: null as Record<string, unknown> | null, start: vi.fn() },
-    api: { searchPlaces: vi.fn() },
+    api: { findPlaces: vi.fn() },
   };
 });
 
@@ -44,11 +44,11 @@ vi.mock("./service", () => ({
     }
   },
 }));
-vi.mock("./api", () => ({ searchPlaces: api.searchPlaces }));
+vi.mock("./api", () => ({ findPlaces: api.findPlaces }));
 
 import { registerWeatherIpc } from "./ipc";
 
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const options = { host: {}, log, isMainRenderer: () => true, getMainWindow: () => null };
 const place = [52.52, 13.41, "Europe/Berlin", "Berlin"] as const;
 let handle: unknown;
@@ -88,7 +88,7 @@ describe("registerWeatherIpc", () => {
       throw new Error("Unauthorized renderer.");
     });
     await expect(call(channel, ...args)).rejects.toThrow("Unauthorized");
-    expect(api.searchPlaces).not.toHaveBeenCalled();
+    expect(api.findPlaces).not.toHaveBeenCalled();
     expect(shared.start).not.toHaveBeenCalled();
   });
 
@@ -104,18 +104,26 @@ describe("registerWeatherIpc", () => {
 
 describe("weather:search", () => {
   it("looks the term up with the environment's fetch function", async () => {
-    api.searchPlaces.mockResolvedValue([{ name: "Berlin" }]);
-    await expect(call("weather:search", "Berlin")).resolves.toEqual([{ name: "Berlin" }]);
-    const [fetchFn, query] = api.searchPlaces.mock.calls[0]!;
+    api.findPlaces.mockResolvedValue({ ok: true, places: [{ name: "Berlin" }] });
+    await expect(call("weather:search", "Berlin")).resolves.toEqual({
+      ok: true,
+      places: [{ name: "Berlin" }],
+    });
+    const [fetchFn, query] = api.findPlaces.mock.calls[0]!;
     expect(query).toBe("Berlin");
     (fetchFn as (url: string, init: unknown) => unknown)("https://x", { method: "GET" });
     expect(env.fetchFn).toHaveBeenCalledWith("https://x", { method: "GET" });
   });
 
-  it("does not log the search term", async () => {
-    api.searchPlaces.mockResolvedValue([]);
+  it("logs why a search failed, but not the search term", async () => {
+    api.findPlaces.mockImplementation(async (_fetch, _query, onFailure: (report: string) => void) => {
+      onFailure("server 503");
+      return { ok: false, reason: "error" };
+    });
     await call("weather:search", "Secretville");
     expect(JSON.stringify([log.info.mock.calls, log.warn.mock.calls])).not.toContain("Secretville");
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(String(log.warn.mock.calls[0]?.[0])).toContain("(server 503)");
   });
 });
 

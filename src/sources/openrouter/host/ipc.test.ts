@@ -66,7 +66,7 @@ import * as path from "node:path";
 import { registerOpenrouterIpc } from "./ipc";
 
 const KEY = `sk-or-v1-${"a1B2_-".repeat(10)}`;
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const options = { host: {}, log, isMainRenderer: () => true, getMainWindow: () => null };
 let handle: unknown;
 

@@ -51,7 +51,7 @@ vi.mock("./service", () => ({
 
 import { registerClockIpc } from "./ipc";
 
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const isMainRenderer = vi.fn(() => true);
 const options = { host: {}, log, isMainRenderer, getMainWindow: () => null };
 let handle: unknown;

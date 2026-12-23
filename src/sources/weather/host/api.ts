@@ -9,9 +9,16 @@
  */
 
 import { buildWeatherPlaces, GeocodingResponseSchema, MAX_PLACES, OpenMeteoResponseSchema } from "../model";
-import type { OpenMeteoResponse, WeatherLocation, WeatherPlace } from "../model";
-import { bodyErrorKind, discardBody, readJsonBody } from "../../../core/http";
+import type {
+  OpenMeteoResponse,
+  WeatherLocation,
+  WeatherPlace,
+  WeatherSearch,
+  WeatherSearchFailure,
+} from "../model";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
 /** Why a weather call failed. */
@@ -22,9 +29,10 @@ export class WeatherApiError extends SourceApiError<WeatherErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: WeatherErrorKind, status: number) {
-    super("Weather request", kind, status);
+  constructor(kind: WeatherErrorKind, status: number, causeCode: string | null = null) {
+    super("Weather request", kind, status, causeCode);
     this.name = "WeatherApiError";
   }
 }
@@ -84,8 +92,8 @@ async function getJson(fetchFn: FetchLike, url: string, signal?: AbortSignal): P
       signal: AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...(signal ? [signal] : [])]),
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
     });
-  } catch {
-    throw new WeatherApiError("network", 0);
+  } catch (error) {
+    throw new WeatherApiError("network", 0, networkCause(error));
   }
   const status = response.status;
   if (status < 200 || status >= 300) await discardBody(response);
@@ -97,7 +105,7 @@ async function getJson(fetchFn: FetchLike, url: string, signal?: AbortSignal): P
   try {
     return await readJsonBody(response, MAX_BODY_BYTES);
   } catch (error) {
-    throw new WeatherApiError(bodyErrorKind(error), status);
+    throw new WeatherApiError(bodyErrorKind(error), status, networkCause(error));
   }
 }
 
@@ -127,7 +135,7 @@ export class WeatherApi {
     const url = `${FORECAST_URL}?${forecastParams(this.location).toString()}`;
     const body = await getJson(this.fetchFn, url, this.outerSignal);
     const parsed = OpenMeteoResponseSchema.safeParse(body);
-    if (!parsed.success) throw new WeatherApiError("shape", 200);
+    if (!parsed.success) throw new WeatherApiError("shape", 200, shapeCause(parsed.error));
     return parsed.data;
   }
 }
@@ -148,6 +156,37 @@ export async function searchPlaces(fetchFn: FetchLike, query: string): Promise<W
   });
   const body = await getJson(fetchFn, `${GEOCODING_URL}?${params.toString()}`);
   const parsed = GeocodingResponseSchema.safeParse(body);
-  if (!parsed.success) throw new WeatherApiError("shape", 200);
+  if (!parsed.success) throw new WeatherApiError("shape", 200, shapeCause(parsed.error));
   return buildWeatherPlaces(parsed.data);
+}
+
+/**
+ * The reason code of a failed place search.
+ * @param error what the search threw
+ * @returns the code the form words
+ */
+function searchFailure(error: unknown): WeatherSearchFailure {
+  if (!(error instanceof WeatherApiError)) return "error";
+  if (error.kind === "network") return "unreachable";
+  return error.kind === "rate" ? "rate-limited" : "error";
+}
+
+/**
+ * Search places for the form and turn the outcome into the answer of the channel.
+ * @param fetchFn the network function
+ * @param query the search term (already validated)
+ * @param onFailure told why the search failed, for the log (never the term)
+ * @returns the places, or the reason there are none
+ */
+export async function findPlaces(
+  fetchFn: FetchLike,
+  query: string,
+  onFailure: (report: string) => void,
+): Promise<WeatherSearch> {
+  try {
+    return { ok: true, places: await searchPlaces(fetchFn, query) };
+  } catch (error) {
+    onFailure(failureReport(error));
+    return { ok: false, reason: searchFailure(error) };
+  }
 }

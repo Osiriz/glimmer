@@ -33,7 +33,9 @@ export function registerRssIpc(options: TemplateSourceOptions, env: SourceEnviro
   });
 
   // The address is asked for once; it is neither logged nor kept.
-  shared.handle("rss:check", (address) => checkFeed(env.fetchFn, address));
+  shared.handle("rss:check", (address) =>
+    checkFeed(env.fetchFn, address, (report) => options.log.warn(`RSS: the feed check failed (${report}).`)),
+  );
 
   shared.handle("rss:start", async (addresses, hue, hue2, theme, pageSeconds) => {
     // Re-validated here: the renderer is not trusted to hand over only usable addresses.

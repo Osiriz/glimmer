@@ -158,7 +158,7 @@ function setup(options: { key?: string | null } = {}) {
     },
     fetchFn,
     onCard: (card) => cards.push(SteamCardSchema.parse(card)),
-    log: { info: () => {}, warn: (m) => warnings.push(m) },
+    log: { info: () => {}, notice: () => undefined, warn: (m) => warnings.push(m) },
   });
   return { service, world, calls, cards, warnings, urls, signals, keyLoads: () => keyLoads };
 }
@@ -398,7 +398,7 @@ describe("SteamService failures", () => {
       loadKey: () => Promise.reject(new Error("disk")),
       fetchFn: () => Promise.reject(new Error("unused")),
       onCard: (card) => cards.push(SteamCardSchema.parse(card)),
-      log: { info: () => {}, warn: (m) => warnings.push(m) },
+      log: { info: () => {}, notice: () => undefined, warn: (m) => warnings.push(m) },
     });
     service.start(ME);
     await advance(0);
@@ -690,7 +690,7 @@ describe("SteamService status cards", () => {
     offline.service.start(ME);
     await advance(0);
     offline.service.stop();
-    expect(offline.warnings[0]).toMatch(/\(network\)/);
+    expect(offline.warnings[0]).toMatch(/\(network Error\)/);
 
     const server = setup();
     server.world.failWith = () => json(502, {});
@@ -938,5 +938,43 @@ describe("SteamService after the system clock was set back", () => {
     await advance(FAST_INTERVAL_MS);
     expect(apiCalls(calls, "IPlayerService")).toBe(6);
     service.stop();
+  });
+});
+
+describe("SteamService: what the log tells", () => {
+  it("reports a user that Steam does not know once, and that the profile is back", async () => {
+    const s = setup();
+    s.world.noSelf = true;
+    s.service.start(ME);
+    await advance(0);
+    await advance(FAST_INTERVAL_MS * 3);
+    expect(s.warnings).toHaveLength(1);
+    expect(s.warnings[0]).toContain("not-found");
+    expect(s.warnings[0]).not.toContain(ME);
+    s.world.noSelf = false;
+    await advance(FAST_INTERVAL_MS);
+    expect(s.cards.at(-1)?.kind).toBe("profile");
+    s.world.noSelf = true;
+    await advance(FAST_INTERVAL_MS);
+    expect(s.warnings).toHaveLength(2);
+    s.service.stop();
+  });
+
+  it("reports an outage once over several starts, and anew for another user or key", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    const start = async (steamId: string): Promise<void> => {
+      s.service.start(steamId);
+      await advance(0);
+    };
+    await start(ME);
+    await start(ME);
+    expect(s.warnings).toHaveLength(1);
+    await start(OTHER);
+    expect(s.warnings).toHaveLength(2);
+    s.service.secretChanged();
+    await start(OTHER);
+    expect(s.warnings).toHaveLength(3);
+    s.service.stop();
   });
 });

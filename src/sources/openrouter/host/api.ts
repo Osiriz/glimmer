@@ -4,8 +4,8 @@
  * per-model totals) and `GET /credits` (the balance). A normal API key is refused with 403.
  *
  * The network function is injected so the client is unit-tested without a network. The key travels
- * in a header, so every failure is reported as an OpenrouterApiError carrying only a kind and an
- * HTTP status — never a header, a URL or a body.
+ * in a header, so every failure is reported as an OpenrouterApiError carrying only a kind, an
+ * HTTP status and a cause code — never a header, a URL or a body.
  */
 
 import type { z } from "zod";
@@ -22,8 +22,10 @@ import {
   utcMonthStart,
 } from "../model";
 import type { UsageData } from "../model";
-import { bodyErrorKind, discardBody, readJsonBody } from "../../../core/http";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { failureReport } from "../../../sourcekit/host/polling/failureReport";
+import type { MissingSection } from "../../../sourcekit/host/polling/sectionLog";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
 /** Why an OpenRouter call failed. */
@@ -34,9 +36,10 @@ export class OpenrouterApiError extends SourceApiError<OpenrouterErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: OpenrouterErrorKind, status: number) {
-    super("OpenRouter request", kind, status);
+  constructor(kind: OpenrouterErrorKind, status: number, causeCode: string | null = null) {
+    super("OpenRouter request", kind, status, causeCode);
     this.name = "OpenrouterApiError";
   }
 }
@@ -65,6 +68,7 @@ export class OpenrouterApi {
   private readonly fetchFn: FetchLike;
   private readonly key: string;
   private readonly outerSignal: AbortSignal;
+  private missingSections: MissingSection[] = [];
 
   /**
    * @param fetchFn the network function
@@ -77,6 +81,11 @@ export class OpenrouterApi {
     this.outerSignal = signal;
   }
 
+  /** @returns what the last answer lacked: the balance, or rows that could not be read */
+  get missing(): readonly MissingSection[] {
+    return this.missingSections;
+  }
+
   /**
    * Fetch everything the card shows: the daily totals from the start of the month (or the last seven
    * days, whichever reaches further back) up to today, the models of the month with the highest spend,
@@ -87,11 +96,13 @@ export class OpenrouterApi {
    *   "server" for other failures, "network" without a (complete) response, "shape" for unexpected bodies
    */
   async usage(now: number): Promise<UsageData> {
+    this.missingSections = [];
     const todayMs = utcDayStart(now);
     const monthMs = utcMonthStart(now);
     const end = isoTime(todayMs + DAY_MS);
     const [daily, models, balance] = await Promise.all([
       this.rows(
+        "days",
         {
           metrics: ["total_usage", "request_count", "tokens_prompt", "tokens_completion"],
           granularity: "day",
@@ -104,6 +115,7 @@ export class OpenrouterApi {
         DailyRowSchema,
       ),
       this.rows(
+        "models",
         {
           metrics: ["total_usage", "tokens_total"],
           dimensions: ["model"],
@@ -115,33 +127,43 @@ export class OpenrouterApi {
       ),
       this.balance(),
     ]);
+    // They are noted as they fail; the log compares the order.
+    this.missingSections.sort((a, b) => a.name.localeCompare(b.name));
     return { todayMs, daily, models, balance };
   }
 
   /**
    * One analytics query, its rows checked one by one.
+   * @param name what the rows are, for the log
    * @param body the query
    * @param schema the schema of a row
    * @returns the rows that fit
    * @throws OpenrouterApiError for every failure; "shape" when there were rows and none fits
    */
-  private async rows<T>(body: object, schema: z.ZodType<T>): Promise<T[]> {
+  private async rows<T>(name: string, body: object, schema: z.ZodType<T>): Promise<T[]> {
     const answer = AnalyticsResponseSchema.safeParse(await this.request("/analytics/query", body));
-    if (!answer.success) throw new OpenrouterApiError("shape", 200);
-    const rows = lenientRows(schema, answer.data.data.data);
-    if (rows === null) throw new OpenrouterApiError("shape", 200);
+    if (!answer.success) throw new OpenrouterApiError("shape", 200, shapeCause(answer.error));
+    const raw = answer.data.data.data;
+    const rows = lenientRows(schema, raw);
+    if (rows === null) throw new OpenrouterApiError("shape", 200, `no usable ${name}`);
+    if (rows.length < raw.length) {
+      this.missingSections.push({ name, kind: "shape", report: `${raw.length - rows.length} unreadable` });
+    }
     return rows;
   }
 
   /**
-   * The credits left. Any failure becomes null: the card is complete without it.
+   * The credits left. Any failure of the request becomes null and is noted: the card is complete without it.
    * @returns bought minus used credits, or null
    */
   private async balance(): Promise<number | null> {
     try {
       const answer = CreditsResponseSchema.safeParse(await this.request("/credits", null));
-      return answer.success ? answer.data.data.total_credits - answer.data.data.total_usage : null;
-    } catch {
+      if (!answer.success) throw new OpenrouterApiError("shape", 200, shapeCause(answer.error));
+      return answer.data.data.total_credits - answer.data.data.total_usage;
+    } catch (error) {
+      if (!(error instanceof OpenrouterApiError)) throw error;
+      this.missingSections.push({ name: "balance", kind: error.kind, report: failureReport(error) });
       return null;
     }
   }
@@ -168,8 +190,8 @@ export class OpenrouterApi {
           ...(body === null ? {} : { "Content-Type": "application/json" }),
         },
       });
-    } catch {
-      throw new OpenrouterApiError("network", 0);
+    } catch (error) {
+      throw new OpenrouterApiError("network", 0, networkCause(error));
     }
     const status = response.status;
     if (status < 200 || status >= 300) await discardBody(response);
@@ -182,7 +204,7 @@ export class OpenrouterApi {
     try {
       return await readJsonBody(response, MAX_BODY_BYTES);
     } catch (error) {
-      throw new OpenrouterApiError(bodyErrorKind(error), status);
+      throw new OpenrouterApiError(bodyErrorKind(error), status, networkCause(error));
     }
   }
 }

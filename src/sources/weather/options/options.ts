@@ -18,8 +18,9 @@ import { weatherForm, weatherLoadBtn, weatherSearchBtn, weatherSearchInput, weat
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { startTemplateCard, wireCardSignals } from "../../../sourcekit/options/templateCard";
 import { selectedWeatherPlace, showWeatherPlaces } from "./places";
-import { WeatherPlacesSchema, WeatherSearchQuerySchema } from "../model";
+import { WeatherSearchQuerySchema, WeatherSearchSchema } from "../model";
 import type { WeatherPlace } from "../model";
+import { weatherSearchText } from "../searchText";
 import { weatherState } from "./state";
 
 /**
@@ -46,7 +47,12 @@ async function searchWeatherPlaces(): Promise<void> {
   weatherSearchBtn.disabled = true;
   setStatus(t("weather.searching"));
   try {
-    const found = WeatherPlacesSchema.parse(await weather.search(query.data));
+    const answer = WeatherSearchSchema.parse(await weather.search(query.data));
+    if (!answer.ok) {
+      setStatus(t(weatherSearchText(answer.reason)));
+      return;
+    }
+    const found = answer.places;
     showWeatherPlaces(found);
     setStatus(found.length === 0 ? t("weather.noPlaces") : t("weather.found", { count: found.length }));
   } catch (error) {

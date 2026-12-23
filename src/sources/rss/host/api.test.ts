@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { unreadBody } from "../../../testUtils";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
 import { checkFeed, fetchFeed, RssApiError } from "./api";
@@ -135,36 +135,56 @@ describe("fetchFeed", () => {
 });
 
 describe("checkFeed", () => {
+  const onFailure = vi.fn<(report: string) => void>();
+  beforeEach(() => onFailure.mockClear());
+
   it("accepts an address that answers with a feed", async () => {
     const { fetchFn } = setup(() => res(200));
-    expect(await checkFeed(fetchFn, ` ${URL_OK} `)).toEqual({ ok: true, title: "News", entries: 2 });
+    expect(await checkFeed(fetchFn, ` ${URL_OK} `, onFailure)).toEqual({
+      ok: true,
+      title: "News",
+      entries: 2,
+    });
   });
 
   it("accepts a feed without entries", async () => {
     const { fetchFn } = setup(() => res(200, "<rss><channel><title>Empty</title></channel></rss>"));
-    expect(await checkFeed(fetchFn, URL_OK)).toEqual({ ok: true, title: "Empty", entries: 0 });
+    expect(await checkFeed(fetchFn, URL_OK, onFailure)).toEqual({ ok: true, title: "Empty", entries: 0 });
   });
 
   it("refuses an address that is no http(s) address without asking a server", async () => {
     const { fetchFn, requests } = setup(() => res(200));
     for (const text of ["", "feed.xml", "file:///etc/passwd", "https://user:pw@example.org/f"]) {
-      expect(await checkFeed(fetchFn, text)).toEqual({ ok: false, reason: "invalid-url" });
+      expect(await checkFeed(fetchFn, text, onFailure)).toEqual({ ok: false, reason: "invalid-url" });
     }
     expect(requests).toHaveLength(0);
   });
 
   it("names why an address is refused", async () => {
-    const cases: [() => FetchResponse | Error, string][] = [
-      [() => new Error("offline"), "unreachable"],
-      [() => res(404), "http-error"],
-      [() => res(429), "http-error"],
-      [() => res(200, FEED, { headers: { "content-length": String(50 * 1024 * 1024) } }), "too-large"],
-      [() => res(200, "<html></html>"), "not-feed"],
+    const large = { headers: { "content-length": String(50 * 1024 * 1024) } };
+    const cases: [() => FetchResponse | Error, string, string][] = [
+      [() => new Error("offline"), "unreachable", "network Error"],
+      [() => res(404), "http-error", "http 404"],
+      [() => res(429), "http-error", "rate 429"],
+      [() => res(200, FEED, large), "too-large", "too-large 200"],
+      [() => res(200, "<html></html>"), "not-feed", "shape 200 not-feed"],
     ];
-    for (const [handler, reason] of cases) {
+    for (const [handler, reason, report] of cases) {
       const { fetchFn } = setup(handler);
-      expect(await checkFeed(fetchFn, URL_OK)).toEqual({ ok: false, reason });
+      expect(await checkFeed(fetchFn, URL_OK, onFailure)).toEqual({ ok: false, reason });
+      expect(onFailure).toHaveBeenLastCalledWith(report);
     }
+    expect(onFailure).toHaveBeenCalledTimes(cases.length);
+  });
+
+  it("does not hide a bug in the reader behind a bad feed in the log", async () => {
+    const get = (name: string): string | null => {
+      if (name.toLowerCase() === "content-type") throw new TypeError(`cannot read ${URL_OK}`);
+      return null;
+    };
+    const { fetchFn } = setup(() => ({ ...res(200), headers: { get } }));
+    expect((await checkFeed(fetchFn, URL_OK, onFailure)).ok).toBe(false);
+    expect(onFailure.mock.calls).toEqual([["internal TypeError"]]);
   });
 });
 

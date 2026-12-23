@@ -30,7 +30,7 @@ export function registerPiholeIpc(
   env: SourceEnvironment,
 ): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "pihole");
-  const passwordStore = openKeyStore(env, piholeSource.secret);
+  const passwordStore = openKeyStore(env, piholeSource.secret, options.log);
   const binding = openOriginBinding(env, piholeSource.secret.address);
   const service = new PiholeService({
     loadPassword: () => passwordStore.load(),
@@ -44,7 +44,11 @@ export function registerPiholeIpc(
     store: passwordStore,
     binding,
     name: "Pi-hole: password",
-    beforeClear: () => shared.halt(service),
+    afterSave: () => service.secretChanged(),
+    beforeClear: () => {
+      shared.halt(service);
+      service.secretChanged();
+    },
   });
 
   shared.handle("pihole:start", async (url) => {

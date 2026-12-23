@@ -4,13 +4,13 @@
  *
  * The network function is injected so the client is unit-tested without a
  * network. The login travels in a header, so every failure is reported as an
- * LhmApiError carrying only a kind and an HTTP status — never a header, a URL
+ * LhmApiError carrying only a kind, an HTTP status and a cause code — never a header, a URL
  * or a body.
  */
 
 import { parseLhmTree } from "../model";
 import type { LhmTree } from "../model";
-import { bodyErrorKind, discardBody, readJsonBody } from "../../../core/http";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
@@ -28,9 +28,10 @@ export class LhmApiError extends SourceApiError<LhmErrorKind> {
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
+   * @param causeCode why, as a code that is safe to log
    */
-  constructor(kind: LhmErrorKind, status: number) {
-    super("LibreHardwareMonitor request", kind, status);
+  constructor(kind: LhmErrorKind, status: number, causeCode: string | null = null) {
+    super("LibreHardwareMonitor request", kind, status, causeCode);
     this.name = "LhmApiError";
   }
 }
@@ -63,7 +64,7 @@ async function readTree(response: FetchResponse): Promise<LhmTree> {
   try {
     json = await readJsonBody(response, MAX_BODY_BYTES);
   } catch (error) {
-    throw new LhmApiError(bodyErrorKind(error), status);
+    throw new LhmApiError(bodyErrorKind(error), status, networkCause(error));
   }
   const tree = parseLhmTree(json);
   if (tree === null) throw new LhmApiError("shape", status);
@@ -107,8 +108,8 @@ export class LhmApi {
         signal: AbortSignal.any([this.outerSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
         headers,
       });
-    } catch {
-      throw new LhmApiError("network", 0);
+    } catch (error) {
+      throw new LhmApiError("network", 0, networkCause(error));
     }
     const status = response.status;
     if (status < 200 || status >= 300) await discardBody(response);

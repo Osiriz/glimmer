@@ -29,7 +29,7 @@ export function registerSteamIpc(
   env: SourceEnvironment,
 ): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "steam");
-  const keyStore = openKeyStore(env, steamSource.secret);
+  const keyStore = openKeyStore(env, steamSource.secret, options.log);
   const service = new SteamService({
     loadKey: () => keyStore.load(),
     fetchFn: env.fetchFn,
@@ -41,6 +41,7 @@ export function registerSteamIpc(
   shared.handleSecret({
     store: keyStore,
     name: "Steam: API key",
+    afterSave: () => service.secretChanged(),
     beforeClear: () => {
       shared.halt(service);
       service.forget();

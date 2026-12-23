@@ -13,7 +13,7 @@
 import type { SourceEnvironment } from "../../../sourcekit/host/sourceEnvironment";
 import { TemplateSourceIpc } from "../../../sourcekit/host/templateSourceIpc";
 import type { TemplateSourceHandle, TemplateSourceOptions } from "../../../sourcekit/host/templateSourceIpc";
-import { searchPlaces } from "./api";
+import { findPlaces } from "./api";
 import { WeatherService } from "./service";
 
 /**
@@ -35,7 +35,11 @@ export function registerWeatherIpc(
   });
 
   // The search term is sent to Open-Meteo's geocoding API; it is neither logged nor kept.
-  shared.handle("weather:search", (query) => searchPlaces(env.fetchFn, query));
+  shared.handle("weather:search", (query) =>
+    findPlaces(env.fetchFn, query, (report) =>
+      options.log.warn(`Weather: the place search failed (${report}).`),
+    ),
+  );
 
   shared.handle("weather:start", async (latitude, longitude, timeZone, name) => {
     // The schema of the channel is the validation: the service only gets a checked place.
