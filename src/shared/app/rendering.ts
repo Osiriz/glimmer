@@ -4,7 +4,7 @@
  * values: the one that is saved and the one this run was started with.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 /** The answer of the main process (the renderer validates it). */
 export const RenderingStatusSchema = z.object({

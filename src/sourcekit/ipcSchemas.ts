@@ -3,7 +3,7 @@
  * `<name>:start`) in the `ipc.ts` of its folder.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 /** A channel without arguments. */
 export const NO_ARGS = z.tuple([]);

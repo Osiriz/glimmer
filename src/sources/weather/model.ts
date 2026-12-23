@@ -11,7 +11,7 @@
  * card message.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 
 /** IANA names ("Europe/Berlin", "Etc/GMT+5", "America/Port-au-Prince"): a safe character set, bounded. */

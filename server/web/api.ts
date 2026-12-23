@@ -6,7 +6,7 @@
  * turns into a catalogue text; the only free text is a module's own message (a source's "could not start" reason).
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { type PageState, StateSchema } from "./state";
 
 /** The `fetch` the calls use. */

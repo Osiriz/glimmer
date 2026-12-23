@@ -9,7 +9,7 @@
  * Dependency-free except for zod and the app palette.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { APP_DEFAULT_STYLE } from "./appTheme";
 import type { AppStyle } from "./appTheme";
 import { HUE_STEPS } from "./hue";

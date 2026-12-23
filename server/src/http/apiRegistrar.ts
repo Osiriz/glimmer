@@ -10,7 +10,7 @@
  * `<name>:status` answers with two booleans, and the answer is cut down to those.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { tryParseIpcArgs } from "../../../src/shared/ipc";
 import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 import type { IpcChannel } from "../../../src/shared/ipc";

@@ -1,6 +1,6 @@
 /** The IPC channels of the Discord source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels, NO_ARGS, secretChannels } from "../../sourcekit/ipcSchemas";
 import { DISCORD_ID_PATTERN, DISCORD_TOKEN_PATTERN } from "./model";
 import { DiscordIdSettingSchema } from "./settings";

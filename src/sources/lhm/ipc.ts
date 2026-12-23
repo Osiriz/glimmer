@@ -1,6 +1,6 @@
 /** The IPC channels of the LibreHardwareMonitor source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
 import { cardChannels, secretChannels } from "../../sourcekit/ipcSchemas";
 import {

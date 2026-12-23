@@ -45,6 +45,7 @@ scripts/         build, asset copy, lint check, CDP scripts, benchmarks (exclude
 - **Decision: relative imports without a file extension** (`"../shared/ipc"`). `moduleResolution: "Bundler"` and esbuild resolve them.
   All source files follow this since 2026-12-05 (`main.ts` and `preload.ts` used `.js` before).
 - `import type { X }` for type-only imports (`verbatimModuleSyntax`; `typescript/consistent-type-imports` is a lint warning, and warnings fail `npm run lint`).
+- Zod: `import * as z from "zod"`, not `import { z }`. With the named import esbuild cannot drop the translations of Zod (about 264 KB per bundle).
 - `import/no-cycle` is a warning (fails lint): do not introduce cycles. The direction of imports is
   `main/` and `server/` -> `sources/<name>/host/` -> `sourcekit/host/` -> `core/` -> `shared/`, and `renderer/`, `card/` and `options/` -> `sourcekit/` -> `shared/`. No source imports from another one (`src/sources/imports.test.ts`). `core/` and `shared/` import no platform package
   (`electron`, `serialport`, `playwright-core`, ...), `shared/` no Node module either. `no-restricted-imports` in `.oxlintrc.json` enforces it (D77).

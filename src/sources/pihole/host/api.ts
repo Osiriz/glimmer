@@ -8,7 +8,7 @@
  * only a kind, an HTTP status and a cause code — never a header, a URL or a body.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import {
   BlockingResponseSchema,
   HistoryResponseSchema,

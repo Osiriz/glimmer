@@ -9,7 +9,7 @@
  * ignored.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import {
   DISCORD_ID_PATTERN,
   DISCORD_MAX_PEOPLE,

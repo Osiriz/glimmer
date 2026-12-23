@@ -11,7 +11,7 @@
  * other section may be missing and then shows a placeholder.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 import { SERVER_URL_MAX_LENGTH, normalizeServerUrl } from "../../sourcekit/serverUrl";
 

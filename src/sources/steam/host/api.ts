@@ -16,7 +16,7 @@ import {
   SUMMARY_BATCH_SIZE,
 } from "../model";
 import type { BadgesResponse, Game, PlayerSummary } from "../model";
-import type { z } from "zod";
+import type * as z from "zod";
 import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";

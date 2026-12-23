@@ -4,7 +4,7 @@
  * not draw a half-filled form.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { LanguageSchema } from "../../src/shared/i18n/languages";
 import { AppSettingsSchema } from "../../src/shared/settings";
 

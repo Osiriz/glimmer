@@ -10,7 +10,7 @@
  * header `x-api-key`, a key with the VIEWER role is enough).
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 
 /** Printable ASCII without spaces; the real keys are long hex-like strings. */

@@ -8,7 +8,7 @@
  * HTTP status and a cause code — never a header, a URL or a body.
  */
 
-import type { z } from "zod";
+import type * as z from "zod";
 import {
   AnalyticsResponseSchema,
   CreditsResponseSchema,

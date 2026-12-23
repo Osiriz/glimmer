@@ -7,7 +7,7 @@
  * renderer (reads and saves the colours) and the template page (type-only).
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { HueSchema } from "../../shared/appearance/cardStyle";
 
 /**

@@ -9,7 +9,7 @@
  * the card but never logged.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { currentPositionMs } from "./view";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 

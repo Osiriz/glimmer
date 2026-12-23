@@ -8,7 +8,7 @@
  * fields are unsupported).
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { DISCORD_ID_PATTERN } from "../model";
 
 const Id = z.string().regex(DISCORD_ID_PATTERN);

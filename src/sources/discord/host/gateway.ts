@@ -11,7 +11,7 @@
  * The token is only ever put into the Identify and Resume payloads; it is never logged.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { DISCORD_GATEWAY_URL_PATTERN, errorKind } from "./api";
 import type { GatewayInfo } from "./api";
 import { networkCause } from "../../../core/http";

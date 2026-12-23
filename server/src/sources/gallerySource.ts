@@ -10,7 +10,7 @@
  */
 
 import * as path from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 import { GalleryAccess } from "../../../src/core/gallery";
 import type { GalleryFileSystem } from "../../../src/core/gallery";
 import { errorCode, isUncPath } from "../../../src/core/security";

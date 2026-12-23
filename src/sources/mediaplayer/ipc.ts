@@ -1,6 +1,6 @@
 /** The IPC channels of the Media Player source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels, NO_ARGS } from "../../sourcekit/ipcSchemas";
 
 export const mediaplayerIpc = {

@@ -8,7 +8,7 @@
  * a URL or a body.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { UnraidResponseSchema } from "../model";
 import type { UnraidResponse } from "../model";
 import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../../../core/http";

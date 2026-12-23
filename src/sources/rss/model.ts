@@ -10,7 +10,7 @@
  * (`CardStyle`, `cardPalette`): one look, two sources.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { CardStyleSchema } from "../../shared/appearance/cardStyle";
 import type { CardStyle } from "../../shared/appearance/cardStyle";
 import type { FeedEntry } from "./feed";

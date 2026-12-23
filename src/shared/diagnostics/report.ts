@@ -4,7 +4,7 @@
  * values only; the main process collects them. The log holds no secrets, addresses or names (AGENTS.md).
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { ScreenModeSchema } from "../settings";
 
 /** The most log lines the report carries. */

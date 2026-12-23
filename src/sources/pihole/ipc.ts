@@ -1,6 +1,6 @@
 /** The IPC channels of the Pi-hole source: the arguments the main process accepts. */
 
-import { z } from "zod";
+import * as z from "zod";
 import { cardChannels, secretChannels } from "../../sourcekit/ipcSchemas";
 import { PIHOLE_PASSWORD_PATTERN, PIHOLE_URL_MAX_LENGTH } from "./model";
 

@@ -5,7 +5,7 @@
  * defaults, which are the behaviour the app always had.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { DEFAULT_LANGUAGE_PREFERENCE, LanguagePreferenceSchema } from "../i18n/languages";
 
 /** File name in the user data directory. */

@@ -3,7 +3,7 @@
  * stay complete. A field name is the key in the saved file and never changes.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { DISCORD_ID_PATTERN } from "./model";
 
 /** A saved server or channel ID ("" when none is picked). */

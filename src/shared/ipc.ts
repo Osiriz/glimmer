@@ -8,7 +8,7 @@
  * UNC paths, sandbox root) stay in src/core/security.ts.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { LanguagePreferenceSchema } from "./i18n/languages";
 import { InfoLinkUrlSchema } from "./app/infoLinks";
 import type { LogLevel } from "./diagnostics/logger";

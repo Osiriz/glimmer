@@ -3,7 +3,7 @@
  * stay complete. A field name is the key in the saved file and never changes.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 import { HueSchema } from "../../shared/appearance/cardStyle";
 import { CLOCK_DEFAULT_MINIMAL, CLOCK_DEFAULT_STYLE } from "./model";
 

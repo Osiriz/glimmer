@@ -2,7 +2,7 @@
  * The status/error card every card source can show instead of its data. Free of Electron/DOM access.
  */
 
-import { z } from "zod";
+import * as z from "zod";
 
 /**
  * Why a status card is shown. A stable, language-independent code: code and
