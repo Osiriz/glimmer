@@ -128,6 +128,26 @@ describe("before and after the connection", () => {
     await silent.lifecycle.stop();
   });
 
+  it.each([
+    { change: { orientation: Orientation.LANDSCAPE }, command: Cmd.SET_ORIENTATION, width: 480 },
+    { change: { brightness: 40 }, command: Cmd.SET_BRIGHTNESS, width: 320 },
+  ])("sends what changed during the init: $change", async ({ change, command, width }) => {
+    let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation };
+    const link = new FakeLink();
+    link.holdCommand = Cmd.SET_BRIGHTNESS;
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false, settings: () => settings });
+    lifecycle.start();
+    await until(() => link.held);
+    settings = { ...settings, ...change };
+    link.holdCommand = null;
+    link.release();
+    await until(() => lifecycle.current === "connected");
+    expect(link.commands.slice(0, INIT.length)).toEqual(INIT);
+    expect(link.commands.slice(INIT.length)).toContain(command);
+    expect(vi.mocked(deps.onConnected).mock.calls[0]![1]).toMatchObject({ width });
+    await lifecycle.stop();
+  });
+
   it("drains the writes of the link (every command is its own transfer)", async () => {
     const link = new FakeLink();
     const { lifecycle } = setup([link], { resetOnStartup: false });

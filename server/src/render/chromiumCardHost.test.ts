@@ -147,6 +147,31 @@ describe("opening", () => {
   });
 });
 
+it("loads a page of its own when it is opened again while the closed one was still loading", async () => {
+  const aborted = new FakePage();
+  let fail!: () => void;
+  aborted.goto.mockImplementationOnce(
+    () => new Promise((_resolve, reject) => (fail = () => reject(new Error("Target closed")))),
+  );
+  const next = new FakePage();
+  let loaded!: () => void;
+  next.goto.mockImplementationOnce(() => new Promise((resolve) => (loaded = () => resolve(undefined))));
+  const { host, browser } = setup([aborted, next]);
+  const first = host.open();
+  await settle();
+  host.close();
+  const second = host.open();
+  fail();
+  await expect(first).rejects.toThrow("Target closed");
+  await settle();
+  // The end of the first load does not take the second one for finished.
+  const third = host.open();
+  loaded();
+  await Promise.all([second, third]);
+  expect(browser.newPage).toHaveBeenCalledTimes(2);
+  expect(await host.capture()).toMatchObject({ changed: true });
+});
+
 describe("rendered and capture", () => {
   it("passes on the page's painted signal and captures it as RGBA, then reports an unchanged frame", async () => {
     const page = new FakePage();

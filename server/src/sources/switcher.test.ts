@@ -43,15 +43,17 @@ function setup(
     }),
   } satisfies SourceControl & { current: ServerScreenMode | null };
   const log = { info: vi.fn(), warn: vi.fn() };
-  const running = startSwitcher({ sources, settings: () => settings, display, log });
-  return { running, sources, display, log };
+  const onSwitched = vi.fn();
+  const running = startSwitcher({ sources, settings: () => settings, display, log, onSwitched });
+  return { running, sources, display, log, onSwitched };
 }
 
 describe("startSwitcher", () => {
   it("shows the next source of the order after every interval, and wraps around", async () => {
-    const { running, sources, log } = setup();
+    const { running, sources, log, onSwitched } = setup();
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(sources.show).toHaveBeenLastCalledWith("lhm");
+    expect(onSwitched).toHaveBeenCalledTimes(1);
     expect(log.info).toHaveBeenLastCalledWith(expect.stringContaining("lhm"));
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(sources.show).toHaveBeenLastCalledWith("rss");
@@ -116,8 +118,9 @@ describe("startSwitcher", () => {
   });
 
   it("says so, and tries again at the next turn, when a source cannot be started", async () => {
-    const { running, sources, log } = setup({}, { failShow: true });
+    const { running, sources, log, onSwitched } = setup({}, { failShow: true });
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(onSwitched).not.toHaveBeenCalled();
     expect(sources.show).toHaveBeenCalledTimes(2);
     expect(log.warn).toHaveBeenCalledTimes(2);
     // The reason is in the log.
@@ -152,6 +155,18 @@ describe("startSwitcher", () => {
     second.running.stop();
     release(["clock", "lhm"]);
     await vi.advanceTimersByTimeAsync(0);
+    expect(second.sources.show).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("arms no other check when it was stopped while a source was starting", async () => {
+    const { running, sources } = setup();
+    let started!: () => void;
+    sources.show.mockImplementationOnce(() => new Promise<void>((resolve) => (started = resolve)));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    running.stop();
+    started();
+    await vi.advanceTimersByTimeAsync(0);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -163,6 +178,7 @@ describe("startSwitcher", () => {
       settings: () => settings,
       display: { state: "connected", busy: false },
       log: { info: vi.fn(), warn: vi.fn() },
+      onSwitched: vi.fn(),
     });
     settings.switcherEnabled = false;
     await vi.advanceTimersByTimeAsync(MINUTE);

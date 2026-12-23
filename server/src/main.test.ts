@@ -235,6 +235,29 @@ describe("startServer", () => {
     await expect(fetch(`http://127.0.0.1:${port}/healthz`)).rejects.toThrow();
   });
 
+  it("stops on SIGTERM while Chromium is still starting, and shows no source afterwards", async () => {
+    const browser = fakeBrowser();
+    let launched!: () => void;
+    const { value, signals, exit } = deps(
+      {},
+      {
+        launchBrowser: async (options) => {
+          await new Promise<void>((resolve) => (launched = resolve));
+          return browser.launch(options);
+        },
+      },
+    );
+    const starting = startServer(value);
+    await eventually(() => expect(launched).toBeTypeOf("function"));
+    signals.get("SIGTERM")?.();
+    await eventually(() => expect(exit).toHaveBeenCalledWith(0));
+    launched();
+    running = await starting;
+    expect(running.engine.state).toBe("stopped");
+    expect(browser.pages).toHaveLength(0);
+    expect(browser.close).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a step of the stop that fails, runs the others and still exits 0", async () => {
     const { value, signals, exit, records } = deps({});
     const broken: ServerDeps = {

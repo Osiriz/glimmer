@@ -24,6 +24,8 @@ export interface ContentRuntimeOptions {
   readonly display: SwitcherOptions["display"];
   /** The time now, in milliseconds since 1970, for the colour cycle. */
   readonly wallClock: () => number;
+  /** Called after the rotation put another source on the display. */
+  readonly onSwitched: () => void;
   readonly log: Record<"info" | "warn" | "error", (message: string) => void>;
 }
 
@@ -87,9 +89,11 @@ export class ContentRuntime implements SourceControl {
 
   /** Start the rotation again with the settings now (the old one stops); without sources there is none. */
   restartSwitcher(): void {
-    const { settings, display, log } = this.options;
+    const { settings, display, log, onSwitched } = this.options;
     this.switcher?.stop();
-    this.switcher = this.manager ? startSwitcher({ sources: this.manager, settings, display, log }) : null;
+    this.switcher = this.manager
+      ? startSwitcher({ sources: this.manager, settings, display, log, onSwitched })
+      : null;
   }
 
   /** Start the colour cycle again with the settings now (the old one stops). */
