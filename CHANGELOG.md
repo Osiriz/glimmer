@@ -9,25 +9,27 @@ version is the one in `package.json`. An entry is written together with the chan
 ### Changed
 
 - Docker variant: Node 26 and Chromium 161 (Playwright 1.66.1).
-- Configuration page: a tab in the background no longer loads the preview, and an unchanged webpage on the display costs less CPU time.
+- Configuration page: a tab in the background no longer loads the preview.
+- Docker variant: an unchanged webpage on the display costs less CPU time.
 - Configuration page: a new user name for LibreHardwareMonitor needs the password as well. Before, it was dropped without a word.
 
 ### Fixed
 
-- Image gallery in the Windows app: a file that cannot be read is skipped instead of leaving the display black.
-- Discord: after a longer interruption the card reads the newest message again.
+- Image gallery in the Windows app: a file that cannot be read is skipped instead of leaving the display black, and a picture of the folder before no longer appears in a new one.
+- Discord: after a longer interruption the card reads the newest message again, also when the one shown was edited or deleted meanwhile.
 - Media Player: the time starts again for a new track when the player reports no position.
 - LibreHardwareMonitor: network rates of older versions that send only text were far too small.
 - Docker variant: a change of the orientation or the brightness while the display is connecting is no longer lost.
 - Docker variant: a card opens again when it was closed while it was still loading, and the rotation no longer replaces a source that was just picked by hand.
-- Docker variant: stopping the container while Chromium is still starting turns the screen off.
+- Docker variant: stopping the container while Chromium, a webpage or the display is still starting turns the screen off.
+- Configuration page: a page that was open while the container started shows the stored secrets and the source on the display, and the preview also arrives on a slow connection.
 - Configuration page: the message after saving stays, half-typed feed addresses and places survive a change in another tab, the title of the preview follows the rotation, and the page connects again after an error of a reverse proxy.
 - Configuration page: a change in the settings dialog that could not be saved and a password that could not be removed are now reported.
-- Configuration page: pressing Enter twice no longer adds a feed twice, and a slow answer no longer shows the channels of another Discord server.
+- Configuration page: pressing Enter twice no longer adds a feed twice, an address typed during a check is kept, and a slow answer no longer shows the channels or the error of another Discord server.
 
 ### Security
 
-- Docker variant: a password, key or login typed together with a new address was first sent to the old address and then deleted. It now goes only to the new one.
+- Docker variant: a password, key or login typed together with a new address was first sent to the old address and then deleted. It now goes only to the new one, also when somebody else changes the address at the same moment.
 - Docker variant: the address of Pi-hole, Unraid and LibreHardwareMonitor cannot be changed while the sources are not running, because the secret of the old address could not be deleted then.
 
 ## [0.16.0] - 2026-12-23

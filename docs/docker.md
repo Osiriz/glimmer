@@ -63,7 +63,7 @@ dialog, _Language_; default: the browser's language) and is not a setting of the
 
 - **Preview** of what the display shows, updated live, and the state of the connection.
 - **Content source:** one form per source (clock, webpage, image gallery, Steam, OpenRouter, Unraid, weather,
-  LibreHardwareMonitor, RSS, Discord, Pi-hole). **Load** checks the entries, stores typed secrets, saves the settings and puts the
+  LibreHardwareMonitor, RSS, Discord, Pi-hole). **Load** checks the entries, saves the settings, stores typed secrets and puts the
   source on the display. If the source cannot start, the page says why and keeps the settings, so you can fix and apply again. The
   Media Player is not offered: it needs the media sessions of Windows.
 - **Settings dialog** (the gear): language of the page, Content Source Switcher (rotate several sources), orientation, brightness (capped
@@ -235,6 +235,7 @@ What the server does on its own, without a login:
   password, key or login of that source is deleted and has to be typed again. Otherwise anyone who reaches the page could point the address
   at their own machine and let the server log in there. A secret saved while the address is still empty stays. A secret given by the environment
   (`PIHOLE_PASSWORD` and so on) is written again at every start for whatever address is saved then, so with such a setup protect the page itself.
+  While the content sources are not running, such an address cannot be changed, because the old secret could not be deleted.
 - A request body is at most 64 KiB; the brightness is capped at 60 % no matter what is sent.
 - The container runs as an unprivileged user with a read-only root file system, all capabilities dropped except `SYS_CHROOT` (Chromium's
   sandbox needs it), `no-new-privileges` and a seccomp profile that adds only what Chromium's sandbox needs.
