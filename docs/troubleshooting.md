@@ -7,6 +7,9 @@ Problems of the Docker variant are in [docker.md](docker.md).
 | Symptom                                                                           | Fix                                                                                                                                                                        |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Port dropdown says no granted Turing port                                         | Click **Connect** once and choose the display in the dialog                                                                                                                |
+| The badge says the port is unavailable                                            | Another program holds the port (the Python project, a serial monitor): close it. The app tries again by itself                                                             |
+| The badge says the display does not respond                                       | Unplug the display briefly and plug it in again. The app tries again by itself                                                                                             |
+| "The webpage could not be loaded" below the address                               | Check the address and the network. The app tries again after 15 s, later every 5 min at most; **Load** tries at once                                                       |
 | `npm start` seems to do nothing                                                   | An instance is still running in the tray; use **Quit** in the tray menu first                                                                                              |
 | Display shows a shifted or broken image                                           | Unplug and replug the USB cable; the app reconnects automatically. If it repeats, run `scripts/cdp-hwtest.mjs` ([testing.md](testing.md))                                  |
 | Webpage or card mode shows black after the PC woke up                             | The app re-primes capture after display changes and on resume; if it persists, click **Sync**                                                                              |
@@ -33,7 +36,7 @@ Problems of the Docker variant are in [docker.md](docker.md).
 | LHM card says "Unexpected answer"                                                 | Something else answers on that port; check the port in LHM's Remote Web Server options                                                                                     |
 | Large changes feel slow                                                           | Expected: a full frame takes about 2 s. Small changes are sent as regions and take a fraction of that                                                                      |
 
-Logs: `%APPDATA%\Glimmer\logs\Glimmer.log` (portable build: `GlimmerData\logs\Glimmer.log` next to the EXE).
+Logs: `%APPDATA%\Glimmer\logs\Glimmer.log` (portable build: `GlimmerData\logs\Glimmer.log` next to the EXE). It names the version at every start, says when an outage began and ended, and gives a technical cause such as `ERR_NAME_NOT_RESOLVED`.
 
 ## Known limitations
 

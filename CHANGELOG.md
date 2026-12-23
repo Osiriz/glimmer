@@ -6,8 +6,17 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- The log file names the version at every start of the app, says when an outage ended and gives the technical cause of a failed request.
+- Webpage: a page that cannot be loaded, for example because the network is not up yet after the login, is tried again by itself, and the window says so.
+- The connection badge tells apart a port that is in use and a display that does not respond, and shows when the app connects again by itself.
+- Unraid and Pi-hole: the card says when the certificate of the server is not trusted.
+- Docker variant: `LOG_LEVEL=notice`, a message for a missing permission on the display, and the reason of a failed health check in `docker inspect`.
+
 ### Changed
 
+- The problem report counts repeated lines, so that the first cause of a long outage stays in it, and also reads the older log file.
 - Docker variant: Node 26 and Chromium 161 (Playwright 1.66.1).
 - Configuration page: a tab in the background no longer loads the preview.
 - Docker variant: an unchanged webpage on the display costs less CPU time.
@@ -15,6 +24,16 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Fixed
 
+- The log of a long connection problem no longer grows with every attempt.
+- A stored key that cannot be read, a failed request on the server and many other failures were not logged at all.
+- A page or card that crashes repeatedly is loaded again instead of staying frozen, and a single failed frame no longer stops the display.
+- If the app cannot start, it says so and exits instead of running on without a window.
+- A start-up file that cannot be read for a moment no longer resets other choices, such as a disabled update check.
+- Weather: a failed place search is explained in the language of the app.
+- The image gallery says when a folder is empty or none of its images can be read, and the settings dialog says when a change could not be saved.
+- Docker variant: the container restarts when Chromium dies. Before, the display kept its old picture and the health check stayed fine.
+- Docker variant: the rotation goes on after a source that cannot be started instead of trying the same one again and again.
+- Configuration page: an error of the server is no longer shown as a refused request.
 - Image gallery in the Windows app: a file that cannot be read is skipped instead of leaving the display black, and a picture of the folder before no longer appears in a new one.
 - Discord: after a longer interruption the card reads the newest message again, also when the one shown was edited or deleted meanwhile.
 - Media Player: the time starts again for a new track when the player reports no position.
@@ -29,6 +48,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Security
 
+- File paths, which contain the Windows user name, are masked in every line of the log file.
 - Docker variant: a password, key or login typed together with a new address was first sent to the old address and then deleted. It now goes only to the new one, also when somebody else changes the address at the same moment.
 - Docker variant: the address of Pi-hole, Unraid and LibreHardwareMonitor cannot be changed while the sources are not running, because the secret of the old address could not be deleted then.
 

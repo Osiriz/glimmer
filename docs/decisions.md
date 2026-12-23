@@ -101,6 +101,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D92. A source owns its settings, texts and channels (2026-12-23)](#d92-a-source-owns-its-settings-texts-and-channels-2026-12-23)
 - [D93. Every source has its own form on the configuration page (2026-12-23)](#d93-every-source-has-its-own-form-on-the-configuration-page-2026-12-23)
 - [D94. No automatic connect around a sleep of the computer (2026-12-23)](#d94-no-automatic-connect-around-a-sleep-of-the-computer-2026-12-23)
+- [D95. The log explains a problem on its own (2026-12-23)](#d95-the-log-explains-a-problem-on-its-own-2026-12-23)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -188,7 +189,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 
 - **Why:** the Steam key is personal (API terms), the Claude token grants account access and the Unraid key grants access to a server. `KeyStore` encrypts with `safeStorage` (DPAPI on
   Windows), writes atomically (temp file + rename), refuses to store without encryption, and the renderer can only save/clear, never read.
-- **Consequences:** no plain-text fallback. Logs contain only error kinds and HTTP statuses.
+- **Consequences:** no plain-text fallback. Logs contain only error kinds, HTTP statuses and cause codes (D95).
 
 ## D14. Content sources as isolated HTML templates
 
@@ -1224,3 +1225,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Why:** after Windows sleep the display stayed off until the app was restarted. The suspend closed the port, but the port poll found the display again and connected at once, while the computer was going to sleep. After waking up a write hung ("Serial drain timed out"), and because the writer kept its lock, Chromium refused to close the port on every later try ("Cannot abort a locked stream").
 - **Decision:** from the suspend until `RESUME_SETTLE_MS` (5 s) after the resume nothing connects by itself (`fellAsleep()` and `wokeUp()` of `connectionMachine.ts`: `shouldReconnect` and `claimAutoStart()` say no). A click on Connect works at any time and ends the pause.
 - **A writer that cannot close is released** after its abort (`closeSession`), so that the port can be closed as soon as the write in flight ends. Chromium still waits for that write: a write that never ends needs a replug or a restart of the app.
+
+## D95. The log explains a problem on its own (2026-12-23)
+
+- **Why:** a review found hardly any careless catch, but a log file that could not explain most problems: no version, no end of an outage, no sleep, and one word (`network`) for a wrong name, a closed port and a refused certificate.
+- **A fourth persisted level, `notice`**, for the start of the app with its version, the end of an outage that was logged, and suspend and resume. Using `warn` for them would have made warnings meaningless. Nothing else becomes a notice, so the file stays short.
+- **Cause codes:** next to kind and HTTP status, a log line and an error may carry a code from a fixed form (`networkCause`, `shapeCause` in `src/core/http.ts`). The original message stays out: an invalid header makes Chromium quote its value, and that is the key.
+- **One place per rule:** paths are masked in the sink of the log file, `OutageLog` writes an outage once also when the Content Source Switcher starts the source again and again, and `KeyStore` tells when a stored secret cannot be used instead of only acting as if there was none.
+- **Nothing gives up for good:** a page that keeps crashing is loaded again with growing delays, and a webpage that cannot be loaded is tried again after 15 s up to 5 min.
+- **Saving in `startup.json`** (D45) refuses when the file exists but cannot be read: writing the defaults would have turned a disabled update check on again. At the start an unreadable file still means the defaults.
+- **A failed start** of the app shows an error box with the log folder and exits. Before, it kept running without a window and held the single-instance lock.
+- **Docker variant:** a Chromium that ends on its own stops the server with exit code 1, and the restart policy brings it back. One that cannot start still leaves the page running (D65), and `/healthz` stays healthy; it only says `sourcesRunning`.
