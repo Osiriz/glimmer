@@ -26,7 +26,7 @@ Rev B panels share the VID/PID, so the serial number is the only reliable discri
 content source ──> scene canvas (offscreen, 320x480 or 480x320, opaque)
   test pattern       │   getImageData (RGBA)
   website            ▼
-  gallery image   Rgb565Buffer.convert ──> RGB565 frame (whole frame, every time)
+  gallery image   Rgb565Buffer.convert ──> RGB565 frame (whole frame, only when the scene changed)
   template card      │
                      ▼
               SendLoop.submit  (only the newest frame is kept)
@@ -238,21 +238,29 @@ display page loads again with the cookies of the setup.
 3. The raw bitmap is **BGRA on Windows** (electron#12625). It is compared byte for byte with the previous capture in the main
    process; an unchanged page returns `{ changed: false }` and transfers nothing over IPC.
 4. The renderer swaps R and B into an RGBA `ImageData`, draws it through a scratch canvas and scales it into the scene
-   (`drawImage` to the frame size), marks the frame dirty and the next tick sends it. An aspect ratio mismatch is logged once
+   (`drawImage` to the frame size), marks the frame dirty and sends it right after the capture (`sendChangedFrame`, D96); a frame that
+   cannot go out yet stays marked and the next tick sends it. An aspect ratio mismatch is logged once
    because it would distort the picture.
 
 The offscreen windows do not depend on the main window: it is hidden for real when it goes to the tray (`trayWindow.ts`), in
 every mode, and a minimised window changes nothing (D54 removed the "ghost" window of D11 and the window wake of D47). Background
 throttling is switched off for the main window (the canvas modes and the send loop) and for the offscreen pages. Windows display
 changes, sleep and exclusive-fullscreen games can freeze the compositor; the app then invalidates all pages and re-captures
-(`display:changed`).
+(`display:changed`). The diff baseline stays: Windows reports such a change at every start of the app, and the panel still shows
+what was sent. Only the Sync button sends the whole frame again.
 
 ### Hold-off after a screen switch
 
-After switching to a view-based screen the page needs time to paint. `holdDeviceFrames` (default `VIEW_SETTLE_MS` = 1000 ms) keeps
-frames off the device during that time; otherwise the panel would briefly show black or only the background colour, and every
-such a flash can cost a full-frame transfer. When the hold ends, a fresh capture is taken and sent, but only if the scene already holds
-a captured frame. A view mode with no captured frame yet never sends its black placeholder (`viewFrameDrawn`, checked in `renderDiff`).
+After switching to a view-based screen the page needs time to paint. Until then no frame goes to the device; otherwise the panel
+would briefly show black or only the background colour, and every such flash can cost a full-frame transfer.
+
+- **Card:** `holdForCard` waits for the first card the page reports as painted (`cardPainted`). That signal can be a moment ahead of
+  the picture a capture gets, so the hold ends `CARD_SETTLE_MS` (150 ms) later with a new capture, and one more capture a second later
+  checks it (an unchanged one costs nothing). A source that has nothing to show after `CARD_WAIT_MS` (5 s) replaces the old picture anyway. Another mode ends the
+  wait (`endCardHold`).
+- **Webpage:** it does not say when it is finished, so `holdDeviceFrames` waits a fixed `VIEW_SETTLE_MS` (1000 ms).
+
+When a hold ends by time, a fresh capture is taken and sent, but only if the scene already holds a captured frame. A view mode with no captured frame yet never sends its black placeholder (`viewFrameDrawn`, checked in `renderDiff`).
 
 ### Orientation
 
