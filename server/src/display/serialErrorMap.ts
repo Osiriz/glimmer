@@ -45,11 +45,22 @@ export class NotASerialPortError extends FatalSerialError {
   }
 }
 
+/** The container may not open the device: its group is not the one of the device on the host (`DEVICE_GID`). */
+export class NoPermissionError extends FatalSerialError {
+  /** @param cause the original error */
+  constructor(cause: unknown) {
+    super(cause);
+    this.name = "NoPermissionError";
+  }
+}
+
 const MISSING_CODES = new Set(["ENOENT", "ENXIO", "ENODEV"]);
 const MISSING_MESSAGES = ["no such file or directory", "no such device or address", "no such device"];
 // "Resource busy" (EBUSY): another program holds the device in exclusive mode (TIOCEXCL, exclusiveLock.ts).
 const LOCKED_CODES = new Set(["EAGAIN", "EBUSY"]);
 const LOCKED_MESSAGES = ["cannot lock port", "resource temporarily unavailable", "resource busy"];
+const PERMISSION_CODES = new Set(["EACCES", "EPERM"]);
+const PERMISSION_MESSAGES = ["permission denied", "operation not permitted"];
 const NOT_A_TTY_MESSAGES = ["inappropriate ioctl for device"];
 
 /**
@@ -66,6 +77,9 @@ export function mapNodeSerialError(error: unknown): FatalSerialError {
   }
   if (LOCKED_CODES.has(code) || LOCKED_MESSAGES.some((text) => message.includes(text))) {
     return new PortLockedError(error);
+  }
+  if (PERMISSION_CODES.has(code) || PERMISSION_MESSAGES.some((text) => message.includes(text))) {
+    return new NoPermissionError(error);
   }
   if (code === "ENOTTY" || NOT_A_TTY_MESSAGES.some((text) => message.includes(text))) {
     return new NotASerialPortError(error);

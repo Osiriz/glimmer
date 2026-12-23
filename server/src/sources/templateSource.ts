@@ -20,6 +20,7 @@ import type {
   TemplateSourceHandle,
   TemplateSourceOptions,
 } from "../../../src/sourcekit/host/templateSourceIpc";
+import type { SourceLog } from "../../../src/sourcekit/host/polling/outageLog";
 import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
@@ -37,7 +38,7 @@ export interface SourceOptions {
   readonly templatesDir: string;
   /** Where the pictures go, and the size they must have. */
   readonly display: { submit(image: RgbaImage): void; frameSize(): DisplaySize };
-  readonly log: { info(message: string): void; warn(message: string): void; debug(message: string): void };
+  readonly log: SourceLog & { debug(message: string): void };
 }
 
 /** What makes one source. */

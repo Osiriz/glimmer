@@ -17,7 +17,13 @@ import type { DisplaySize, Orientation, SerialWriter } from "../../../src/shared
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { shouldResetOnConnect } from "../../../src/shared/display/connectionLogic";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
-import { DeviceMissingError, NotASerialPortError, PortLockedError } from "../display/serialErrorMap";
+import {
+  DeviceMissingError,
+  NoPermissionError,
+  NotASerialPortError,
+  PortLockedError,
+} from "../display/serialErrorMap";
+import { describeDuration } from "../../../src/shared/diagnostics/duration";
 
 /** A transport to the panel that can be closed (NodeSerialLink, or the simulated display). */
 export interface DisplayLink extends SerialWriter {
@@ -39,6 +45,8 @@ export type DisplayState =
   | "locked"
   /** The path is no serial device; retrying. */
   | "notASerialPort"
+  /** The container may not open the device (`DEVICE_GID`); retrying. */
+  | "noPermission"
   /** Any other failure; retrying. */
   | "error"
   /** Stopped for good (shutdown). */
@@ -72,7 +80,9 @@ export interface LifecycleDeps {
   readonly onDisconnected: () => void;
   /** The state changed. */
   readonly onState?: (state: DisplayState) => void;
-  readonly log: { info(message: string): void; warn(message: string): void; debug(message: string): void };
+  readonly log: Record<"debug" | "info" | "notice" | "warn", (message: string) => void>;
+  /** The clock in milliseconds, for the length of an outage (default `Date.now`). */
+  readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly random?: () => number;
 }
@@ -92,6 +102,7 @@ export function stateOfError(error: unknown): DisplayState {
   if (error instanceof DeviceMissingError) return "missing";
   if (error instanceof PortLockedError) return "locked";
   if (error instanceof NotASerialPortError) return "notASerialPort";
+  if (error instanceof NoPermissionError) return "noPermission";
   return "error";
 }
 
@@ -114,6 +125,8 @@ export class ConnectionLifecycle {
   private reconnectAttempts = 0;
   private resetDoneThisEpisode = false;
   private firstEpisode = true;
+  /** The outage the log told about: since when, and the causes it named. */
+  private outage: { readonly since: number; readonly causes: Set<string> } | null = null;
   /** The connection is closed on purpose to apply new settings: no reset, no warning (see {@link reconfigure}). */
   private reconfiguring = false;
 
@@ -203,7 +216,7 @@ export class ConnectionLifecycle {
         if (this.stopped) return;
         this.deps.onDisconnected();
         if (this.reconfiguring) this.deps.log.info("Display: reconnecting to apply the settings.");
-        else this.deps.log.warn(`Display: connection lost (${describe(error)}).`);
+        else this.warnOutage(`Display: connection lost (${describe(error)}).`);
         await this.closeLink();
         this.lcd = null;
         // An error state stays until the next success, so a retry in the same state is not logged again.
@@ -363,21 +376,46 @@ export class ConnectionLifecycle {
   }
 
   /**
-   * Change the state; a change is logged once (a retry in the same state is not).
+   * Log a problem of the connection; the end of the outage is logged when the display is connected again.
+   * @param message the message
+   * @param cause what the retries may run into again: it is logged once per outage
+   */
+  private warnOutage(message: string, cause?: string): void {
+    this.outage ??= { since: (this.deps.now ?? Date.now)(), causes: new Set() };
+    if (cause !== undefined) this.outage.causes.add(cause);
+    this.deps.log.warn(message);
+  }
+
+  /** The display is connected: say so, and how long it was gone when the log told about it. */
+  private logConnected(): void {
+    if (this.outage === null) {
+      this.deps.log.info("Display: connected.");
+      return;
+    }
+    const duration = describeDuration((this.deps.now ?? Date.now)() - this.outage.since);
+    this.outage = null;
+    this.deps.log.notice(`Display: connected again after ${duration}.`);
+  }
+
+  /**
+   * Change the state; a change is logged once (a retry in the same state is not, unless it fails for another reason).
    * @param state the new state
    * @param error what caused it
    */
   private setState(state: DisplayState, error?: unknown): void {
-    if (state === this.state) return;
+    const cause = error === undefined ? undefined : describe(error);
+    if (state === this.state && (cause === undefined || this.outage?.causes.has(cause))) return;
+    const hint =
+      state === "noPermission"
+        ? " DEVICE_GID must be the group of the device on the host (stat -c %g /dev/ttyACM0)."
+        : "";
     this.state = state;
     if (state === "notResponding") {
-      this.deps.log.warn(
-        "Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.",
-      );
-    } else if (error !== undefined) {
-      this.deps.log.warn(`Display: ${state} (${describe(error)}); retrying.`);
+      this.warnOutage("Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.");
+    } else if (cause !== undefined) {
+      this.warnOutage(`Display: ${state} (${cause}); retrying.${hint}`, cause);
     } else if (state === "connected") {
-      this.deps.log.info("Display: connected.");
+      this.logConnected();
     }
     this.deps.onState?.(state);
   }

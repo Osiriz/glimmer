@@ -3,13 +3,16 @@
  * sources of the catalog, the gallery and the website are registered.
  */
 
+import * as path from "node:path";
 import { deleteRemovedSourceFiles } from "../../../src/core/removedSources";
 import type { Logger } from "../../../src/shared/diagnostics/logger";
+import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
 import type { DataLayout } from "../config/dataDir";
 import type { ServerConfig } from "../config/env";
 import type { RunningCardBrowser } from "../render/chromiumBrowser";
 import { createFileSafeStorage } from "../secrets/fileSafeStorage";
 import { seedSecrets } from "../secrets/secretSeed";
+import type { SeedFs } from "../secrets/secretSeed";
 import type { HostSensors } from "../sensors/hostSensors";
 import { buildHostTree } from "../sensors/lhmTree";
 import type { ServerDeps } from "../serverDeps";
@@ -43,6 +46,24 @@ export interface CreateSourcesOptions {
 }
 
 /**
+ * Whether the data folder holds an encrypted secret of a source.
+ * @param dataDir the data folder
+ * @param fs the file system
+ * @returns true when there is at least one
+ */
+async function hasStoredSecrets(dataDir: string, fs: Pick<SeedFs, "stat">): Promise<boolean> {
+  const found = await Promise.all(
+    SECRET_MODES.map((mode) =>
+      fs.stat(path.join(dataDir, SOURCES[mode].secret.file)).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  return found.includes(true);
+}
+
+/**
  * Prepare the secrets and make the sources.
  * @param options the parts of the server they need
  * @returns the sources in menu order
@@ -57,6 +78,7 @@ export async function createSources(
     keyFile: config.SECRET_KEY_FILE ?? layout.secretKeyFile,
     fs: deps.fs,
     randomBytes: deps.randomBytes,
+    hasSecrets: () => hasStoredSecrets(layout.root, deps.fs),
     log,
   });
   await deleteRemovedSourceFiles(layout.root, deps.fs, log);
@@ -88,7 +110,8 @@ export async function createSources(
   sources.set(
     "website",
     createWebsiteSource({
-      launch: () => deps.launchWebsite({ profileDir: layout.browserProfileDir, ...options.locale }),
+      launch: (onLost) =>
+        deps.launchWebsite({ profileDir: layout.browserProfileDir, ...options.locale }, onLost),
       display,
       log,
     }),

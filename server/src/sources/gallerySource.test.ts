@@ -83,7 +83,7 @@ function fakeBrowser() {
 function setup(roots: readonly string[] = [root]) {
   const { browser, pages } = fakeBrowser();
   const submit = vi.fn();
-  const log = { warn: vi.fn(), debug: vi.fn() };
+  const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
   const source = createGallerySource({
     browser,
     templatesDir: "/app/dist/templates",
@@ -203,7 +203,7 @@ describe("createGallerySource", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs: flaky,
       roots: [root],
     });
@@ -228,17 +228,21 @@ describe("createGallerySource", () => {
     await source.hide();
   });
 
-  it("keeps the picture and tries again when no image can be read", async () => {
+  it("keeps the picture and tries again when no image can be read any more", async () => {
     const dir = path.join(root, "unreadable");
-    await fs.mkdir(path.join(dir, "a.png"), { recursive: true });
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "a.png"), PIXEL);
     const { source, pages, log } = setup();
     await source.show(settings({ galleryFolder: dir }));
+    await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
+    await fs.rm(path.join(dir, "a.png"));
     await vi.advanceTimersByTimeAsync(10_000);
     // The timer's read fails on a later turn of the event loop, and the next one is armed.
     await settle(() => vi.getTimerCount() > 0);
     expect(vi.getTimerCount()).toBe(1);
-    expect(pages[0]!.cards).toHaveLength(0);
+    expect(pages[0]!.cards).toHaveLength(1);
     expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("ENOENT"));
     await source.hide();
   });
 
@@ -276,7 +280,7 @@ describe("createGallerySource", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs: gated,
       roots: [root],
     });
@@ -289,6 +293,17 @@ describe("createGallerySource", () => {
     // The file system answers on later turns of the event loop.
     await settle(() => false, 30);
     expect(pages[0]!.cards).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // The same while the first image is read.
+    held = new Promise<void>((resolve) => (release = resolve));
+    const starting = source.show(settings());
+    await vi.waitFor(() => expect(pages).toHaveLength(2));
+    await settle(() => false, 30);
+    await source.hide();
+    release();
+    await starting;
+    expect(pages[1]!.cards).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -304,7 +319,7 @@ describe("createGallerySource", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs,
       roots: [root],
     });
@@ -382,11 +397,13 @@ describe("createGallerySource: order and timing", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs: counting,
       roots: [root],
     });
-    await source.show(settings({ galleryFolder: dir }));
+    // A gallery without a readable image does not start, so that the page can say so.
+    await expect(source.show(settings({ galleryFolder: dir }))).rejects.toThrow();
+    expect(vi.getTimerCount()).toBe(0);
     expect(asked.filter((target) => target.endsWith(".png"))).toHaveLength(2);
     await source.hide();
   });
@@ -405,7 +422,7 @@ describe("createGallerySource: order and timing", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs: flaky,
       roots: [root],
     });
@@ -452,7 +469,7 @@ describe("createGallerySource: order and timing", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs: flaky,
       roots: [root],
     });
@@ -475,7 +492,7 @@ describe("createGallerySource: order and timing", () => {
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       fs: gated,
       roots: [root],
     });

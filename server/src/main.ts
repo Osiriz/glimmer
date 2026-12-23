@@ -12,7 +12,8 @@
  *
  * Order on stop: the API takes no more changes, the source stops, the engine lets the running transfer
  * finish and turns the screen off, then Chromium, the simulated display and the HTTP server close. A step that fails
- * is logged and does not keep the later ones from running.
+ * is logged and does not keep the later ones from running. A Chromium that ends on its own causes the same stop, with
+ * exit code 1; one that cannot start does not (D65).
  */
 
 import * as path from "node:path";
@@ -26,7 +27,7 @@ import { prepareDataDir } from "./config/dataDir";
 import type { DataLayout } from "./config/dataDir";
 import { parseDisplayTarget } from "./config/displayTarget";
 import type { DisplayTarget } from "./config/displayTarget";
-import { parseServerEnv } from "./config/env";
+import { parseServerEnv, SERVER_ENV_EXPECTED } from "./config/env";
 import type { ServerConfig } from "./config/env";
 import { createDisplayLinks } from "./display/displayLinks";
 import { DisplayEngine } from "./engine/displayEngine";
@@ -58,6 +59,29 @@ export interface RunningServer {
 }
 
 /**
+ * The settings of the container for the log; addresses and host names are only counted.
+ * @param config the configuration
+ * @returns the line
+ */
+function describeConfig(config: ServerConfig): string {
+  const facts = {
+    LANG: config.LANG,
+    TZ: config.TZ ?? "not set",
+    LOG_LEVEL: config.LOG_LEVEL,
+    HOST_NETWORK: config.HOST_NETWORK,
+    RESET_ON_STARTUP: config.RESET_ON_STARTUP,
+    SERIAL_RTSCTS: config.SERIAL_RTSCTS,
+    TRUST_PROXY: config.TRUST_PROXY,
+    ALLOWED_HOSTS: `${config.ALLOWED_HOSTS.length} name(s)`,
+    PUBLIC_URL: config.PUBLIC_URL === undefined ? "not set" : "set",
+    BASE_PATH: config.BASE_PATH === "" ? "not set" : "set",
+  };
+  return `Container settings: ${Object.entries(facts)
+    .map(([name, value]) => `${name}=${value}`)
+    .join(", ")}.`;
+}
+
+/**
  * Read the environment and prepare what is on the disk. The language and the log level apply from here on.
  * @param deps what the server needs from the process
  * @returns the configuration, the data folder and the settings
@@ -68,12 +92,16 @@ async function prepare(
 ): Promise<{ config: ServerConfig; layout: DataLayout; store: SettingsStore }> {
   const { logger } = deps;
   const parsed = parseServerEnv(deps.env);
-  if (!parsed.ok) throw new Error(`Invalid environment variables: ${parsed.invalid.join(", ")}.`);
+  if (!parsed.ok) {
+    const names = parsed.invalid.map((name) => `${name} (${SERVER_ENV_EXPECTED[name]})`);
+    throw new Error(`Invalid environment variables: ${names.join(", ")}.`);
+  }
   const config = parsed.config;
   // The texts the modules put into their errors (and the page's) are in the language of the server.
   setLanguage(config.LANG);
   logger.setMinLevel(config.LOG_LEVEL);
   logger.info(`Glimmer server ${deps.version} starting.`);
+  logger.info(describeConfig(config));
 
   const data = await prepareDataDir(config.DATA_DIR, deps.fs);
   if (!data.private) logger.warn("The data folder could not be made private (mode 0700); check its owner.");
@@ -160,6 +188,7 @@ function createDisplay(
  * @param settings the settings now
  * @param stopping whether the server is stopping: then no source is started any more
  * @param onBrowser takes over the browser as soon as it runs; it has to be closed even when the sources failed
+ * @param onBrowserLost called when the browser ends without being closed
  */
 async function startContent(
   deps: ServerDeps,
@@ -168,6 +197,7 @@ async function startContent(
   settings: () => AppSettings,
   stopping: () => boolean,
   onBrowser: (browser: RunningCardBrowser) => void,
+  onBrowserLost: () => void,
 ): Promise<void> {
   const { logger } = deps;
   const { config } = parts;
@@ -176,7 +206,7 @@ async function startContent(
     ...(config.TZ === undefined ? {} : { timezoneId: config.TZ }),
   };
   try {
-    const browser = await deps.launchBrowser(locale);
+    const browser = await deps.launchBrowser(locale, onBrowserLost);
     logger.info(`Chromium ${browser.version} started.`);
     if (stopping()) {
       await browser.close();
@@ -203,12 +233,24 @@ async function startContent(
 const SOURCES_STOP_MS = 5000;
 
 /**
- * The end of the wait for the sources: a website that is still loading holds them for up to 30 s, but the screen has to
- * be off before Docker kills the process (15 s in `compose.yaml`).
- * @returns resolves once the time is up
+ * Stop the sources, but not for longer than {@link SOURCES_STOP_MS}: a website that is still loading holds them for up
+ * to 30 s, and the screen has to be off before Docker kills the process (15 s in `compose.yaml`).
+ * @param content the sources
+ * @param log the logger
  */
-function sourcesDeadline(): Promise<void> {
-  return new Promise((resolve) => void setTimeout(resolve, SOURCES_STOP_MS).unref());
+async function stopSources(content: ContentRuntime, log: Pick<Logger, "warn">): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      log.warn(`The sources did not stop within ${SOURCES_STOP_MS / 1000} s; going on without them.`);
+      resolve();
+    }, SOURCES_STOP_MS);
+  });
+  try {
+    await Promise.race([content.stop(), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** One step of the stop: what it stops, for the log, and how. */
@@ -220,14 +262,17 @@ type StopStep = readonly [name: string, run: () => Promise<unknown> | void];
  * @param steps the steps
  * @param log the logger
  */
-async function runStopSteps(steps: readonly StopStep[], log: Pick<Logger, "error">): Promise<void> {
+async function runStopSteps(steps: readonly StopStep[], log: Pick<Logger, "error" | "info">): Promise<void> {
+  let failures = 0;
   for (const [name, run] of steps) {
     try {
       await run();
     } catch (error) {
+      failures++;
       log.error(`Stopping ${name} failed (${errorMessage(error)}).`);
     }
   }
+  log.info(failures === 0 ? "Stopped." : `Stopped; ${failures} step(s) failed.`);
 }
 
 /**
@@ -289,7 +334,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     logger.info("Stopping.");
     stopping = runStopSteps(
       [
-        ["the sources", () => Promise.race([content.stop(), sourcesDeadline()])],
+        ["the sources", () => stopSources(content, logger)],
         ["the display", () => engine.stop()],
         // A browser that is gone already is no failure.
         ["the browser", () => browser?.close().catch(() => undefined)],
@@ -301,8 +346,15 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     );
     return stopping;
   };
-  const onStopSignal = (): void => {
-    void stop().finally(() => deps.exit(0));
+  const end = (code: number): void => {
+    void stop().finally(() => deps.exit(code));
+  };
+  const onStopSignal = (): void => end(0);
+  // Without Chromium no source can be shown any more: end, so that the restart policy of the container brings all back.
+  const onBrowserLost = (): void => {
+    if (stopping) return;
+    logger.error("Chromium ended unexpectedly; the server stops with exit code 1 to be started again.");
+    end(1);
   };
   // Before the display and Chromium start (which takes seconds): a stop meanwhile must turn the screen off as well.
   deps.onSignal("SIGTERM", onStopSignal);
@@ -317,6 +369,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     settings,
     () => stopping !== null,
     (started) => (browser = started),
+    onBrowserLost,
   );
 
   return { config, data: layout, port: http.port, engine, stop };

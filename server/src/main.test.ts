@@ -214,7 +214,7 @@ describe("startServer", () => {
 
   it("refuses to start with wrong variables and names them", async () => {
     const { value } = deps({ PORT: "http", SERIAL_RTSCTS: "maybe" });
-    await expect(startServer(value)).rejects.toThrow(/PORT, SERIAL_RTSCTS/);
+    await expect(startServer(value)).rejects.toThrow(/PORT.*65535.*SERIAL_RTSCTS.*auto/);
   });
 
   it("refuses to start when the data folder cannot be used", async () => {
@@ -226,6 +226,16 @@ describe("startServer", () => {
     await expect(startServer(broken)).rejects.toThrow("DATA_DIR");
   });
 
+  it("warns when the key file is gone although secrets are stored", async () => {
+    const { value, records } = deps({ STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" });
+    const stat = vi.fn(async (file: string) => {
+      if (!file.endsWith("steam-key.bin")) throw new Error("ENOENT");
+      return { size: 1, isFile: () => true };
+    });
+    running = await startServer({ ...value, fs: { ...value.fs, stat } as unknown as ServerDeps["fs"] });
+    expect(messages(records, "warn").some((message) => message.includes("secret.key"))).toBe(true);
+  });
+
   it.each(["SIGTERM", "SIGINT"])("stops and exits 0 on %s", async (signal) => {
     const { value, signals, exit } = deps({});
     running = await startServer(value);
@@ -233,6 +243,28 @@ describe("startServer", () => {
     signals.get(signal)?.();
     await eventually(() => expect(exit).toHaveBeenCalledWith(0));
     await expect(fetch(`http://127.0.0.1:${port}/healthz`)).rejects.toThrow();
+  });
+
+  it("stops with exit code 1 when Chromium ends on its own, and not for one that ends during a stop", async () => {
+    const lost: (() => void)[] = [];
+    const browser = fakeBrowser();
+    const { value, exit, records } = deps(
+      { PUBLIC_URL: "https://glimmer.example.org", BASE_PATH: "/glimmer" },
+      {
+        launchBrowser: (options, onLost) => {
+          lost.push(onLost);
+          return browser.launch(options);
+        },
+      },
+    );
+    running = await startServer(value);
+    expect(messages(records, "info").join()).not.toContain("example.org");
+    lost[0]!();
+    lost[0]!();
+    await eventually(() => expect(exit).toHaveBeenCalled());
+    expect(exit.mock.calls).toEqual([[1]]);
+    expect(running.engine.state).toBe("stopped");
+    expect(messages(records, "error")).toHaveLength(1);
   });
 
   it("stops on SIGTERM while Chromium is still starting, and shows no source afterwards", async () => {
@@ -281,7 +313,7 @@ describe("startServer", () => {
     const timers = vi.spyOn(globalThis, "setTimeout");
     try {
       const browser = fakeBrowser();
-      const { value, signals, exit } = deps(
+      const { value, signals, exit, records } = deps(
         {},
         {
           launchBrowser: async (options) => ({
@@ -300,6 +332,7 @@ describe("startServer", () => {
       deadline!();
       await eventually(() => expect(exit).toHaveBeenCalledWith(0));
       expect(browser.close).toHaveBeenCalledTimes(1);
+      expect(messages(records, "warn").some((message) => message.includes("5 s"))).toBe(true);
     } finally {
       timers.mockRestore();
     }
@@ -325,6 +358,7 @@ describe("startServer", () => {
     await eventually(() => expect(exit).toHaveBeenCalledWith(0));
     expect(running.engine.state).toBe("stopped");
     expect(messages(records, "error")).toEqual(["Stopping the page failed (socket gone)."]);
+    expect(messages(records, "info").at(-1)).toContain("1 step");
   });
 
   it("stops only once however often it is asked", async () => {
@@ -488,7 +522,7 @@ describe("the display and the clock", () => {
     running = await startServer(value);
     const base = `http://127.0.0.1:${running.port}`;
     expect(await shownMode(running.port)).toBe("lhm");
-    expect(messages(records, "info").some((message) => message.includes("HOST_NETWORK"))).toBe(true);
+    expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(true);
     expect(messages(records, "error")).toEqual([]);
 
     const report = (await (await fetch(`${base}/api/diagnostics`)).json()) as {
@@ -520,7 +554,7 @@ describe("the display and the clock", () => {
     );
     running = await startServer(value);
     expect(await shownMode(running.port)).toBe("lhm");
-    expect(messages(records, "info").some((message) => message.includes("HOST_NETWORK"))).toBe(false);
+    expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(false);
   });
 
   it("does not mention the host network when the LHM card has no Network card or the host network is on", async () => {
@@ -534,7 +568,7 @@ describe("the display and the clock", () => {
         },
       });
       const server = await startServer(value);
-      expect(messages(records, "info").some((message) => message.includes("HOST_NETWORK"))).toBe(false);
+      expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(false);
       await server.stop();
     }
   });
@@ -692,7 +726,7 @@ describe("what the server hands to its parts", () => {
     );
     running = await startServer(value);
     expect(await shownMode(running.port)).toBe("clock");
-    expect(messages(records, "info").some((message) => message.includes("HOST_NETWORK"))).toBe(false);
+    expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(false);
   });
 
   it("gives the LHM card the sensor tree of the host", async () => {

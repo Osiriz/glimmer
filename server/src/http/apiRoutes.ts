@@ -29,6 +29,7 @@ export interface ApiRoutesDeps {
   readonly state: () => Promise<unknown>;
   /** Tell the other pages. */
   readonly publish: (event: PageEvent) => void;
+  readonly log: { warn(message: string): void };
 }
 
 /** The routes. */
@@ -92,6 +93,7 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
           invoke: deps.invoke,
           secretChanged: (mode) => deps.controller.secretChanged(mode),
           changed: () => deps.publish("state"),
+          log: deps.log,
         },
         channel,
         form ? form.args : body,

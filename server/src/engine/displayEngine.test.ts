@@ -87,7 +87,7 @@ function setup(settings: Partial<AppSettings> = {}, overrides: Partial<DisplayEn
     settings: () => ({ ...DEFAULT_SETTINGS, ...settings }),
     resetOnStartup: false,
     history: new TransferHistory(),
-    log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     sleep: () => new Promise((resolve) => setTimeout(resolve, 0)),
     random: () => 0.5,
     retryBaseDelayMs: 1,
@@ -393,7 +393,7 @@ describe("DisplayEngine", () => {
       settings: () => DEFAULT_SETTINGS,
       resetOnStartup: false,
       history: new TransferHistory(),
-      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
     bare.start();
     await until(() => bare.state === "connected");

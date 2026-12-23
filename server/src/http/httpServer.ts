@@ -20,13 +20,18 @@ import type { DisplayState } from "../engine/connectionLifecycle";
 import type { ApiResult } from "./apiRegistrar";
 import type { EventStream } from "./eventHub";
 import { HOST_REFUSED_TEXT, PROTECTION_HEADERS } from "./requestGuard";
-import type { RequestGuard } from "./requestGuard";
+import type { RefusalReason, RequestGuard } from "./requestGuard";
+import { limitedLog } from "../log/limitedLog";
+import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
+import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 
 /** What the health check reports. A missing display is not unhealthy (no restart loops). */
 export interface HealthReport {
   readonly status: "ok";
   readonly version: string;
   readonly display: DisplayState;
+  /** Whether the content sources run (they do not when Chromium could not start). */
+  readonly sourcesRunning: boolean;
 }
 
 /** The three files of the configuration page, as text (read once at the start). */
@@ -68,6 +73,44 @@ export interface HttpOptions {
   readonly guard: RequestGuard;
   /** `BASE_PATH`: the prefix a reverse proxy may leave on the path, "" for none. */
   readonly basePath: string;
+  readonly log: { warn(message: string): void; error(message: string): void };
+}
+
+/** What the log says about a refused request: the setting that may be wrong, never what the client sent. */
+const REFUSED_TEXTS: Readonly<Record<RefusalReason, string>> = {
+  host: "its host name is not allowed; add the name to ALLOWED_HOSTS, or set PUBLIC_URL behind a reverse proxy",
+  origin:
+    "it came from another address than the page's own; behind a reverse proxy set PUBLIC_URL or TRUST_PROXY",
+  fetchSite: "the browser marked it as coming from another site",
+  contentType: "it was not sent as JSON",
+};
+
+/** Tells the log about the requests that failed or were refused, each kind once per hour. */
+interface RequestLog {
+  /** A route failed with an error. */
+  readonly failed: (route: string, error: unknown) => void;
+  /** The guard refused a request. */
+  readonly refused: (reason: RefusalReason) => void;
+  /** No place is left for another live page. */
+  readonly full: () => void;
+}
+
+/**
+ * Make the log of the requests.
+ * @param log the logger
+ * @returns the log
+ */
+function createRequestLog(log: HttpOptions["log"]): RequestLog {
+  const error = limitedLog((message) => log.error(message));
+  const warn = limitedLog((message) => log.warn(message));
+  return {
+    failed: (route, cause) => {
+      const text = `The request ${route} failed (${redactPaths(errorMessage(cause))}).`;
+      error(text, text);
+    },
+    refused: (reason) => warn(reason, `A request was refused: ${REFUSED_TEXTS[reason]}.`),
+    full: () => warn("full", "A page was refused its live updates: too many pages are open."),
+  };
 }
 
 /** The paths that are answered to GET and HEAD. */
@@ -211,12 +254,14 @@ function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
  * @param request the request
  * @param response the response
  * @param pathname the path without the prefix
+ * @param requests the log of the requests
  */
 function answerRead(
   routes: HttpRoutes,
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
+  requests: RequestLog,
 ): void {
   if (pathname === "/healthz") {
     sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(routes.health())}\n`);
@@ -235,15 +280,23 @@ function answerRead(
         sendBody(request, response, "application/json; charset=utf-8", text, {
           "Content-Disposition": 'attachment; filename="glimmer-diagnostics.json"',
         }),
-      () => sendText(response, 500, "Diagnostics failed\n"),
+      (error: unknown) => {
+        requests.failed(pathname, error);
+        sendText(response, 500, "Diagnostics failed\n");
+      },
     );
   } else if (pathname === "/api/state") {
     routes.state().then(
       (state) => sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(state)}\n`),
-      () => sendText(response, 500, "The state could not be read\n"),
+      (error: unknown) => {
+        requests.failed(pathname, error);
+        sendText(response, 500, "The state could not be read\n");
+      },
     );
   } else if (pathname === "/api/events") {
-    if (!routes.events.subscribe(response)) sendText(response, 503, "Too many pages are open\n");
+    if (routes.events.subscribe(response)) return;
+    requests.full();
+    sendText(response, 503, "Too many pages are open\n");
   } else {
     const png = routes.preview();
     if (png) sendBody(request, response, "image/png", png);
@@ -257,15 +310,18 @@ function answerRead(
  * @param request the request
  * @param response the response
  * @param pathname the path without the prefix
+ * @param requests the log of the requests
  */
 async function answerChange(
   options: HttpOptions,
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
+  requests: RequestLog,
 ): Promise<void> {
   const verdict = options.guard.checkChange(request.headers);
   if (!verdict.ok) {
+    requests.refused(verdict.reason);
     sendJson(response, verdict.status, { ok: false, error: "refused", reason: verdict.reason });
     return;
   }
@@ -291,9 +347,11 @@ async function answerChange(
  */
 export function createRequestHandler(options: HttpOptions): RequestHandler {
   const { routes, guard, basePath } = options;
+  const requests = createRequestLog(options.log);
   const answer: RequestHandler = (request, response) => {
     const host = guard.checkHost(request.headers);
     if (!host.ok) {
+      requests.refused(host.reason);
       sendText(response, host.status, HOST_REFUSED_TEXT);
       return;
     }
@@ -325,22 +383,25 @@ export function createRequestHandler(options: HttpOptions): RequestHandler {
     }
     const site = apiRead ? guard.checkFetchSite(request.headers) : null;
     if (site !== null && !site.ok) {
+      requests.refused(site.reason);
       sendJson(response, site.status, { ok: false, error: "refused", reason: site.reason });
       return;
     }
     if (change) {
-      void answerChange(options, request, response, pathname).catch(() =>
-        sendJson(response, 500, { ok: false, error: "failed" }),
-      );
+      void answerChange(options, request, response, pathname, requests).catch((error: unknown) => {
+        requests.failed(pathname, error);
+        sendJson(response, 500, { ok: false, error: "failed" });
+      });
     } else {
-      answerRead(routes, request, response, pathname);
+      answerRead(routes, request, response, pathname, requests);
     }
   };
   return (request, response) => {
     // An error thrown here would be an uncaught exception and end the process: one request must never do that.
     try {
       answer(request, response);
-    } catch {
+    } catch (error) {
+      requests.failed("handler", error);
       if (response.headersSent) response.destroy();
       else sendText(response, 500, "Internal error\n");
     }

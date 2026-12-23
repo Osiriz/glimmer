@@ -7,6 +7,7 @@
  * two changes at once.
  */
 
+import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { ServerScreenMode } from "./sourceTable";
 import type { CatalogEntry, ServerTemplateMode } from "./sourceCatalog";
@@ -156,7 +157,13 @@ export class SourceManager implements SourceControl {
     return this.enqueue(async () => {
       await this.hide();
       // allSettled: one source that fails to clean up must not keep the others waiting.
-      await Promise.allSettled([...this.options.sources.values()].map((source) => source.shutdown()));
+      await Promise.allSettled(
+        [...this.options.sources].map(([mode, source]) =>
+          source.shutdown().catch((error: unknown) => {
+            this.options.log.warn(`The ${mode} source could not clean up (${errorMessage(error)}).`);
+          }),
+        ),
+      );
     });
   }
 
@@ -190,8 +197,10 @@ export class SourceManager implements SourceControl {
     try {
       await this.get(mode).show(this.options.settings());
       this.shown = mode;
-    } catch {
-      this.options.log.warn("The source shown before could not be started again.");
+    } catch (error) {
+      this.options.log.warn(
+        `The ${mode} source, shown before, could not be started again (${errorMessage(error)}).`,
+      );
     }
   }
 

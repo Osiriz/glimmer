@@ -36,7 +36,7 @@ export interface DisplayEngineOptions {
   readonly watchReset?: () => Promise<boolean>;
   /** The transfers so far, for the status page. */
   readonly history: TransferHistory;
-  readonly log: { info(message: string): void; warn(message: string): void; debug(message: string): void };
+  readonly log: LifecycleDeps["log"];
   readonly onState?: (state: DisplayState) => void;
   /** A new picture arrived (the preview changed). */
   readonly onFrame?: () => void;

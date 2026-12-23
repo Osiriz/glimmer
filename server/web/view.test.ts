@@ -27,6 +27,7 @@ describe("displayText", () => {
       "missing",
       "locked",
       "notASerialPort",
+      "noPermission",
       "error",
     ]);
   });
@@ -36,6 +37,8 @@ describe("problemText", () => {
   const problems: Problem[] = [
     { kind: "network" },
     { kind: "refused" },
+    { kind: "refused", reason: "origin" },
+    { kind: "addressChanged" },
     { kind: "invalid", names: [] },
     { kind: "writeFailed" },
     { kind: "sourcesNotRunning" },
@@ -48,13 +51,12 @@ describe("problemText", () => {
   });
 
   it("tells the failures the user can act on apart", () => {
-    const kinds = problems.filter((problem) => problem.kind !== "other");
-    expect(new Set(kinds.map((problem) => problemText(problem).key)).size).toBe(kinds.length);
+    expect(new Set(problems.map((problem) => problemText(problem).key)).size).toBe(problems.length);
   });
 
   it("hands a module's message on as the reason", () => {
     expect(problemText({ kind: "module", message: "no key" })).toEqual({
-      key: "web.startFailed",
+      key: "web.error.module",
       params: { reason: "no key" },
     });
   });

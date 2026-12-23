@@ -130,7 +130,7 @@ describe("SourceManager", () => {
     await expect(value.show("steam")).rejects.toThrow();
     expect(value.current).toBeNull();
     expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/clock.*no key/));
   });
 
   it("restarts the source that is asked for again", async () => {
@@ -175,7 +175,7 @@ describe("SourceManager", () => {
         throw new Error("hangs");
       },
     };
-    const { value } = manager({
+    const { value, log } = manager({
       clock: fakeSource(events, "clock"),
       steam: failing,
       lhm: fakeSource(events, "lhm"),
@@ -184,5 +184,6 @@ describe("SourceManager", () => {
     await value.stop();
     expect(value.current).toBeNull();
     expect(events).toEqual(["clock show", "clock hide", "clock shutdown", "lhm shutdown"]);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/steam.*hangs/));
   });
 });

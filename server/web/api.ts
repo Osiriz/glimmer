@@ -16,8 +16,10 @@ export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 export type Problem =
   /** No answer: the server is off or the network is down. */
   | { readonly kind: "network" }
-  /** The server refused the request (host, origin or content type). */
-  | { readonly kind: "refused" }
+  /** The server refused the request; `reason` is its code (`origin`, `fetchSite`, `contentType`), if it gave one. */
+  | { readonly kind: "refused"; readonly reason?: string }
+  /** The address of the source changed (in another window) while its secret was typed. */
+  | { readonly kind: "addressChanged" }
   /** The server would not take the settings; `names` are the ones it did not accept. */
   | { readonly kind: "invalid"; readonly names: readonly string[] }
   /** The settings could not be written on the server. */
@@ -74,6 +76,7 @@ const FailureSchema = z.object({
   ok: z.literal(false),
   error: z.string(),
   invalid: z.array(z.string()).optional(),
+  reason: z.string().optional(),
 });
 
 /**
@@ -112,8 +115,9 @@ async function exchange(
 function problemOf(status: number, body: unknown): Problem {
   const failure = FailureSchema.safeParse(body);
   if (!failure.success) return { kind: status === 403 ? "refused" : "other" };
-  const { error, invalid } = failure.data;
-  if (error === "refused") return { kind: "refused" };
+  const { error, invalid, reason } = failure.data;
+  if (error === "refused") return reason === undefined ? { kind: "refused" } : { kind: "refused", reason };
+  if (error === "addressChanged") return { kind: "addressChanged" };
   if (error === "invalidSettings") return { kind: "invalid", names: invalid ?? [] };
   if (error === "writeFailed") return { kind: "writeFailed" };
   if (error === "sourcesNotRunning") return { kind: "sourcesNotRunning" };

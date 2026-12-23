@@ -88,11 +88,35 @@ const BRIDGE_SCRIPT = `(() => {
 })();`;
 
 /**
+ * Watch for the end of a browser that nobody asked for (killed for its memory, crashed). Playwright then reports no
+ * crash of the pages, only their end.
+ * @param onLost called once when the browser ended on its own
+ * @returns `ended` for the events of the browser, and `closing` to call before it is closed on purpose
+ */
+function watchEnd(onLost: () => void): { readonly ended: () => void; readonly closing: () => void } {
+  let over = false;
+  return {
+    ended: () => {
+      if (over) return;
+      over = true;
+      onLost();
+    },
+    closing: () => {
+      over = true;
+    },
+  };
+}
+
+/**
  * Start Chromium for the card pages.
  * @param options time zone and language of the pages
+ * @param onLost called once when Chromium ends without a `close()`
  * @returns the browser
  */
-export async function launchCardBrowser(options: CardBrowserOptions): Promise<RunningCardBrowser> {
+export async function launchCardBrowser(
+  options: CardBrowserOptions,
+  onLost: () => void = () => undefined,
+): Promise<RunningCardBrowser> {
   const browser = await chromium.launch({ chromiumSandbox: true });
   const context = await browser.newContext({
     viewport: { width: 320, height: 480 },
@@ -102,6 +126,9 @@ export async function launchCardBrowser(options: CardBrowserOptions): Promise<Ru
     acceptDownloads: false,
     ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
   });
+  const end = watchEnd(onLost);
+  browser.on("disconnected", end.ended);
+  context.on("close", end.ended);
   // Card pages need no network at all, like the exe's template partition.
   await context.route("**/*", (route) =>
     route.request().url().startsWith("file:") ? route.continue() : route.abort(),
@@ -109,13 +136,17 @@ export async function launchCardBrowser(options: CardBrowserOptions): Promise<Ru
 
   return {
     version: browser.version(),
-    close: () => browser.close(),
+    close: () => {
+      end.closing();
+      return browser.close();
+    },
     newPage: async (size: DisplaySize, events: CardPageEvents): Promise<CardPage> => {
       const page = await context.newPage();
       await page.setViewportSize(size);
       await page.exposeBinding("glimmerRendered", () => events.onRendered());
       await page.addInitScript({ content: BRIDGE_SCRIPT });
       page.on("crash", () => events.onCrash());
+      page.on("pageerror", (error) => events.onError(error.message));
       const screenshot = await fastScreenshot(context, page);
       return {
         goto: async (url) => {
@@ -153,9 +184,13 @@ export interface WebsiteBrowserOptions {
  * documentation). Service workers are blocked; every request (each step of a redirect is one), every WebSocket and
  * every frame is watched, and a page that reached a refused address says so (`reachedBlockedAddress`).
  * @param options the storage folder, time zone and language
+ * @param onLost called once when the browser ends without a `close()`
  * @returns the browser
  */
-export async function launchWebsiteBrowser(options: WebsiteBrowserOptions): Promise<WebsiteBrowser> {
+export async function launchWebsiteBrowser(
+  options: WebsiteBrowserOptions,
+  onLost: () => void = () => undefined,
+): Promise<WebsiteBrowser> {
   const context = await chromium.launchPersistentContext(options.profileDir, {
     chromiumSandbox: true,
     viewport: { width: 320, height: 480 },
@@ -166,11 +201,16 @@ export async function launchWebsiteBrowser(options: WebsiteBrowserOptions): Prom
     serviceWorkers: "block",
     ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
   });
+  const end = watchEnd(onLost);
+  context.on("close", end.ended);
   await context.route("**/*", (route) =>
     isAllowedWebsiteRequest(route.request().url()) ? route.continue() : route.abort(),
   );
   return {
-    close: () => context.close(),
+    close: () => {
+      end.closing();
+      return context.close();
+    },
     newPage: async (size, events) => {
       const page = await context.newPage();
       await page.setViewportSize(size);
@@ -186,7 +226,7 @@ export async function launchWebsiteBrowser(options: WebsiteBrowserOptions): Prom
       const screenshot = await fastScreenshot(context, page);
       return {
         goto: async (url) => {
-          await page.goto(url, { waitUntil: "load" });
+          return (await page.goto(url, { waitUntil: "load" }))?.status();
         },
         // A page that builds its content after loading is not long enough at first: try again for a few seconds.
         scrollTo: async (x, y) => {

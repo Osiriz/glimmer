@@ -57,6 +57,23 @@ function setup(content?: string, overrides: Partial<KeyFileFs> = {}) {
 }
 
 describe("createFileSafeStorage", () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("reports a new key file only when secrets are stored already (%s)", async (stored, warnings) => {
+    const log = { warn: vi.fn() };
+    const storage = createFileSafeStorage({
+      keyFile: "/data/secret.key",
+      fs: fakeFs().fs,
+      randomBytes,
+      hasSecrets: async () => stored,
+      log,
+    });
+    await storage.isAsyncEncryptionAvailable();
+    await storage.isAsyncEncryptionAvailable();
+    expect(log.warn).toHaveBeenCalledTimes(warnings);
+  });
+
   it("creates a missing key file, private, and never overwrites a file", async () => {
     const { storage, state, log } = setup();
     expect(await storage.isAsyncEncryptionAvailable()).toBe(true);

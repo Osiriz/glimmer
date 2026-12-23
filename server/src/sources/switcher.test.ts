@@ -128,6 +128,47 @@ describe("startSwitcher", () => {
     running.stop();
   });
 
+  it("goes on after a source that cannot be started, names it once, and tries it again a round later", async () => {
+    const { running, sources, log } = setup();
+    let broken = true;
+    sources.show.mockImplementation(async (mode) => {
+      if (mode === "lhm" && broken) throw new Error("no key");
+      sources.current = mode;
+    });
+    await vi.advanceTimersByTimeAsync(6 * MINUTE);
+    expect(sources.show.mock.calls.map(([mode]) => mode)).toEqual([
+      "lhm",
+      "rss",
+      "clock",
+      "lhm",
+      "rss",
+      "clock",
+    ]);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringMatching(/lhm.*no key/));
+    broken = false;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    broken = true;
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    running.stop();
+  });
+
+  it("does not start the source that is shown again after the other one failed", async () => {
+    const { running, sources } = setup({}, { usable: ["clock", "rss"], failShow: true });
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(sources.show.mock.calls).toEqual([["rss"], ["rss"]]);
+    running.stop();
+  });
+
+  it("says so when it cannot tell which sources are set up", async () => {
+    const { running, sources, log } = setup();
+    sources.usableModes.mockRejectedValueOnce(new Error("odd"));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("odd"));
+    running.stop();
+  });
+
   it("describes a failure that is no Error too", async () => {
     const { running, sources, log } = setup();
     sources.show.mockRejectedValueOnce("plain text");

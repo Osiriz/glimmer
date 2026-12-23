@@ -70,6 +70,8 @@ describe("prepareDataDir", () => {
       );
       expect(error).toBeInstanceOf(Error);
       expect(error?.message).not.toContain(ROOT);
+      expect(error?.message).toContain("EACCES");
+      expect(error?.message).toContain("10001");
       expect(error?.cause).toBe(cause);
     },
   );

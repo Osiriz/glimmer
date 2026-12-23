@@ -19,7 +19,7 @@ function memoryFs(failOn?: string) {
     open: async (file, openFlags, mode) => {
       flags.push(openFlags);
       calls.push(`open ${file} ${mode.toString(8)}`);
-      if (failOn === "open") throw new Error("EACCES");
+      if (failOn === "open") throw Object.assign(new Error("EACCES"), { code: "EACCES" });
       let content = "";
       return {
         writeFile: async (data) => {
@@ -39,7 +39,8 @@ function memoryFs(failOn?: string) {
     copyFile: async (from, to) => {
       calls.push(`copy ${from}`);
       const content = files.get(from);
-      if (content === undefined) throw new Error("ENOENT");
+      if (failOn === "copy") throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+      if (content === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       files.set(to, content);
     },
     rename: async (from, to) => {
@@ -242,5 +243,25 @@ describe("SettingsStore", () => {
     ]);
     expect(results.map((result) => result.ok)).toEqual([true, false, true]);
     expect(store.get()).toMatchObject({ brightness: 20, orientation: "landscape" });
+  });
+});
+
+describe("what the log says about the files", () => {
+  it("names the cause of a failed write", async () => {
+    const { store, log } = setup("open");
+    await store.update({ brightness: 20 });
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
+  });
+
+  it("says nothing about the missing backup of the first write, and once that backups fail", async () => {
+    const fine = setup();
+    await fine.store.update({ brightness: 20 });
+    await fine.store.update({ brightness: 21 });
+    expect(fine.log.warn).not.toHaveBeenCalled();
+    const failing = setup("copy");
+    expect((await failing.store.update({ brightness: 20 })).ok).toBe(true);
+    expect((await failing.store.update({ brightness: 21 })).ok).toBe(true);
+    expect(failing.log.warn).toHaveBeenCalledTimes(1);
+    expect(failing.log.warn).toHaveBeenCalledWith(expect.stringContaining("ENOSPC"));
   });
 });

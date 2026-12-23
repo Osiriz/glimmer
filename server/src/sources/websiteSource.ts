@@ -4,7 +4,7 @@
  * (cookies, local storage) is kept in the data folder across restarts and across the changes of the source, it has no
  * permissions, no service workers, and every request is checked against the address rules (`websiteAddress.ts`). A page
  * that reached a refused address anyway (a redirect, a WebSocket) is not captured any more. It runs only while the
- * website is on the display.
+ * website is on the display. A page or a browser that ends on its own is started again (`reloadBackoff.ts`).
  *
  * The browser itself is behind {@link WebsiteBrowser} (Playwright in `chromiumBrowser.ts`), so this runs in the unit
  * tests without Chromium. What the exe's setup window does (logging in, closing a cookie banner) is not possible here:
@@ -15,14 +15,15 @@ import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import { decodePng } from "../render/pngFrame";
+import { ReloadBackoff } from "../render/reloadBackoff";
 import type { ManagedSource } from "./sourceManager";
 import { checkWebsiteAddress } from "./websiteAddress";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
 /** One page of the website browser. */
 export interface WebsitePage {
-  /** Load the address; rejects when it cannot be reached. */
-  goto(url: string): Promise<void>;
+  /** Load the address and give the HTTP status, if there is one; rejects when it cannot be reached. */
+  goto(url: string): Promise<number | undefined>;
   /** Scroll to a position; the page tries again for a few seconds while its content is still growing. */
   scrollTo(x: number, y: number): Promise<void>;
   /** The page as PNG, at the size of the viewport. */
@@ -43,16 +44,16 @@ export interface WebsiteBrowser {
 
 /** What the website source needs. */
 export interface WebsiteSourceOptions {
-  /** Start the browser (it keeps its storage in the data folder). */
-  readonly launch: () => Promise<WebsiteBrowser>;
+  /** Start the browser (it keeps its storage in the data folder); `onLost` is called when it ends on its own. */
+  readonly launch: (onLost: () => void) => Promise<WebsiteBrowser>;
   /** Where the pictures go, and the size they must have. */
   readonly display: { submit(image: RgbaImage): void; frameSize(): DisplaySize };
-  readonly log: { warn(message: string): void; debug(message: string): void };
+  readonly log: { info(message: string): void; warn(message: string): void; debug(message: string): void };
   /** Time between two captures (1 s by default: the display gets at most one picture a second). */
   readonly captureIntervalMs?: number;
   /** How long a page may take to load before it is shown as far as it got (30 s by default). */
   readonly loadTimeoutMs?: number;
-  /** Shortest time between two reloads after a crash (5 s by default). */
+  /** A page that crashes sooner than this after its reload is loaded again only after a wait (5 s by default). */
   readonly minCrashIntervalMs?: number;
   readonly now?: () => number;
 }
@@ -70,6 +71,23 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
+ * Why a page could not be loaded. The browser's message names the address, which may carry a token in its query, so only
+ * its error code is taken.
+ * @param error what the browser reported
+ * @returns the code in brackets with a space before it, or nothing when there is none
+ */
+function loadFailure(error: unknown): string {
+  const code = /net::ERR_[A-Z0-9_]+/.exec(errorMessage(error))?.[0];
+  return code === undefined ? "" : ` (${code})`;
+}
+
+/** An address and where the page is scrolled to once it is loaded (null for the top). */
+interface Target {
+  readonly url: string;
+  readonly scroll: { readonly x: number; readonly y: number } | null;
+}
+
+/**
  * Make the website source.
  * @param options the browser, the display and the timings
  * @returns the source
@@ -77,15 +95,17 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
 export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSource {
   const captureIntervalMs = options.captureIntervalMs ?? 1000;
   const loadTimeoutMs = options.loadTimeoutMs ?? 30_000;
-  const minCrashIntervalMs = options.minCrashIntervalMs ?? 5000;
-  const now = options.now ?? Date.now;
+  const backoff = new ReloadBackoff(options.minCrashIntervalMs ?? 5000, options.now ?? Date.now);
   let browser: WebsiteBrowser | null = null;
   let page: WebsitePage | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastFrame: Uint8Array | null = null;
   // The PNG of the last capture: an unchanged page gives the same bytes, which then need not be decoded.
   let lastPng: Uint8Array | null = null;
-  let lastCrashAt = Number.NEGATIVE_INFINITY;
+  // The next try to load a page that ended on its own.
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  // What the log said about the last load: the rotation loads the same page again and again.
+  let lastLoadWarning: string | null = null;
   // The page that was found on a refused address; it is not captured again (logged once per page).
   let blockedPage: WebsitePage | null = null;
   let shown = false;
@@ -93,16 +113,37 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
   let generation = 0;
 
   /**
-   * Open a page and load the address into it.
-   * @param url the address
-   * @param scroll where to scroll to once it is loaded, null for the top
-   * @returns resolves once the page has loaded, or after the load timeout
-   * @throws Error when the page cannot be reached
+   * Log what is wrong with a page that was loaded, unless the last load ended in the same way.
+   * @param warning the text, null for a load without a problem
    */
-  const openPage = async (url: string, scroll: { x: number; y: number } | null): Promise<void> => {
+  const reportLoad = (warning: string | null): void => {
+    if (warning !== null && warning !== lastLoadWarning) options.log.warn(warning);
+    lastLoadWarning = warning;
+  };
+
+  /**
+   * Open a page (in a new browser when none runs) and load the address into it.
+   * @param target the address and the scroll position
+   * @returns resolves once the page has loaded, or after the load timeout
+   * @throws Error when the browser cannot be started or the page cannot be reached
+   */
+  const openPage = async (target: Target): Promise<void> => {
     const mine = ++generation;
-    const opened = await (browser as WebsiteBrowser).newPage(options.display.frameSize(), {
-      onCrash: () => crashed(mine, url, scroll),
+    if (browser === null) {
+      const launched: WebsiteBrowser = await options.launch(() => {
+        if (browser === launched) lost(target);
+      });
+      if (mine !== generation) {
+        // The source was hidden while its browser started.
+        launched.close().catch(() => undefined);
+        return;
+      }
+      browser = launched;
+    }
+    const opened = await browser.newPage(options.display.frameSize(), {
+      onCrash: () => {
+        if (mine === generation) ended("The website page crashed", target);
+      },
     });
     if (mine !== generation) {
       // It crashed, or the source was hidden, while it was being opened: a newer page (or none) is the current one.
@@ -112,46 +153,92 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
     page = opened;
     lastFrame = null;
     lastPng = null;
-    const loading = opened.goto(url);
-    // Failing late (after the wait, or replaced by the next page) has nobody left to tell.
+    const loading = opened.goto(target.url);
+    // Failing late (after the wait, or replaced by the next page) has nobody left to tell; the timeout was logged.
     loading.catch(() => undefined);
     let waitTimer: ReturnType<typeof setTimeout> | undefined;
-    const waited = new Promise<void>((resolve) => {
-      waitTimer = setTimeout(resolve, loadTimeoutMs);
+    const waited = new Promise<"timeout">((resolve) => {
+      waitTimer = setTimeout(() => resolve("timeout"), loadTimeoutMs);
     });
+    let loaded: number | "timeout" | undefined;
     try {
-      await Promise.race([loading, waited]);
+      loaded = await Promise.race([loading, waited]);
     } catch (error) {
-      // The system's message names the address, which may carry a token in its query.
-      throw new Error("The page could not be loaded.", { cause: error });
+      throw new Error(`The page could not be loaded${loadFailure(error)}.`, { cause: error });
     } finally {
       clearTimeout(waitTimer);
     }
+    if (loaded === "timeout") {
+      reportLoad(
+        `The website did not finish loading within ${loadTimeoutMs / 1000} s; it is shown as far as it got.`,
+      );
+    } else {
+      reportLoad(
+        loaded !== undefined && loaded >= 400 ? `The website answered with the HTTP status ${loaded}.` : null,
+      );
+    }
+    const { scroll } = target;
     if (scroll !== null && (scroll.x !== 0 || scroll.y !== 0)) {
       opened.scrollTo(scroll.x, scroll.y).catch(() => undefined);
     }
   };
 
-  /**
-   * The page crashed: replace it, unless it crashed a moment ago already.
-   * @param mine the generation of the page that crashed
-   * @param url the address
-   * @param scroll the scroll position
-   */
-  const crashed = (mine: number, url: string, scroll: { x: number; y: number } | null): void => {
-    if (mine !== generation) return;
+  /** Forget the page and close it in the background; a planned reload is called off. */
+  const discardPage = (): void => {
     generation++;
+    clearTimeout(retryTimer);
     page?.close().catch(() => undefined);
     page = null;
-    if (now() - lastCrashAt < minCrashIntervalMs) {
-      options.log.warn("The website page crashed again within 5 s; not reloading.");
+  };
+
+  /**
+   * The browser ended on its own: a new one is started with the page.
+   * @param target the address and the scroll position
+   */
+  const lost = (target: Target): void => {
+    browser = null;
+    ended("The website browser ended unexpectedly", target);
+  };
+
+  /**
+   * The page ended on its own: replace it, after a wait when that happened a moment ago already.
+   * @param what what happened, for the log
+   * @param target the address and the scroll position
+   */
+  const ended = (what: string, target: Target): void => {
+    discardPage();
+    const waitMs = backoff.crashed();
+    if (waitMs > 0) {
+      reloadLater(`${what} again`, waitMs, target);
       return;
     }
-    lastCrashAt = now();
-    options.log.warn("The website page crashed; reloading.");
-    openPage(url, scroll).catch(() => {
-      options.log.warn("The website page could not be reloaded.");
+    options.log.warn(`${what}; reloading.`);
+    reload(target);
+  };
+
+  /**
+   * Load the page again; when that fails, another try follows.
+   * @param target the address and the scroll position
+   */
+  const reload = (target: Target): void => {
+    const opening = openPage(target);
+    const mine = generation;
+    opening.catch((error: unknown) => {
+      if (mine !== generation) return;
+      discardPage();
+      reloadLater(`The website page could not be reloaded${loadFailure(error)}`, backoff.failed(), target);
     });
+  };
+
+  /**
+   * Log what happened and load the page again after a wait.
+   * @param what what happened
+   * @param waitMs the wait
+   * @param target the address and the scroll position
+   */
+  const reloadLater = (what: string, waitMs: number, target: Target): void => {
+    options.log.warn(`${what}; the display keeps the old picture, next try in ${waitMs / 1000} s.`);
+    retryTimer = setTimeout(() => reload(target), waitMs);
   };
 
   // Whether the last capture failed (it was reported then).
@@ -211,6 +298,7 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
     generation++;
     if (timer !== null) clearTimeout(timer);
     timer = null;
+    clearTimeout(retryTimer);
     const closing = [page?.close(), browser?.close()];
     page = null;
     browser = null;
@@ -225,13 +313,13 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
       const scroll = saved !== null && saved.url === url ? { x: saved.x, y: saved.y } : null;
       shown = true;
       try {
-        browser = await options.launch();
-        await openPage(url, scroll);
+        await openPage({ url, scroll });
       } catch (error) {
         await hide();
         throw error;
       }
       arm(++loop);
+      options.log.info("Website started.");
     },
     hide,
     shutdown: hide,

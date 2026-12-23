@@ -51,14 +51,14 @@ export interface ServerDeps {
   readonly sleep?: (ms: number) => Promise<void>;
   /** The computer's name for the sensor tree. */
   readonly hostname: () => string;
-  /** Starts Chromium for the card pages. */
-  readonly launchBrowser: (options: CardBrowserOptions) => Promise<RunningCardBrowser>;
+  /** Starts Chromium for the card pages; `onLost` is called when it ends without being closed. */
+  readonly launchBrowser: (options: CardBrowserOptions, onLost: () => void) => Promise<RunningCardBrowser>;
   /** The configuration page (`dist/web`), read at the start. */
   readonly webAssets: WebAssets;
   /** The folder of the built card pages (`dist/templates`). */
   readonly templatesDir: string;
   /** Starts the browser of the website mode (its own storage in the data folder). */
-  readonly launchWebsite: (options: WebsiteBrowserOptions) => Promise<WebsiteBrowser>;
+  readonly launchWebsite: (options: WebsiteBrowserOptions, onLost: () => void) => Promise<WebsiteBrowser>;
   /** The file system the gallery reads its images from. */
   readonly galleryFs: GalleryFileSystem;
   /** The folders the gallery may read from (default: the data folder and `/media`). */

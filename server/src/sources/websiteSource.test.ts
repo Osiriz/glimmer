@@ -107,7 +107,7 @@ function setup(browserOptions: Parameters<typeof fakeBrowser>[0] = {}, extra: { 
   const fake = fakeBrowser(browserOptions);
   const launch = vi.fn(async () => fake.value);
   const submit = vi.fn();
-  const log = { warn: vi.fn(), debug: vi.fn() };
+  const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
   const source = createWebsiteSource({
     launch,
     display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
@@ -272,18 +272,19 @@ describe("createWebsiteSource", () => {
         throw new Error("no sandbox");
       },
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
     await expect(failing.show(SETTINGS)).rejects.toThrow("no sandbox");
     expect(source).toBeDefined();
   });
 
   it("shows a page that is slow to load as far as it got, after the load timeout", async () => {
-    const { source, pages, submit } = setup({ loadHangs: true });
+    const { source, pages, submit, log } = setup({ loadHangs: true });
     const shown = source.show(SETTINGS);
     await vi.advanceTimersByTimeAsync(30_000);
     await shown;
     expect(pages[0]!.url).toBe("https://example.com/dashboard");
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("30 s"));
     await vi.advanceTimersByTimeAsync(1000);
     expect(submit).toHaveBeenCalledTimes(1);
     await source.hide();
@@ -318,7 +319,7 @@ describe("createWebsiteSource", () => {
   });
 
   it("describes a capture that fails with something that is no Error", async () => {
-    const log = { warn: vi.fn(), debug: vi.fn() };
+    const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
     const source = createWebsiteSource({
       launch: async () => ({
         newPage: async () => ({
@@ -364,7 +365,7 @@ describe("createWebsiteSource", () => {
         close: async () => undefined,
       }),
       display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       now: () => 100_000,
     });
     await source.show(SETTINGS);
@@ -396,7 +397,7 @@ describe("createWebsiteSource", () => {
         close: async () => undefined,
       }),
       display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
     await source.show(SETTINGS);
     await vi.advanceTimersByTimeAsync(1000);
@@ -451,7 +452,7 @@ describe("createWebsiteSource", () => {
 
     it("says so when the new page cannot be loaded", async () => {
       let fail = false;
-      const log = { warn: vi.fn(), debug: vi.fn() };
+      const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
       const crashes: (() => void)[] = [];
       const source = createWebsiteSource({
         launch: async () => ({
@@ -503,7 +504,7 @@ describe("createWebsiteSource", () => {
     const source = createWebsiteSource({
       launch: async () => fake.value,
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       loadTimeoutMs: 2000,
     });
     let done = false;
@@ -522,6 +523,7 @@ describe("createWebsiteSource", () => {
     const { source } = setup({ loadFails: true });
     const error = (await source.show(SETTINGS).catch((caught: unknown) => caught)) as Error;
     expect((error.cause as Error).message).toContain("ERR_NAME_NOT_RESOLVED");
+    expect(error.message).toContain("net::ERR_NAME_NOT_RESOLVED");
     expect(error.message).toMatch(/\S/);
   });
 
@@ -565,7 +567,7 @@ describe("createWebsiteSource", () => {
         close: async () => undefined,
       }),
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
     await source.show(SETTINGS);
     await vi.advanceTimersByTimeAsync(1000);
@@ -653,7 +655,7 @@ describe("createWebsiteSource", () => {
           close: async () => undefined,
         }),
         display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-        log: { warn: vi.fn(), debug: vi.fn() },
+        log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       });
       await source.show(SETTINGS);
       await vi.advanceTimersByTimeAsync(0);
@@ -686,7 +688,7 @@ describe("createWebsiteSource", () => {
           close: async () => undefined,
         }),
         display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
-        log: { warn: vi.fn(), debug: vi.fn() },
+        log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       });
       await source.show(SETTINGS);
       await vi.advanceTimersByTimeAsync(1000);
@@ -723,7 +725,7 @@ describe("createWebsiteSource", () => {
           close: async () => undefined,
         }),
         display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
-        log: { warn: vi.fn(), debug: vi.fn() },
+        log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       });
       const showing = source.show(SETTINGS);
       await vi.advanceTimersByTimeAsync(0);
@@ -764,9 +766,141 @@ describe("createWebsiteSource", () => {
         close: async () => undefined,
       }),
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
     await source.show({ ...SETTINGS, websiteScroll: { url: "https://example.com/dashboard", x: 1, y: 2 } });
     await source.hide();
+  });
+});
+
+/**
+ * A source over a browser that a test can end, and whose answers it sets.
+ * @returns the source, the ends of its browsers and what they answer
+ */
+function endable() {
+  const answer = { status: 200 as number | undefined, fails: false };
+  const lost: (() => void)[] = [];
+  const crash: (() => void)[] = [];
+  const launch = vi.fn(async (onLost: () => void): Promise<WebsiteBrowser> => {
+    lost.push(onLost);
+    return {
+      newPage: async (_size, events) => {
+        crash.push(events.onCrash);
+        return {
+          goto: async () => {
+            if (answer.fails)
+              throw new Error("net::ERR_CONNECTION_REFUSED at https://secret.example/?token=1");
+            return answer.status;
+          },
+          scrollTo: async () => undefined,
+          screenshot: async () => encodePng({ width: 1, height: 1, data: new Uint8Array([1, 0, 0, 255]) }),
+          reachedBlockedAddress: () => false,
+          close: async () => undefined,
+        };
+      },
+      close: async () => {
+        throw new Error("already closed");
+      },
+    };
+  });
+  const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
+  const submit = vi.fn();
+  const source = createWebsiteSource({
+    launch,
+    display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
+    log,
+  });
+  return { answer, crash, lost, launch, log, submit, source };
+}
+
+describe("a browser that ends on its own", () => {
+  it("is started again at once, and later when the page cannot be loaded then", async () => {
+    const { answer, lost, launch, log, submit, source } = endable();
+    await source.show(SETTINGS);
+    lost[0]!();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenCalledTimes(1);
+    // An old browser has nothing to say any more.
+    lost[0]!();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+
+    answer.fails = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    lost[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(launch).toHaveBeenCalledTimes(3);
+    const last = String(log.warn.mock.calls.at(-1)![0]);
+    expect(last).toContain("ERR_CONNECTION_REFUSED");
+    expect(last).not.toContain("secret");
+    answer.fails = false;
+    submit.mockClear();
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(submit).toHaveBeenCalledTimes(1);
+    await source.hide();
+  });
+
+  it("is left alone when the source is taken off while it waits or starts", async () => {
+    const waiting = endable();
+    await waiting.source.show(SETTINGS);
+    waiting.lost[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    waiting.lost[1]!();
+    await waiting.source.hide();
+    expect(vi.getTimerCount()).toBe(0);
+
+    const starting = endable();
+    await starting.source.show(SETTINGS);
+    starting.lost[0]!();
+    await starting.source.hide();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(starting.launch).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not try again when a reload fails after the source was taken off", async () => {
+    const { lost, launch, log, source } = endable();
+    await source.show(SETTINGS);
+    launch.mockRejectedValueOnce(new Error("no Chromium"));
+    lost[0]!();
+    const hidden = source.hide();
+    await vi.advanceTimersByTimeAsync(0);
+    await hidden;
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("is loaded once when the browser ends while a reload of a crashed page is planned", async () => {
+    const { crash, lost, launch, source } = endable();
+    await source.show(SETTINGS);
+    crash[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    crash[1]!();
+    await vi.advanceTimersByTimeAsync(10_000);
+    lost[0]!();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(crash).toHaveLength(3);
+    await source.hide();
+  });
+});
+
+describe("a page that answers with an error", () => {
+  it("is shown, and its status is logged once until a load works", async () => {
+    const { answer, log, source } = endable();
+    const load = async (status: number | undefined): Promise<void> => {
+      answer.status = status;
+      await source.show(SETTINGS);
+      await source.hide();
+    };
+    await load(404);
+    await load(404);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("404"));
+    await load(399);
+    await load(400);
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    await load(undefined);
+    expect(log.warn).toHaveBeenCalledTimes(2);
   });
 });

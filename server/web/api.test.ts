@@ -134,8 +134,10 @@ describe("saveSettings", () => {
     const refused = answer(403, { ok: false, error: "refused", reason: "origin" });
     expect(await createApi(refused.send).saveSettings({})).toEqual({
       ok: false,
-      problem: { kind: "refused" },
+      problem: { kind: "refused", reason: "origin" },
     });
+    const plain = answer(403, { ok: false, error: "refused" });
+    expect(await createApi(plain.send).saveSettings({})).toEqual({ ok: false, problem: { kind: "refused" } });
     expect(await createApi(OFFLINE).saveSettings({})).toEqual({ ok: false, problem: { kind: "network" } });
   });
 });
@@ -181,6 +183,11 @@ describe("call", () => {
     expect(await createApi(off.send).call("rss:check", [])).toEqual({
       ok: false,
       problem: { kind: "sourcesNotRunning" },
+    });
+    const changed = answer(409, { ok: false, error: "addressChanged" });
+    expect(await createApi(changed.send).call("pihole:saveSecret", ["k"])).toEqual({
+      ok: false,
+      problem: { kind: "addressChanged" },
     });
     const unknown = answer(404, { ok: false, error: "unknownChannel" });
     expect(await createApi(unknown.send).call("x:y", [])).toEqual({ ok: false, problem: { kind: "other" } });

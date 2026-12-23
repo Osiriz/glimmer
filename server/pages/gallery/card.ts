@@ -22,6 +22,7 @@ window.templateBridge.onCard((value) => {
   const card = value as GalleryCard;
   image.classList.toggle("cover", card.cover);
   image.src = card.src;
-  // A failed decode is reported as well: the server then shows what is there, and the next image follows.
-  void image.decode().then(reportPainted, reportPainted);
+  // A failed decode is reported as well: the server then shows what is there, and the next image follows. The error
+  // stays unhandled on purpose, the server logs the failed scripts of its pages.
+  void image.decode().finally(reportPainted);
 });
