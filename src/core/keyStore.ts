@@ -9,6 +9,7 @@
 
 import type { MessageKey } from "../shared/i18n/messages";
 import { t } from "../shared/i18n/translate";
+import { errorCode } from "./security";
 
 /** Whether a secret exists and whether it could be stored (no secrets). */
 export interface KeyStatus {
@@ -31,6 +32,12 @@ export interface KeyFileSystem {
   rm(file: string, options: { force: boolean }): Promise<void>;
 }
 
+/**
+ * Told why a stored secret cannot be used, once per change: the code of the file error, `decrypt` (another account or
+ * a lost key file) or `format`. Without it, the app only seems to have no secret.
+ */
+export type UnreadableSecret = (reason: string) => void;
+
 /** Encrypted secret file. */
 export class KeyStore {
   private readonly file: string;
@@ -38,6 +45,8 @@ export class KeyStore {
   private readonly fs: KeyFileSystem;
   private readonly pattern: RegExp;
   private readonly label: MessageKey;
+  private readonly onUnreadable: UnreadableSecret | undefined;
+  private lastUnreadable: string | null = null;
   /** undefined = not read yet (or last read failed transiently), null = known to have no key. */
   private cached: string | null | undefined;
   private loading: Promise<string | null> | undefined;
@@ -53,6 +62,7 @@ export class KeyStore {
    * @param fs the file system functions
    * @param pattern the format a valid secret must match (stored and loaded values are checked)
    * @param label what the secret is called in error messages
+   * @param onUnreadable told when a stored secret cannot be used
    */
   constructor(
     file: string,
@@ -60,12 +70,14 @@ export class KeyStore {
     fs: KeyFileSystem,
     pattern: RegExp,
     label: MessageKey = "secret.apiKey",
+    onUnreadable?: UnreadableSecret,
   ) {
     this.file = file;
     this.safe = safe;
     this.fs = fs;
     this.pattern = pattern;
     this.label = label;
+    this.onUnreadable = onUnreadable;
   }
 
   /**
@@ -89,15 +101,23 @@ export class KeyStore {
     const generation = this.generation;
     let key: string | null = null;
     let conclusive = true;
+    let unreadable: string | null = null;
+    let encrypted: Buffer | undefined;
     try {
-      const { result: plain } = await this.safe.decryptStringAsync(await this.fs.readFile(this.file));
+      encrypted = await this.fs.readFile(this.file);
+      const { result: plain } = await this.safe.decryptStringAsync(encrypted);
       if (this.pattern.test(plain)) key = plain;
+      else unreadable = "format";
     } catch (error) {
-      conclusive = (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+      const code = errorCode(error);
+      conclusive = encrypted === undefined && code === "ENOENT";
+      if (!conclusive) unreadable = encrypted === undefined ? code : "decrypt";
     }
     // A save/clear ran meanwhile: its result wins over this stale read.
     if (generation !== this.generation) return this.cached ?? null;
     if (conclusive) this.cached = key;
+    if (unreadable !== null && unreadable !== this.lastUnreadable) this.onUnreadable?.(unreadable);
+    this.lastUnreadable = unreadable;
     return key;
   }
 

@@ -4,6 +4,7 @@ import {
   REPORT_LOG_MAX_LINES,
   ReportContextSchema,
   buildReport,
+  collapseRepeats,
   tailLog,
   type ReportInput,
 } from "./report";
@@ -17,6 +18,7 @@ const input = (overrides: Partial<ReportInput> = {}): ReportInput => ({
   system: "win32 10.0.1 x64",
   context: { mode: "clock", connected: true },
   log: "[t] [WARN] one\n[t] [ERROR] two\n",
+  logError: null,
   createdAt: new Date("2026-12-11T10:00:00.000Z"),
   ...overrides,
 });
@@ -115,5 +117,50 @@ describe("buildReport layout", () => {
         }
       }
     }
+  });
+});
+
+describe("collapseRepeats", () => {
+  it("counts a line that comes again and keeps the last time", () => {
+    const text = collapseRepeats("[t1] [WARN] a\n[t2] [WARN] a\r\n\n[t3] [WARN] a\n[t4] [WARN] b");
+    const lines = text.split("\n");
+    expect(lines).toHaveLength(2);
+    for (const part of ["[t1] [WARN] a", "3", "t3"]) expect(lines[0]).toContain(part);
+    expect(lines[1]).toBe("[t4] [WARN] b");
+  });
+
+  it.each([2, 3])("counts a repeated group of %i lines and keeps what came before it", (size) => {
+    const group = ["x", "y", "z"].slice(0, size);
+    const log = ["[t0] first cause"];
+    for (let round = 1; round <= 40; round++) log.push(...group.map((line) => `[t${round}] ${line}`));
+    const lines = collapseRepeats(log.join("\n")).split("\n");
+    expect(lines).toHaveLength(size + 1);
+    expect(lines[0]).toBe("[t0] first cause");
+    for (const line of lines.slice(1)) {
+      expect(line).toContain("40");
+      expect(line).toContain("t40");
+    }
+  });
+
+  it("leaves a log without repeats and lines without a time alone", () => {
+    expect(collapseRepeats("a\nb\na\nc")).toBe("a\nb\na\nc");
+    const same = collapseRepeats("a\na");
+    expect(same.split("\n")).toHaveLength(1);
+    expect(same).toContain("2");
+  });
+});
+
+describe("a log that could not be read", () => {
+  it("is named with its code and does not look like a log without problems", () => {
+    const report = buildReport(input({ log: null, logError: "EACCES" }));
+    expect(report).toContain("EACCES");
+    expect(report).not.toBe(buildReport(input({ log: null })));
+    expect(report.split("\n")).toHaveLength(11);
+  });
+
+  it("is named in front of the lines of the older file", () => {
+    const lines = buildReport(input({ log: "[t] [WARN] old", logError: "EBUSY" })).split("\n");
+    expect(lines[9]).toContain("EBUSY");
+    expect(lines[10]).toBe("[t] [WARN] old");
   });
 });

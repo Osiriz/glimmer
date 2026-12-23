@@ -26,7 +26,7 @@ import { steamIpc } from "../sources/steam/ipc";
 import { unraidIpc } from "../sources/unraid/ipc";
 import { weatherIpc } from "../sources/weather/ipc";
 
-export const LogLevelSchema = z.enum(["debug", "info", "warn", "error"]);
+export const LogLevelSchema = z.enum(["debug", "info", "notice", "warn", "error"]);
 // Compile-time guard: the schema must list exactly the logger's levels.
 const LOG_LEVELS_MATCH: [z.infer<typeof LogLevelSchema>] extends [LogLevel]
   ? [LogLevel] extends [z.infer<typeof LogLevelSchema>]

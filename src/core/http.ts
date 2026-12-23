@@ -112,6 +112,47 @@ export async function readJsonBody(response: FetchResponse, maxBytes: number): P
   return JSON.parse(new TextDecoder().decode(await readBodyBytes(response, maxBytes))) as unknown;
 }
 
+/** The error codes of Node and Chromium: nothing but capitals, digits and underscores. */
+const CAUSE_CODE = /^[A-Z][A-Z0-9_]{1,59}$/;
+
+/**
+ * Why a request got no answer, as a code for the log: `ERR_CERT_AUTHORITY_INVALID` (Electron), `ECONNREFUSED` (Node),
+ * `TIMEOUT`, or else the type of the error (`TypeError`: probably a bug). The message itself must never be logged: it
+ * can quote the address or a header with the key.
+ * @param error what the request or the reading of its answer threw
+ * @returns the code, null when even the type says nothing
+ */
+export function networkCause(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  if (error.name === "TimeoutError") return "TIMEOUT";
+  const chromium = /^net::(ERR_[A-Z0-9_]{1,55})$/.exec(error.message)?.[1];
+  if (chromium !== undefined) return chromium;
+  // Node's fetch says "fetch failed" and keeps the reason in `cause`.
+  for (const source of [error, error.cause]) {
+    if (typeof source !== "object" || source === null || !("code" in source)) continue;
+    if (typeof source.code === "string" && CAUSE_CODE.test(source.code)) return source.code;
+  }
+  return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : null;
+}
+
+/** The part of a Zod error {@link shapeCause} reads. */
+interface ShapeError {
+  readonly issues: readonly { readonly code?: string; readonly path: readonly PropertyKey[] }[];
+}
+
+/**
+ * Where an answer does not match its schema, for the log: `at players.*.steamid (invalid_type)`. The names come from
+ * the schema and never from the answer, as long as the schema has no `z.record`: values and list positions stay out.
+ * @param error the error of `safeParse`
+ * @returns the place and kind of the first mismatch, null without one
+ */
+export function shapeCause(error: ShapeError): string | null {
+  const issue = error.issues[0];
+  if (issue === undefined) return null;
+  const path = issue.path.map((part) => (typeof part === "string" ? part : "*")).join(".");
+  return `at ${path === "" ? "top" : path} (${issue.code ?? "invalid"})`.slice(0, 120);
+}
+
 /**
  * Why {@link readJsonBody} failed: an answer that is too large or no JSON has the wrong shape; everything else (a
  * timeout, an abort, a dropped connection) is a network failure.
