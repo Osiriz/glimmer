@@ -36,9 +36,9 @@ describe("toFatalMessage", () => {
   });
 
   it("stays readable for anything that was thrown", () => {
-    const odd = new Error("x");
-    odd.name = "with a path C:/";
-    for (const thrown of [odd, "text", null]) {
+    const before = Object.assign(new Error("x"), { name: "C:/ and a name" });
+    const after = Object.assign(new Error("x"), { name: "Error C:/" });
+    for (const thrown of [before, after, "text", null]) {
       expect(errorName(thrown)).toBe("unknown");
       expect(parseWireMessage(toFatalMessage(thrown))).toEqual({
         type: "fatal",
@@ -133,6 +133,10 @@ describe("parseWireMessage", () => {
       sessions: [{ ...toWireSession(info()), position: Number.POSITIVE_INFINITY }],
     },
     { type: "sessions", current: "", sessions: Array.from({ length: 65 }, () => toWireSession(info())) },
+    { type: "fatal", code: "C:/ERR_DLOPEN_FAILED", name: "Error" },
+    { type: "fatal", code: "ERR_DLOPEN_FAILED C:/", name: "Error" },
+    { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "C:/Error" },
+    { type: "fatal", code: "ERR_DLOPEN_FAILED", name: "Error C:/" },
     { type: "cover", appId: "a", key: "k", bytes: [1, 2] },
     { type: "cover", appId: "a", key: "k", bytes: new Uint8Array(0) },
     { type: "cover", appId: "a", key: "k", bytes: new Uint8Array(COVER_MAX_BYTES + 1) },

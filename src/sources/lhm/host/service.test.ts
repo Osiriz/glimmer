@@ -554,6 +554,27 @@ describe("LhmService failures", () => {
     s.service.stop();
   });
 
+  it("starts the waits and the count of failures over after a success", async () => {
+    const s = setup();
+    s.world.failWith = () => json(200, { not: "lhm" });
+    s.service.start(ORIGIN, DARK, ALL, false);
+    await settle();
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
+    s.world.failWith = null;
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS * 2);
+    expect(status(s.last()).stale).toBe(false);
+    s.world.failWith = () => json(200, { not: "lhm" });
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    const before = s.requests();
+    // One failure alone does not make the numbers old, and the next try comes after the first wait again.
+    expect(status(s.last()).stale).toBe(false);
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS - 1);
+    expect(s.requests()).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.requests()).toBe(before + 1);
+    s.service.stop();
+  });
+
   it("keeps showing numbers through a short run of foreign answers", async () => {
     const s = setup();
     s.service.start(ORIGIN, DARK, ALL, false);

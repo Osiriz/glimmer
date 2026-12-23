@@ -278,6 +278,20 @@ describe("createWebsiteSource", () => {
     expect(source).toBeDefined();
   });
 
+  it("closes a browser that comes up after the source was taken off, and opens no page in it", async () => {
+    const { source, launch, value, pages, browser } = setup();
+    let started!: () => void;
+    launch.mockImplementationOnce(() => new Promise((resolve) => (started = () => resolve(value))));
+    const showing = source.show(SETTINGS);
+    await vi.advanceTimersByTimeAsync(0);
+    const hidden = source.hide();
+    started();
+    await Promise.all([showing, hidden]);
+    expect(browser.closed).toBe(true);
+    expect(pages).toHaveLength(0);
+    await source.hide();
+  });
+
   it("shows a page that is slow to load as far as it got, after the load timeout", async () => {
     const { source, pages, submit, log } = setup({ loadHangs: true });
     const shown = source.show(SETTINGS);
@@ -833,6 +847,7 @@ describe("a browser that ends on its own", () => {
     const last = String(log.warn.mock.calls.at(-1)![0]);
     expect(last).toContain("ERR_CONNECTION_REFUSED");
     expect(last).not.toContain("secret");
+    expect(last).toMatch(/\b60 s/);
     answer.fails = false;
     submit.mockClear();
     await vi.advanceTimersByTimeAsync(62_000);

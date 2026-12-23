@@ -57,6 +57,7 @@ import {
   windowColorsToggled,
 } from "../appThemeForm";
 import { darkModeChanged } from "../darkModeForm";
+import { wireImageRetention } from "./imageRetention";
 import { saveSettings } from "../settings";
 import { state } from "../state";
 import { wireSettingsDialog } from "./settingsDialog";
@@ -64,7 +65,10 @@ import { wireSettingsDialog } from "./settingsDialog";
 const el = elements as unknown as Record<string, FakeControl>;
 
 describe("settings dialog", () => {
-  beforeAll(() => wireSettingsDialog());
+  beforeAll(() => {
+    wireSettingsDialog();
+    expect(wireImageRetention).toHaveBeenCalledTimes(1);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     // The fake controls live for the whole file: reset their counters so no test depends on the order.

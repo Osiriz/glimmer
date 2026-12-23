@@ -208,6 +208,7 @@ describe("runAutostartFlow", () => {
     vi.advanceTimersByTime(1);
     expect(showWindow).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(" 10 s"));
     expect(gate.onReadyToShow()).toBe(true);
   });
 });

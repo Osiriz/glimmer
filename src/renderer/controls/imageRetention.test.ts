@@ -97,6 +97,7 @@ describe("image retention", () => {
     state.lcd = null;
     click();
     expect(state.retentionRunning).toBe(false);
+    expect(renderDiff).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 

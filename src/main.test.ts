@@ -742,7 +742,48 @@ describe("before-quit", () => {
     expect(m.logger.warn).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(m.logger.warn).toHaveBeenCalledTimes(1);
+    expect(m.logger.warn.mock.calls[0]![0]).toMatch(/\b8 s\b/);
     expect(m.flushLog).toHaveBeenCalledTimes(1);
     expect(m.app.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs which part of the clean-up hangs", async () => {
+    const warned: unknown[] = [];
+    for (const steps of [
+      [m.sources.stopAll],
+      [m.fns.turnDisplayOff],
+      [m.sources.stopAll, m.fns.turnDisplayOff],
+    ]) {
+      for (const step of steps) step.mockReturnValueOnce(new Promise<void>(() => undefined));
+      m.logger.warn.mockClear();
+      await boot();
+      const handler = m.appHandlers.get("before-quit") as (event: { preventDefault: () => void }) => void;
+      handler({ preventDefault: vi.fn() });
+      await vi.advanceTimersByTimeAsync(8000);
+      warned.push(m.logger.warn.mock.calls[0]?.[0]);
+    }
+    expect(new Set(warned).size).toBe(3);
+  });
+});
+
+describe("the first line of the log", () => {
+  it("tells the kinds of the app and of the rendering apart", async () => {
+    const lines: unknown[] = [];
+    const kinds = [
+      {},
+      { packaged: false },
+      { portableExe: "/x/Glimmer.exe", portableDir: "/x/data" },
+      { portableExe: "/x/Glimmer.exe" },
+      { softwareRendering: true },
+    ];
+    const usual = { packaged: true, portableExe: null, portableDir: null, softwareRendering: false };
+    for (const kind of kinds) {
+      Object.assign(m.state, usual, kind);
+      m.logger.notice.mockClear();
+      await boot();
+      lines.push(m.logger.notice.mock.calls[0]?.[0]);
+    }
+    expect(lines.every((line) => String(line).includes("1.2.3"))).toBe(true);
+    expect(new Set(lines).size).toBe(kinds.length);
   });
 });

@@ -92,6 +92,13 @@ describe("SimulatedPanel", () => {
     expect(onBitmap).toHaveBeenCalledTimes(2);
   });
 
+  it("puts a region into the rows and columns that need the high bits of the header", async () => {
+    const panel = new SimulatedPanel({ width: 320, height: 480 });
+    panel.receive(header(Cmd.DISPLAY_BITMAP, 300, 400, 300, 400));
+    panel.receive(solid(1, 0x07e0));
+    expect(pixelAt(panel, 300, 400)).toBe(0x07e0);
+  });
+
   it("follows the init sequence: screen on, brightness, orientation", async () => {
     const { panel, lcd } = setup();
     expect(panel.state()).toMatchObject({ screenOn: false, brightness: 0, width: 8, height: 4 });

@@ -12,6 +12,7 @@ import type { LogRecord } from "../../src/shared/diagnostics/logger";
 import { SimulatedPanel } from "./display/simulatedPanel";
 import type { NodePort } from "./display/nodeSerialLink";
 import { startHttpServer } from "./http/httpServer";
+import { ContentRuntime } from "./sources/contentRuntime";
 import { startServer } from "./main";
 import type { RunningServer } from "./main";
 import type { ServerDeps } from "./serverDeps";
@@ -445,7 +446,13 @@ describe("the API without sources", () => {
       ok: true,
     });
     // Even a change of the source finds nothing to start, and says so.
+    const stopped = vi.spyOn(ContentRuntime.prototype, "stopSwitcher");
+    const restarted = vi.spyOn(ContentRuntime.prototype, "restartSwitcher");
     const change = await api(running, "POST", "/api/settings", { screenMode: "weather" });
+    // The rotation is held before the picked source starts, not only when it is started again.
+    expect(stopped.mock.invocationCallOrder[0]).toBeLessThan(restarted.mock.invocationCallOrder[0]!);
+    stopped.mockRestore();
+    restarted.mockRestore();
     expect(change.json).toMatchObject({
       ok: true,
       outcome: { shown: null, error: t("web.error.sourcesNotRunning") },

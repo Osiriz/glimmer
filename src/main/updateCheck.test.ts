@@ -139,20 +139,22 @@ describe("check", () => {
   });
 
   it.each([
-    ["no network", () => Promise.reject(new Error("net::ERR https://api.github.com"))],
-    ["a thrown text", () => Promise.reject("offline" as unknown as Error)],
+    ["no network", () => Promise.reject(new Error("net::ERR https://api.github.com")), "Error"],
+    ["a thrown text", () => Promise.reject("offline" as unknown as Error), "unknown"],
     [
       "a connection lost in the answer",
       () =>
         Promise.resolve({ ...answer({}), arrayBuffer: () => Promise.reject(new Error("net::ERR_FAILED")) }),
+      "ERR_FAILED",
     ],
-  ])("fails quietly with %s", async (_name, reply) => {
+  ])("fails quietly with %s", async (_name, reply, cause) => {
     const { updates, fetchFn, onAvailable, log } = setup();
     fetchFn.mockImplementation(reply);
     await expect(updates.check()).resolves.toBe("failed");
     expect(onAvailable).not.toHaveBeenCalled();
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(log.info).toHaveBeenCalledWith(expect.not.stringContaining("github.com"));
+    expect(log.info).toHaveBeenCalledWith(expect.stringContaining(`(${cause})`));
     expect(log.warn).not.toHaveBeenCalled();
   });
 

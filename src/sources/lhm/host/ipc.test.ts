@@ -188,12 +188,14 @@ describe("the login", () => {
     expect(keyStore.save).toHaveBeenCalledWith("admin:s3cret");
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(String(log.info.mock.calls[0]![0])).not.toContain("s3cret");
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 
   it("deletes the login without stopping the card (the login is optional)", async () => {
     await call("lhm:clearSecret");
     expect(keyStore.clear).toHaveBeenCalledTimes(1);
     expect(shared.halt).not.toHaveBeenCalled();
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 });
 

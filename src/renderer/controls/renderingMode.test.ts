@@ -22,6 +22,7 @@ vi.mock("../elements", () => ({
   settingsStatus: h.settingsStatus,
 }));
 
+import { t } from "../../shared/i18n/translate";
 import { wireRenderingMode } from "./renderingMode";
 
 /**
@@ -70,7 +71,7 @@ describe("renderingMode", () => {
     expect(h.logger.error).toHaveBeenCalledWith(expect.stringMatching(/\S/));
     expect(h.checkbox.checked).toBe(false);
     expect(h.restartRow.hidden).toBe(true);
-    expect(h.settingsStatus.textContent).not.toBe("");
+    expect(h.settingsStatus.textContent).toBe(t("settings.saveFailed"));
     h.appInfo.setSoftwareRendering.mockResolvedValue(undefined);
     h.checkbox.dispatchEvent(new Event("change"));
     await settle();

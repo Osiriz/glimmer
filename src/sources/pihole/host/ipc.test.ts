@@ -158,12 +158,15 @@ describe("the password", () => {
     expect(keyStore.save).toHaveBeenCalledWith(KEY);
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(String(log.info.mock.calls[0]![0])).not.toContain(KEY);
+    // The service forgets the session of the old password.
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 
   it("deletes the password and stops the card", async () => {
     await call("pihole:clearSecret");
     expect(shared.halt).toHaveBeenCalledWith(expect.objectContaining({ start: service.start }));
     expect(keyStore.clear).toHaveBeenCalledTimes(1);
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 });
 

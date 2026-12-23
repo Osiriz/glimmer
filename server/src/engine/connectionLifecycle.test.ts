@@ -603,6 +603,7 @@ describe("the log of an outage", () => {
     expect(warnings[0]).toContain("first");
     expect(warnings[1]).toContain("second");
     expect(warnings[2]).toContain("DEVICE_GID");
+    expect(warnings.slice(0, 2).some((message) => message.includes("DEVICE_GID"))).toBe(false);
     expect(logged(deps.log.notice)).toEqual([expect.stringContaining("45 s")]);
     await lifecycle.stop();
   });

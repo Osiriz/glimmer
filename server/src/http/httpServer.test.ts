@@ -666,13 +666,15 @@ describe("server-sent events", () => {
     expect(events.size).toBe(0);
   });
 
-  it("answers 503 when too many pages listen", async () => {
+  it("answers 503 when too many pages listen, and logs that once", async () => {
     const port = await start();
     const open = [];
     for (let i = 0; i < MAX_LISTENERS; i++) open.push(await listen(port, "/api/events"));
     const refused = await send(port, "GET", "/api/events");
     expect(refused.status).toBe(503);
     expect(refused.text).not.toBe("");
+    expect((await send(port, "GET", "/api/events")).status).toBe(503);
+    expect(log.warn).toHaveBeenCalledTimes(1);
     for (const stream of open) stream.close();
   });
 });

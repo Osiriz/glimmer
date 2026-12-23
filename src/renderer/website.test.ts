@@ -43,6 +43,7 @@ import { drawPreview, prepareWebsiteScene, resetPixelDiff, sendChangedFrame } fr
 import { saveSettings } from "./settings";
 import { Orientation } from "../shared/display/lcdRevA";
 import { WEBSITE_RETRY_BASE_MS } from "../shared/content/websiteRetry";
+import { t } from "../shared/i18n/translate";
 import { state } from "./state";
 import {
   CARD_SETTLE_MS,
@@ -291,6 +292,7 @@ describe("holdDeviceFrames", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(capture).toHaveBeenCalledTimes(1);
     expect(sendChangedFrame).toHaveBeenCalledTimes(1);
+    expect(logger.debug).not.toHaveBeenCalled();
   });
 
   it("says in the debug log that the scene is still the black placeholder", async () => {
@@ -431,6 +433,26 @@ describe("holdForCard", () => {
     state.deviceHoldUntil = Number.POSITIVE_INFINITY;
     await cardPainted();
     expect(state.deviceHoldUntil).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("neither ends a hold of somebody else nor captures for it", async () => {
+    holdForCard();
+    const until = performance.now() + 60_000;
+    state.deviceHoldUntil = until;
+    await cardPainted();
+    await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS + VIEW_SETTLE_MS);
+    expect(capture).toHaveBeenCalledTimes(1);
+    endCardHold();
+    expect(state.deviceHoldUntil).toBe(until);
+  });
+
+  it("drops the check of the card before when it waits for the next one", async () => {
+    holdForCard();
+    await cardPainted();
+    holdForCard();
+    capture.mockClear();
+    await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS + VIEW_SETTLE_MS);
+    expect(capture).not.toHaveBeenCalled();
   });
 
   it("is dropped when another mode takes over", async () => {
@@ -796,6 +818,8 @@ describe("a page that cannot be loaded", () => {
     expect(state.websiteLoaded).toBe(true);
     expect(websiteStatus.textContent).toBe("");
     expect(logger.notice).toHaveBeenCalledTimes(1);
+    // The tries came after 15 s and 30 s more.
+    expect(vi.mocked(logger.notice).mock.calls[0]![0]).toMatch(/\b2\b.*\b45 s/);
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(load).toHaveBeenCalledTimes(3);
   });
@@ -827,6 +851,28 @@ describe("a page that cannot be loaded", () => {
       "https://example.com/",
       "https://example.org/",
     ]);
+  });
+
+  it("does not take an older load for the newer one that is still running", async () => {
+    const finish: Array<(value: string) => void> = [];
+    load.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
+    const older = loadWebsiteUrl(new URL("https://example.com/"));
+    const newer = loadWebsiteUrl(new URL("https://example.org/"));
+    finish[0]!("");
+    await older;
+    expect(state.websiteLoaded).toBe(false);
+    finish[1]!("");
+    await vi.advanceTimersByTimeAsync(5000);
+    await newer;
+    expect(state.websiteLoaded).toBe(true);
+  });
+
+  it("is not tried again while its setup window is open", async () => {
+    await failingLoad();
+    vi.mocked(websiteCapture.setup).mockImplementationOnce(() => new Promise(() => undefined));
+    void setupWebsite();
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS * 2);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("does not take the page away from a newer load that is still running", async () => {
@@ -941,6 +987,7 @@ describe("setupWebsite", () => {
     await setupWebsite();
     expect(state.websiteSetupOpen).toBe(false);
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("Unauthorized renderer."));
+    expect(websiteStatus.textContent).toBe(t("website.setupFailed"));
     expect(websiteSetupBtn.disabled).toBe(false);
     expect(websiteLoadBtn.disabled).toBe(false);
     expect(websiteCapture.load).not.toHaveBeenCalled();

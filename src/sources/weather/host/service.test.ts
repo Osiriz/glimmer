@@ -343,6 +343,25 @@ describe("WeatherService failures", () => {
     s.service.stop();
   });
 
+  it("counts the failures and their waits from the start again after a success", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    s.service.start(LOCATION);
+    await settle();
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
+    s.world.failWith = null;
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS * 2);
+    expect(s.requests()).toBe(3);
+    s.world.failWith = () => new Error("offline");
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    expect(s.requests()).toBe(4);
+    // The first failure of a new outage: the forecast stays current, and the retry comes after the shortest wait.
+    expect(forecast(s.cards.at(-1)).stale).toBe(false);
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
+    expect(s.requests()).toBe(5);
+    s.service.stop();
+  });
+
   it("restarts the backoff small when the failure kind changes", async () => {
     const s = setup();
     s.world.failWith = () => new Error("offline");

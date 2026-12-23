@@ -10,6 +10,7 @@ describe("limitedLog", () => {
     log("a", "again");
     log("b", "other");
     expect(write.mock.calls).toEqual([["first"], ["other"]]);
+    expect(LIMITED_LOG_MS).toBe(3_600_000);
     now += LIMITED_LOG_MS - 1;
     log("a", "too early");
     expect(write).toHaveBeenCalledTimes(2);

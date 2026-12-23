@@ -103,13 +103,15 @@ describe("a newer version", () => {
 });
 
 describe("the on/off box", () => {
-  it("saves the choice", async () => {
+  it("saves the choice, and takes back an earlier problem", async () => {
+    h.settingsStatus.textContent = t("settings.saveFailed");
     h.checkbox.checked = false;
     h.updates.status.mockResolvedValue({ automatic: false, available: null });
     h.checkbox.dispatchEvent(new Event("change"));
     await settle();
     expect(h.updates.setAutomatic).toHaveBeenCalledWith(false);
     expect(h.checkbox.checked).toBe(false);
+    expect(h.settingsStatus.textContent).toBe("");
   });
 
   it("shows what is really saved when saving failed", async () => {
@@ -119,7 +121,7 @@ describe("the on/off box", () => {
     await settle();
     expect(h.logger.error).toHaveBeenCalledWith(expect.stringContaining("disk"));
     expect(h.checkbox.checked).toBe(true);
-    expect(h.settingsStatus.textContent).not.toBe("");
+    expect(h.settingsStatus.textContent).toBe(t("settings.saveFailed"));
   });
 });
 

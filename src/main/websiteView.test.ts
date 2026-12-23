@@ -511,7 +511,33 @@ describe("a page that cannot be loaded", () => {
     finished();
     failLoad(events, -999, "");
     expect(log.warn).toHaveBeenCalledTimes(3);
+    failLoad(events, -998, "https://example.com/?token=secret ERR_FAILED");
+    failLoad(events, -997, "ERR_FAILED https://example.com/?token=secret");
+    expect(log.warn).toHaveBeenCalledTimes(5);
     for (const [message] of log.warn.mock.calls) expect(message).not.toContain("secret");
+  });
+
+  it("is called slow once, and again when it loaded properly in between", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = makeHost();
+      host.ensure();
+      const { events, loadURL } = latest();
+      loadURL.mockImplementation(() => new Promise<void>(() => undefined));
+      const loadSlowly = async () => {
+        const slow = host.load("https://example.com/");
+        await vi.advanceTimersByTimeAsync(PAGE_LOAD_MAX_MS);
+        await slow;
+      };
+      await loadSlowly();
+      await loadSlowly();
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      (events.get("did-finish-load") as () => void)();
+      await loadSlowly();
+      expect(log.warn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is not logged for a replaced load, a frame in the page or a load the renderer hears about", async () => {
@@ -520,13 +546,28 @@ describe("a page that cannot be loaded", () => {
     const { events, loadURL } = latest();
     failLoad(events, -3, "ERR_ABORTED");
     failLoad(events, -105, "ERR_NAME_NOT_RESOLVED", false);
-    loadURL.mockImplementationOnce(() => {
-      failLoad(events, -105, "ERR_NAME_NOT_RESOLVED");
-      return Promise.reject(new Error("ERR_NAME_NOT_RESOLVED"));
-    });
-    const failing = host.load("https://example.com/");
+    loadURL.mockRejectedValueOnce(new Error("ERR_ABORTED"));
+    loadURL.mockRejectedValueOnce(new Error("ERR_NAME_NOT_RESOLVED"));
+    const replaced = host.load("https://example.com/");
+    const failing = host.load("https://example.org/");
     failLoad(events, -105, "ERR_NAME_NOT_RESOLVED");
+    await expect(replaced).rejects.toThrow();
     await expect(failing).rejects.toThrow();
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it("stays with the renderer when the load it replaced ends first", async () => {
+    const host = makeHost();
+    host.ensure();
+    const { events, loadURL } = latest();
+    loadURL.mockRejectedValueOnce(new Error("ERR_ABORTED"));
+    loadURL.mockReturnValueOnce(new Promise<void>(() => undefined));
+    const replaced = host.load("https://example.com/");
+    void host.load("https://example.org/");
+    await expect(replaced).rejects.toThrow();
+    failLoad(events, -105, "ERR_NAME_NOT_RESOLVED");
+    expect(log.warn).not.toHaveBeenCalled();
+    host.clear();
   });
 
   it("is logged in the setup window, also for the first load", () => {
@@ -591,6 +632,7 @@ describe("WebsiteViewHost.load, clear, invalidate, capture", () => {
       await pending;
       expect(done).toBe(true);
       expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(" 30 s"));
       // A late failure is no unhandled rejection; its event is logged.
       failLoad(latest().events, -7, "ERR_TIMED_OUT");
       fail?.(new Error("ERR_TIMED_OUT"));

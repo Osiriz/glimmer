@@ -211,6 +211,7 @@ describe("the server and channel lists", () => {
     expect(log.warn).toHaveBeenCalledTimes(2);
     for (const [message] of log.warn.mock.calls) expect(String(message)).not.toContain(TOKEN);
     expect(String(log.warn.mock.calls[0]?.[0])).toContain("(network 0)");
+    expect(String(log.warn.mock.calls[1]?.[0])).toContain("(no-token)");
   });
 
   it("are read with the stored token", async () => {

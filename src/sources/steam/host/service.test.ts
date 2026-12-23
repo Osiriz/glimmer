@@ -363,6 +363,25 @@ describe("SteamService failures", () => {
     service.stop();
   });
 
+  it("counts the failures and their waits from the start again after a success", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    s.service.start(ME);
+    await advance(0);
+    await advance(30_000);
+    s.world.failWith = null;
+    await advance(60_000);
+    expect(s.cards.at(-1)?.kind).toBe("profile");
+    s.world.failWith = () => new Error("offline");
+    await advance(FAST_INTERVAL_MS);
+    // The first failure of a new outage: the profile stays, and the retry comes after the shortest wait.
+    expect(s.cards.at(-1)?.kind).toBe("profile");
+    const requests = apiCalls(s.calls, "ISteamUser");
+    await advance(30_000);
+    expect(apiCalls(s.calls, "ISteamUser")).toBeGreaterThan(requests);
+    s.service.stop();
+  });
+
   it("caps the backoff at 10 minutes", async () => {
     const { service, world, calls } = setup();
     world.failWith = () => new Error("offline");

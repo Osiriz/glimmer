@@ -164,12 +164,14 @@ describe("the key", () => {
     expect(keyStore.save).toHaveBeenCalledWith(KEY);
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(String(log.info.mock.calls[0]![0])).not.toContain(KEY);
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 
   it("deletes the key and stops the card", async () => {
     await call("unraid:clearSecret");
     expect(shared.halt).toHaveBeenCalledWith(expect.objectContaining({ start: service.start }));
     expect(keyStore.clear).toHaveBeenCalledTimes(1);
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 });
 

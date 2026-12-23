@@ -150,5 +150,6 @@ describe("registerContentSources", () => {
     }
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("pihole"));
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("(Error)"));
   });
 });

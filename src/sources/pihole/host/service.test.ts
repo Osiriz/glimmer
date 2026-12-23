@@ -601,6 +601,27 @@ describe("PiholeService failures", () => {
     s.service.stop();
   });
 
+  it("starts the waits and the count of failures over after a success", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    s.service.start(ORIGIN);
+    await settleAll();
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
+    s.world.failWith = null;
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS * 2);
+    expect(status(s.cards.at(-1)).stale).toBe(false);
+    s.world.failWith = () => new Error("offline");
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    const before = s.summaries();
+    // One failure alone does not make the numbers old, and the next try comes after the first wait again.
+    expect(status(s.cards.at(-1)).stale).toBe(false);
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS - 1);
+    expect(s.summaries()).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.summaries()).toBe(before + 1);
+    s.service.stop();
+  });
+
   it("restarts the backoff small when the failure kind changes", async () => {
     const s = setup();
     s.world.failWith = () => new Error("offline");
@@ -884,6 +905,22 @@ describe("PiholeService: what the log tells over several runs", () => {
     s.service.secretChanged();
     await start("http://other.local");
     expect(s.warnings).toHaveLength(3);
+    void s.service.stop();
+  });
+
+  it("reports the missing parts of the answer once over several starts, and anew for another secret", async () => {
+    const s = setup();
+    const start = async (): Promise<void> => {
+      s.service.start(ORIGIN);
+      await settleAll();
+    };
+    await start();
+    await start();
+    expect(s.warnings).toHaveLength(1);
+    expect(s.warnings[0]).toContain("history");
+    s.service.secretChanged();
+    await start();
+    expect(s.warnings).toHaveLength(2);
     void s.service.stop();
   });
 

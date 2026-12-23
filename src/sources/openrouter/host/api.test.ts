@@ -322,6 +322,17 @@ describe("OpenrouterApi.missing", () => {
     ]);
   });
 
+  it("keeps the order of the names, whichever answer comes first", async () => {
+    const slow = res(200, { data: { data: [...DAILY.data.data, { date__day: 5 }] } });
+    const read = slow.arrayBuffer;
+    slow.arrayBuffer = () => new Promise((resolve) => setImmediate(() => resolve(read())));
+    const { api } = setup(
+      standard({ daily: slow, models: res(200, { data: { data: [...MODELS.data.data, { model: 5 }] } }) }),
+    );
+    await api.usage(NOW);
+    expect(api.missing.map((section) => section.name)).toEqual(["days", "models"]);
+  });
+
   it("passes a bug on instead of leaving out the balance", async () => {
     const broken = res(200, CREDITS);
     Object.defineProperty(broken, "status", {
