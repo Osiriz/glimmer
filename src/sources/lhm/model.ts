@@ -171,7 +171,7 @@ const MAX_NODES = 50_000;
 const MAX_TEXT = 128;
 
 /** Factors to the canonical unit of a type (Data: GB, SmallData: MB, Throughput: bytes per second). */
-const SIZE_FACTORS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+const UNIT_FACTORS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   Data: { kb: 1 / 1024 ** 2, mb: 1 / 1024, gb: 1, tb: 1024 },
   SmallData: { kb: 1 / 1024, mb: 1, gb: 1024, tb: 1024 ** 2 },
   Throughput: { "b/s": 1, "kb/s": 1024, "mb/s": 1024 ** 2, "gb/s": 1024 ** 3 },
@@ -184,7 +184,7 @@ const SIZE_FACTORS: Readonly<Record<string, Readonly<Record<string, number>>>> =
  * Newer LibreHardwareMonitor versions send `RawValue` as a number (already canonical).
  * Older ones send text in the PC's number format with a unit, e.g. "50,5 °C",
  * "18,5 GB" or "3972.0 MHz"; the number is read with either decimal mark (the
- * server writes no group separators), °F is converted and sizes are scaled.
+ * server writes no group separators), °F is converted, sizes and rates are scaled.
  * @param raw the RawValue or Value field
  * @param type the sensor type ("Temperature", "Data", ...)
  * @returns the number, or null when unreadable
@@ -197,7 +197,7 @@ export function parseSensorValue(raw: unknown, type: string): number | null {
   const value = Number(String(match[1]).replace(",", "."));
   const unit = String(match[2]).toLowerCase();
   if (unit === "°f") return ((value - 32) * 5) / 9;
-  const factor = SIZE_FACTORS[type]?.[unit];
+  const factor = UNIT_FACTORS[type]?.[unit];
   return factor === undefined ? value : value * factor;
 }
 

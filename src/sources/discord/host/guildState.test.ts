@@ -438,6 +438,9 @@ describe("GuildState presences and voice", () => {
   });
 });
 
+// The message on the card.
+const shown = (state: GuildState) => state.selection().channel?.message;
+
 describe("GuildState newest message", () => {
   it("shows a message read through REST and clears it", () => {
     const state = loaded();
@@ -505,6 +508,25 @@ describe("GuildState newest message", () => {
     const without = loaded(null);
     without.apply("READY", { guilds: [{ id: GUILD }] });
     expect(without.messageWanted).toBe(false);
+  });
+
+  it("takes what was read after a new session, also when the shown message was deleted or edited", () => {
+    const state = loaded();
+    state.setLatestMessage(wire(5));
+    state.apply("READY", { guilds: [{ id: GUILD }] });
+    state.apply("GUILD_CREATE", guildCreate());
+    expect(state.setLatestMessage(wire(3, { content: "older" }))).toBe(true);
+    expect(shown(state)).toMatchObject({ text: "older" });
+    state.apply("READY", { guilds: [{ id: GUILD }] });
+    state.apply("GUILD_CREATE", guildCreate());
+    expect(state.setLatestMessage(wire(3, { content: "edited" }))).toBe(true);
+    expect(shown(state)).toMatchObject({ text: "edited" });
+    // A message that arrived live meanwhile is newer than what was read.
+    state.apply("READY", { guilds: [{ id: GUILD }] });
+    state.apply("GUILD_CREATE", guildCreate());
+    state.apply("MESSAGE_CREATE", { ...wire(9, { content: "live" }), channel_id: TEXT, guild_id: GUILD });
+    expect(state.setLatestMessage(wire(3))).toBe(false);
+    expect(shown(state)).toMatchObject({ text: "live" });
   });
 
   it("wants the next message when the shown one is deleted", () => {

@@ -4,8 +4,9 @@
  * without a worker or timers.
  *
  * Windows reports a position without saying when it was valid, so the book stamps it with the time
- * the message arrived and keeps that stamp as long as the position does not change. A player that
- * only reports on play, pause and seek therefore keeps running from the right place.
+ * the message arrived and keeps that stamp as long as the position does not change (a new
+ * track at position 0 gets a new one). A player that only reports on play, pause and seek therefore keeps running from
+ * the right place.
  */
 
 import { pickSession, playerStatus } from "../model";

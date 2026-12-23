@@ -166,7 +166,7 @@ export class GuildState {
   available = false;
   /** The bot is not (or no longer) in the server. */
   missing = false;
-  /** The newest message has to be read again through REST (start, the shown one was deleted). */
+  /** The newest message has to be read again through REST (start, new session, the shown one was deleted). */
   messageWanted: boolean;
   private name = "";
   private iconUrl = "";
@@ -179,6 +179,8 @@ export class GuildState {
   >();
   private readonly voice = new Map<string, VoiceRecord>();
   private message: MessageRecord | null = null;
+  /** The message shown when a new session began: it may have been edited or deleted in the gap. */
+  private outdatedId: string | null = null;
 
   /**
    * @param guildId the watched server
@@ -239,12 +241,16 @@ export class GuildState {
    */
   setLatestMessage(message: WireMessage | null): boolean {
     this.messageWanted = false;
+    const outdated = this.message !== null && this.message.id === this.outdatedId;
+    this.outdatedId = null;
     if (message === null) {
       if (this.message === null) return false;
       this.message = null;
       return true;
     }
-    return this.showMessage(message, false);
+    // What was read replaces an outdated message even when it is older; one that arrived live meanwhile stays.
+    if (outdated) this.message = null;
+    return this.showMessage(message, false) || outdated;
   }
 
   /**
@@ -344,6 +350,7 @@ export class GuildState {
     this.voice.clear();
     // Messages of the gap between two sessions are not sent again: the newest one has to be read.
     this.messageWanted = this.channelId !== null;
+    this.outdatedId = this.message?.id ?? null;
     const parsed = ReadySchema.safeParse(data);
     this.missing = parsed.success && !parsed.data.guilds.some((guild) => guild.id === this.guildId);
     return true;

@@ -64,10 +64,7 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/**
- * Let some files fail.
- * @param broken the files that cannot be read
- */
+// Let the given files fail to load.
 function failFor(...broken: string[]): void {
   readImage.mockImplementation((path: string) =>
     broken.includes(path) ? Promise.reject(new Error("gone")) : Promise.resolve(`data:${path}`),
@@ -275,6 +272,48 @@ describe("files that cannot be read", () => {
     expect(state.galleryIndex).toBe(0);
     await prepareGallery();
     expect(state.galleryImage).toBeNull();
+  });
+
+  it("tries at most ten files per switch, and goes on behind them", async () => {
+    const broken = Array.from({ length: 12 }, (_, i) => `broken${i}.png`);
+    failFor(...broken);
+    state.galleryFiles = [...broken, "good.png"];
+    await prepareGallery();
+    expect(readImage).toHaveBeenCalledTimes(10 + 1); // and one preload
+    expect(state.galleryImage).toBeNull();
+    await settle();
+    await advanceGallery();
+    expect(state.galleryIndex).toBe(12);
+    expect(state.galleryImage).toMatchObject({ src: "data:good.png" });
+  });
+
+  it("does not start a second switch while one is still reading", async () => {
+    let release!: (data: string) => void;
+    readImage.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const first = advanceGallery();
+    await advanceGallery();
+    expect(readImage).toHaveBeenCalledTimes(1);
+    release("data:a.png");
+    await first;
+    await settle();
+    await advanceGallery();
+    expect(state.galleryIndex).toBe(1);
+  });
+
+  it("drops a preload of the folder that was shown before", async () => {
+    let release!: (data: string) => void;
+    readImage.mockImplementation((path: string) =>
+      path === "b.png" ? new Promise((resolve) => (release = resolve)) : Promise.resolve(`data:${path}`),
+    );
+    await prepareGallery();
+    state.galleryFiles = ["new.png", "newer.png", "newest.png"];
+    resetGalleryPlayback();
+    await prepareGallery();
+    await settle();
+    release("data:b.png");
+    await settle();
+    await advanceGallery();
+    expect(state.galleryImage).toMatchObject({ src: "data:newer.png" });
   });
 
   it.each([
