@@ -109,6 +109,8 @@ CI runs these checks for every pull request. All logic is covered by tests at 10
 | [docs/releasing.md](docs/releasing.md)       | Making a version, the Windows package           |
 | [CHANGELOG.md](CHANGELOG.md)                 | What changed                                    |
 
+Found a bug or have an idea? Open an [issue](https://github.com/Osiriz/glimmer/issues/new/choose).
+
 Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Credits and license

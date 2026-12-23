@@ -221,6 +221,9 @@ from a network you trust; `GLIMMER_PORTS=127.0.0.1:8080:8080` plus a proxy with 
 logs a warning about this at every start. Docker publishes ports by its own firewall rules, which **bypass `ufw` and similar host firewalls**:
 a mapping `8080:8080` is open to the whole network whatever the host firewall says, so use `127.0.0.1:8080:8080` unless you want that.
 
+The HTTP API under `/api/` is internal: it exists for the configuration page, and its requests and answers can change with any version.
+The settings themselves are described above and in [sources.md](sources.md).
+
 What the server does on its own, without a login:
 
 - It answers only requests whose `Host` is `localhost`, an IP address or a name in `ALLOWED_HOSTS` (a defence against DNS rebinding).

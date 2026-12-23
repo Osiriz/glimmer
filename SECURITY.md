@@ -4,7 +4,7 @@
 
 Please do not open a public issue. Use **Security › Report a vulnerability** on the GitHub page of this repository; the report is only visible to the maintainers. Helpful are the version (bottom of the settings dialog), whether it is the Windows app or the Docker variant, and the steps to reproduce it. Leave out real keys, tokens and addresses.
 
-Glimmer is a spare-time project: there is no guaranteed response time and no bounty.
+Glimmer is a spare-time project: you normally get an answer within 14 days, and there is no bounty.
 
 ## Supported versions
 
