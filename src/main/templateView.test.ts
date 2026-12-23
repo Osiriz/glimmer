@@ -55,7 +55,7 @@ const fakeSchema = {
     (value as { kind?: unknown }).kind === "ok" &&
     typeof (value as { n?: unknown }).n === "number"
       ? { success: true, data: { kind: "ok", n: (value as { n: number }).n } }
-      : { success: false },
+      : { success: false, error: { issues: [{ code: "invalid_type", path: [typeof value] }] } },
 };
 
 function makeHost(log?: (message: string) => void): TemplateHost {
@@ -124,6 +124,18 @@ describe("TemplateHost.sendCard", () => {
     // A reload of the page replays the last valid card, not the rejected one.
     electron.state.handlers.get("did-finish-load")?.();
     expect(electron.state.send).toHaveBeenCalledWith("template:card", { kind: "ok", n: 1 });
+  });
+
+  it("reports a repeated rejection once, and again after a good card, with the place in the schema", async () => {
+    const log = vi.fn();
+    const host = await openedHost(log);
+    expect(host.sendCard("bad")).toBe(false);
+    host.sendCard("bad");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("at string (invalid_type)"));
+    expect(host.sendCard({ kind: "ok", n: 1 })).toBe(true);
+    host.sendCard("bad");
+    expect(log).toHaveBeenCalledTimes(2);
   });
 
   it("drops an invalid card without a log sink as well", async () => {

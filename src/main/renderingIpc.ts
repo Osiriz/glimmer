@@ -6,7 +6,7 @@
 
 import type { IpcRegistrar } from "../sourcekit/host/templateSourceIpc";
 import type { IsMainRenderer } from "../core/ipcAuth";
-import { readStartupConfig, writeStartupConfig } from "./startupConfig";
+import { readStartupConfig, updateStartupConfig } from "./startupConfig";
 import type { StartupFs } from "./startupConfig";
 import { parseIpcArgs } from "../shared/ipc";
 import type { RenderingStatus } from "../shared/app/rendering";
@@ -42,12 +42,7 @@ export function registerRenderingIpc(options: RenderingIpcOptions): void {
   ipc.handle("app:setSoftwareRendering", (event, ...args): void => {
     if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
     const [softwareRendering] = parseIpcArgs("app:setSoftwareRendering", args);
-    try {
-      writeStartupConfig(file, { ...readStartupConfig(file, fsApi), softwareRendering }, fsApi);
-    } catch {
-      // The system's message names the path (and with it the user name): it must not reach the log.
-      throw new Error("The choice could not be saved.");
-    }
+    updateStartupConfig(file, { softwareRendering }, fsApi);
   });
 
   ipc.handle("app:restart", (event, ...args): void => {

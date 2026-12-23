@@ -48,6 +48,11 @@ export class RotatingLogFile {
     return this.queue;
   }
 
+  /** @returns a promise that settles once every line queued so far was handled */
+  flush(): Promise<void> {
+    return this.queue;
+  }
+
   private async write(line: string): Promise<void> {
     const bytes = Buffer.byteLength(line, "utf8");
     if (this.size === null) {

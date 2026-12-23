@@ -52,10 +52,11 @@ describe("app:copyReport", () => {
   });
 
   it("still copies a report when the log cannot be read", async () => {
-    fsMock.readFile.mockRejectedValue(new Error("ENOENT"));
+    fsMock.readFile.mockRejectedValue(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
     await call(context);
     expect(electron.clipboard.writeText).toHaveBeenCalledTimes(1);
     expect(String(electron.clipboard.writeText.mock.calls[0]?.[0])).not.toContain("something broke");
+    expect(String(electron.clipboard.writeText.mock.calls[0]?.[0])).not.toContain("ENOENT");
   });
 
   it("refuses a wrong context, extra arguments and a missing one", async () => {
@@ -80,5 +81,42 @@ describe("app:copyReport sources", () => {
     const text = String(electron.clipboard.writeText.mock.calls[0]?.[0]);
     expect(text).toContain(process.platform);
     expect(text).toContain(process.arch);
+  });
+});
+
+const failure = (code: string) => Object.assign(new Error(`${code} C:\\Users\\someone`), { code });
+
+/**
+ * Copy a report with the given files.
+ * @param current the current log, or its error
+ * @param older the older log, or its error
+ * @returns the report
+ */
+async function report(current: string | Error, older: string | Error): Promise<string> {
+  fsMock.readFile.mockImplementation((file: string) => {
+    const content = file.endsWith(".1") ? older : current;
+    return typeof content === "string" ? Promise.resolve(content) : Promise.reject(content);
+  });
+  await call(context);
+  return String(electron.clipboard.writeText.mock.calls[0]?.[0]);
+}
+
+describe("app:copyReport log files", () => {
+  it("puts the older file in front of the current one", async () => {
+    const text = await report("[t] [WARN] new\n", "[t] [WARN] old\n");
+    expect(text.indexOf("[WARN] old")).toBeGreaterThan(0);
+    expect(text.indexOf("[WARN] old")).toBeLessThan(text.indexOf("[WARN] new"));
+  });
+
+  it("names the code when the current file cannot be read, without its path", async () => {
+    const text = await report(failure("EACCES"), failure("ENOENT"));
+    expect(text).toContain("EACCES");
+    expect(text).not.toContain("someone");
+  });
+
+  it("does not mind an older file that cannot be read", async () => {
+    const text = await report("[t] [WARN] new\n", failure("EBUSY"));
+    expect(text).toContain("[WARN] new");
+    expect(text).not.toContain("EBUSY");
   });
 });

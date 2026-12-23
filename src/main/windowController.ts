@@ -5,6 +5,7 @@
 
 import { BrowserWindow } from "electron";
 import { APP_ICON_PATH, APP_NAME, PRELOAD_PATH, RENDERER_INDEX } from "./appInfo";
+import { networkCause } from "../core/http";
 import { redactPaths, urlScheme } from "../core/security";
 import type { StartupGate } from "./startupGate";
 import { hideWindow, revealWindow } from "./trayWindow";
@@ -20,7 +21,11 @@ const CRASH_LOOP_WINDOW_MS = 60_000;
 /** Dependencies of the window controller. */
 export interface WindowControllerOptions {
   readonly gate: StartupGate;
-  readonly log: { warn(message: string): void; error(message: string): void };
+  readonly log: {
+    notice(message: string): void;
+    warn(message: string): void;
+    error(message: string): void;
+  };
 }
 
 /** Owns the single main window and its visibility state. */
@@ -144,6 +149,24 @@ export class WindowController {
       setTimeout(() => {
         if (!window.isDestroyed() && window.webContents.isCrashed()) window.webContents.reload();
       }, reloadDelay);
+    });
+
+    // The page owns the connection to the display: while it hangs, the display stands still.
+    let hanging = false;
+    window.on("unresponsive", () => {
+      if (hanging) return;
+      hanging = true;
+      log.error("The main window does not respond.");
+    });
+    window.on("responsive", () => {
+      if (!hanging) return;
+      hanging = false;
+      log.notice("The main window responds again.");
+    });
+
+    // Without its preload script the page cannot even reach the log.
+    window.webContents.on("preload-error", (_event, _path, error) => {
+      log.error(`The preload script of the main window failed (${networkCause(error) ?? "unknown"}).`);
     });
 
     // Never open new windows from the renderer; links are handled inside the

@@ -141,7 +141,7 @@ const {
       },
     },
     recovery: { attachCrashRecovery: vi.fn() },
-    capturer: { capture: vi.fn(), reset: vi.fn() },
+    capturer: { capture: vi.fn(), reset: vi.fn(), onStuck: (_cause: string): void => undefined },
     offscreen: {
       createOffscreenWindow: vi.fn((preferences: Record<string, unknown>) => {
         return new FakeWindow({ webPreferences: { ...preferences, offscreen: true } }, "offscreen");
@@ -161,7 +161,12 @@ const {
 
 vi.mock("electron", () => electron);
 vi.mock("./crashRecovery", () => recovery);
-vi.mock("./frameCapture", () => ({ createFrameCapturer: () => capturer }));
+vi.mock("./frameCapture", () => ({
+  createFrameCapturer: (onStuck: (cause: string) => void) => {
+    capturer.onStuck = onStuck;
+    return capturer;
+  },
+}));
 vi.mock("./offscreenWindow", () => offscreen);
 vi.mock("./viewLayout", () => ({
   getLayoutSize: layout.getLayoutSize,
@@ -470,6 +475,95 @@ describe("the display size", () => {
   });
 });
 
+/**
+ * Report a failed load the way Chromium does.
+ * @param events the handlers of the page
+ * @param code Chromium's error number
+ * @param description its error text
+ * @param isMainFrame whether the page itself failed and not a frame in it
+ */
+function failLoad(
+  events: Map<string, (...args: never[]) => void>,
+  code: number,
+  description: string,
+  isMainFrame = true,
+): void {
+  const handler = events.get("did-fail-load") as unknown as (...args: unknown[]) => void;
+  handler({}, code, description, "https://example.com/?token=secret", isMainFrame);
+}
+
+describe("a page that cannot be loaded", () => {
+  it("is logged with its code when it fails later (its own refresh, a reload), once until it loads", () => {
+    makeHost().ensure();
+    const { events } = latest();
+    const finished = events.get("did-finish-load") as () => void;
+    failLoad(events, -106, "ERR_INTERNET_DISCONNECTED");
+    // Chromium's own error page finishes loading, which is no recovery.
+    finished();
+    failLoad(events, -106, "ERR_INTERNET_DISCONNECTED");
+    finished();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("ERR_INTERNET_DISCONNECTED"));
+    failLoad(events, -999, "odd https://example.com/?token=secret");
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    expect(log.warn).toHaveBeenLastCalledWith(expect.stringContaining("-999"));
+    finished();
+    finished();
+    failLoad(events, -999, "");
+    expect(log.warn).toHaveBeenCalledTimes(3);
+    for (const [message] of log.warn.mock.calls) expect(message).not.toContain("secret");
+  });
+
+  it("is not logged for a replaced load, a frame in the page or a load the renderer hears about", async () => {
+    const host = makeHost();
+    host.ensure();
+    const { events, loadURL } = latest();
+    failLoad(events, -3, "ERR_ABORTED");
+    failLoad(events, -105, "ERR_NAME_NOT_RESOLVED", false);
+    loadURL.mockImplementationOnce(() => {
+      failLoad(events, -105, "ERR_NAME_NOT_RESOLVED");
+      return Promise.reject(new Error("ERR_NAME_NOT_RESOLVED"));
+    });
+    const failing = host.load("https://example.com/");
+    failLoad(events, -105, "ERR_NAME_NOT_RESOLVED");
+    await expect(failing).rejects.toThrow();
+  });
+
+  it("is logged in the setup window, also for the first load", () => {
+    void makeHost().setup("https://example.com/");
+    const window = setupPage();
+    setupCallbacks().harden(window.webContents);
+    failLoad(window.events, -105, "ERR_NAME_NOT_RESOLVED");
+    expect(log.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not called slow when it was closed or replaced meanwhile", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = makeHost();
+      host.ensure();
+      latest().loadURL.mockImplementation(() => new Promise<void>(() => undefined));
+      const first = host.load("https://example.com/");
+      await vi.advanceTimersByTimeAsync(1000);
+      const second = host.load("https://example.org/");
+      await vi.advanceTimersByTimeAsync(PAGE_LOAD_MAX_MS - 1000);
+      await first;
+      host.clear();
+      await vi.advanceTimersByTimeAsync(1000);
+      await second;
+      expect(log.warn).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is logged when it gives no picture", () => {
+    makeHost();
+    capturer.onStuck("TIMEOUT");
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("TIMEOUT"));
+  });
+});
+
 describe("WebsiteViewHost.load, clear, invalidate, capture", () => {
   it("loads an address into the display page", async () => {
     await makeHost().load("https://example.com/");
@@ -496,9 +590,12 @@ describe("WebsiteViewHost.load, clear, invalidate, capture", () => {
       await vi.advanceTimersByTimeAsync(1);
       await pending;
       expect(done).toBe(true);
-      // A late failure is not reported anywhere (and is no unhandled rejection).
-      fail?.(new Error("ERR_ABORTED"));
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      // A late failure is no unhandled rejection; its event is logged.
+      failLoad(latest().events, -7, "ERR_TIMED_OUT");
+      fail?.(new Error("ERR_TIMED_OUT"));
       await vi.advanceTimersByTimeAsync(0);
+      expect(log.warn).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

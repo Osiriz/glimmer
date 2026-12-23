@@ -24,7 +24,7 @@ function fakeWindow(destroyed = false) {
   };
 }
 
-const log = { info: vi.fn() };
+const log = { notice: vi.fn() };
 let window: ReturnType<typeof fakeWindow> | null = fakeWindow();
 const onResume = vi.fn();
 const invalidateViews = vi.fn();
@@ -63,13 +63,14 @@ describe("registerPowerEvents", () => {
     registerPowerEvents(options());
     handlerOf(power, "suspend")();
     expect(window?.webContents.send).toHaveBeenCalledWith("system:suspend");
-    expect(log.info).toHaveBeenCalledTimes(1);
+    expect(log.notice).toHaveBeenCalledTimes(1);
   });
 
   it("refreshes the sources, then tells the renderer to reconnect on resume", () => {
     registerPowerEvents(options());
     handlerOf(power, "resume")();
     expect(onResume).toHaveBeenCalledTimes(1);
+    expect(log.notice).toHaveBeenCalledTimes(1);
     expect(window?.webContents.send).toHaveBeenCalledWith("system:resume");
   });
 
@@ -134,6 +135,6 @@ describe("registerPowerEvents log", () => {
   it.each(["suspend", "resume"])("logs the %s with a message", (name) => {
     registerPowerEvents(options());
     handlerOf(power, name)();
-    expect(String(log.info.mock.calls[0]?.[0])).toMatch(/\S/);
+    expect(String(log.notice.mock.calls[0]?.[0])).toMatch(/\S/);
   });
 });

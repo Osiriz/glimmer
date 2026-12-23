@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_STARTUP_CONFIG } from "../shared/app/startupConfig";
-import { readStartupConfig, writeStartupConfig } from "./startupConfig";
+import { readStartupConfig, updateStartupConfig, writeStartupConfig } from "./startupConfig";
 import type { StartupFs } from "./startupConfig";
+import { thrownMessage } from "../testUtils";
 
 /**
  * An in-memory file system.
@@ -18,11 +19,11 @@ function memoryFs(
     files: map,
     readFileSync: (path) => {
       const content = map.get(path);
-      if (content === undefined) throw new Error("ENOENT");
+      if (content === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       return content;
     },
     writeFileSync: (path, data) => {
-      if (failWrite) throw new Error("EACCES");
+      if (failWrite) throw Object.assign(new Error("EACCES C:\\Users\\someone\\a.json"), { code: "EACCES" });
       map.set(path, data);
     },
     renameSync: (from, to) => {
@@ -87,5 +88,71 @@ describe("startup config file access", () => {
     readStartupConfig("a.json", fs);
     writeStartupConfig("a.json", { ...DEFAULT_STARTUP_CONFIG }, fs);
     expect(calls).toEqual(["read a.json utf8", "write a.json.tmp utf8", "rename a.json.tmp a.json"]);
+  });
+});
+
+/**
+ * A file system whose file is locked.
+ * @returns the file system with a write that is recorded
+ */
+function lockedFs() {
+  return {
+    readFileSync: () => {
+      throw Object.assign(new Error("EBUSY C:\\Users\\someone\\a.json"), { code: "EBUSY" });
+    },
+    writeFileSync: vi.fn(),
+    renameSync: vi.fn(),
+  };
+}
+
+describe("an unreadable start-up config", () => {
+  it("is told with its code, a missing or broken file is not", () => {
+    const told = vi.fn();
+    expect(readStartupConfig("a.json", lockedFs(), told)).toEqual(DEFAULT_STARTUP_CONFIG);
+    expect(told.mock.calls).toEqual([["EBUSY"]]);
+    readStartupConfig("a.json", memoryFs(), told);
+    readStartupConfig("a.json", memoryFs({ "a.json": "{" }), told);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("updateStartupConfig", () => {
+  it("changes one choice and keeps the others", () => {
+    const fs = memoryFs({ "a.json": '{"softwareRendering": true, "language": "de", "updateCheck": false}' });
+    updateStartupConfig("a.json", { language: "fr" }, fs);
+    expect(readStartupConfig("a.json", fs)).toEqual({
+      softwareRendering: true,
+      language: "fr",
+      updateCheck: false,
+    });
+  });
+
+  it.each([
+    ["a missing file", {}],
+    ["a broken file", { "a.json": "{" }],
+  ] as const)("starts from the defaults with %s", (_name, files) => {
+    const fs = memoryFs(files);
+    updateStartupConfig("a.json", { softwareRendering: true }, fs);
+    expect(readStartupConfig("a.json", fs)).toEqual({ ...DEFAULT_STARTUP_CONFIG, softwareRendering: true });
+  });
+
+  it("does not replace a file that cannot be read right now: the other choices would be lost", () => {
+    const fs = lockedFs();
+    const message = thrownMessage(() => updateStartupConfig("a.json", { language: "fr" }, fs));
+    expect(message).toContain("EBUSY");
+    expect(message).not.toContain("someone");
+    expect(fs.writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it("names the code of a failed write, not the path", () => {
+    const message = thrownMessage(() =>
+      updateStartupConfig("a.json", { language: "fr" }, memoryFs({}, true)),
+    );
+    expect(message).toContain("EACCES");
+    expect(message).not.toContain("someone");
+  });
+
+  it("uses the real file system by default", () => {
+    expect(() => updateStartupConfig("/this/path/does/not/exist/startup.json", {})).toThrow("ENOENT");
   });
 });

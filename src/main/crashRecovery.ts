@@ -6,9 +6,19 @@
  * Kept free of Electron runtime imports so it is unit-testable.
  */
 
+/** Delay before the first reload, so that Chromium finishes its teardown. */
+const RELOAD_DELAY_MS = 500;
+/** Longest delay between reloads while the page keeps crashing. */
+const RELOAD_DELAY_MAX_MS = 30_000;
+/** A crash within this time of the previous one belongs to the same series. */
+const CRASH_LOOP_WINDOW_MS = 60_000;
+
 /** The part of a WebContents the recovery needs. */
 export interface RecoverableContents {
-  on(event: "render-process-gone", listener: (event: unknown, details: { reason: string }) => void): unknown;
+  on(
+    event: "render-process-gone",
+    listener: (event: unknown, details: { reason: string; exitCode?: number }) => void,
+  ): unknown;
   isDestroyed(): boolean;
   isCrashed(): boolean;
   reload(): void;
@@ -22,37 +32,32 @@ export interface CrashRecoveryOptions {
   readonly log: (message: string) => void;
   /** Called synchronously when the process is gone (before the delayed reload). */
   readonly onGone?: () => void;
-  /** Wait before the reload so Chromium finishes its teardown (default 500 ms). */
-  readonly delayMs?: number;
-  /** Minimum time between two reloads, stops a crash loop (default 5 s). */
-  readonly minIntervalMs?: number;
-  /** Clock, injectable for tests. */
-  readonly now?: () => number;
 }
 
 /**
- * Reload a view when its renderer process is gone (a clean exit is ignored).
+ * Reload a view when its renderer process is gone (a clean exit is ignored). A view that keeps crashing waits twice as
+ * long every time, up to 30 s, like the main window; the log gets the first crash of such a series and once that it
+ * goes on.
  * @param contents the view's webContents
- * @param options label, log sink and timing
+ * @param options label and log sink
  */
 export function attachCrashRecovery(contents: RecoverableContents, options: CrashRecoveryOptions): void {
-  const delayMs = options.delayMs ?? 500;
-  const minIntervalMs = options.minIntervalMs ?? 5000;
-  const now = options.now ?? Date.now;
-  let lastReloadAt = Number.NEGATIVE_INFINITY;
+  let delay = 0;
+  let crashes = 0;
+  let lastLossAt = Number.NEGATIVE_INFINITY;
   contents.on("render-process-gone", (_event, details) => {
     if (details.reason === "clean-exit") return;
     options.onGone?.();
-    if (now() - lastReloadAt < minIntervalMs) {
-      options.log(
-        `${options.label} lost (${details.reason}) again within ${minIntervalMs / 1000} s — not reloading.`,
-      );
-      return;
-    }
-    lastReloadAt = now();
-    options.log(`${options.label} lost (${details.reason}) — reloading.`);
+    // A monotonic clock: a wall clock set back must not make an old crash look like a series.
+    const now = performance.now();
+    crashes = now - lastLossAt < CRASH_LOOP_WINDOW_MS ? crashes + 1 : 1;
+    delay = crashes === 1 ? RELOAD_DELAY_MS : Math.min(delay * 2, RELOAD_DELAY_MAX_MS);
+    lastLossAt = now;
+    const lost = `${options.label} lost (${details.reason}${details.exitCode ? `, exit ${details.exitCode}` : ""})`;
+    if (crashes === 1) options.log(`${lost} — reloading.`);
+    else if (crashes === 2) options.log(`${lost} again — reloading with growing delays.`);
     setTimeout(() => {
       if (!contents.isDestroyed() && contents.isCrashed()) contents.reload();
-    }, delayMs);
+    }, delay);
   });
 }

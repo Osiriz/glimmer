@@ -14,6 +14,9 @@ const m = vi.hoisted(() => {
     frameTrusted: true,
     softwareRendering: false,
     packaged: true,
+    startupProblem: null as string | null,
+    portableDir: null as string | null,
+    portableExe: null as string | null,
   };
   const sources = { invalidate: vi.fn(), refreshSoon: vi.fn(), stopAll: vi.fn(() => Promise.resolve()) };
   return {
@@ -30,12 +33,15 @@ const m = vi.hoisted(() => {
       getPath: vi.fn((name: string) => `/${name}`),
       requestSingleInstanceLock: vi.fn(() => state.lock),
       quit: vi.fn(),
+      exit: vi.fn(),
       relaunch: vi.fn(),
       disableHardwareAcceleration: vi.fn(),
       on: vi.fn((event: string, handler: (...args: never[]) => void) => appHandlers.set(event, handler)),
       whenReady: vi.fn(() => state.whenReady),
     },
-    logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+    logger: { error: vi.fn(), warn: vi.fn(), notice: vi.fn(), info: vi.fn() },
+    flushLog: vi.fn(() => Promise.resolve()),
+    dialog: { showErrorBox: vi.fn() },
     windows: { create: vi.fn(), moveToTray: vi.fn(), show: vi.fn(), send: vi.fn(), markQuitting: vi.fn() },
     tray: { setup: vi.fn(), refresh: vi.fn(), showUpdate: vi.fn() },
     shell: { openExternal: vi.fn(() => Promise.resolve()) },
@@ -52,7 +58,8 @@ const m = vi.hoisted(() => {
         fetchFn: "fetch",
         getMainWindow,
       })),
-      setupLogging: vi.fn((..._args: unknown[]) => undefined),
+      setupLogging: vi.fn((..._args: unknown[]) => m.flushLog),
+      registerProcessHealth: vi.fn((..._args: unknown[]) => undefined),
       registerExternalLinksIpc: vi.fn((..._args: unknown[]) => undefined),
       registerReportIpc: vi.fn((..._args: unknown[]) => undefined),
       registerSystemColors: vi.fn((_options: unknown) => undefined),
@@ -69,14 +76,18 @@ const m = vi.hoisted(() => {
       registerRenderingIpc: vi.fn((_options: unknown) => undefined),
       turnDisplayOff: vi.fn(() => Promise.resolve()),
       registerQuitDisplay: vi.fn((_options: unknown) => m.fns.turnDisplayOff),
-      readStartupConfig: vi.fn((_file: string) => ({ softwareRendering: state.softwareRendering })),
+      readStartupConfig: vi.fn((_file: string, _fs?: unknown, onUnreadable?: (code: string) => void) => {
+        if (state.startupProblem !== null) onUnreadable?.(state.startupProblem);
+        return { softwareRendering: state.softwareRendering };
+      }),
       registerUpdateIpc: vi.fn((_options: unknown) => undefined),
-      usePortableData: vi.fn((_app: unknown) => null),
+      usePortableData: vi.fn((_app: unknown) => state.portableDir),
+      portableExecutable: vi.fn(() => state.portableExe),
     },
   };
 });
 
-vi.mock("electron", () => ({ app: m.app, ipcMain: { handle: vi.fn() }, shell: m.shell }));
+vi.mock("electron", () => ({ app: m.app, dialog: m.dialog, ipcMain: { handle: vi.fn() }, shell: m.shell }));
 vi.mock("./main/updateCheck", () => ({
   registerUpdateIpc: m.fns.registerUpdateIpc,
   UpdateCheck: class {
@@ -86,7 +97,11 @@ vi.mock("./main/updateCheck", () => ({
     }
   },
 }));
-vi.mock("./main/portableData", () => ({ usePortableData: m.fns.usePortableData }));
+vi.mock("./main/portableData", () => ({
+  usePortableData: m.fns.usePortableData,
+  portableExecutable: m.fns.portableExecutable,
+}));
+vi.mock("./main/processHealth", () => ({ registerProcessHealth: m.fns.registerProcessHealth }));
 vi.mock("./main/language", () => ({
   registerLanguageIpc: m.fns.registerLanguageIpc,
   LanguageService: class {
@@ -168,6 +183,7 @@ vi.mock("./shared/diagnostics/logger", () => ({
   Logger: class {
     error = m.logger.error;
     warn = m.logger.warn;
+    notice = m.logger.notice;
     info = m.logger.info;
   },
 }));
@@ -199,6 +215,9 @@ beforeEach(() => {
     frameTrusted: true,
     softwareRendering: false,
     packaged: true,
+    startupProblem: null,
+    portableDir: null,
+    portableExe: null,
   });
   processHandlers = [];
   vi.spyOn(process, "on").mockImplementation(((event: string, handler: (...args: unknown[]) => void) => {
@@ -273,14 +292,22 @@ describe("before the app is ready", () => {
 
   it("starts with hardware acceleration unless the start-up file asks for software rendering", async () => {
     await boot();
-    expect(m.fns.readStartupConfig).toHaveBeenCalledWith(expect.stringContaining("startup.json"));
+    expect(m.fns.readStartupConfig).toHaveBeenCalledWith(
+      expect.stringContaining("startup.json"),
+      undefined,
+      expect.any(Function),
+    );
     expect(m.app.disableHardwareAcceleration).not.toHaveBeenCalled();
   });
 
   it("looks for the start-up file in the user data folder", async () => {
     await boot();
     expect(m.app.getPath).toHaveBeenCalledWith("userData");
-    expect(m.fns.readStartupConfig).toHaveBeenCalledWith(expect.stringContaining("userData"));
+    expect(m.fns.readStartupConfig).toHaveBeenCalledWith(
+      expect.stringContaining("userData"),
+      undefined,
+      expect.any(Function),
+    );
   });
 
   it("turns hardware acceleration off before the app is ready when the start-up file asks for it", async () => {
@@ -495,10 +522,87 @@ describe("start", () => {
     expect(events.getMainWindow()).toBe(m.state.window);
   });
 
-  it("logs a start-up failure instead of crashing", async () => {
-    m.state.whenReady = Promise.reject(new Error("no gpu"));
+  it("sets logging up before anything that can fail and watches the helper processes", async () => {
+    await boot();
+    for (const later of [m.fns.registerLanguageIpc, m.fns.registerContentSources, m.windows.create]) {
+      expect(order(m.fns.setupLogging)).toBeLessThan(order(later));
+    }
+    expect(m.fns.registerProcessHealth).toHaveBeenCalledWith(m.app, expect.anything());
+  });
+
+  it.each([
+    ["whenReady", () => (m.state.whenReady = Promise.reject(new Error("no gpu")))],
+    [
+      "a module",
+      () =>
+        m.tray.setup.mockImplementationOnce(() => {
+          throw new Error("no gpu");
+        }),
+    ],
+  ])("logs a failure of %s, tells the user where the log is and exits", async (_name, fail) => {
+    fail();
     await boot();
     expect(m.logger.error).toHaveBeenCalledTimes(1);
+    expect(m.logger.error).toHaveBeenCalledWith(expect.stringContaining("no gpu"));
+    expect(m.dialog.showErrorBox).toHaveBeenCalledWith(
+      expect.stringMatching(/\S/),
+      expect.stringContaining("/logs"),
+    );
+    expect(m.app.exit).toHaveBeenCalledWith(1);
+    expect(order(m.dialog.showErrorBox)).toBeLessThan(order(m.app.exit));
+  });
+
+  it("writes the log file before the error box stops the process", async () => {
+    const held: { release?: () => void } = {};
+    m.flushLog.mockReturnValueOnce(new Promise<void>((done) => (held.release = done)));
+    m.tray.setup.mockImplementationOnce(() => {
+      throw new Error("no icon");
+    });
+    await boot();
+    expect(m.dialog.showErrorBox).not.toHaveBeenCalled();
+    held.release?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.dialog.showErrorBox).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Start the app and read its line.
+ * @returns the line
+ */
+async function startLine(): Promise<string> {
+  m.logger.notice.mockClear();
+  await boot();
+  expect(m.logger.notice).toHaveBeenCalledTimes(1);
+  return String(m.logger.notice.mock.calls[0]![0]);
+}
+
+describe("the line every start leaves in the log", () => {
+  it("names the version and the system", async () => {
+    const line = await startLine();
+    for (const part of ["1.2.3", process.platform, process.arch]) expect(line).toContain(part);
+  });
+
+  it("differs between the builds and the ways of rendering", async () => {
+    const lines = [await startLine()];
+    m.state.softwareRendering = true;
+    lines.push(await startLine());
+    m.state.packaged = false;
+    lines.push(await startLine());
+    m.state.portableExe = "D:\\Glimmer.exe";
+    lines.push(await startLine());
+    m.state.portableDir = "D:\\GlimmerData";
+    lines.push(await startLine());
+    expect(new Set(lines).size).toBe(5);
+    expect(lines.join()).not.toContain("D:");
+  });
+
+  it("is followed by a warning when the start-up choices could not be read", async () => {
+    await boot();
+    expect(m.logger.warn).not.toHaveBeenCalled();
+    m.state.startupProblem = "EBUSY";
+    await boot();
+    expect(m.logger.warn).toHaveBeenCalledWith(expect.stringContaining("EBUSY"));
   });
 });
 
@@ -589,6 +693,7 @@ describe("before-quit", () => {
     expect(m.sources.stopAll).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(0);
     expect(m.app.quit).toHaveBeenCalledTimes(1);
+    expect(m.logger.warn).not.toHaveBeenCalled();
     // The second round (started by that quit) goes through.
     const second = { preventDefault: vi.fn() };
     handler(second);
@@ -634,7 +739,10 @@ describe("before-quit", () => {
     handler({ preventDefault: vi.fn() });
     await vi.advanceTimersByTimeAsync(7999);
     expect(m.app.quit).not.toHaveBeenCalled();
+    expect(m.logger.warn).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
+    expect(m.logger.warn).toHaveBeenCalledTimes(1);
+    expect(m.flushLog).toHaveBeenCalledTimes(1);
     expect(m.app.quit).toHaveBeenCalledTimes(1);
   });
 });

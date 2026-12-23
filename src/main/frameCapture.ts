@@ -12,6 +12,7 @@
  */
 
 import type { WebContents } from "electron";
+import { networkCause } from "../core/http";
 import type { WebsiteCaptureResult } from "../shared/ipc";
 
 /** What a capture is taken from: the page of an offscreen window and the size it renders at. */
@@ -33,6 +34,8 @@ const RETRY_WINDOW_MS = 4000;
 const RETRY_DELAY_MS = 250;
 /** Longest wait for one capturePage(): one that never answers would hold up every later capture of the renderer. */
 export const CAPTURE_TIMEOUT_MS = 2000;
+/** From this many retry windows in a row without a frame on, the page counts as stuck. */
+const STUCK_WINDOWS = 2;
 /**
  * How many pixels each side of a capture may differ from the page (rounding of the window size). The size is
  * compared, not the shape: the 5" and the 7" in portrait differ in shape by less than 1.5 %, so a shape test would
@@ -66,7 +69,10 @@ async function withCaptureTimeout<T>(capture: Promise<T>): Promise<T> {
   capture.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("The capture timed out.")), CAPTURE_TIMEOUT_MS);
+    timer = setTimeout(
+      () => reject(new DOMException("The capture timed out.", "TimeoutError")),
+      CAPTURE_TIMEOUT_MS,
+    );
   });
   try {
     return await Promise.race([capture, timeout]);
@@ -76,38 +82,67 @@ async function withCaptureTimeout<T>(capture: Promise<T>): Promise<T> {
 }
 
 /**
+ * Why a capture failed, as a code for the log. Chromium's capture errors are a single word (`UnknownVizError`).
+ * @param error what capturePage() threw
+ * @returns the code
+ */
+function captureCause(error: unknown): string {
+  if (error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.message)) return error.message;
+  return networkCause(error) ?? "unknown";
+}
+
+/**
  * Create a capturer with its own change-detection state.
+ * @param onStuck told once, with the last cause, when the page gives no frame over several retry windows in a row: the
+ *   display then keeps its old picture. Told again only after a frame came in between.
  * @returns the capturer
  */
-export function createFrameCapturer(): FrameCapturer {
+export function createFrameCapturer(onStuck?: (cause: string) => void): FrameCapturer {
   let last: { buffer: Buffer; width: number; height: number } | null = null;
+  let failedWindows = 0;
+
+  /**
+   * A retry window ended without a frame.
+   * @param cause why the last capture gave none
+   * @returns null, the result of the capture
+   */
+  const noFrame = (cause: string): null => {
+    failedWindows += 1;
+    if (failedWindows === STUCK_WINDOWS) onStuck?.(cause);
+    return null;
+  };
 
   return {
     reset: () => {
       last = null;
+      failedWindows = 0;
     },
     capture: async (source) => {
       if (!source) return null;
       // A monotonic clock: a wall clock set back would keep the retries going far past the window.
       const deadline = performance.now() + RETRY_WINDOW_MS;
+      let cause: string;
       for (;;) {
         // The page was closed (the mode was left): no retry can succeed, and waiting would hold up the next
         // capture of the renderer.
         if (source.webContents.isDestroyed()) return null;
         try {
           const image = await withCaptureTimeout(source.webContents.capturePage());
+          cause = "empty";
           if (!image.isEmpty()) {
             const bounds = source.getBounds();
             const width = Math.max(1, bounds.width);
             const height = Math.max(1, bounds.height);
             const size = image.getSize();
+            cause = "size";
             if (sameSize(size, width, height)) {
               // An offscreen page renders at a scale factor of 1, so its frame already has the page's size; only
               // a frame a pixel or two off (rounding) is scaled to it.
               const sized =
                 size.width === width && size.height === height ? image : image.resize({ width, height });
               const bitmap = sized.toBitmap();
-              if (bitmap.length !== width * height * 4) return null;
+              if (bitmap.length !== width * height * 4) return noFrame("bitmap");
+              failedWindows = 0;
 
               if (
                 last &&
@@ -123,10 +158,11 @@ export function createFrameCapturer(): FrameCapturer {
               return { changed: true, width, height, data: bitmap };
             }
           }
-        } catch {
+        } catch (error) {
           // No frame yet (UnknownVizError or similar) — wait and retry
+          cause = captureCause(error);
         }
-        if (performance.now() >= deadline) return null;
+        if (performance.now() >= deadline) return noFrame(cause);
         await new Promise<void>((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
       }
     },

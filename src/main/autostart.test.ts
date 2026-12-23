@@ -132,6 +132,7 @@ describe("isAutostartLaunch", () => {
 describe("runAutostartFlow", () => {
   const hideWindow = vi.fn();
   const showWindow = vi.fn();
+  const log = { warn: vi.fn() };
   let authorized = true;
 
   /**
@@ -141,7 +142,7 @@ describe("runAutostartFlow", () => {
   function start() {
     vi.useFakeTimers();
     const gate = new StartupGate();
-    runAutostartFlow({ gate, isMainRenderer: () => authorized, hideWindow, showWindow });
+    runAutostartFlow({ gate, isMainRenderer: () => authorized, hideWindow, showWindow, log });
     const listener = ipcMain.on.mock.calls[0]![1] as (event: unknown, ...args: unknown[]) => void;
     return { gate, listener };
   }
@@ -206,6 +207,7 @@ describe("runAutostartFlow", () => {
     expect(showWindow).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(showWindow).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledTimes(1);
     expect(gate.onReadyToShow()).toBe(true);
   });
 });

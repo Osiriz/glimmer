@@ -5,7 +5,7 @@
  */
 
 import type { FetchLike, FetchResponse } from "../core/http";
-import { discardBody, readJsonBody } from "../core/http";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../core/http";
 import type { IsMainRenderer } from "../core/ipcAuth";
 import type { IpcRegistrar } from "../sourcekit/host/templateSourceIpc";
 import { parseIpcArgs } from "../shared/ipc";
@@ -17,7 +17,7 @@ import {
   releasePageUrl,
 } from "../shared/app/update";
 import type { UpdateCheckResult, UpdateStatus } from "../shared/app/update";
-import { readStartupConfig, writeStartupConfig } from "./startupConfig";
+import { readStartupConfig, updateStartupConfig } from "./startupConfig";
 import type { StartupFs } from "./startupConfig";
 
 /** The first check waits until the app is up and, after a login, the network is there. */
@@ -39,10 +39,13 @@ export interface UpdateCheckOptions {
   readonly fetchFn: FetchLike;
   /** Called when a newer version was found that was not known yet. */
   readonly onAvailable: (version: string) => void;
-  readonly log: Pick<Logger, "info">;
+  readonly log: Pick<Logger, "info" | "warn">;
   /** The file system (default: the real one). */
   readonly fs?: StartupFs;
 }
+
+/** GitHub answered, but not with a release: the message says how and holds nothing of the answer. */
+class UpdateAnswerError extends Error {}
 
 /** Looks for a newer version, by itself and on request. */
 export class UpdateCheck {
@@ -51,6 +54,7 @@ export class UpdateCheck {
   private running: Promise<UpdateCheckResult> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private started = false;
+  private warned = false;
 
   /** @param options the config file, this version, the network and whom to tell */
   constructor(options: UpdateCheckOptions) {
@@ -76,12 +80,7 @@ export class UpdateCheck {
    */
   setAutomatic(automatic: boolean): void {
     const { file, fs } = this.options;
-    try {
-      writeStartupConfig(file, { ...readStartupConfig(file, fs), updateCheck: automatic }, fs);
-    } catch {
-      // The system's message names the path (and with it the user name): it must not reach the log.
-      throw new Error("The choice could not be saved.");
-    }
+    updateStartupConfig(file, { updateCheck: automatic }, fs);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (automatic && this.started) this.schedule(0);
@@ -121,10 +120,7 @@ export class UpdateCheck {
     try {
       version = await this.latestVersion();
     } catch (error) {
-      // No warning: being offline is normal. The name is enough and holds no address.
-      this.options.log.info(
-        `Update check without an answer (${error instanceof Error ? error.name : "unknown"}).`,
-      );
+      this.report(error);
       return "failed";
     }
     if (!isNewerVersion(version, this.options.currentVersion)) return "current";
@@ -133,6 +129,22 @@ export class UpdateCheck {
       this.options.onAvailable(version);
     }
     return "available";
+  }
+
+  /**
+   * Log why a check failed. Being offline is normal and no warning. A wrong answer would go on with every check (the
+   * repository moved, GitHub changed its answer) and nobody would hear of new versions: one warning per run.
+   * @param error what the request threw
+   */
+  private report(error: unknown): void {
+    const { log } = this.options;
+    if (!(error instanceof UpdateAnswerError)) {
+      log.info(`Update check without an answer (${networkCause(error) ?? "unknown"}).`);
+      return;
+    }
+    if (this.warned) return;
+    this.warned = true;
+    log.warn(`Update check failed (${error.message}).`);
   }
 
   /**
@@ -152,9 +164,18 @@ export class UpdateCheck {
     });
     if (!response.ok) {
       await discardBody(response);
-      throw new Error(`HTTP ${response.status}`);
+      throw new UpdateAnswerError(`HTTP ${response.status}`);
     }
-    return LatestReleaseSchema.parse(await readJsonBody(response, MAX_BODY_BYTES)).tag_name;
+    let body: unknown;
+    try {
+      body = await readJsonBody(response, MAX_BODY_BYTES);
+    } catch (error) {
+      if (bodyErrorKind(error) === "network") throw error;
+      throw new UpdateAnswerError("no valid answer", { cause: error });
+    }
+    const release = LatestReleaseSchema.safeParse(body);
+    if (!release.success) throw new UpdateAnswerError(`no valid answer ${shapeCause(release.error)}`);
+    return release.data.tag_name;
   }
 }
 

@@ -15,7 +15,7 @@ export interface SystemEventsOptions {
   readonly onResume: () => void;
   /** Wake the compositor surfaces of the views owned by main. */
   readonly invalidateViews: () => void;
-  readonly log: { info(message: string): void };
+  readonly log: { notice(message: string): void };
 }
 
 /**
@@ -26,11 +26,11 @@ export interface SystemEventsOptions {
  */
 export function registerPowerEvents(options: SystemEventsOptions): void {
   powerMonitor.on("suspend", () => {
-    options.log.info("System suspend — releasing the serial connection.");
+    options.log.notice("System suspend — releasing the serial connection.");
     options.getMainWindow()?.webContents.send("system:suspend");
   });
   powerMonitor.on("resume", () => {
-    options.log.info("System resume — restoring the connection.");
+    options.log.notice("System resume — restoring the connection.");
     try {
       options.onResume();
     } finally {

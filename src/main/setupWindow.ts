@@ -15,7 +15,7 @@ import { t } from "../shared/i18n/translate";
 import { BrowserWindow, screen, View, WebContentsView } from "electron";
 import type { WebContents, WebPreferences } from "electron";
 import type { IpcSenderEvent } from "../core/ipcAuth";
-import { isTrustedRendererFrame } from "../core/security";
+import { errorCode, isTrustedRendererFrame } from "../core/security";
 import type { DisplaySize } from "../shared/display/lcdRevA";
 import type { WebsiteScroll } from "../shared/settings";
 
@@ -82,6 +82,7 @@ export interface SetupWindowOptions {
   scrollTo(webContents: WebContents, scroll: WebsiteScroll): void;
   /** Read where a page is scrolled to (null when it is unknown). */
   readScroll(webContents: WebContents): Promise<WebsiteScroll | null>;
+  readonly log: { warn(message: string): void };
 }
 
 /** An open setup window. */
@@ -207,7 +208,12 @@ export function openSetupWindow(options: SetupWindowOptions): SetupWindow {
   // The user resizes the window: the scrollbars come and go, the page is clipped anew.
   window.on("resize", layout);
   window.webContents.on("did-finish-load", sendSize);
-  window.loadFile(options.frameIndexPath).catch(() => {});
+  window.loadFile(options.frameIndexPath).catch((error: unknown) => {
+    // Closing the window while it loads aborts the load.
+    if (!window.isDestroyed()) {
+      options.log.warn(`The frame of the setup window could not be loaded (${errorCode(error)}).`);
+    }
+  });
 
   // Closing by the user: read the scroll position first, then close for real (destroy() emits no "close").
   let left: WebsiteScroll | null = null;
@@ -230,7 +236,7 @@ export function openSetupWindow(options: SetupWindowOptions): SetupWindow {
     });
   });
 
-  // A page that does not load shows its error page; the user closes the window as usual.
+  // A page that does not load is logged by its rules (`harden`); the user closes the empty window as usual.
   page.webContents.loadURL(options.url).then(
     () => {
       options.scrollTo(page.webContents, options.scroll);

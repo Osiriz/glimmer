@@ -78,7 +78,7 @@ vi.mock("electron", () => ({ BrowserWindow: FakeWindow }));
 import { StartupGate } from "./startupGate";
 import { WindowController } from "./windowController";
 
-const log = { warn: vi.fn(), error: vi.fn() };
+const log = { notice: vi.fn(), warn: vi.fn(), error: vi.fn() };
 let gate: StartupGate;
 
 /** @returns a fresh controller */
@@ -464,5 +464,42 @@ describe("tray state bookkeeping", () => {
     latest().visible = true;
     fire("show");
     expect(visibilityMessages()).toEqual([false]);
+  });
+});
+
+/**
+ * Fire an event of the newest window.
+ * @param event the event
+ */
+function fireWindowEvent(event: string): void {
+  latest().handlers.get(event)!();
+}
+
+describe("a page that hangs or cannot start", () => {
+  it("logs a hanging page once and that it is back", () => {
+    makeController().create();
+    fireWindowEvent("responsive");
+    expect(log.notice).not.toHaveBeenCalled();
+    fireWindowEvent("unresponsive");
+    fireWindowEvent("unresponsive");
+    expect(log.error).toHaveBeenCalledTimes(1);
+    fireWindowEvent("responsive");
+    expect(log.notice).toHaveBeenCalledTimes(1);
+    fireWindowEvent("unresponsive");
+    expect(log.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a failed preload script without its path or message", () => {
+    makeController().create();
+    const preloadError = latest().contentHandlers.get("preload-error") as unknown as (
+      event: unknown,
+      path: string,
+      error: unknown,
+    ) => void;
+    preloadError({}, "C:\\Users\\someone\\preload.js", new TypeError("someone"));
+    preloadError({}, "C:\\Users\\someone\\preload.js", "someone");
+    expect(log.error).toHaveBeenCalledTimes(2);
+    expect(log.error.mock.calls[0]![0]).toContain("TypeError");
+    for (const [message] of log.error.mock.calls) expect(message).not.toContain("someone");
   });
 });

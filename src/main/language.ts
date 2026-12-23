@@ -5,7 +5,7 @@
  * reloads the main window, so every text is drawn again in the new language.
  */
 
-import { readStartupConfig, writeStartupConfig } from "./startupConfig";
+import { readStartupConfig, updateStartupConfig } from "./startupConfig";
 import type { StartupFs } from "./startupConfig";
 import type { IpcRegistrar } from "../sourcekit/host/templateSourceIpc";
 import type { IsMainRenderer } from "../core/ipcAuth";
@@ -59,12 +59,7 @@ export class LanguageService {
   set(preference: LanguagePreference): boolean {
     const before = this.language;
     const { file, fs } = this.options;
-    try {
-      writeStartupConfig(file, { ...readStartupConfig(file, fs), language: preference }, fs);
-    } catch {
-      // The system's message names the path (and with it the user name): it must not reach the log.
-      throw new Error("The language could not be saved.");
-    }
+    updateStartupConfig(file, { language: preference }, fs);
     this.preference = preference;
     setLanguage(this.language);
     return this.language !== before;

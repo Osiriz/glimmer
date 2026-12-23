@@ -9,19 +9,22 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { LOG_FILE_NAME } from "./appInfo";
 import type { IsMainRenderer } from "../core/ipcAuth";
+import { errorCode } from "../core/security";
 import { parseIpcArgs } from "../shared/ipc";
 import { buildReport } from "../shared/diagnostics/report";
 
 /**
- * Read the log file; a missing or unreadable file is not an error (the report just has no log lines).
+ * Read a log file. A missing file is normal; one that cannot be read is named in the report, or it would look like a
+ * log without problems.
  * @param file absolute path of the log file
- * @returns the text, or null
+ * @returns the text (null without one) and the error code (null when there was none)
  */
-async function readLog(file: string): Promise<string | null> {
+async function readLog(file: string): Promise<{ text: string | null; error: string | null }> {
   try {
-    return await fs.readFile(file, "utf8");
-  } catch {
-    return null;
+    return { text: await fs.readFile(file, "utf8"), error: null };
+  } catch (error) {
+    const code = errorCode(error);
+    return { text: null, error: code === "ENOENT" ? null : code };
   }
 }
 
@@ -33,7 +36,10 @@ export function registerReportIpc(isMainRenderer: IsMainRenderer): void {
   ipcMain.handle("app:copyReport", async (event, ...args: unknown[]) => {
     if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
     const [context] = parseIpcArgs("app:copyReport", args);
-    const log = await readLog(path.join(app.getPath("logs"), LOG_FILE_NAME));
+    const file = path.join(app.getPath("logs"), LOG_FILE_NAME);
+    // The older file fills the report up right after a rotation, when the current one has only a few lines.
+    const [older, current] = await Promise.all([readLog(`${file}.1`), readLog(file)]);
+    const texts = [older.text, current.text].filter((text) => text !== null);
     clipboard.writeText(
       buildReport({
         version: app.getVersion(),
@@ -43,7 +49,8 @@ export function registerReportIpc(isMainRenderer: IsMainRenderer): void {
         node: process.versions.node,
         system: `${process.platform} ${os.release()} ${process.arch}`,
         context,
-        log,
+        log: texts.length === 0 ? null : texts.join("\n"),
+        logError: current.error,
         createdAt: new Date(),
       }),
     );

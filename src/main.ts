@@ -4,14 +4,16 @@
  * gallery, content sources, autostart, system events) lives in its own module.
  */
 
-import { app, ipcMain, shell } from "electron";
+import { app, dialog, ipcMain, shell } from "electron";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { isAutostartLaunch, runAutostartFlow } from "./main/autostart";
 import { registerContentSources } from "./main/contentSources";
 import { electronSourceEnvironment } from "./main/electronSourceEnvironment";
 import { registerExternalLinksIpc } from "./main/externalLinks";
-import { usePortableData } from "./main/portableData";
+import { portableExecutable, usePortableData } from "./main/portableData";
+import { registerProcessHealth } from "./main/processHealth";
 import { registerReportIpc } from "./main/report";
 import { registerGalleryIpc } from "./main/galleryIpc";
 import { LanguageService, registerLanguageIpc } from "./main/language";
@@ -39,6 +41,7 @@ import { registerWebsiteIpc, WebsiteViewHost } from "./main/websiteView";
 import { WindowController } from "./main/windowController";
 import { registerWindowFit } from "./main/windowFit";
 import { Logger } from "./shared/diagnostics/logger";
+import { t } from "./shared/i18n/translate";
 import { STARTUP_CONFIG_FILE } from "./shared/app/startupConfig";
 import { releasePageUrl } from "./shared/app/update";
 
@@ -47,7 +50,7 @@ import { releasePageUrl } from "./shared/app/update";
 // Why first: every path the app reads or writes (the start-up file below, the secrets, the log, what the pages
 // store) is asked from `app` later and follows what is set here; the web storage folder must be set before app.ready().
 // Outside a portable run (installer, development) nothing changes.
-usePortableData(app);
+const portableDataDir = usePortableData(app);
 
 // Disable the Chromium HTTP disk cache and the GPU shader disk cache.
 //
@@ -87,7 +90,12 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 // not reachable yet). Without a readable, valid file the app starts with hardware acceleration, as
 // it always did. Must be called before app.ready().
 const startupConfigFile = path.join(app.getPath("userData"), STARTUP_CONFIG_FILE);
-const softwareRendering = readStartupConfig(startupConfigFile).softwareRendering;
+let startupConfigProblem: string | null = null;
+const { softwareRendering } = readStartupConfig(
+  startupConfigFile,
+  undefined,
+  (code) => (startupConfigProblem = code),
+);
 if (softwareRendering) app.disableHardwareAcceleration();
 
 // Level-based logger: the renderer forwards its records over IPC, the main
@@ -95,12 +103,19 @@ if (softwareRendering) app.disableHardwareAcceleration();
 // the console during development.
 const logger = new Logger();
 
+/**
+ * A thrown value for the log, with its stack and without file paths.
+ * @param error the thrown value
+ * @returns the text
+ */
+function stackOf(error: unknown): string {
+  return redactPaths(error instanceof Error ? (error.stack ?? error.message) : String(error));
+}
+
 // Last-resort logging for promise rejections nobody awaited. Without this they
 // only reach a (possibly detached) console and are lost in packaged builds.
 process.on("unhandledRejection", (reason) => {
-  logger.error(
-    `Unhandled promise rejection (main): ${redactPaths(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason))}`,
-  );
+  logger.error(`Unhandled promise rejection (main): ${stackOf(reason)}`);
 });
 
 // A synchronous exception nobody caught (an event callback of the main process). Without this handler Electron
@@ -108,7 +123,7 @@ process.on("unhandledRejection", (reason) => {
 // app keeps running instead. The stack is logged without its file paths: they
 // contain the Windows user name, and the log is handed on by "Copy report".
 process.on("uncaughtException", (error) => {
-  logger.error(`Uncaught exception (main): ${redactPaths(error.stack ?? error.message)}`);
+  logger.error(`Uncaught exception (main): ${stackOf(error)}`);
 });
 
 /** Longest wait before the app quits: for the sources' clean-up (the Pi-hole logout has 3 s of its own) and for the
@@ -118,17 +133,55 @@ const QUIT_CLEANUP_MAX_MS = 8000;
 // Set by start(); a second instance launched before that has nothing to focus yet.
 let mainWindows: WindowController | null = null;
 
+// Waits until the log file is written; set once logging is set up.
+let flushLog: () => Promise<void> = () => Promise.resolve();
+
+/** The one line every start leaves in the log: which version wrote the lines after it, and on what. */
+function logStart(): void {
+  let build = app.isPackaged ? "installed" : "development";
+  if (portableExecutable(process.env) !== null) {
+    build = portableDataDir === null ? "portable, its folder cannot be written to" : "portable";
+  }
+  logger.notice(
+    `Glimmer ${app.getVersion()} started (${build}), Electron ${process.versions.electron}, ` +
+      `${process.platform} ${os.release()} ${process.arch}, ${softwareRendering ? "software" : "hardware"} rendering.`,
+  );
+  if (startupConfigProblem !== null) {
+    logger.warn(
+      `The start-up choices could not be read (${startupConfigProblem}); this run uses the defaults.`,
+    );
+  }
+}
+
+/**
+ * The app could not start: log why, tell the user and exit. Kept running, it would have no window or tray icon and
+ * hold the single-instance lock, so that no later start could work either.
+ * @param error what went wrong
+ */
+async function failStart(error: unknown): Promise<void> {
+  logger.error(`App start failed: ${stackOf(error)}`);
+  // Before the dialog: it blocks this process until it is closed.
+  await flushLog();
+  dialog.showErrorBox(t("error.startTitle"), t("error.startText", { folder: app.getPath("logs") }));
+  app.exit(1);
+}
+
 /** Wire the app together once Electron is ready. */
 function start(): void {
-  const gate = new StartupGate();
-  const website = new WebsiteViewHost({ getMainWindow: () => windows.window, log: logger });
-
   // Every IPC channel must pass this check so no other webContents (website
   // view, future windows) and no foreign page loaded into the main window can
   // drive privileged handlers.
   const isMainRenderer = (event: IpcSenderEvent): boolean =>
     isMainRendererFor(windows.window, event.sender) &&
     isTrustedRendererFrame(event.senderFrame, RENDERER_INDEX);
+
+  // First of all: what goes wrong below must reach the log file.
+  flushLog = setupLogging(logger, isMainRenderer);
+  logStart();
+  registerProcessHealth(app, logger);
+
+  const gate = new StartupGate();
+  const website = new WebsiteViewHost({ getMainWindow: () => windows.window, log: logger });
 
   const windows: WindowController = new WindowController({ gate, log: logger });
   mainWindows = windows;
@@ -149,7 +202,6 @@ function start(): void {
     },
   });
 
-  setupLogging(logger, isMainRenderer);
   void deleteRemovedSourceFiles(app.getPath("userData"), fs, logger);
   registerExternalLinksIpc(isMainRenderer);
   registerReportIpc(isMainRenderer);
@@ -183,10 +235,21 @@ function start(): void {
     if (sourcesStopped) return;
     sourcesStopped = true;
     event.preventDefault();
+    const pending = new Set(["the content sources", "the display"]);
+    const cleanUp = Promise.all([
+      sources.stopAll().then(() => pending.delete("the content sources")),
+      turnDisplayOff().then(() => pending.delete("the display")),
+    ]);
     const deadline = new Promise<void>((resolve) => setTimeout(resolve, QUIT_CLEANUP_MAX_MS));
-    void Promise.race([Promise.all([sources.stopAll(), turnDisplayOff()]), deadline]).finally(() =>
-      app.quit(),
-    );
+    void Promise.race([cleanUp, deadline])
+      .then(() => {
+        if (pending.size === 0) return undefined;
+        logger.warn(
+          `Quitting after ${QUIT_CLEANUP_MAX_MS / 1000} s without waiting any longer for ${[...pending].join(" and ")}.`,
+        );
+        return flushLog();
+      })
+      .finally(() => app.quit());
   });
   applyMainSessionPolicy(() => windows.window?.webContents ?? null);
   applyWebsiteSessionPolicy();
@@ -247,6 +310,7 @@ function start(): void {
       isMainRenderer,
       hideWindow: () => windows.moveToTray(),
       showWindow: () => windows.show(),
+      log: logger,
     });
   }
 }
@@ -259,12 +323,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindows?.show();
   });
 
-  app
-    .whenReady()
-    .then(start)
-    .catch((error: unknown) => {
-      logger.error(`App start failed: ${String(error)}`);
-    });
+  app.whenReady().then(start).catch(failStart);
 
   app.on("window-all-closed", () => {
     // Keep running in the tray on Windows/Linux (do not quit).
