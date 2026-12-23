@@ -83,6 +83,8 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
   let page: WebsitePage | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastFrame: Uint8Array | null = null;
+  // The PNG of the last capture: an unchanged page gives the same bytes, which then need not be decoded.
+  let lastPng: Uint8Array | null = null;
   let lastCrashAt = Number.NEGATIVE_INFINITY;
   // The page that was found on a refused address; it is not captured again (logged once per page).
   let blockedPage: WebsitePage | null = null;
@@ -109,6 +111,7 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
     }
     page = opened;
     lastFrame = null;
+    lastPng = null;
     const loading = opened.goto(url);
     // Failing late (after the wait, or replaced by the next page) has nobody left to tell.
     loading.catch(() => undefined);
@@ -168,9 +171,15 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
       return;
     }
     try {
-      const image = decodePng(await current.screenshot());
-      captureFailed = false;
+      const png = await current.screenshot();
       if (current !== page) return;
+      if (lastPng && equalBytes(lastPng, png)) {
+        captureFailed = false;
+        return;
+      }
+      const image = decodePng(png);
+      captureFailed = false;
+      lastPng = png;
       const data = new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
       if (lastFrame && equalBytes(lastFrame, data)) return;
       lastFrame = data;

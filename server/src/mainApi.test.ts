@@ -607,6 +607,34 @@ describe("events", () => {
     close();
   });
 
+  it("tells a listening page when the rotation put another source on the display", async () => {
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    try {
+      const { value } = setup(
+        withSettings({ switcherEnabled: true, switcherIntervalMin: 5, switcherOrder: ["clock", "lhm"] }),
+      );
+      running = await startServer(value);
+      await eventually(() => expect(running!.engine.state).toBe("connected"));
+      await eventually(() => expect(running!.engine.busy).toBe(false));
+      const received: string[] = [];
+      const outgoing = request({ host: "127.0.0.1", port: running.port, path: "/api/events" }, (response) => {
+        response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
+      });
+      outgoing.on("error", () => undefined);
+      outgoing.end();
+      await eventually(() => expect(received.join("")).toContain("retry"));
+      // The interval is over.
+      const step = timers.mock.calls.find(([, ms]) => ms === 5 * 60_000)?.[0] as (() => void) | undefined;
+      expect(step).toBeDefined();
+      step!();
+      await eventually(() => expect(received.join("")).toContain("event: state"));
+      expect((await api(running, "GET", "/api/state")).json.mode).toBe("lhm");
+      outgoing.destroy();
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
   it("tells a listening page when the display changed and when there is a new picture", async () => {
     const { value, pages } = setup();
     running = await startServer(value);

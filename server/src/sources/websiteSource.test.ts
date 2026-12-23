@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
@@ -15,6 +16,20 @@ afterEach(() => {
 });
 
 /**
+ * The same picture in a file with other bytes: a comment chunk is put in front of the end chunk.
+ * @param png the PNG
+ * @returns the PNG with the comment
+ */
+function withComment(png: Uint8Array): Uint8Array {
+  const body = Buffer.from("tEXtComment\0other bytes", "latin1");
+  const chunk = Buffer.alloc(body.length + 8);
+  chunk.writeUInt32BE(body.length - 4, 0);
+  body.copy(chunk, 4);
+  chunk.writeUInt32BE(crc32(body), body.length + 4);
+  return Buffer.concat([png.subarray(0, -12), chunk, png.subarray(-12)]);
+}
+
+/**
  * A browser whose pages record what they are asked to do.
  * @param options how the pages behave
  * @param options.loadFails whether loading an address fails
@@ -28,6 +43,7 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
     scrolls: [number, number][];
     closed: boolean;
     shade: number;
+    commented: boolean;
     blocked: boolean;
     onCrash: () => void;
     size: { width: number; height: number };
@@ -40,6 +56,7 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
         scrolls: [] as [number, number][],
         closed: false,
         shade: 10,
+        commented: false,
         blocked: false,
         onCrash: events.onCrash,
         size,
@@ -55,8 +72,10 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
         scrollTo: async (x, y) => {
           page.scrolls.push([x, y]);
         },
-        screenshot: async () =>
-          encodePng({ width: 1, height: 1, data: new Uint8Array([page.shade, 0, 0, 255]) }),
+        screenshot: async () => {
+          const png = encodePng({ width: 1, height: 1, data: new Uint8Array([page.shade, 0, 0, 255]) });
+          return page.commented ? withComment(png) : png;
+        },
         reachedBlockedAddress: () => page.blocked,
         close: async () => {
           page.closed = true;
@@ -117,6 +136,22 @@ describe("createWebsiteSource", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(submit).toHaveBeenCalledTimes(1);
     pages[0]!.shade = 99;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(submit).toHaveBeenCalledTimes(2);
+    await source.hide();
+  });
+
+  it("sends the same picture only once, also when its PNG has other bytes", async () => {
+    const { source, pages, submit, log } = setup();
+    await source.show(SETTINGS);
+    await vi.advanceTimersByTimeAsync(1000);
+    pages[0]!.commented = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(submit).toHaveBeenCalledTimes(1);
+    await source.hide();
+    // A page that is opened again is sent again.
+    await source.show(SETTINGS);
     await vi.advanceTimersByTimeAsync(1000);
     expect(submit).toHaveBeenCalledTimes(2);
     await source.hide();

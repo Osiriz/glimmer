@@ -20,7 +20,9 @@ function setup(change: Partial<AppSettings> = {}) {
   let settings: AppSettings = { ...DEFAULT_SETTINGS, ...change };
   const sources = { clock: fakeSource(), weather: fakeSource() };
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const onSwitched = vi.fn();
   const content = new ContentRuntime({
+    onSwitched,
     settings: () => settings,
     display: { state: "connected", busy: false },
     wallClock: () => Date.now(),
@@ -28,6 +30,7 @@ function setup(change: Partial<AppSettings> = {}) {
   });
   return {
     content,
+    onSwitched,
     sources,
     log,
     map: new Map<ServerScreenMode, ManagedSource>(
@@ -124,7 +127,7 @@ describe("the running content", () => {
   });
 
   it("rotates and recolours the source on the display, until it is stopped", async () => {
-    const { content, sources, map } = setup({
+    const { content, sources, map, onSwitched } = setup({
       screenMode: "clock",
       switcherEnabled: true,
       switcherIntervalMin: 1,
@@ -134,8 +137,10 @@ describe("the running content", () => {
     await content.start(map);
     await vi.advanceTimersByTimeAsync(5000);
     expect(sources.clock.restyle).toHaveBeenCalled();
+    expect(onSwitched).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(56_000);
     expect(content.current).toBe("weather");
+    expect(onSwitched).toHaveBeenCalledTimes(1);
     await content.stop();
     expect(vi.getTimerCount()).toBe(0);
     expect(content.current).toBeNull();

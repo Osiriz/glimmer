@@ -158,6 +158,7 @@ function createDisplay(
  * @param content takes over the sources
  * @param parts what the sources are made of
  * @param settings the settings now
+ * @param stopping whether the server is stopping: then no source is started any more
  * @returns the browser, null when it could not start; it has to be closed even when the sources failed
  */
 async function startContent(
@@ -165,6 +166,7 @@ async function startContent(
   content: ContentRuntime,
   parts: Omit<CreateSourcesOptions, "browser" | "deps" | "locale" | "log">,
   settings: () => AppSettings,
+  stopping: () => boolean,
 ): Promise<RunningCardBrowser | null> {
   const { logger } = deps;
   const { config } = parts;
@@ -176,6 +178,10 @@ async function startContent(
   try {
     browser = await deps.launchBrowser(locale);
     logger.info(`Chromium ${browser.version} started.`);
+    if (stopping()) {
+      await browser.close();
+      return null;
+    }
     await content.start(await createSources({ ...parts, deps, browser, locale, log: logger }));
     if (
       settings().lhmLayout.includes("network") &&
@@ -233,7 +239,13 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     hostNetwork: config.HOST_NETWORK,
   });
   const galleryRoots = deps.galleryRoots ?? [layout.root, "/media"];
-  const content = new ContentRuntime({ settings, display: engine, wallClock: deps.wallClock, log: logger });
+  const content = new ContentRuntime({
+    settings,
+    display: engine,
+    wallClock: deps.wallClock,
+    onSwitched: () => events.publish("state"),
+    log: logger,
+  });
   // Created before the sources: the modules register their channels in it later, and the routes call it.
   const ipc = new InProcessIpc();
   // Set once the stop began: the API takes no more changes from then on.
@@ -258,15 +270,8 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   );
   logger.info(`Listening on port ${http.port}. Sources: ${availableModes().join(", ")}.`);
   logger.info(`Display: ${links.description}.`);
-  links.start();
-  engine.start();
-  const browser = await startContent(
-    deps,
-    content,
-    { config, layout, ipc, display: engine, sensors, galleryRoots },
-    settings,
-  );
 
+  let browser: RunningCardBrowser | null = null;
   const stop = (): Promise<void> => {
     if (stopping) return stopping;
     logger.info("Stopping.");
@@ -287,8 +292,19 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   const onStopSignal = (): void => {
     void stop().finally(() => deps.exit(0));
   };
+  // Before the display and Chromium start (which takes seconds): a stop meanwhile must turn the screen off as well.
   deps.onSignal("SIGTERM", onStopSignal);
   deps.onSignal("SIGINT", onStopSignal);
+
+  links.start();
+  engine.start();
+  browser = await startContent(
+    deps,
+    content,
+    { config, layout, ipc, display: engine, sensors, galleryRoots },
+    settings,
+    () => stopping !== null,
+  );
 
   return { config, data: layout, port: http.port, engine, stop };
 }

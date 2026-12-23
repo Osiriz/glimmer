@@ -102,16 +102,20 @@ export class ChromiumCardHost implements SourceHost {
    */
   open(): Promise<void> {
     if (this.page) return Promise.resolve();
-    this.opening ??= this.load().finally(() => {
-      this.opening = null;
+    if (this.opening) return this.opening;
+    const opening = this.load().finally(() => {
+      if (this.opening === opening) this.opening = null;
     });
-    return this.opening;
+    this.opening = opening;
+    return opening;
   }
 
   /** Close the page; the card and the previous frame are forgotten. */
   close(): void {
     this.generation++;
     this.lastCard = null;
+    // A load that is still running belongs to the closed page: the next open starts its own.
+    this.opening = null;
     this.discardPage();
   }
 

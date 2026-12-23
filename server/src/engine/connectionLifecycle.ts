@@ -252,8 +252,27 @@ export class ConnectionLifecycle {
     this.lcd = lcd;
     // The check may take seconds; a stop must not wait for it.
     const responding = watch.obeyed === null ? true : await this.interruptible(watch.obeyed);
+    await this.catchUp(lcd, settings);
     this.setState(responding ? "connected" : "notResponding");
     this.deps.onConnected(lcd, { width: lcd.getWidth(), height: lcd.getHeight() });
+  }
+
+  /**
+   * Send the settings that changed during the init sequence: {@link reconfigure} and {@link setBrightness} had no
+   * connection to act on. Repeated until nothing changed while the commands went out.
+   * @param lcd the driver
+   * @param sent the settings the init sequence sent
+   */
+  private async catchUp(lcd: LcdCommRevA, sent: ReturnType<LifecycleDeps["settings"]>): Promise<void> {
+    for (
+      let latest = this.deps.settings();
+      latest.brightness !== sent.brightness || latest.orientation !== sent.orientation;
+      latest = this.deps.settings()
+    ) {
+      if (latest.brightness !== sent.brightness) await lcd.setBrightness(latest.brightness);
+      if (latest.orientation !== sent.orientation) await lcd.setOrientation(latest.orientation);
+      sent = latest;
+    }
   }
 
   /**

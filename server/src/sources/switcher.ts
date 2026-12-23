@@ -27,6 +27,8 @@ export interface SwitcherOptions {
   /** The display: connected, and busy with a transfer. */
   readonly display: { readonly state: DisplayState; readonly busy: boolean };
   readonly log: { info(message: string): void; warn(message: string): void };
+  /** Called after the rotation put another source on the display. */
+  readonly onSwitched: () => void;
 }
 
 /** A started switcher. */
@@ -74,9 +76,12 @@ export function startSwitcher(options: SwitcherOptions): RunningSwitcher {
         // With nothing shown, any mode counts as the current one that is not in the list.
         options.sources.current ?? "test",
       );
+      // Stopped while it waited: a source picked by hand must not be replaced.
+      if (stopped) return;
       if (next !== undefined) {
         await options.sources.show(next);
         options.log.info(`Switcher: showing ${next}.`);
+        options.onSwitched();
       }
     } catch (error) {
       options.log.warn(`Switcher: the next source could not be started (${errorMessage(error)}).`);
