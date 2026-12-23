@@ -107,17 +107,24 @@ function build(
   let state = first;
   let selected: FormMode | null = null;
   let form: FormView | null = null;
+  /** What the last save said; it stays until another source is chosen, however often the form is drawn again. */
   let notice: { readonly text: string; readonly failed: boolean } | null = null;
+  /** What the form was drawn from (see `formSource`); null draws it again in any case. */
+  let drawnFrom: string | null = null;
+  /** The number of the newest read of the state: an answer that was overtaken is dropped. */
+  let newestRead = 0;
 
   const ctx: Context = {
     api,
     state: () => state,
     notify: (text, failed) => {
       notice = { text, failed };
+      drawnFrom = null;
     },
     refresh: async () => {
+      const read = ++newestRead;
       const next = await load();
-      if (next === null) return;
+      if (next === null || read !== newestRead) return;
       state = next;
       update();
     },
@@ -125,10 +132,16 @@ function build(
 
   const save = async (patch: Record<string, unknown>): Promise<void> => {
     const answer = await api.saveSettings(patch);
+    let failure = "";
     if (!answer.ok) {
       const problem = problemText(answer.problem);
-      offline.textContent = t(problem.key, problem.params);
+      failure = t(problem.key, problem.params);
+      offline.textContent = failure;
+      // The controls go back to what is saved.
+      settings.show(state);
     }
+    // The banner is behind the open dialog, so the dialog says it too.
+    byId("settings-error").textContent = failure;
     offline.hidden = answer.ok;
     if (answer.ok) await ctx.refresh();
   };
@@ -178,17 +191,24 @@ function build(
     byId("refresh-value").textContent = info.value;
   };
 
+  /**
+   * The part of the state a form shows.
+   * @returns a text that differs when the form has to be drawn again
+   */
+  const formSource = (): string => JSON.stringify([state.settings, state.secrets, state.modes]);
+
   const drawForm = (): void => {
     formHost.replaceChildren();
+    drawnFrom = formSource();
     form = null;
     drawRefresh();
     if (selected === null) return;
     form = sourceForm(selected, ctx, notice);
-    notice = null;
     formHost.append(form.root);
   };
 
   sourceSelect.addEventListener("change", () => {
+    notice = null;
     selected = modes().find((mode) => mode === sourceSelect.value) ?? selected;
     drawForm();
   });
@@ -209,7 +229,7 @@ function build(
     showAppColors(state.settings);
     preview.show(state);
     settings.show(state);
-    if (form === null || !form.dirty()) {
+    if (form === null || (!form.dirty() && drawnFrom !== formSource())) {
       drawSource();
       drawForm();
     }
@@ -223,13 +243,25 @@ function build(
   update();
   preview.reload();
 
-  const events = openEvents("api/events");
-  events.addEventListener("state", () => void ctx.refresh());
-  events.addEventListener("display", () => void ctx.refresh());
-  events.addEventListener("frame", () => preview.reload());
-  events.addEventListener("open", () => void ctx.refresh());
-  events.addEventListener("error", () => {
-    offline.textContent = t("web.offline");
-    offline.hidden = false;
-  });
+  // Nobody sees the picture of a tab in the background: the newest one is loaded when the tab is shown again.
+  const showPicture = (): void => {
+    if (!document.hidden) preview.reload();
+  };
+  document.addEventListener("visibilitychange", showPicture);
+
+  const listen = (): void => {
+    const events = openEvents("api/events");
+    events.addEventListener("state", () => void ctx.refresh());
+    events.addEventListener("display", () => void ctx.refresh());
+    events.addEventListener("frame", showPicture);
+    events.addEventListener("open", () => void ctx.refresh());
+    events.addEventListener("error", () => {
+      offline.textContent = t("web.offline");
+      offline.hidden = false;
+      // The browser opens a lost connection again by itself, but not a stream that was answered with an HTTP error
+      // (a proxy while the container restarts).
+      if (events.readyState === EventSource.CLOSED) setTimeout(listen, 3000);
+    });
+  };
+  listen();
 }

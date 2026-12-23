@@ -6,11 +6,10 @@ import { checkLhm, type LhmTyped, parsePort } from "./check";
 /**
  * Check a form.
  * @param typed the fields that differ from a form with a usable host
- * @param stored whether the server holds a login
  * @returns the outcome
  */
-const check = (typed: Partial<LhmTyped>, stored = false) =>
-  checkLhm(DEFAULT_SETTINGS, { host: "localhost", port: "", user: "", password: "", ...typed }, stored);
+const check = (typed: Partial<LhmTyped>) =>
+  checkLhm(DEFAULT_SETTINGS, { host: "localhost", port: "", user: "", password: "", ...typed });
 
 describe("parsePort", () => {
   it("reads a port, an empty field as the default, and refuses the rest", () => {
@@ -74,9 +73,9 @@ describe("the form of LibreHardwareMonitor", () => {
     });
   });
 
-  it("keeps a stored login, but checks a new password", () => {
-    expect(check({ user: "me" }, true)).toMatchObject({ ok: true, secrets: [] });
-    expect(check({ user: "me", password: "a\nb" }, true)).toEqual({
+  it("keeps a stored login when both fields are empty, and checks a new password", () => {
+    expect(check({})).toMatchObject({ ok: true, secrets: [] });
+    expect(check({ user: "me", password: "a\nb" })).toEqual({
       ok: false,
       errors: { secret: "lhm.passwordMissing" },
     });

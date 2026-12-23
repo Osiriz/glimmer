@@ -39,13 +39,21 @@ function placeSearch(kit: FormKit): Control {
     maxLength: 80,
     placeholder: t("weather.placePlaceholder"),
     info: { label: "weather.placeInfoLabel", texts: ["weather.placeInfo1", "weather.placeInfo2"] },
-    onInput: () => result.setError(null),
+    onInput: () => {
+      result.setError(null);
+      kit.touched();
+    },
   });
+  let searching = false;
   const search = async (): Promise<void> => {
+    // Enter can arrive while a search is running.
+    if (searching) return;
     const text = query.input.value.trim();
     if (text.length < 2) return status.say(t("weather.queryTooShort"));
     status.say(t("weather.searching"));
+    searching = true;
     const answer = await kit.ctx.api.call("weather:search", [text]);
+    searching = false;
     if (!answer.ok) return status.say(failure(answer.problem));
     const places = WeatherPlacesSchema.safeParse(answer.value);
     if (!places.success) return status.say(t("web.error.refused"));
