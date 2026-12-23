@@ -38,7 +38,7 @@ const WEB_RENDERER_FILES = [
   "src/renderer/controls/badgeList.ts",
 ];
 
-// The Node version of the image (node:24-bookworm-slim), the same as NODE_TARGET of the Electron build.
+// The oldest Node the server supports (`engines` in package.json), the same as NODE_TARGET of the Electron build. The image has Node 26.
 const NODE_TARGET = "node24";
 // The Chromium of playwright-core 1.66.1 (161.0.8219.4).
 const CHROME_TARGET = "chrome161";
