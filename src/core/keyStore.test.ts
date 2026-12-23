@@ -12,6 +12,7 @@ function errno(code: string): NodeJS.ErrnoException {
 }
 
 function setup(options: { available?: boolean; decryptFails?: boolean; label?: MessageKey } = {}) {
+  const unreadable: string[] = [];
   const files = new Map<string, Buffer>();
   const writes: string[] = [];
   let reads = 0;
@@ -45,7 +46,9 @@ function setup(options: { available?: boolean; decryptFails?: boolean; label?: M
     },
   };
   return {
-    store: new KeyStore("key.bin", safe, fs, PATTERN, options.label),
+    store: new KeyStore("key.bin", safe, fs, PATTERN, options.label, (reason) => unreadable.push(reason)),
+    fs,
+    unreadable,
     files,
     writes,
     reads: () => reads,
@@ -395,5 +398,49 @@ describe("saves and clears in a row", () => {
     available = true;
     await expect(store.save(KEY)).resolves.toBeUndefined();
     expect(await store.load()).toBe(KEY);
+  });
+});
+
+describe("a stored secret that cannot be used", () => {
+  it("is told once, with the reason", async () => {
+    const broken = setup({ decryptFails: true });
+    broken.files.set("key.bin", Buffer.from("x"));
+    expect(await broken.store.load()).toBeNull();
+    expect(await broken.store.load()).toBeNull();
+    expect(broken.unreadable).toEqual(["decrypt"]);
+
+    const wrong = setup();
+    wrong.files.set("key.bin", Buffer.from("enc:nonsense"));
+    await wrong.store.load();
+    expect(wrong.unreadable).toEqual(["format"]);
+  });
+
+  it("is told again after it worked, and a missing file is normal", async () => {
+    const missing = setup();
+    await missing.store.load();
+    expect(missing.unreadable).toEqual([]);
+
+    const locked = setup();
+    locked.files.set("key.bin", Buffer.from("x"));
+    const read = locked.fs.readFile;
+    locked.fs.readFile = () => Promise.reject(errno("EBUSY"));
+    await locked.store.load();
+    locked.fs.readFile = () => Promise.reject(errno("EACCES"));
+    await locked.store.load();
+    expect(locked.unreadable).toEqual(["EBUSY", "EACCES"]);
+    locked.files.set("key.bin", Buffer.from(`enc:${KEY}`));
+    locked.fs.readFile = read;
+    expect(await locked.store.load()).toBe(KEY);
+  });
+
+  it("needs nobody who listens", async () => {
+    const { fs, files } = setup();
+    files.set("key.bin", Buffer.from("x"));
+    const safe = {
+      isAsyncEncryptionAvailable: () => Promise.resolve(true),
+      encryptStringAsync: (plain: string) => Promise.resolve(Buffer.from(plain)),
+      decryptStringAsync: () => Promise.reject(new Error("cannot decrypt")),
+    };
+    expect(await new KeyStore("key.bin", safe, fs, PATTERN).load()).toBeNull();
   });
 });

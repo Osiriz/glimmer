@@ -375,7 +375,7 @@ describe("weather channels", () => {
 
 describe("LogLevelSchema", () => {
   it("accepts exactly the logger levels", () => {
-    for (const level of ["debug", "info", "warn", "error"]) {
+    for (const level of ["debug", "info", "notice", "warn", "error"]) {
       expect(LogLevelSchema.safeParse(level).success).toBe(true);
     }
     expect(LogLevelSchema.safeParse("trace").success).toBe(false);

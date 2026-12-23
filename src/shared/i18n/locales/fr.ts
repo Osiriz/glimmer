@@ -11,6 +11,13 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "connection.connecting": "Connexion en cours…",
   "connection.connected": "{port} · Connecté",
   "connection.failed": "Échec de la connexion",
+  "connection.reconnecting": "Reconnexion en cours…",
+  "connection.failure.portUnavailable": "Port indisponible. Nouvelle tentative…",
+  "connection.failure.notResponding": "L'écran ne répond pas. Nouvelle tentative…",
+  "connection.failure.other": "Échec de la connexion. Nouvelle tentative…",
+  "connection.hint.portUnavailable":
+    "Fermez les autres programmes qui utilisent l'écran ou débranchez-le brièvement.",
+  "connection.hint.notResponding": "Débranchez brièvement l'écran.",
   "connection.connect": "Connecter",
   "connection.disconnect": "Déconnecter",
   "connection.live": "EN DIRECT",
@@ -81,6 +88,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "website.setup": "Configurer la page",
   "website.setupTitle": "Configurer la page",
   "website.onlyHttp": "Seules les adresses http:// et https:// sont prises en charge.",
+  "website.loadFailed":
+    "Impossible de charger la page. Vérifiez l'adresse et la connexion Internet. Nouvelle tentative automatique…",
+  "website.setupFailed": "Impossible d'ouvrir la page pour la configurer. Veuillez réessayer.",
   "website.enterFullUrl": "Veuillez saisir une adresse complète, p.\u00A0ex. https://example.com/",
   "common.keyDeleted": "La clé enregistrée a été supprimée.",
   "common.loginDeleted": "Les identifiants enregistrés ont été supprimés.",
@@ -99,6 +109,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "gallery.interval": "Changer d'image toutes les",
   "gallery.cover": "Remplir l'écran (rogner les bords qui dépassent)",
   "gallery.readFailed": "Impossible de lire le dossier. Veuillez en choisir un autre.",
+  "gallery.empty": "Ce dossier ne contient aucune image. Veuillez en choisir un autre.",
+  "gallery.noneReadable":
+    "Impossible de lire les images. Vérifiez que le dossier est toujours disponible. Nouvelle tentative automatique…",
   "gallery.unavailable":
     "Ce dossier n'est pas disponible. Veuillez le sélectionner à nouveau avec «\u00A0Choisir un dossier…\u00A0».",
   "page.configLabel": "Configuration de l'écran",
@@ -202,6 +215,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
     "Désactive l'accélération matérielle pour l'application\u00A0: environ 100\u00A0Mo de mémoire en moins. Lors de nos mesures, la charge du processeur n'a pas sensiblement changé, mais elle peut différer sur d'autres systèmes. Prend effet après un redémarrage.",
   "settings.restartHint": "Redémarrez l'application pour appliquer la modification.",
   "settings.restartNow": "Redémarrer maintenant",
+  "settings.saveFailed": "Impossible d'enregistrer la modification. Veuillez réessayer.",
+  "settings.sendFailed":
+    "Impossible d'envoyer la modification à l'écran. Veuillez réessayer une fois qu'il est connecté.",
   "settings.version": "Version {version}",
   "update.available": "Version {version} disponible",
   "update.automatic": "Rechercher automatiquement les mises à jour",
@@ -227,9 +243,17 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "secret.botToken": "jeton du bot",
   "secret.password": "mot de passe",
   "secret.login": "identifiants",
+  "error.startTitle": "Glimmer n'a pas pu démarrer",
+  "error.startText":
+    "Glimmer va se fermer. Les détails se trouvent dans le fichier journal de ce dossier\u00A0:\n{folder}",
   "error.invalidSecret": "Saisie non valide\u00A0: {label}.",
   "error.noEncryption":
     "Le chiffrement du système n'est pas disponible\u00A0; rien n'est enregistré ({label}).",
+  "error.secretNotSaved": "Échec de l'enregistrement ({code}).",
+  "error.secretNotDeleted": "Échec de la suppression ({code}).",
+  "error.addressFile":
+    "L'adresse associée aux identifiants enregistrés n'a pas pu être lue ou enregistrée ({code}).",
+  "error.cardPage": "La page de la carte n'a pas pu être ouverte ({code}).",
   "error.noApiKey": "Aucune clé API enregistrée.",
   "error.noKey": "Aucune clé enregistrée.",
   "error.noBotToken": "Aucun jeton de bot enregistré.",
@@ -249,6 +273,7 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "web.display.missing": "L’écran est introuvable. Vérifiez le câble et l’attribution du périphérique.",
   "web.display.locked": "Un autre programme utilise le port de l’écran.",
   "web.display.notASerialPort": "Le chemin configuré n’est pas un périphérique série.",
+  "web.display.noPermission": "Le conteneur n’a pas le droit d’ouvrir l’écran. Vérifiez DEVICE_GID.",
   "web.display.error": "La connexion à l’écran a échoué. Nouvelle tentative…",
   "web.display.stopped": "Arrêté",
   "web.preview": "Aperçu de l’écran",
@@ -257,6 +282,11 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "web.startFailed": "Enregistré, mais la source n’a pas pu démarrer : {reason}",
   "web.error.network": "Le serveur est injoignable.",
   "web.error.refused": "Le serveur a refusé la requête.",
+  "web.error.refusedOrigin":
+    "Le serveur a refusé la modification, car il ne connaît pas l’adresse de cette page. Derrière un proxy inverse, définissez PUBLIC_URL.",
+  "web.error.addressChanged": "L’adresse a été modifiée entre-temps. Saisissez à nouveau les données.",
+  "web.error.module": "Le serveur signale : {reason}",
+  "web.error.other": "Le serveur a répondu par une erreur. Le journal du conteneur en dit plus.",
   "web.error.invalid": "Certaines saisies ne sont pas valides.",
   "web.error.writeFailed": "Les réglages n’ont pas pu être enregistrés sur le serveur.",
   "web.error.sourcesNotRunning": "Les sources de contenu ne fonctionnent pas sur le serveur.",

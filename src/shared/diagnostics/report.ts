@@ -30,9 +30,63 @@ export interface ReportInput {
   /** The operating system, for example "win32 10.0.26300 x64". */
   readonly system: string;
   readonly context: ReportContext;
-  /** The log file as text, or null when it could not be read (or does not exist yet). */
+  /** The log file as text (the older one in front of it), or null when there is none. */
   readonly log: string | null;
+  /** The error code when the log file exists but could not be read, else null. */
+  readonly logError: string | null;
   readonly createdAt: Date;
+}
+
+/** A log line and how often it came. */
+interface CountedLine {
+  readonly line: string;
+  /** The line without its time: what makes two lines the same. */
+  readonly text: string;
+  count: number;
+  lastTime: string;
+}
+
+/** The longest group of lines that is recognised when it repeats (a retry that logs several lines). */
+const REPEAT_GROUP_MAX = 3;
+
+/**
+ * Take the last group of lines away when it only repeats the group before it, and count it there.
+ * @param lines the lines so far; changed in place
+ */
+function foldRepeat(lines: CountedLine[]): void {
+  for (let size = 1; size <= REPEAT_GROUP_MAX && 2 * size <= lines.length; size++) {
+    const group = lines.slice(-size);
+    const before = lines.slice(-2 * size, -size);
+    if (!group.every((entry, index) => entry.text === before[index]!.text)) continue;
+    for (const [index, entry] of group.entries()) {
+      before[index]!.count += entry.count;
+      before[index]!.lastTime = entry.lastTime;
+    }
+    lines.length -= size;
+    return;
+  }
+}
+
+/**
+ * Write repeated lines only once, with their number and the last time: a retry that goes on for hours would push its
+ * first cause out of the report. Lines are the same when only their time differs; a group of up to three lines that
+ * repeats counts as well.
+ * @param text the whole log
+ * @returns the log with every line of a repeat once
+ */
+export function collapseRepeats(text: string): string {
+  const lines: CountedLine[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    const [, time = "", rest = line] = /^\[([^\]]*)\] (.*)$/.exec(line) ?? [];
+    lines.push({ line, text: rest, count: 1, lastTime: time });
+    foldRepeat(lines);
+  }
+  return lines
+    .map(({ line, count, lastTime }) =>
+      count === 1 ? line : `${line} (${count} times${lastTime === "" ? "" : `, last ${lastTime}`})`,
+    )
+    .join("\n");
 }
 
 /**
@@ -55,7 +109,7 @@ export function tailLog(text: string, maxLines: number, maxChars: number): strin
  */
 export function buildReport(input: ReportInput): string {
   const { context } = input;
-  const tail = input.log === null ? "" : tailLog(input.log, REPORT_LOG_MAX_LINES, REPORT_LOG_MAX_CHARS);
+  const tail = tailLog(collapseRepeats(input.log ?? ""), REPORT_LOG_MAX_LINES, REPORT_LOG_MAX_CHARS);
   return [
     "Glimmer problem report",
     `Created: ${input.createdAt.toISOString()}`,
@@ -65,8 +119,10 @@ export function buildReport(input: ReportInput): string {
     `Active content: ${context.mode ?? "unknown"}`,
     `Display connected: ${context.connected ? "yes" : "no"}`,
     "",
-    `Log (last warnings and errors, at most ${REPORT_LOG_MAX_LINES} lines):`,
-    tail === "" ? "(none)" : tail,
+    `Log (at most ${REPORT_LOG_MAX_LINES} lines, repeated ones counted):`,
+    ...(input.logError === null ? [] : [`(could not be read: ${input.logError})`]),
+    ...(tail === "" && input.logError === null ? ["(none)"] : []),
+    ...(tail === "" ? [] : [tail]),
     "",
   ].join("\n");
 }

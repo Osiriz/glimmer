@@ -1,17 +1,20 @@
 // Level-based logger shared by the main process and the renderer.
 //
-// The main process persists only "warn" and "error" records to a log file
-// (PROD); "debug"/"info" are console-only. The renderer forwards its records
+// The main process persists "notice", "warn" and "error" records to a log file
+// (PROD); "debug"/"info" are console-only. "notice" is for the few lines a log
+// needs to be understood later and that are no problem themselves: the start of
+// the app with its version, the end of an outage, sleep and resume (D95). The renderer forwards its records
 // to the main process over IPC (it cannot write files), see preload.ts and
 // the "log:append" handler in main.ts.
 
-export type LogLevel = "debug" | "info" | "warn" | "error";
+export type LogLevel = "debug" | "info" | "notice" | "warn" | "error";
 
 const LEVEL_ORDER: Record<LogLevel, number> = {
   debug: 0,
   info: 1,
-  warn: 2,
-  error: 3,
+  notice: 2,
+  warn: 3,
+  error: 4,
 };
 
 export interface LogRecord {
@@ -24,7 +27,7 @@ export type LogSink = (record: LogRecord) => void;
 
 /**
  * Level-based logger with pluggable sinks and a configurable minimum level.
- * The main process persists warn/error records to a file; the renderer
+ * The main process persists notice/warn/error records to a file; the renderer
  * forwards its records over IPC.
  */
 export class Logger {
@@ -49,6 +52,10 @@ export class Logger {
 
   info(message: string): void {
     this.log("info", message);
+  }
+
+  notice(message: string): void {
+    this.log("notice", message);
   }
 
   warn(message: string): void {

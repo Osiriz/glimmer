@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { BodyTooLargeError, discardBody, readBodyBytes, readJsonBody } from "./http";
+import { z } from "zod";
+import {
+  BodyTooLargeError,
+  discardBody,
+  networkCause,
+  readBodyBytes,
+  readJsonBody,
+  shapeCause,
+} from "./http";
 import type { FetchResponse } from "./http";
 
 const enc = new TextEncoder();
@@ -140,5 +148,36 @@ describe("discardBody", () => {
       },
     };
     await expect(discardBody(locked)).resolves.toBeUndefined();
+  });
+});
+
+describe("networkCause", () => {
+  it.each([
+    [new Error("net::ERR_CERT_AUTHORITY_INVALID"), "ERR_CERT_AUTHORITY_INVALID"],
+    [new DOMException("timed out", "TimeoutError"), "TIMEOUT"],
+    [new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }), "ECONNREFUSED"],
+    [Object.assign(new Error("x"), { code: "ECONNRESET" }), "ECONNRESET"],
+    [new TypeError("invalid header value: secret"), "TypeError"],
+    [new Error("net::ERR_FAILED at http://host/?key=1"), "Error"],
+    [Object.assign(new Error("x"), { code: "a secret" }), "Error"],
+    [Object.assign(new Error("x"), { code: 7 }), "Error"],
+    [Object.assign(new Error("x"), { name: "http://host/" }), null],
+    ["http://host/", null],
+  ])("%#", (error, code) => {
+    expect(networkCause(error)).toBe(code);
+  });
+});
+
+describe("shapeCause", () => {
+  it("names the place in the schema, without positions or values", () => {
+    const schema = z.object({ players: z.array(z.object({ id: z.string() })) });
+    const result = schema.safeParse({ players: [{ id: 7 }] });
+    expect(shapeCause(result.error!)).toBe("at players.*.id (invalid_type)");
+    expect(shapeCause(schema.safeParse("secret").error!)).toBe("at top (invalid_type)");
+  });
+
+  it("copes with an error without an issue or a code", () => {
+    expect(shapeCause({ issues: [] })).toBeNull();
+    expect(shapeCause({ issues: [{ path: [0] }] })).toBe("at * (invalid)");
   });
 });

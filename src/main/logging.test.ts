@@ -6,7 +6,11 @@ const { electron, fsMock, logFile } = vi.hoisted(() => ({
     ipcMain: { on: vi.fn(), handle: vi.fn() },
   },
   fsMock: { mkdir: vi.fn(() => Promise.resolve()) },
-  logFile: { append: vi.fn((_line: string) => Promise.resolve()), file: "" },
+  logFile: {
+    append: vi.fn((_line: string) => Promise.resolve()),
+    flush: vi.fn(() => Promise.resolve()),
+    file: "",
+  },
 }));
 
 vi.mock("electron", () => electron);
@@ -17,6 +21,7 @@ vi.mock("./logFile", () => ({
       logFile.file = file;
     }
     append = logFile.append;
+    flush = logFile.flush;
   },
 }));
 
@@ -98,11 +103,29 @@ describe("the log file", () => {
     expect(logFile.file).toMatch(/\.log$/);
   });
 
-  it.each(["warn", "error"] as const)("keeps %s records with their level", async (level) => {
+  it.each(["notice", "warn", "error"] as const)("keeps %s records with their level", async (level) => {
     setup();
     logger.sinks[0]!(record(level));
     await vi.waitFor(() => expect(logFile.append).toHaveBeenCalledTimes(1));
     expect(logFile.append.mock.calls[0]![0]).toContain(`[${level.toUpperCase()}] hello`);
+  });
+
+  it("offers to wait until the records so far are written", async () => {
+    const flush = setupLogging(logger as unknown as Logger, () => authorized);
+    logger.sinks[0]!(record("error"));
+    await flush();
+    expect(logFile.append).toHaveBeenCalledTimes(1);
+    expect(logFile.flush.mock.invocationCallOrder[0]).toBeGreaterThan(
+      logFile.append.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("masks file paths, also in forwarded records", async () => {
+    setup();
+    logger.sinks[0]!(record("error", "EACCES: permission denied, open 'C:\\Users\\someone\\key.bin'"));
+    await vi.waitFor(() => expect(logFile.append).toHaveBeenCalledTimes(1));
+    expect(logFile.append.mock.calls[0]![0]).toContain("EACCES");
+    expect(logFile.append.mock.calls[0]![0]).not.toContain("someone");
   });
 
   it("keeps a message with line breaks on one line, so it cannot fake further records", async () => {
@@ -128,6 +151,13 @@ describe("the console", () => {
     setup();
     logger.sinks[0]!(record(level));
     expect(consoleSpies[level]).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a notice as information", () => {
+    electron.app.isPackaged = true;
+    setup();
+    logger.sinks[0]!(record("notice"));
+    expect(consoleSpies.info).toHaveBeenCalledTimes(1);
   });
 
   it("shows only warnings and errors in a packaged build", () => {

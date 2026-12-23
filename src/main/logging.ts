@@ -9,8 +9,9 @@ import * as path from "node:path";
 import { LOG_FILE_NAME } from "./appInfo";
 import { RotatingLogFile } from "./logFile";
 import type { IsMainRenderer } from "../core/ipcAuth";
+import { redactPaths } from "../core/security";
 import { parseIpcArgs, tryParseIpcArgs } from "../shared/ipc";
-import type { LogLevel, Logger } from "../shared/diagnostics/logger";
+import type { LogLevel, LogRecord, Logger } from "../shared/diagnostics/logger";
 
 /**
  * Write a log line to the console without throwing on a broken pipe.
@@ -21,7 +22,7 @@ function writeConsole(level: LogLevel, line: string): void {
   try {
     if (level === "error") console.error(line);
     else if (level === "warn") console.warn(line);
-    else if (level === "info") console.info(line);
+    else if (level === "info" || level === "notice") console.info(line);
     else console.debug(line);
   } catch {
     // stdout/stderr unavailable (closed pipe) — the log file still gets it.
@@ -29,14 +30,24 @@ function writeConsole(level: LogLevel, line: string): void {
 }
 
 /**
+ * Whether a record is kept in the log file (and shown on the console of a packaged build).
+ * @param record the record
+ * @returns true for notice, warn and error
+ */
+function isPersisted(record: LogRecord): boolean {
+  return record.level === "notice" || record.level === "warn" || record.level === "error";
+}
+
+/**
  * Configure the application logger:
- * - Log file: only "warn" and "error" records are persisted.
- * - Console: all levels during development, warn/error when packaged.
+ * - Log file: only "notice", "warn" and "error" records are persisted, with file paths masked.
+ * - Console: all levels during development, notice/warn/error when packaged.
  * - Accepts forwarded records from the renderer via the "log:append" channel.
  * @param logger the application logger to attach the sinks to
  * @param isMainRenderer the sender check of the main window
+ * @returns waits until every record so far is in the log file (before the app exits)
  */
-export function setupLogging(logger: Logger, isMainRenderer: IsMainRenderer): void {
+export function setupLogging(logger: Logger, isMainRenderer: IsMainRenderer): () => Promise<void> {
   const logDir = app.getPath("logs");
   const logFile = path.join(logDir, LOG_FILE_NAME);
 
@@ -69,18 +80,19 @@ export function setupLogging(logger: Logger, isMainRenderer: IsMainRenderer): vo
   const logFileWriter = new RotatingLogFile(logFile, fs);
 
   logger.addSink((record) => {
-    // A single log file holding only errors and warnings.
-    if (record.level === "warn" || record.level === "error") {
+    // A single log file holding only notices, warnings and errors.
+    if (isPersisted(record)) {
       // One record, one line: a line break in a message (a stack, a forwarded renderer text) must not start
       // what looks like a record of its own in the file the report hands on.
-      const message = record.message.replace(/\r\n|\r|\n/g, "\\n");
+      // Paths are masked here once for all records: they hold the user name, and the report is made to be shared.
+      const message = redactPaths(record.message).replace(/\r\n|\r|\n/g, "\\n");
       const line = `[${record.timestamp}] [${record.level.toUpperCase()}] ${message}\n`;
       // Never let a failed log write break the app (append never rejects).
       void logDirReady.then(() => logFileWriter.append(line));
     }
 
-    // Console output: everything in dev, warn/error only in packaged builds.
-    if (!consoleBroken && (!app.isPackaged || record.level === "warn" || record.level === "error")) {
+    // Console output: everything in dev, only what is persisted in packaged builds.
+    if (!consoleBroken && (!app.isPackaged || isPersisted(record))) {
       const line = `[${record.timestamp}] [${record.level.toUpperCase()}] ${record.message}`;
       writeConsole(record.level, line);
     }
@@ -105,4 +117,6 @@ export function setupLogging(logger: Logger, isMainRenderer: IsMainRenderer): vo
     parseIpcArgs("app:getVersion", args);
     return app.getVersion();
   });
+
+  return () => logDirReady.then(() => logFileWriter.flush());
 }

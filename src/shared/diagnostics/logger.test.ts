@@ -34,10 +34,11 @@ describe("Logger", () => {
 
     logger.debug("d");
     logger.info("i");
+    logger.notice("n");
     logger.warn("w");
     logger.error("e");
 
-    expect(records.map((r) => r.level)).toEqual(["debug", "info", "warn", "error"]);
+    expect(records.map((r) => r.level)).toEqual(["debug", "info", "notice", "warn", "error"]);
   });
 
   it("filters records below the minimum level", () => {
@@ -48,6 +49,7 @@ describe("Logger", () => {
 
     logger.debug("d");
     logger.info("i");
+    logger.notice("n");
     logger.warn("w");
     logger.error("e");
 
