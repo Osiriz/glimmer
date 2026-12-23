@@ -18,15 +18,29 @@ export const TURING_VID = 0x1a86;
 export const TURING_PID = 0x5722;
 export const TURING_SERIAL_V2 = "USB35INCHIPSV2";
 
+/** What a port says about itself (`SerialPortInfo` of Web Serial): a port that is no USB device has no USB IDs. */
 export interface PortInfoLike {
-  usbVendorId: number;
-  usbProductId: number;
+  usbVendorId?: number;
+  usbProductId?: number;
+  bluetoothServiceClassId?: string | number;
   /** USB serial number string (Chrome 121+); undefined when unavailable. */
   serialNumber?: string;
 }
 
 export interface PortLike {
   getInfo(): PortInfoLike;
+}
+
+/**
+ * The USB IDs of a port as text.
+ * @param info what the port says about itself
+ * @param prefix what stands before each number
+ * @returns vendor and product ID, four hexadecimal digits each (0000 for a missing one)
+ */
+function usbIds(info: PortInfoLike, prefix = ""): string {
+  return [info.usbVendorId, info.usbProductId]
+    .map((id) => `${prefix}${(id ?? 0).toString(16).padStart(4, "0")}`)
+    .join(":");
 }
 
 /**
@@ -39,7 +53,7 @@ export interface PortLike {
 export function portKey(p: PortLike): string {
   const info = p.getInfo();
   if (info.serialNumber) return `serial:${info.serialNumber}`;
-  return `usb:${info.usbVendorId.toString(16).padStart(4, "0")}:${info.usbProductId.toString(16).padStart(4, "0")}`;
+  return `usb:${usbIds(info)}`;
 }
 
 /** True when the port looks like a Turing Smart Screen rev A.
@@ -59,12 +73,12 @@ export function describePort(p: PortLike): string {
   if (simulated) return describeSimulatedDisplay(simulated);
   const info = p.getInfo();
   if (info.serialNumber) {
-    return `${info.serialNumber} (USB 0x${info.usbVendorId.toString(16).padStart(4, "0")}:0x${info.usbProductId.toString(16).padStart(4, "0")})`;
+    return `${info.serialNumber} (USB ${usbIds(info, "0x")})`;
   }
   if (info.usbVendorId) {
-    return `USB 0x${info.usbVendorId.toString(16).padStart(4, "0")}:0x${info.usbProductId.toString(16).padStart(4, "0")}`;
+    return `USB ${usbIds(info, "0x")}`;
   }
   // Bluetooth / other
-  const bi = info as unknown as { bluetoothServiceClassId?: string };
-  return bi.bluetoothServiceClassId ? `Bluetooth ${bi.bluetoothServiceClassId.slice(0, 8)}…` : "Unknown";
+  const service = info.bluetoothServiceClassId;
+  return service ? `Bluetooth ${String(service).slice(0, 8)}…` : "Unknown";
 }

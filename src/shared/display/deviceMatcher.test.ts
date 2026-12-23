@@ -45,6 +45,10 @@ describe("deviceMatcher", () => {
     );
   });
 
+  it("portKey works for a port without USB IDs", () => {
+    expect(portKey(port({}))).toBe("usb:0000:0000");
+  });
+
   it("describePort mentions serial and VID/PID", () => {
     const desc = describePort(port({ ...turingVidPid(), serialNumber: TURING_SERIAL_V2 }));
     expect(desc).toContain(TURING_SERIAL_V2);
