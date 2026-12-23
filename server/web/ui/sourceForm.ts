@@ -6,6 +6,7 @@
 import type { MessageKey } from "../../../src/shared/i18n/messages";
 import { t } from "../../../src/shared/i18n/translate";
 import { screenModeTitle } from "../../../src/shared/settings";
+import { sendForm } from "../formCheck";
 import type { FormMode } from "../formModes";
 import { problemText, savedText } from "../view";
 import type { Context } from "./context";
@@ -48,14 +49,7 @@ export function sourceForm(
     const result = check();
     kit.showErrors(result.ok ? {} : result.errors);
     if (!result.ok) return say("web.error.invalid");
-    for (const call of result.secrets) {
-      const answer = await ctx.api.call(call.channel, call.args);
-      if (!answer.ok) {
-        const problem = problemText(answer.problem);
-        return say(problem.key, problem.params);
-      }
-    }
-    const answer = await ctx.api.saveSettings({ ...result.patch, screenMode: mode });
+    const answer = await sendForm(ctx.api, result, mode);
     if (!answer.ok) {
       const problem = problemText(answer.problem);
       return say(problem.key, problem.params);

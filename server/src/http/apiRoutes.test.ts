@@ -48,6 +48,16 @@ describe("the routes of the page", () => {
     expect(controller.applyChange).not.toHaveBeenCalled();
   });
 
+  it("refuses a new address while nothing can delete its secret, and saves other settings", async () => {
+    const { routes, store } = setup({ sourcesReady: () => false });
+    expect(await routes.updateSettings({ piholeUrl: "http://evil.example" })).toEqual({
+      status: 503,
+      body: { ok: false, error: "sourcesNotRunning" },
+    });
+    expect(store.update).not.toHaveBeenCalled();
+    expect((await routes.updateSettings({ brightness: 20 })).status).toBe(200);
+  });
+
   it("answers the state", async () => {
     const { routes } = setup();
     expect(await routes.state()).toEqual({ version: "1" });

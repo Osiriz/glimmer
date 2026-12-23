@@ -6,6 +6,7 @@
 import type { MessageKey } from "../../src/shared/i18n/messages";
 import type { IpcChannel } from "../../src/shared/ipc";
 import type { AppSettings } from "../../src/shared/settings";
+import type { Api, Result, SaveOutcome } from "./api";
 
 /** A call of a secret channel that saves what was typed. */
 export interface SecretCall {
@@ -86,4 +87,28 @@ export function checkSecret(typed: string, stored: boolean, rule: SecretRule): M
  */
 export function saveSecret(channel: IpcChannel, typed: string): SecretCall[] {
   return typed === "" ? [] : [{ channel, args: [typed] }];
+}
+
+/**
+ * Send a checked form. The address goes before the secret: a stored secret starts its source at once, and it must not
+ * go to the address from before (which would also delete it again when the address changes, see `secretBinding.ts`).
+ * @param api the calls
+ * @param form the checked form
+ * @param mode the source to put on the display
+ * @returns what the last save did, or the first problem
+ */
+export async function sendForm(
+  api: Pick<Api, "call" | "saveSettings">,
+  form: Extract<FormCheck, { readonly ok: true }>,
+  mode: string,
+): Promise<Result<SaveOutcome>> {
+  if (form.secrets.length > 0) {
+    const saved = await api.saveSettings(form.patch);
+    if (!saved.ok) return saved;
+  }
+  for (const { channel, args } of form.secrets) {
+    const stored = await api.call(channel, args);
+    if (!stored.ok) return stored;
+  }
+  return api.saveSettings({ ...form.patch, screenMode: mode });
 }

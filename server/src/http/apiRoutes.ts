@@ -10,7 +10,7 @@ import type { SettingsStore } from "../store/settingsStore";
 import { callChannel } from "./apiRegistrar";
 import type { ApiResult } from "./apiRegistrar";
 import type { PageEvent } from "./eventHub";
-import { secretsToClear } from "./secretBinding";
+import { namesBoundAddress, secretsToClear } from "./secretBinding";
 
 /** What the routes need. */
 export interface ApiRoutesDeps {
@@ -47,7 +47,10 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
   return {
     state: deps.state,
     updateSettings: async (patch) => {
-      if (deps.stopping()) return { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
+      // Without the sources nothing can delete the secret of an address that changes: refuse before it is saved.
+      if (deps.stopping() || (!deps.sourcesReady() && namesBoundAddress(patch))) {
+        return { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
+      }
       const result = await deps.store.update(patch);
       if (!result.ok) {
         return result.reason === "invalid"

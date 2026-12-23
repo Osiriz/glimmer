@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
-import { checkSecret, formCheck, pick, saveSecret } from "./formCheck";
+import type { Api } from "./api";
+import { checkSecret, formCheck, pick, saveSecret, sendForm } from "./formCheck";
 
 describe("formCheck", () => {
   it("answers with the patch and the secrets when no field is wrong", () => {
@@ -41,5 +42,61 @@ describe("secrets", () => {
 
   it("stores nothing when the field stayed empty", () => {
     expect(saveSecret("steam:saveSecret", "")).toEqual([]);
+  });
+});
+
+describe("sendForm", () => {
+  const saved = { ok: true, value: { changed: [], shown: "pihole", startError: null } } as const;
+  const failed = { ok: false, problem: { kind: "network" } } as const;
+  const form = {
+    ok: true,
+    patch: { piholeUrl: "http://new.example" },
+    secrets: saveSecret("pihole:saveSecret", "typed"),
+  } as const;
+
+  /**
+   * Calls that succeed and write down their order.
+   * @returns the calls and the order
+   */
+  function setup() {
+    const order: unknown[] = [];
+    const api = {
+      saveSettings: vi.fn<Api["saveSettings"]>(async (patch) => {
+        order.push(patch);
+        return saved;
+      }),
+      call: vi.fn<Api["call"]>(async (channel) => {
+        order.push(channel);
+        return { ok: true, value: null };
+      }),
+    };
+    return { api, order };
+  }
+
+  it("saves the address before the secret, and shows the source last", async () => {
+    const { api, order } = setup();
+    expect(await sendForm(api, form, "pihole")).toEqual(saved);
+    expect(order).toEqual([form.patch, "pihole:saveSecret", { ...form.patch, screenMode: "pihole" }]);
+    expect(api.call).toHaveBeenCalledWith("pihole:saveSecret", ["typed"]);
+  });
+
+  it("saves once without a secret", async () => {
+    const { api, order } = setup();
+    await sendForm(api, { ...form, secrets: [] }, "pihole");
+    expect(order).toEqual([{ ...form.patch, screenMode: "pihole" }]);
+  });
+
+  it("does not send the secret when the address could not be saved", async () => {
+    const { api } = setup();
+    api.saveSettings.mockResolvedValueOnce(failed);
+    expect(await sendForm(api, form, "pihole")).toEqual(failed);
+    expect(api.call).not.toHaveBeenCalled();
+  });
+
+  it("does not show the source when the secret could not be stored", async () => {
+    const { api } = setup();
+    api.call.mockResolvedValueOnce(failed);
+    expect(await sendForm(api, form, "pihole")).toEqual(failed);
+    expect(api.saveSettings).toHaveBeenCalledTimes(1);
   });
 });
