@@ -1,5 +1,8 @@
 # Glimmer
 
+[![Glimmer (Windows)](https://github.com/Osiriz/glimmer/actions/workflows/glimmer.yml/badge.svg?branch=main)](https://github.com/Osiriz/glimmer/actions/workflows/glimmer.yml?query=branch%3Amain)
+[![Glimmer server (Linux, Docker)](https://github.com/Osiriz/glimmer/actions/workflows/glimmer-server.yml/badge.svg?branch=main)](https://github.com/Osiriz/glimmer/actions/workflows/glimmer-server.yml?query=branch%3Amain)
+
 Glimmer turns a **Turing Smart Screen 3.5" (Revision A)** into a small second display that keeps itself up to date: clock, weather, PC sensors, your Steam profile, your home server and more. It runs as a **Windows app** in the tray or as a **Docker container** on a home server.
 
 ![The display on a PC case, showing the PC sensors card with CPU, GPU and RAM](docs/images/display-photo.jpg)
