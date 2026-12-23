@@ -20,8 +20,6 @@
     "!server/web/sources/*/form.ts"
   ],
   "coverageAnalysis": "all",
-  "incremental": true,
-  "incrementalFile": "reports/stryker-server-incremental.json",
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {
     "fileName": "reports/mutation-server.html"

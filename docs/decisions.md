@@ -104,6 +104,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D95. The log explains a problem on its own (2026-12-23)](#d95-the-log-explains-a-problem-on-its-own-2026-12-23)
 - [D96. When a frame goes to the display (2026-12-23)](#d96-when-a-frame-goes-to-the-display-2026-12-23)
 - [D97. A minute of white and black against image retention (2026-12-23)](#d97-a-minute-of-white-and-black-against-image-retention-2026-12-23)
+- [D98. Mutation tests in parts, and only for what changed (2026-12-23)](#d98-mutation-tests-in-parts-and-only-for-what-changed-2026-12-23)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -624,7 +625,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - **No TypeScript checker, and the tsconfig step is switched off:** the project uses TypeScript 7 (native compiler), which has no `parseConfigFileTextToJson` any more; Stryker's sandbox step that rewrites tsconfig paths calls it and crashes. `tsconfigFile` therefore names a file that does not exist, which skips the step (the project has no tsconfig `extends` or `references` that leave the sandbox, so nothing is lost). The effect of no checker: mutants that do not compile are not discarded in advance, they just fail the test run and count as killed (esbuild in Vitest does not typecheck, so most of them simply run). Revisit when Stryker supports TypeScript 7.
 - **`coverageAnalysis: "all"`, not `perTest`, and `related: false`:** with `perTest`, a mutant in code that runs when a file is loaded (Zod schemas, constants, default objects: about 675 of the 2,376 survivors of the first run) was run only against the few tests that happened to import the module again during a test, so the tests of that file never saw it, and it survived whatever the tests said (`settings.ts` at 46 %, with tests that told every one of them apart). With `all`, every mutant runs against all tests and stops at the first failure; `settings.ts` went to 97 % with the same tests. `ignoreStatic` needs `perTest`, so it is off. `related: false` makes the first test run take every test file; `related` found no tests for single files ("Vitest failed to find test files related to mutated files").
 - **Cost of `all`, measured on 2026-12-12:** a mutant that survives runs the whole suite (about 85 s in one worker), a killed one only up to its first failing test. A first full run with `all` was stopped after 47 minutes at 89 % (about 1,700 survivors, 168 timeouts); the rest would have taken hours, because it was the survivors. So the run time falls with every real survivor that is killed by a test. Work file by file (`npx stryker run --mutate src/shared/lhm.ts`, 2 to 3 minutes each) and run the whole project once the survivors are down. Per file so far: `settings.ts` 46 % to 97 %, `lhm.ts` 85 % to 97 %. After about 4,000 new tests (written from the survivor list of the first run) the whole project reached **96.65 %** on 2026-12-12 (13,665 killed, 178 timeouts, 479 survivors); three group runs (services 7,701 mutants, shared and main 2,722, renderer) took 6 to 25 minutes each. The 84.25 % of the very first run is void: it counted the static mutants wrongly. Most of the remaining survivors are equivalent mutants or UI wording, which the tests must not assert (AGENTS.md); a few files are still below 90 % (`bgra.ts`, `gallery.ts`, `hwTestPatterns.ts`, `connection.ts`).
-- **Incremental:** `reports/stryker-incremental.json` keeps the results of the last run, so a second run only tests the mutants whose code or tests changed. `reports/` and `.stryker-tmp/` are ignored by git and Prettier.
+- **Incremental (replaced by D98):** `reports/stryker-incremental.json` keeps the results of the last run, so a second run only tests the mutants whose code or tests changed. `reports/` and `.stryker-tmp/` are ignored by git and Prettier.
 
 ## D49. The display size is a value, read through `initSize()`, not a constant (2026-12-12)
 
@@ -1257,3 +1258,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not proven:** that alternating is better than a plain white, a plain black or a switched-off panel, and that one minute is enough. The texts therefore say "may".
 - **Full contrast on purpose:** the dark mode does not apply to these frames. The brightness stays as it is set.
 - **App only:** the Docker variant does not have it.
+
+## D98. Mutation tests in parts, and only for what changed (2026-12-23)
+
+- **Why:** Stryker writes its result only at the very end. A full run of the app was interrupted after 65 minutes at 83 % and left nothing, and nobody could tell meanwhile whether it was still working.
+- **Decision:** `npm run test:mutation` starts [scripts/mutation.mjs](../scripts/mutation.mjs) instead of Stryker. It tests only the files changed since the branch left `main`; the whole project needs `--all` and belongs to a release (`npm run test:release`). The work is cut into parts whose results are kept one by one, an interrupted run goes on, and a line every minute says where it stands.
+- **No incremental mode any more** (D48): it kept old results for surviving static mutants when only tests were added, so its score was not reliable without `--force`. Every part is a full test of its files; the time is saved by testing fewer files.
+- **A finished part counts only for the same state** of code, tests and configuration (a hash of the files), because every mutant runs against all tests.
+- **Compared with the last full run on the same computer** (`reports/` is not in git): the summary lists the new survivors first. A mutant is recognised by its code and not by its line number.
+- **Rejected:** a mutation run in CI (hours of computing time for every pull request) and a lower number of mutants by leaving out kinds of them (it would hide real gaps).

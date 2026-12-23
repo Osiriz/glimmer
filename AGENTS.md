@@ -109,8 +109,8 @@ Run everything from the root of the repository.
 | Format                       | `npm run format` / `npm run format:check` (Prettier)                                                     |
 | All checks                   | `npm run check` (app) / `npm run check:all` (app and `server/`)                                          |
 | Tests                        | `npm test` / `npm run test:watch` / `npm run test:coverage`                                              |
-| Mutation tests               | `npm run test:mutation` (StrykerJS, slow, report in `reports/mutation.html`)                             |
-| Mutation tests, server       | `npm run test:mutation:server` (from this directory; report in `reports/mutation-server.html`)           |
+| Mutation tests               | `npm run test:mutation` (StrykerJS, the changed files only; `-- --all` for a release, takes long)        |
+| Mutation tests, server       | `npm run test:mutation:server` (from this directory, same options)                                       |
 | Release test run             | `npm run test:release` (`test:coverage`, both mutation runs; at a release, before `npm run dist`)        |
 | Windows packages             | `npm run dist` / `npm run dist:portable` (output in `release/`)                                          |
 | App icon (PNG + ICO)         | `npm run build:icons` (renders `assets/app-icon.svg`; run after changing the SVG)                        |
@@ -136,7 +136,7 @@ CI runs the same scripts, plus `npm run build` and `npm audit` (`--omit=dev --au
 - **Never assert UI wording** (labels, status text, messages). Assert stable codes (`kind`, `reason`, `badgeState`),
   data (numbers via `digitGroups`), structure, or that something throws (`toThrow()`). Helpers: [src/testUtils.ts](src/testUtils.ts).
 - Mock by injecting dependencies (`fetchFn`, `fs`, `safeStorage`, clock); use `vi.hoisted` + `vi.mock` for renderer modules.
-- E2E exists only as manual CDP scripts (`scripts/cdp-*.mjs`, need a running app). Mutation testing: StrykerJS, run at a release (`npm run test:release`, before `npm run dist`) or by hand on one file, not part of CI and not part of the checks after every change (see [docs/testing.md](docs/testing.md), "Mutation testing").
+- E2E exists only as manual CDP scripts (`scripts/cdp-*.mjs`, need a running app). Mutation testing: StrykerJS, run at a release (`npm run test:release`, before `npm run dist`) or by hand on the changed files (`npm run test:mutation`), never on the whole project in between, not part of CI and not part of the checks after every change (see [docs/testing.md](docs/testing.md), "Mutation testing").
 
 See [docs/testing.md](docs/testing.md).
 
