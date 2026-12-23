@@ -21,9 +21,16 @@ version is the one in `package.json`. An entry is written together with the chan
 - Configuration page: a tab in the background no longer loads the preview.
 - Docker variant: an unchanged webpage on the display costs less CPU time.
 - Configuration page: a new user name for LibreHardwareMonitor needs the password as well. Before, it was dropped without a word.
+- The portable exe starts in about 2 instead of 5 seconds (the first start takes longer). The download is about 48 MB larger.
+- A card appears on the display as soon as it is ready, about one second earlier. While a source is still waiting for its first data, the display keeps the old picture for up to 5 seconds instead of showing an empty card.
+- Image gallery: large photos need far less memory and computing time.
 
 ### Fixed
 
+- RSS: the pages turn again while the colour cycle runs, and the colour cycle no longer saves the settings all the time.
+- The clock no longer skips a second now and then.
+- The display no longer gets its first picture twice when the app starts.
+- Image gallery: no black picture before the first image, and turning the display or a new connection keeps the shown image.
 - The log of a long connection problem no longer grows with every attempt.
 - A stored key that cannot be read, a failed request on the server and many other failures were not logged at all.
 - A page or card that crashes repeatedly is loaded again instead of staying frozen, and a single failed frame no longer stops the display.
