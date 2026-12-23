@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   checkbox: Object.assign(new EventTarget(), { checked: false }),
   restartRow: { hidden: true },
   restartBtn: new EventTarget(),
+  settingsStatus: { textContent: "" },
   appInfo: {
     getRendering: vi.fn(),
     setSoftwareRendering: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("../elements", () => ({
   softwareRenderingCheckbox: h.checkbox,
   softwareRenderingRestartRow: h.restartRow,
   softwareRenderingRestartBtn: h.restartBtn,
+  settingsStatus: h.settingsStatus,
 }));
 
 import { wireRenderingMode } from "./renderingMode";
@@ -68,6 +70,11 @@ describe("renderingMode", () => {
     expect(h.logger.error).toHaveBeenCalledWith(expect.stringMatching(/\S/));
     expect(h.checkbox.checked).toBe(false);
     expect(h.restartRow.hidden).toBe(true);
+    expect(h.settingsStatus.textContent).not.toBe("");
+    h.appInfo.setSoftwareRendering.mockResolvedValue(undefined);
+    h.checkbox.dispatchEvent(new Event("change"));
+    await settle();
+    expect(h.settingsStatus.textContent).toBe("");
   });
 
   it("leaves the box alone and logs when the answer is not valid", async () => {

@@ -10,6 +10,7 @@ import {
   showGalleryError,
   showGalleryFolder,
 } from "../gallery";
+import { ipcErrorMessage } from "../ipcErrors";
 import { renderDiff, resetPixelDiff } from "../scene";
 import { saveSettings, showRefreshRate } from "../settings";
 import { state } from "../state";
@@ -23,7 +24,7 @@ export function wireGalleryControls(): void {
       const result = GalleryFolderSchema.parse(raw);
       state.galleryFiles = result.files;
       resetGalleryPlayback();
-      showGalleryFolder(result.folder);
+      showGalleryFolder(result.folder, result.files);
       saveSettings();
       logger.info(`Folder selected (${result.files.length} images).`);
       if (state.screenMode === "gallery") {
@@ -33,7 +34,7 @@ export function wireGalleryControls(): void {
       }
     } catch (error) {
       showGalleryError(t("gallery.readFailed"));
-      logger.error(`Folder could not be read: ${error}`);
+      logger.error(`Folder could not be read: ${ipcErrorMessage(error)}`);
     }
   });
 

@@ -13,9 +13,10 @@ const { capture, previewContext, urlInput } = vi.hoisted(() => ({
 
 vi.mock("./elements", () => ({
   canvas: { style: { display: "block" }, getContext: () => previewContext },
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
   previewTitle: { textContent: "" },
   previewUrlLabel: { textContent: "" },
+  websiteStatus: { textContent: "" },
   websiteCapture: { load: vi.fn(), clear: vi.fn(), setup: vi.fn() },
   websiteLoadBtn: { disabled: false },
   websiteSetupBtn: { disabled: false },
@@ -38,12 +39,15 @@ import {
   websiteCapture,
   websiteLoadBtn,
   websiteSetupBtn,
+  websiteStatus,
 } from "./elements";
 import { prepareWebsiteScene, renderDiff, resetPixelDiff } from "./scene";
 import { saveSettings } from "./settings";
 import { Orientation } from "../shared/display/lcdRevA";
+import { WEBSITE_RETRY_BASE_MS } from "../shared/content/websiteRetry";
 import { state } from "./state";
 import {
+  cancelWebsiteRetry,
   captureWebsiteFrame,
   holdDeviceFrames,
   loadWebsite,
@@ -137,6 +141,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cancelWebsiteRetry();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -451,6 +456,7 @@ describe("loadWebsiteUrl", () => {
     expect(state.websiteLoaded).toBe(false);
     expect(websiteCapture.clear).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(websiteStatus.textContent).not.toBe("");
     expect(websiteLoadBtn.disabled).toBe(false);
   });
 
@@ -658,11 +664,91 @@ describe("loadWebsiteUrl details", () => {
   });
 
   it("includes the reason in the log of a page that fails to load", async () => {
-    vi.mocked(websiteCapture.load).mockRejectedValueOnce(new Error("offline"));
-    const loading = loadWebsiteUrl(url);
+    vi.mocked(websiteCapture.load).mockRejectedValueOnce(new Error("no network"));
+    const loading = loadWebsiteUrl(new URL("https://example.net/"));
     await vi.advanceTimersByTimeAsync(2000);
     await loading;
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("offline"));
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("no network"));
+  });
+});
+
+describe("a page that cannot be loaded", () => {
+  const load = vi.mocked(websiteCapture.load);
+
+  /** Submit the form with an address that fails, and wait for the failure. */
+  async function failingLoad(): Promise<void> {
+    urlInput.value = "https://example.com/";
+    load.mockRejectedValue(new Error("offline"));
+    await loadWebsite({ preventDefault: vi.fn() } as unknown as SubmitEvent);
+  }
+
+  afterEach(() => {
+    load.mockReset();
+  });
+
+  it("is tried again with a growing wait, logged once, and once more when it loads", async () => {
+    await failingLoad();
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS - 1);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS * 2 - 1);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.notice).not.toHaveBeenCalled();
+    load.mockResolvedValue("");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(state.websiteLoaded).toBe(true);
+    expect(websiteStatus.textContent).toBe("");
+    expect(logger.notice).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it("is left alone after a switch to another mode", async () => {
+    await failingLoad();
+    cancelWebsiteRetry();
+    expect(websiteStatus.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the user types another address", async () => {
+    await failingLoad();
+    urlInput.value = "https://example.o";
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS * 3);
+    expect(load).toHaveBeenCalledTimes(1);
+    urlInput.value = "https://example.com/";
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces the waiting try by a new load", async () => {
+    await failingLoad();
+    load.mockResolvedValue("");
+    void loadWebsiteUrl(new URL("https://example.org/"));
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS * 2);
+    expect(load.mock.calls.map(([address]) => address)).toEqual([
+      "https://example.com/",
+      "https://example.org/",
+    ]);
+  });
+
+  it("does not take the page away from a newer load that is still running", async () => {
+    const fail: Array<(error: Error) => void> = [];
+    load.mockImplementationOnce(() => new Promise((_resolve, reject) => fail.push(reject)));
+    const older = loadWebsiteUrl(new URL("https://example.com/"));
+    load.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(""), 1000)));
+    const newer = loadWebsiteUrl(new URL("https://example.com/"));
+    fail[0]!(new Error("aborted"));
+    await older;
+    expect(websiteCapture.clear).not.toHaveBeenCalled();
+    expect(websiteLoadBtn.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    await newer;
+    expect(state.websiteLoaded).toBe(true);
+    expect(websiteLoadBtn.disabled).toBe(false);
   });
 });
 

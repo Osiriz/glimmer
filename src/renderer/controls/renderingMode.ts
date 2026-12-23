@@ -13,6 +13,7 @@ import {
 } from "../elements";
 import { ipcErrorMessage } from "../ipcErrors";
 import { RenderingStatusSchema, restartNeeded } from "../../shared/app/rendering";
+import { showSettingsProblem } from "./settingsStatus";
 
 /** Show the saved choice in the box and the restart button when the running choice differs. */
 async function showStatus(): Promise<void> {
@@ -37,8 +38,10 @@ export function wireRenderingMode(): void {
     void (async () => {
       try {
         await appInfo.setSoftwareRendering(softwareRenderingCheckbox.checked);
+        showSettingsProblem(null);
       } catch (error) {
         logger.error(`The rendering choice could not be saved: ${ipcErrorMessage(error)}`);
+        showSettingsProblem("saveFailed");
       }
       // Whatever happened, the box shows what is really saved.
       await showStatus();

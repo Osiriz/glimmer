@@ -1244,6 +1244,11 @@ dialog::backdrop {
 }
 
 /* The app version, "Check now" and what the check found, in the footer of the settings dialog. */
+/* What went wrong with the last change, on a line of its own: the footer stays visible while the dialog scrolls. */
+.version-row .form-status {
+  flex-basis: 100%;
+  text-align: left;
+}
 .version-row {
   display: flex;
   flex-wrap: wrap;

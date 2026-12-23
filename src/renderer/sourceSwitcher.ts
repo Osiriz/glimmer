@@ -27,6 +27,7 @@ import {
   switcherIntervalMs,
 } from "../shared/content/sourceSwitcher";
 import type { ScreenModeSetting } from "../shared/settings";
+import { isViewMode } from "./screenModeView";
 import { state } from "./state";
 import { getAvailableModes } from "./trayModes";
 import { VIEW_SETTLE_MS } from "./website";
@@ -99,7 +100,13 @@ async function tick(mine: number): Promise<void> {
   if (target !== undefined && activate !== null) {
     try {
       await activate(target);
-      logger.info(`Content Source Switcher: switched to ${target}.`);
+      // A page or card that cannot be started reports that itself; the rotation goes on.
+      const started = !isViewMode(target) || state.websiteLoaded;
+      logger.info(
+        started
+          ? `Content Source Switcher: switched to ${target}.`
+          : `Content Source Switcher: ${target} could not be started.`,
+      );
       await waitUntilShown(mine);
     } catch (error) {
       logger.warn(`Content Source Switcher: switch failed: ${error}`);

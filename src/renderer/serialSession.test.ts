@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./elements", () => ({
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./scene", () => ({ transferFrame: vi.fn(), setDisplaySize: vi.fn() }));
 vi.mock("./settings", () => ({ updateMeta: vi.fn() }));
@@ -9,9 +9,10 @@ vi.mock("./settings", () => ({ updateMeta: vi.fn() }));
 import { TURING_3_5_SIZE } from "../shared/display/lcdRevA";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "../shared/display/simulatedDisplay";
 import { BAUDRATE } from "./constants";
+import { outage } from "./connectionOutage";
 import { logger } from "./elements";
 import { setDisplaySize, transferFrame } from "./scene";
-import { FatalSerialError } from "../shared/display/serialErrors";
+import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import {
   SERIAL_WRITE_TIMEOUT_MS,
   attachDisconnectListener,
@@ -126,6 +127,7 @@ async function settle(): Promise<void> {
 
 /** Forget the session of the previous test. */
 function resetSession(): void {
+  outage.clear();
   Object.assign(state, { lcd: null, serialPort: null, writerRef: null, readerRef: null, sendLoop: null });
 }
 
@@ -239,7 +241,9 @@ describe("openSession", () => {
 
   it("closes nothing when the port cannot be opened for another reason", async () => {
     const { port, mocks } = fakePort({ failOpens: 2 });
-    await expect(openSession(port, vi.fn())).rejects.toThrow("no hardware flow control");
+    const failure = await rejection(openSession(port, vi.fn()));
+    expect(failure).toBeInstanceOf(PortOpenError);
+    expect(String(failure)).toContain("no hardware flow control");
     // With and without flow control, but no third attempt after a close.
     expect(mocks.open).toHaveBeenCalledTimes(2);
     expect(mocks.close).not.toHaveBeenCalled();
@@ -397,7 +401,7 @@ describe("closeSession", () => {
       order.push("port");
       return Promise.resolve();
     });
-    await closeSession();
+    await closeSession(vi.fn());
     expect(order).toEqual(["reader", "writer", "port"]);
   });
 
@@ -410,7 +414,7 @@ describe("closeSession", () => {
       unplug();
       return Promise.resolve();
     });
-    await closeSession();
+    await closeSession(vi.fn());
     unplug();
     expect(onDisconnect).not.toHaveBeenCalled();
   });
@@ -422,14 +426,14 @@ describe("closeSession", () => {
     mocks.removeEventListener.mockImplementation(() => {
       throw new Error("detached");
     });
-    await closeSession();
+    await closeSession(vi.fn());
     expect(mocks.close).toHaveBeenCalledTimes(1);
   });
 
   it("works for a port without an attached listener", async () => {
     const { port, mocks } = fakePort();
     await openSession(port, vi.fn());
-    await closeSession();
+    await closeSession(vi.fn());
     expect(mocks.removeEventListener).not.toHaveBeenCalled();
   });
 
@@ -449,15 +453,6 @@ describe("closeSession", () => {
     ]);
     expect(state.serialPort).toBeNull();
     expect(state.lcd).toBeNull();
-  });
-
-  it("swallows close failures when nobody listens", async () => {
-    const { port, mocks } = fakePort();
-    await openSession(port, vi.fn());
-    vi.spyOn(state.readerRef!, "cancel").mockRejectedValue(new Error("reader"));
-    vi.spyOn(state.writerRef!, "close").mockRejectedValue(new Error("writer"));
-    mocks.close.mockRejectedValue(new Error("port"));
-    await expect(closeSession()).resolves.toBeUndefined();
   });
 });
 
@@ -511,11 +506,34 @@ describe("closing twice", () => {
     const { port, mocks } = fakePort();
     await openSession(port, vi.fn());
     attachDisconnectListener(port, vi.fn());
-    await closeSession();
+    await closeSession(vi.fn());
     expect(mocks.removeEventListener).toHaveBeenCalledTimes(1);
     state.serialPort = port;
-    await closeSession();
+    await closeSession(vi.fn());
     expect(mocks.removeEventListener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a send that fails for a moment", () => {
+  it("warns once for a series of retries", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.clearAllMocks();
+      resetSession();
+      vi.mocked(transferFrame)
+        .mockRejectedValueOnce(new Error("busy"))
+        .mockRejectedValueOnce(new Error("busy"))
+        .mockResolvedValue(undefined);
+      const onLoss = vi.fn();
+      await openSession(fakePort().port, onLoss);
+      state.sendLoop?.submit(new Uint8Array(4));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(transferFrame).toHaveBeenCalledTimes(3);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(onLoss).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

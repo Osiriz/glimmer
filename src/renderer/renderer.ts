@@ -34,6 +34,7 @@ import {
   systemBridge,
   telemetryLink,
 } from "./elements";
+import { maskedStack } from "./errorStack";
 import { startAnimation } from "./loop";
 import { beginHwTest, endHwTest, hwTestInfo, listHwTestSteps, runHwTestStep } from "./hwTest";
 import { drawClock, ensureScene, renderDiff, resetScene } from "./scene";
@@ -48,16 +49,15 @@ import { wireWindowAccent } from "./windowAccent";
 // Forward errors nobody handled to the logger (and thus to the main-process
 // log file); otherwise they only reach DevTools, which packaged users never see.
 window.addEventListener("unhandledrejection", (event) => {
-  const reason: unknown = event.reason;
-  logger.error(
-    `Unhandled promise rejection (renderer): ${redactPaths(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason))}`,
-  );
+  logger.error(`Unhandled promise rejection (renderer): ${maskedStack(event.reason)}`);
 });
 // Stacks and script URLs of a packaged build hold the install folder, which includes the Windows user name: the
 // log keeps only the script's file name.
 window.addEventListener("error", (event) => {
+  const error: unknown = event.error;
+  const place = `${event.filename.split("/").pop()}:${event.lineno}:${event.colno}`;
   logger.error(
-    `Unhandled error (renderer): ${redactPaths(event.message)} @ ${event.filename.split("/").pop()}:${event.lineno}`,
+    `Unhandled error (renderer): ${error instanceof Error ? maskedStack(error) : redactPaths(event.message)} @ ${place}`,
   );
 });
 

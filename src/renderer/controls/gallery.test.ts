@@ -19,7 +19,7 @@ const { controls, galleryBridge } = vi.hoisted(() => {
 vi.mock("../elements", () => ({
   ...controls,
   gallery: galleryBridge,
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../gallery", () => ({
   drawGalleryImage: vi.fn(),
@@ -69,7 +69,7 @@ describe("choosing a folder", () => {
     await pick();
     expect(state.galleryFiles).toEqual(["C:\\pics\\a.png"]);
     expect(resetGalleryPlayback).toHaveBeenCalledTimes(1);
-    expect(showGalleryFolder).toHaveBeenCalledWith("C:\\pics");
+    expect(showGalleryFolder).toHaveBeenCalledWith("C:\\pics", ["C:\\pics\\a.png"]);
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(prepareGallery).not.toHaveBeenCalled();
     expect(logger.info).toHaveBeenCalledWith(expect.stringMatching(/\S/));

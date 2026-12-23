@@ -14,6 +14,7 @@ vi.mock("../elements", () => ({
   brightnessRange: new FakeControlClass(),
   brightnessReadout: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
+  settingsStatus: new FakeControlClass(),
   logger: { info: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../settings", () => ({ saveSettings: vi.fn(), updateMeta: vi.fn() }));
@@ -78,6 +79,15 @@ describe("display controls", () => {
     await vi.waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
     expect(updateMeta).toHaveBeenCalled();
     expect(elements.logger.info).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+  });
+
+  it("says in the dialog that a change did not reach the display, until one does", async () => {
+    state.lcd = { setBrightness } as never;
+    setBrightness.mockRejectedValueOnce(new Error("usb gone")).mockResolvedValue(undefined);
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).not.toBe(""));
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).toBe(""));
   });
 
   it("a failed orientation send is logged and not persisted", async () => {

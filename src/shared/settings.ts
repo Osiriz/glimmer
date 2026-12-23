@@ -219,6 +219,20 @@ export function parseSettings(raw: unknown): AppSettings | null {
 }
 
 /**
+ * The settings whose saved value is not valid (the default takes its place). A missing one is none: an older version
+ * did not know it. Only names, so that they may be logged.
+ * @param raw the unvalidated payload
+ * @returns the names of the fields
+ */
+export function invalidSettings(raw: object): string[] {
+  const values = new Map<string, unknown>(Object.entries(raw));
+  const fields = { ...AppSettingsSchema.shape, switcherOrder: SavedSwitcherOrderSchema };
+  return Object.entries(fields)
+    .filter(([name, field]) => values.has(name) && !field.safeParse(values.get(name)).success)
+    .map(([name]) => name);
+}
+
+/**
  * Map a <select> value to a screen mode (unknown values → "clock").
  * @param value the raw select value
  * @returns the validated screen mode

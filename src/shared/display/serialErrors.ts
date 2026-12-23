@@ -10,10 +10,20 @@
 
 import { errorMessage } from "../diagnostics/errorMessage";
 
+/**
+ * The text of a cause with its kind: Web Serial tells "NetworkError" and "InvalidStateError" apart by the name only.
+ * @param cause the raw error
+ * @returns the name (when it says something) and the message
+ */
+function describeCause(cause: unknown): string {
+  const message = errorMessage(cause);
+  return cause instanceof Error && cause.name !== "Error" ? `${cause.name}: ${message}` : message;
+}
+
 /** A write failed but the transport may still be usable (retryable). */
 export class TransientWriteError extends Error {
   constructor(cause: unknown) {
-    super(`transient serial write failure: ${errorMessage(cause)}`);
+    super(`transient serial write failure: ${describeCause(cause)}`, { cause });
     this.name = "TransientWriteError";
   }
 }
@@ -21,9 +31,31 @@ export class TransientWriteError extends Error {
 /** The transport is gone and must be re-established before further writes. */
 export class FatalSerialError extends Error {
   constructor(cause: unknown) {
-    super(`fatal serial failure: ${errorMessage(cause)}`);
+    super(`fatal serial failure: ${describeCause(cause)}`, { cause });
     this.name = "FatalSerialError";
   }
+}
+
+/** The port exists but cannot be opened: usually another program holds it. */
+export class PortOpenError extends Error {
+  constructor(cause: unknown) {
+    super(`the port could not be opened: ${describeCause(cause)}`, { cause });
+    this.name = "PortOpenError";
+  }
+}
+
+/** What the user is told about a failed connect. */
+export type ConnectFailure = "portUnavailable" | "notResponding" | "other";
+
+/**
+ * Sort a failed connect by what the user can do about it. While connecting, a FatalSerialError is a step that did not
+ * finish in time or a panel that did not come back after its reset.
+ * @param error why the attempt failed
+ * @returns the kind of the failure
+ */
+export function connectFailureOf(error: unknown): ConnectFailure {
+  if (error instanceof PortOpenError) return "portUnavailable";
+  return error instanceof FatalSerialError ? "notResponding" : "other";
 }
 
 /**

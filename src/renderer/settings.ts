@@ -8,6 +8,7 @@ import { t } from "../shared/i18n/translate";
 import {
   DEFAULT_SETTINGS,
   hasCompleteSettings,
+  invalidSettings,
   parseOrientationSetting,
   parseScreenMode,
   parseSettings,
@@ -44,6 +45,7 @@ import {
   showAppTheme,
 } from "./appThemeForm";
 import { showDarkMode } from "./darkModeForm";
+import { ipcErrorMessage } from "./ipcErrors";
 import { drawGalleryImage, prepareGallery, showGalleryError, showGalleryFolder } from "./gallery";
 import { presentScreenMode } from "./screenModeView";
 import { state } from "./state";
@@ -63,9 +65,27 @@ export function loadSettingsRaw(): unknown {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch {
+  } catch (error) {
+    // Only the kind: the message of a JSON error quotes the text, which holds addresses.
+    reportLoad(
+      `they cannot be read (${error instanceof Error ? error.name : "unknown error"}), all defaults are used`,
+    );
     return null;
   }
+}
+
+/** Whether the saved settings were found to be damaged: they are read more than once per start. */
+let loadReported = false;
+
+/** Whether the last try to save the settings failed. */
+let saveFailed = false;
+
+/** Log what is wrong with the saved settings, once per start.
+ *  @param problem what is wrong and what happens now, without any value */
+function reportLoad(problem: string): void {
+  if (loadReported) return;
+  loadReported = true;
+  logger.warn(`Saved settings: ${problem}.`);
 }
 
 /** Persist the current UI/runtime state to localStorage (best effort). */
@@ -93,8 +113,11 @@ export function saveSettings(): void {
   };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    // ignore quota / serialization errors
+    saveFailed = false;
+  } catch (error) {
+    // Best effort (quota, a broken profile): the app goes on with what it shows.
+    if (!saveFailed) logger.warn(`The settings could not be saved: ${error}`);
+    saveFailed = true;
   }
   // URL / folder / SteamID / server / place may have changed: keep the tray shortcuts current.
   syncTrayModes();
@@ -103,7 +126,15 @@ export function saveSettings(): void {
 /** Read and validate persisted settings; missing keys fall back to defaults.
  *  @returns the validated settings */
 export function loadSettings(): AppSettings {
-  return parseSettings(loadSettingsRaw()) ?? DEFAULT_SETTINGS;
+  const raw = loadSettingsRaw();
+  const settings = parseSettings(raw);
+  if (settings === null) {
+    if (raw !== null) reportLoad("they are no object, all defaults are used");
+    return DEFAULT_SETTINGS;
+  }
+  const invalid = invalidSettings(raw as object);
+  if (invalid.length > 0) reportLoad(`defaults are used for ${invalid.join(", ")}`);
+  return settings;
 }
 
 /** Recompute the resolution telemetry from the current orientation. */
@@ -178,13 +209,13 @@ export async function applySettings(): Promise<void> {
     try {
       const result = GalleryFolderSchema.parse(await gallery.useFolder(folder));
       state.galleryFiles = result.files;
-      showGalleryFolder(result.folder);
+      showGalleryFolder(result.folder, result.files);
     } catch (error) {
       state.galleryFiles = [];
       // Keep showing (and saving) the path so it is not lost, and tell the user what to do.
       showGalleryFolder(folder);
       showGalleryError(t("gallery.unavailable"));
-      logger.warn(`Saved gallery folder unavailable: ${error}`);
+      logger.warn(`Saved gallery folder unavailable: ${ipcErrorMessage(error)}`);
     }
   }
 

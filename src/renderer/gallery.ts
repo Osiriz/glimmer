@@ -3,19 +3,26 @@
  * onto the scene canvas (cover/contain scaling) for the smart screen display.
  */
 
+import { t } from "../shared/i18n/translate";
 import { canvas, gallery, galleryFolderLabel, galleryStatus, logger } from "./elements";
 import { fitImage } from "../shared/content/galleryLogic";
+import { ipcErrorMessage } from "./ipcErrors";
 import { frameSize, prepareWebsiteScene } from "./scene";
 import { state } from "./state";
 
+/** Whether the last switch found no readable image: said in the window and in the log once, until one can be read. */
+let nothingReadable = false;
+
 /** Show the selected gallery folder in the UI (label text, tooltip, stored path) and clear any
- *  earlier folder error.
- *  @param folder the absolute folder path */
-export function showGalleryFolder(folder: string): void {
+ *  earlier folder error; a folder without images is one.
+ *  @param folder the absolute folder path
+ *  @param files its images, when it could be read */
+export function showGalleryFolder(folder: string, files?: readonly string[]): void {
   galleryFolderLabel.textContent = folder;
   galleryFolderLabel.title = folder;
   galleryFolderLabel.dataset.path = folder;
-  galleryStatus.textContent = "";
+  galleryStatus.textContent = files?.length === 0 ? t("gallery.empty") : "";
+  nothingReadable = false;
 }
 
 /** Tell the user in red below the folder path that the folder cannot be used (an empty text clears it).
@@ -47,7 +54,7 @@ export async function loadGalleryImage(index: number): Promise<HTMLImageElement 
   } catch (error) {
     if (!state.galleryLoadFailedLogged) {
       state.galleryLoadFailedLogged = true;
-      logger.error(`Image could not be loaded: ${error}`);
+      logger.error(`Image could not be loaded: ${ipcErrorMessage(error)}`);
     }
     return null;
   }
@@ -58,6 +65,19 @@ const MAX_TRIES = 10;
 
 /** The file list a switch is running for: reading slow or broken files can take longer than the time per image. */
 let advancing: readonly string[] | null = null;
+
+/** Tell the user and the log when images cannot be read any more, and take it back when they can.
+ *  @param tried how many files failed, 0 when an image is shown */
+function noteReadable(tried: number): void {
+  const failed = tried > 0;
+  if (failed === nothingReadable) return;
+  nothingReadable = failed;
+  showGalleryError(failed ? t("gallery.noneReadable") : "");
+  if (failed)
+    logger.error(
+      `Gallery: none of ${tried} images could be read (${state.galleryFiles.length} in the folder).`,
+    );
+}
 
 /** Show the first readable image from `start` on; the shown one stays when none can be read.
  *  @param start index of the image to try first
@@ -72,10 +92,12 @@ async function showReadableImage(start: number): Promise<"shown" | "none" | "rep
     if (image) {
       state.galleryIndex = index;
       state.galleryImage = image;
+      noteReadable(0);
       return "shown";
     }
   }
   state.galleryIndex = (start + tries - 1) % files.length;
+  noteReadable(tries);
   return "none";
 }
 
@@ -101,6 +123,7 @@ export async function advanceGallery(): Promise<void> {
   if (state.galleryNextImage && state.galleryNextIndex === nextIndex) {
     state.galleryIndex = nextIndex;
     state.galleryImage = state.galleryNextImage;
+    noteReadable(0);
   } else {
     advancing = files;
     const outcome = await showReadableImage(nextIndex);

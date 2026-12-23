@@ -8,6 +8,7 @@ const h = vi.hoisted(() => {
     openDialogBtn: Object.assign(new EventTarget(), button),
     checkBtn: Object.assign(new EventTarget(), button),
     status: { textContent: "" },
+    settingsStatus: { textContent: "" },
     updates: {
       status: vi.fn(),
       setAutomatic: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("../elements", () => ({
   updateOpenDialogBtn: h.openDialogBtn,
   updateCheckBtn: h.checkBtn,
   updateCheckStatus: h.status,
+  settingsStatus: h.settingsStatus,
 }));
 
 import { t } from "../../shared/i18n/translate";
@@ -117,6 +119,7 @@ describe("the on/off box", () => {
     await settle();
     expect(h.logger.error).toHaveBeenCalledWith(expect.stringContaining("disk"));
     expect(h.checkbox.checked).toBe(true);
+    expect(h.settingsStatus.textContent).not.toBe("");
   });
 });
 

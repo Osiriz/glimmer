@@ -13,16 +13,20 @@ import {
   websiteCapture,
   websiteLoadBtn,
   websiteSetupBtn,
+  websiteStatus,
   websiteUrlInput,
 } from "./elements";
 import { frameSize, prepareWebsiteScene, renderDiff, resetPixelDiff } from "./scene";
+import { ipcErrorMessage } from "./ipcErrors";
 import type { WebsiteScroll } from "../shared/settings";
 import { screenModeTitle, WebsiteScrollSchema } from "../shared/settings";
 import { saveSettings } from "./settings";
 import { isViewMode } from "./screenModeView";
 import { state } from "./state";
 import { viewBridgeFor } from "./viewBridge";
+import { describeDuration } from "../shared/diagnostics/duration";
 import { bgraToRgba } from "../shared/display/bgra";
+import { websiteRetryDelayMs } from "../shared/content/websiteRetry";
 import { WebsiteCaptureResultSchema } from "../shared/ipc";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -34,6 +38,17 @@ let holdTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** The RGBA copy of the last capture, reused while the capture keeps its size. */
 let rgbaBuffer: Uint8ClampedArray<ArrayBuffer> | null = null;
+
+/** The next try of a page that could not be loaded. */
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The address whose loads fail in a row: how often, since when and the reason in the log. It outlives a mode switch:
+ *  the Content Source Switcher comes back to the page again and again, and an unreachable one must not be logged with
+ *  every rotation. */
+let failing: { readonly href: string; readonly since: number; count: number; reason: string } | null = null;
+
+/** The load that is running: an older one that ends later must not touch the page of the newer one. */
+let currentLoad = 0;
 
 /**
  * Keep frames off the device for a moment after a screen switch, so the HTML
@@ -152,7 +167,7 @@ export async function captureWebsiteFrame(): Promise<boolean> {
   } catch (error) {
     if (!state.websiteCaptureErrorLogged) {
       state.websiteCaptureErrorLogged = true;
-      logger.error(`Webpage screenshot failed: ${error}`);
+      logger.error(`Capturing the ${mode} view failed: ${ipcErrorMessage(error)}`);
     }
     return false;
   } finally {
@@ -199,14 +214,49 @@ export async function loadWebsite(event: SubmitEvent): Promise<void> {
     websiteUrlInput.focus();
     return;
   }
+  // The user asks for it: a failure counts, and is logged, from the beginning again.
+  failing = null;
   await loadWebsiteUrl(url);
+}
+
+/** Do not try the failed page again: another mode, load or the setup window takes over. */
+export function cancelWebsiteRetry(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  websiteStatus.textContent = "";
+}
+
+/**
+ * Tell the user that the page could not be loaded and try it again later (at the start of Windows the network is
+ * often not up yet).
+ * @param url the address that failed
+ * @param error why
+ */
+function retryLater(url: URL, error: unknown): void {
+  if (failing?.href !== url.href) failing = { href: url.href, since: Date.now(), count: 0, reason: "" };
+  failing.count++;
+  const reason = ipcErrorMessage(error);
+  if (reason !== failing.reason) logger.error(`Webpage could not be loaded, trying again: ${reason}`);
+  failing.reason = reason;
+  websiteStatus.textContent = t("website.loadFailed");
+  const typed = websiteUrlInput.value;
+  const wait = websiteRetryDelayMs(failing.count);
+  const retry = (): void => {
+    // The user is typing another address: do not lock the form for the old one.
+    if (websiteUrlInput.value === typed) void loadWebsiteUrl(url);
+    else retryTimer = setTimeout(retry, wait);
+  };
+  retryTimer = setTimeout(retry, wait);
 }
 
 /** Load a validated website URL into the offscreen website page and start
  *  capturing it for the display. Shared by the form submit and the automatic
- *  startup load.
+ *  startup load. A page that cannot be loaded is tried again until another mode or address takes over.
  *  @param url the validated target URL */
 export async function loadWebsiteUrl(url: URL): Promise<void> {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  const load = ++currentLoad;
   // Neither a second load nor a setup while this one runs: both would load into the same page.
   websiteLoadBtn.disabled = true;
   websiteSetupBtn.disabled = true;
@@ -220,9 +270,15 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     const { x, y } = scrollFor(url);
     await websiteCapture.load(state.websiteUrl, x, y);
     // The mode was switched while loading; leave the other mode's state alone.
-    if (state.screenMode !== "website") return;
+    if (state.screenMode !== "website" || load !== currentLoad) return;
     holdDeviceFrames();
     state.websiteLoaded = true;
+    websiteStatus.textContent = "";
+    if (failing?.href === url.href) {
+      const duration = describeDuration(Date.now() - failing.since);
+      logger.notice(`Webpage loads again (failed attempts: ${failing.count}, first one ${duration} ago).`);
+    }
+    failing = null;
     await sleep(1500);
     if (state.screenMode !== "website") return;
     const captured = await captureWebsiteFrame();
@@ -233,13 +289,15 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     // Only the host: the path and query may carry a token (no URLs in logs, AGENTS.md).
     logger.info(`Webpage loaded: ${url.host}`);
   } catch (error) {
-    if (state.screenMode !== "website") return;
+    if (state.screenMode !== "website" || load !== currentLoad) return;
     state.websiteLoaded = false;
     websiteCapture.clear();
-    logger.error(`Webpage could not be loaded: ${error}`);
+    retryLater(url, error);
   } finally {
-    websiteLoadBtn.disabled = false;
-    websiteSetupBtn.disabled = false;
+    if (load === currentLoad) {
+      websiteLoadBtn.disabled = false;
+      websiteSetupBtn.disabled = false;
+    }
   }
 }
 
@@ -253,6 +311,7 @@ export async function setupWebsite(): Promise<void> {
     websiteUrlInput.focus();
     return;
   }
+  cancelWebsiteRetry();
   websiteSetupBtn.disabled = true;
   websiteLoadBtn.disabled = true;
   // The Content Source Switcher and the Media Player priority wait meanwhile (the caller catches up).
@@ -267,7 +326,8 @@ export async function setupWebsite(): Promise<void> {
       saveSettings();
     }
   } catch (error) {
-    logger.error(`Webpage could not be set up: ${error}`);
+    websiteStatus.textContent = t("website.setupFailed");
+    logger.error(`Webpage could not be set up: ${ipcErrorMessage(error)}`);
     return;
   } finally {
     state.websiteSetupOpen = false;

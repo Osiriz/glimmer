@@ -7,6 +7,7 @@ import {
   BRIGHTNESS_MAX,
   DEFAULT_SETTINGS,
   hasCompleteSettings,
+  invalidSettings,
   isTemplateMode,
   OrientationSchema,
   SETTINGS_KEY,
@@ -41,6 +42,17 @@ describe("settings schema", () => {
     expect(AppSettingsSchema.safeParse({ ...DEFAULT_SETTINGS, brightness: -1 }).success).toBe(false);
     expect(AppSettingsSchema.safeParse({ ...DEFAULT_SETTINGS, orientation: "diagonal" }).success).toBe(false);
     expect(AppSettingsSchema.safeParse({ ...DEFAULT_SETTINGS, screenMode: "hologram" }).success).toBe(false);
+  });
+
+  it("invalidSettings names what is there and not valid, not what is missing", () => {
+    expect(invalidSettings(DEFAULT_SETTINGS)).toEqual([]);
+    expect(invalidSettings({ brightness: 20 })).toEqual([]);
+    expect(invalidSettings({ brightness: "x", switcherOrder: 5, unknownField: 1 })).toEqual([
+      "brightness",
+      "switcherOrder",
+    ]);
+    // A source that no longer exists is dropped from the order, which stays valid.
+    expect(invalidSettings({ switcherOrder: ["gone", "clock"] })).toEqual([]);
   });
 
   it("parseSettings fills missing keys from defaults", () => {

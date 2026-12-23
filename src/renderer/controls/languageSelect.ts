@@ -8,6 +8,7 @@ import { ipcErrorMessage } from "../ipcErrors";
 import { languageState } from "../language";
 import { LanguagePreferenceSchema } from "../../shared/i18n/languages";
 import { buildLanguageChoices } from "../../shared/i18n/languageChoices";
+import { showSettingsProblem } from "./settingsStatus";
 
 /** Fill the dropdown, select the saved choice and wire it. */
 export function wireLanguageSelect(): void {
@@ -22,6 +23,7 @@ export function wireLanguageSelect(): void {
     appLanguage.set(choice.data).catch((error: unknown) => {
       logger.error(`The language could not be saved: ${ipcErrorMessage(error)}`);
       languageSelect.value = preference;
+      showSettingsProblem("saveFailed");
     });
   });
 }

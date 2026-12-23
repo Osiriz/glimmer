@@ -8,9 +8,10 @@
 import { LcdCommRevA, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
 import type { SerialWriter } from "../shared/display/lcdRevA";
 import { SendLoop } from "../shared/display/sendLoop";
-import { FatalSerialError } from "../shared/display/serialErrors";
+import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import { BAUDRATE } from "./constants";
+import { outage } from "./connectionOutage";
 import { logger } from "./elements";
 import { setDisplaySize, transferFrame } from "./scene";
 import { updateMeta } from "./settings";
@@ -83,8 +84,23 @@ async function openPort(port: SerialPort): Promise<void> {
   } catch (e1) {
     // A timeout leaves the first attempt running, and an open port refuses any open: no second attempt.
     if (e1 instanceof FatalSerialError || isAlreadyOpen(e1)) throw e1;
-    logger.warn(`Hardware flow control not supported, retrying without: ${e1}`);
+    outage.once("warn", `Opening the port with hardware flow control failed, trying without: ${e1}`);
     await withSerialTimeout(port.open({ baudRate: BAUDRATE, bufferSize: 1024 * 1024 }), "Opening the port");
+  }
+}
+
+/**
+ * Open the port, also when an earlier session could not close it in time: close it then and try once more.
+ * @param port the port to open
+ */
+async function openOrReopenPort(port: SerialPort): Promise<void> {
+  try {
+    await openPort(port);
+  } catch (error) {
+    if (!isAlreadyOpen(error)) throw error;
+    outage.once("warn", "The port was still open from the last connection — closing it and trying again.");
+    await withSerialTimeout(port.close(), "Closing the port");
+    await openPort(port);
   }
 }
 
@@ -130,19 +146,16 @@ export function createSerialWriter(port: SerialPort): SerialWriter {
  *  `state` and returns the new LCD.
  *  @param port the port to open
  *  @param onConnectionLoss called when the send loop dies of a fatal error (USB unplug, port closed)
- *  @returns the LCD bound to the new session */
+ *  @returns the LCD bound to the new session
+ *  @throws PortOpenError when the port cannot be opened, FatalSerialError when that did not finish in time */
 export async function openSession(
   port: SerialPort,
   onConnectionLoss: (reason: string) => void,
 ): Promise<LcdCommRevA> {
   try {
-    await openPort(port);
+    await openOrReopenPort(port);
   } catch (error) {
-    // A port an earlier session could not close in time is still open: close it and try once more.
-    if (!isAlreadyOpen(error)) throw error;
-    logger.warn("The port was still open from the last connection — closing it and trying again.");
-    await withSerialTimeout(port.close(), "Closing the port");
-    await openPort(port);
+    throw error instanceof FatalSerialError ? error : new PortOpenError(error);
   }
   state.serialPort = port;
 
@@ -191,6 +204,9 @@ export async function openSession(
       logger.error(`Send loop stopped: ${error.message}`);
       onConnectionLoss(`Send loop: ${error.message}`);
     },
+    onRetry: (error, retry) => {
+      if (retry === 1) logger.warn(`Sending to the display failed, trying again: ${error.message}`);
+    },
   });
   return lcd;
 }
@@ -198,9 +214,9 @@ export async function openSession(
 /** Close the serial session: stop the send loop, release reader and writer
  *  (otherwise port.close() throws "port is locked"), detach the disconnect
  *  listener and close the port. Every step is best effort; failures go to
- *  `onError` when given.
- *  @param onError optional sink for close failures (user-initiated disconnect) */
-export async function closeSession(onError?: (what: string, error: unknown) => void): Promise<void> {
+ *  `onError`.
+ *  @param onError sink for close failures */
+export async function closeSession(onError: (what: string, error: unknown) => void): Promise<void> {
   if (state.sendLoop) {
     state.sendLoop.stop();
     state.sendLoop = null;
@@ -209,7 +225,7 @@ export async function closeSession(onError?: (what: string, error: unknown) => v
     try {
       await state.readerRef.cancel();
     } catch (error) {
-      onError?.("Closing reader", error);
+      onError("Closing reader", error);
     }
     state.readerRef = null;
   }
@@ -217,7 +233,7 @@ export async function closeSession(onError?: (what: string, error: unknown) => v
     try {
       await withSerialTimeout(state.writerRef.close(), "Closing the writer");
     } catch (error) {
-      onError?.("Closing writer", error);
+      onError("Closing writer", error);
       // A stalled write keeps close() pending forever. Abort marks the stream as failed; it is not awaited,
       // because by the Streams spec it, too, waits for the write in flight. Closing the port ends that write.
       state.writerRef.abort().catch(() => undefined);
@@ -234,7 +250,7 @@ export async function closeSession(onError?: (what: string, error: unknown) => v
       await withSerialTimeout(state.serialPort.close(), "Closing the port");
     } catch (error) {
       // the device may already be gone
-      onError?.("Closing port", error);
+      onError("Closing port", error);
     }
     state.serialPort = null;
   }
