@@ -73,6 +73,7 @@ beforeEach(() => {
   connection.ended();
   state.darkMode = DARK_MODE_DEFAULT;
   state.darkShown = false;
+  state.retentionRunning = false;
 });
 
 describe("frameSize", () => {
@@ -503,6 +504,17 @@ describe("renderDiff", () => {
     renderDiff();
     expect(submit).not.toHaveBeenCalled();
     state.deviceHoldUntil = performance.now() - 1;
+    renderDiff();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds back and marks frames while the pictures against image retention run", () => {
+    const { submit } = setupReady();
+    state.retentionRunning = true;
+    renderDiff();
+    expect(submit).not.toHaveBeenCalled();
+    expect(state.websiteFrameDirty).toBe(true);
+    state.retentionRunning = false;
     renderDiff();
     expect(submit).toHaveBeenCalledTimes(1);
   });

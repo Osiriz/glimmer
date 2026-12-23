@@ -189,6 +189,11 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "settings.brightnessInfoLabel": "À propos de la luminosité",
   "settings.brightnessInfo":
     "60\u00A0% maximum – une luminosité plus élevée pourrait faire surchauffer l'écran.",
+  "settings.retentionStart": "Réduire la rémanence (1 minute)",
+  "settings.retentionStop": "Arrêter (encore {n}\u00A0s)",
+  "settings.retentionInfoLabel": "À propos de la rémanence",
+  "settings.retentionInfo":
+    "Les zones claires qui restent longtemps au même endroit peuvent laisser une ombre légère sur l'écran. Elle disparaît généralement d'elle-même. Pendant une minute, tout l'écran alterne entre le blanc et le noir, ce qui peut accélérer sa disparition\u00A0; le contenu revient ensuite. Vous pouvez recommencer s'il reste une ombre. Attention\u00A0: l'écran clignote lentement pendant ce temps.",
   "settings.windowColors": "Utiliser les couleurs de Windows",
   "settings.appColorsInfoLabel": "À propos des couleurs de l'application",
   "settings.appColorsInfo":

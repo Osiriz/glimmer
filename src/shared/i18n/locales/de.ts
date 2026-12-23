@@ -182,6 +182,11 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "settings.brightnessReadout": "{level} % (max. {max} %)",
   "settings.brightnessInfoLabel": "Info zur Helligkeit",
   "settings.brightnessInfo": "Max. 60 % – eine höhere Helligkeit könnte das Display überhitzen.",
+  "settings.retentionStart": "Nachbilder reduzieren (1 Minute)",
+  "settings.retentionStop": "Abbrechen (noch {n} s)",
+  "settings.retentionInfoLabel": "Info zu Nachbildern",
+  "settings.retentionInfo":
+    "Helle Stellen, die lange am selben Ort stehen, können auf dem Display einen schwachen Schatten hinterlassen. Er verschwindet meist von selbst. Eine Minute lang wechselt das ganze Display zwischen Weiß und Schwarz, was das beschleunigen kann; danach erscheint wieder der Inhalt. Bleibt ein Schatten zurück, lässt sich der Vorgang wiederholen. Achtung: Das Display blinkt dabei langsam.",
   "settings.windowColors": "Windows-Farben verwenden",
   "settings.appColorsInfoLabel": "Info zu den App-Farben",
   "settings.appColorsInfo":

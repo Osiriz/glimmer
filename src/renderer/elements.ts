@@ -67,6 +67,8 @@ export const previewUrlLabel = mustGet("preview-url-label", HTMLSpanElement);
 export const refreshPreviewBtn = mustGet("refresh-preview-btn", HTMLButtonElement);
 export const orientationSelect = mustGet("orientation", HTMLSelectElement);
 export const btnOrient = mustGet("btn-orient", HTMLButtonElement);
+/** Starts and ends the white and black pictures against image retention; shows the countdown. */
+export const retentionBtn = mustGet("retention-btn", HTMLButtonElement);
 export const websiteLoadBtn = mustGet("website-load", HTMLButtonElement);
 export const websiteSetupBtn = mustGet("website-setup", HTMLButtonElement);
 export const aboutDialog = mustGet("about-dialog", HTMLDialogElement);

@@ -8,6 +8,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
+- Settings: a button against image retention. The display alternates between white and black for one minute, with a countdown, and then shows the content again.
 - The log file names the version at every start of the app, says when an outage ended and gives the technical cause of a failed request.
 - Webpage: a page that cannot be loaded, for example because the network is not up yet after the login, is tried again by itself, and the window says so.
 - The connection badge tells apart a port that is in use and a display that does not respond, and shows when the app connects again by itself.

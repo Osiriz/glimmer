@@ -37,6 +37,7 @@ vi.mock("../elements", () => {
     settingsOpenBtn: new FakeControlClass(),
   };
 });
+vi.mock("./imageRetention", () => ({ wireImageRetention: vi.fn() }));
 vi.mock("../settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("../darkModeForm", () => ({ darkModeChanged: vi.fn() }));
 vi.mock("../appThemeForm", () => ({

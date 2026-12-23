@@ -185,6 +185,11 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "settings.brightnessReadout": "{level}\u00A0% (máx. {max}\u00A0%)",
   "settings.brightnessInfoLabel": "Acerca del brillo",
   "settings.brightnessInfo": "Máximo 60\u00A0%: un brillo mayor podría sobrecalentar la pantalla.",
+  "settings.retentionStart": "Reducir la retención de imagen (1 minuto)",
+  "settings.retentionStop": "Detener (quedan {n}\u00A0s)",
+  "settings.retentionInfoLabel": "Acerca de la retención de imagen",
+  "settings.retentionInfo":
+    "Las zonas claras que permanecen mucho tiempo en el mismo sitio pueden dejar una sombra tenue en la pantalla. Normalmente desaparece sola. Durante un minuto, toda la pantalla alterna entre blanco y negro, lo que puede acelerar su desaparición; después vuelve el contenido. Puedes repetirlo si queda alguna sombra. Atención: la pantalla parpadea lentamente mientras tanto.",
   "settings.windowColors": "Usar los colores de Windows",
   "settings.appColorsInfoLabel": "Acerca de los colores de la aplicación",
   "settings.appColorsInfo":

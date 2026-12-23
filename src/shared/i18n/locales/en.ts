@@ -178,6 +178,11 @@ export const en = {
   "settings.brightnessReadout": "{level}% (max. {max}%)",
   "settings.brightnessInfoLabel": "About the brightness",
   "settings.brightnessInfo": "Max. 60% — higher brightness may overheat the display.",
+  "settings.retentionStart": "Reduce image retention (1 minute)",
+  "settings.retentionStop": "Stop ({n} s left)",
+  "settings.retentionInfoLabel": "About image retention",
+  "settings.retentionInfo":
+    "Bright areas that stay in the same place for a long time can leave a faint shadow on the display. It usually fades by itself. For one minute the whole display alternates between white and black, which may speed that up; then the content comes back. You can repeat it if a shadow is left. Caution: the display flashes slowly while it runs.",
   "settings.windowColors": "Use Windows colors",
   "settings.appColorsInfoLabel": "About the app colors",
   "settings.appColorsInfo":
