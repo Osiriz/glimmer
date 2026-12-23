@@ -32,7 +32,7 @@ Click **Choose folder…** and pick a folder. JPG, PNG, GIF, BMP and WebP files 
 **Fill the screen (crop overflowing edges)** switches between `cover` and `contain` (letterboxed).
 
 The main process lists the folder and reads single images as data URLs, restricted to the folder you confirmed (path-prefix check after resolving symlinks; images up to 50 MB).
-The next image is preloaded to avoid a black frame while switching.
+The next image is preloaded to avoid a black frame while switching. A file that cannot be read is skipped.
 
 ## Steam profile card
 
@@ -187,7 +187,7 @@ Discord gives **no friends list** to apps (only to its own client), so the card 
 4. In the app pick **Discord**, paste the token and click **Load**. The **Server** dropdown lists the servers the bot is in (the only one is picked by itself); pick a channel under **Latest message from** or leave **No channel**, then click **Load** again. **Reload** reads the lists again after the bot joined another server.
 
 - **Live, no polling:** the main process keeps one connection to Discord's gateway (a WebSocket) while the card is shown, and Discord pushes every change. The card is redrawn at most every 3 seconds and only when something visible changed.
-  REST is used once per connection (gateway address), once per start for the newest message (again only when it is deleted) and for the dropdowns. A dropped connection is resumed; after 30 seconds without a connection the badge says **Stale**.
+  REST is used once per connection (gateway address), once per start for the newest message (again when it is deleted or Discord starts a new session) and for the dropdowns. A dropped connection is resumed; after 30 seconds without a connection the badge says **Stale**.
 - **Discord allows 1000 logins (identifies) a day.** Leaving the card keeps the connection open for 10 minutes, so the Content Source Switcher costs nothing; after that it closes. When the daily budget is used up the card waits for Discord's reset.
 - Errors are shown on the card: no token, token rejected, intents not turned on, bot not on the server, no connection, Discord asks to wait. A rejected token or missing intents are tried again every 10 minutes or when you click **Load**.
 - Member names, activities and messages are shown only; they are kept in memory, never stored or logged. Avatars come from Discord's CDN once and are cached. Messages are shown as plain text: mentions become `@name`, custom emoji `:name:`, attachments and stickers a short note.
