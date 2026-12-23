@@ -52,8 +52,15 @@ export class SessionBook {
       const positionMs = Math.round(wire.position * 1000);
       const durationMs = Math.round(wire.duration * 1000);
       const before = this.sessions.get(wire.appId);
+      // A new track at position 0 starts now. Later in a track the title alone says nothing: a player that reports its
+      // position only once may rename the track, and its clock has to go on.
+      const restarted =
+        positionMs === 0 &&
+        before !== undefined &&
+        (before.title !== wire.title || before.artist !== wire.artist);
       const unchanged =
         before !== undefined &&
+        !restarted &&
         before.status === status &&
         before.positionMs === positionMs &&
         before.durationMs === durationMs;

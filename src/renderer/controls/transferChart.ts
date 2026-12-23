@@ -236,7 +236,7 @@ function draw(): void {
   telemetryRate.textContent = describeThroughput(hoveredRecord ?? lastSuccessful(records));
 }
 
-/** The once-per-second timer that lets the ages count up; it only exists while the window has the focus. */
+/** The once-per-second timer that lets the ages count up; it only exists while the window can be seen. */
 let timer: number | null = null;
 
 /** Start the timer and catch up with one redraw when the window became visible; stop and hide the tooltip when it did not. */

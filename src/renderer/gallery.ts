@@ -53,27 +53,49 @@ export async function loadGalleryImage(index: number): Promise<HTMLImageElement 
   }
 }
 
-/** Advance the gallery: swap to the preloaded next image (or load it now) and
+/** Show the first readable image from `start` on; the shown one stays when none can be read.
+ *  @param start index of the image to try first
+ *  @returns "none" when no file can be read, "replaced" when the list changed meanwhile (the new one has its own start) */
+async function showReadableImage(start: number): Promise<"shown" | "none" | "replaced"> {
+  const files = state.galleryFiles;
+  for (let step = 0; step < files.length; step++) {
+    const index = (start + step) % files.length;
+    const image = await loadGalleryImage(index);
+    if (state.galleryFiles !== files) return "replaced";
+    if (image) {
+      state.galleryIndex = index;
+      state.galleryImage = image;
+      return "shown";
+    }
+  }
+  return "none";
+}
+
+/** Load the image after the shown one in the background. */
+function preloadFollowing(): void {
+  const following = (state.galleryIndex + 1) % state.galleryFiles.length;
+  void loadGalleryImage(following).then((img) => {
+    if (img) {
+      state.galleryNextImage = img;
+      state.galleryNextIndex = following;
+    }
+  });
+}
+
+/** Advance the gallery: swap to the preloaded next image (or load it now, skipping files that cannot be read) and
  *  start preloading the one after, so the screen never shows a black gap. */
 export async function advanceGallery(): Promise<void> {
   if (state.galleryFiles.length === 0) return;
   const nextIndex = (state.galleryIndex + 1) % state.galleryFiles.length;
-  state.galleryIndex = nextIndex;
   if (state.galleryNextImage && state.galleryNextIndex === nextIndex) {
+    state.galleryIndex = nextIndex;
     state.galleryImage = state.galleryNextImage;
-  } else {
-    state.galleryImage = await loadGalleryImage(nextIndex);
+  } else if ((await showReadableImage(nextIndex)) === "replaced") {
+    return;
   }
   state.galleryNextImage = null;
   state.galleryNextIndex = -1;
-  // Preload the following image in the background.
-  const afterNext = (nextIndex + 1) % state.galleryFiles.length;
-  void loadGalleryImage(afterNext).then((img) => {
-    if (img) {
-      state.galleryNextImage = img;
-      state.galleryNextIndex = afterNext;
-    }
-  });
+  preloadFollowing();
 }
 
 /** Draw the current gallery image onto the scene canvas. With `galleryCover`
@@ -106,15 +128,11 @@ export async function prepareGallery(): Promise<void> {
   if (state.galleryFiles.length === 0) return;
   state.galleryIndex = 0;
   state.galleryLastSwitchAt = performance.now();
-  state.galleryImage = await loadGalleryImage(0);
+  const outcome = await showReadableImage(0);
+  if (outcome === "replaced") return;
+  // The picture of another folder must not stay.
+  if (outcome === "none") state.galleryImage = null;
   state.galleryNextImage = null;
   state.galleryNextIndex = -1;
-  if (state.galleryFiles.length > 1) {
-    void loadGalleryImage(1).then((img) => {
-      if (img) {
-        state.galleryNextImage = img;
-        state.galleryNextIndex = 1;
-      }
-    });
-  }
+  if (state.galleryFiles.length > 1) preloadFollowing();
 }

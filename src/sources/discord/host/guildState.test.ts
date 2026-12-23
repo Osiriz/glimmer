@@ -494,6 +494,19 @@ describe("GuildState newest message", () => {
     expect(state.selection().channel?.message?.author).not.toBe("");
   });
 
+  it("wants the newest message again after a new session, and shows the old one until then", () => {
+    const state = loaded();
+    state.setLatestMessage(wire(1));
+    expect(state.messageWanted).toBe(false);
+    state.apply("READY", { guilds: [{ id: GUILD }] });
+    state.apply("GUILD_CREATE", guildCreate());
+    expect(state.messageWanted).toBe(true);
+    expect(state.selection().channel?.message).not.toBeNull();
+    const without = loaded(null);
+    without.apply("READY", { guilds: [{ id: GUILD }] });
+    expect(without.messageWanted).toBe(false);
+  });
+
   it("wants the next message when the shown one is deleted", () => {
     const state = loaded();
     expect(state.apply("MESSAGE_DELETE", { id: mid(1), channel_id: TEXT, guild_id: GUILD })).toBe(false);

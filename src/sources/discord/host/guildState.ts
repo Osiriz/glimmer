@@ -332,7 +332,7 @@ export class GuildState {
   }
 
   /**
-   * READY: a new session. Everything arrives again with GUILD_CREATE; the message stays.
+   * READY: a new session. Everything arrives again with GUILD_CREATE; the message stays until the newest one was read.
    * @param data the READY payload
    * @returns true
    */
@@ -342,6 +342,8 @@ export class GuildState {
     this.members.clear();
     this.presences.clear();
     this.voice.clear();
+    // Messages of the gap between two sessions are not sent again: the newest one has to be read.
+    this.messageWanted = this.channelId !== null;
     const parsed = ReadySchema.safeParse(data);
     this.missing = parsed.success && !parsed.data.guilds.some((guild) => guild.id === this.guildId);
     return true;
