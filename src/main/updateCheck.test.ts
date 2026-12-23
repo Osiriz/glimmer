@@ -48,7 +48,7 @@ function setup(options: { config?: string; failWrite?: boolean } = {}) {
   };
   const fetchFn = vi.fn((_url: string, _init: FetchInit) => Promise.resolve(answer({ tag_name: "v1.2.3" })));
   const onAvailable = vi.fn();
-  const log = { info: vi.fn() };
+  const log = { info: vi.fn(), warn: vi.fn() };
   const updates = new UpdateCheck({
     file: "startup.json",
     currentVersion: "1.2.3",
@@ -141,10 +141,11 @@ describe("check", () => {
   it.each([
     ["no network", () => Promise.reject(new Error("net::ERR https://api.github.com"))],
     ["a thrown text", () => Promise.reject("offline" as unknown as Error)],
-    ["no release yet", () => Promise.resolve(answer({}, 404))],
-    ["a tag of another shape", () => Promise.resolve(answer({ tag_name: "nightly" }))],
-    ["no JSON", () => Promise.resolve(answer("<html>"))],
-    ["an oversized answer", () => Promise.resolve(answer(" ".repeat(1024 * 1024 + 1)))],
+    [
+      "a connection lost in the answer",
+      () =>
+        Promise.resolve({ ...answer({}), arrayBuffer: () => Promise.reject(new Error("net::ERR_FAILED")) }),
+    ],
   ])("fails quietly with %s", async (_name, reply) => {
     const { updates, fetchFn, onAvailable, log } = setup();
     fetchFn.mockImplementation(reply);
@@ -152,6 +153,23 @@ describe("check", () => {
     expect(onAvailable).not.toHaveBeenCalled();
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(log.info).toHaveBeenCalledWith(expect.not.stringContaining("github.com"));
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no release yet", () => answer({}, 404), "404"],
+    ["a tag of another shape", () => answer({ tag_name: "nightly" }), "tag_name"],
+    ["no JSON", () => answer("<html>"), ""],
+    ["an oversized answer", () => answer(" ".repeat(1024 * 1024 + 1)), ""],
+  ])("warns once per run of %s", async (_name, reply, detail) => {
+    const { updates, fetchFn, onAvailable, log } = setup();
+    fetchFn.mockImplementation(() => Promise.resolve(reply()));
+    await expect(updates.check()).resolves.toBe("failed");
+    await expect(updates.check()).resolves.toBe("failed");
+    expect(onAvailable).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(detail));
+    expect(log.warn).toHaveBeenCalledWith(expect.not.stringMatching(/nightly|html/));
   });
 
   it("accepts an answer of exactly the size limit", async () => {

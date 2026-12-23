@@ -19,12 +19,14 @@ import { registerRssIpc } from "../sources/rss/host/ipc";
 import type { SourceEnvironment } from "../sourcekit/host/sourceEnvironment";
 import { registerSteamIpc } from "../sources/steam/host/ipc";
 import type { TemplateSourceHandle, TemplateSourceOptions } from "../sourcekit/host/templateSourceIpc";
+import { networkCause } from "../core/http";
 import { TemplateHost } from "./templateView";
 import { registerUnraidIpc } from "../sources/unraid/host/ipc";
 import { registerWeatherIpc } from "../sources/weather/host/ipc";
 import { TEMPLATE_MODES } from "../shared/settings";
 import type { TemplateMode } from "../shared/settings";
 import { SOURCES } from "../sources/registry";
+import type { SourceLog } from "../sourcekit/host/polling/outageLog";
 
 /** Registers the IPC of a source; a platform-neutral module also takes the environment. */
 type RegisterSource = (
@@ -50,7 +52,7 @@ const REGISTER: Readonly<Record<TemplateMode, RegisterSource>> = {
 export interface ContentSourcesOptions {
   readonly isMainRenderer: IsMainRenderer;
   readonly getMainWindow: () => BrowserWindow | null;
-  readonly log: { info(message: string): void; warn(message: string): void };
+  readonly log: SourceLog;
   /** The platform environment every source module gets (built once by main). */
   readonly env: SourceEnvironment;
 }
@@ -78,17 +80,22 @@ export function registerContentSources(options: ContentSourcesOptions): ContentS
       preloadPath: TEMPLATE_PRELOAD_PATH,
       indexPath: templateIndex,
       cardSchema: SOURCES[mode].cardSchema,
-      log: (message) => sourceOptions.log.warn(message),
+      log: (message) => sourceOptions.log.warn(`${mode}: ${message}`),
     });
     const handle = REGISTER[mode]({ ...sourceOptions, host, templateIndex }, env);
-    return { host, handle };
+    return { mode, host, handle };
   });
   return {
     invalidate: () => registered.forEach(({ host }) => host.invalidate()),
     refreshSoon: () => registered.forEach(({ handle }) => handle.refreshSoon()),
     stopAll: async () => {
       // allSettled: one failing source must not keep the others (or the quit) waiting.
-      await Promise.allSettled(registered.map(({ handle }) => handle.stop()));
+      const results = await Promise.allSettled(registered.map(({ handle }) => handle.stop()));
+      for (const [index, result] of results.entries()) {
+        if (result.status === "fulfilled") continue;
+        const cause = networkCause(result.reason) ?? "unknown";
+        options.log.warn(`${registered[index]!.mode}: could not be stopped cleanly (${cause}).`);
+      }
     },
   };
 }

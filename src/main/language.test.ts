@@ -17,7 +17,7 @@ function memoryFs(content?: string, failWrite = false): StartupFs & { files: Map
     files,
     readFileSync: (path) => {
       const text = files.get(path);
-      if (text === undefined) throw new Error("ENOENT");
+      if (text === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       return text;
     },
     writeFileSync: (path, data) => {

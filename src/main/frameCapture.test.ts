@@ -259,3 +259,71 @@ describe("frame capture limits and arguments", () => {
     expect(capturePage).toHaveBeenCalledTimes(17);
   });
 });
+
+/**
+ * Capture until the retry window is over.
+ * @param capturer the capturer
+ * @param view the page
+ * @returns the result
+ */
+async function failOnce(capturer: ReturnType<typeof createFrameCapturer>, view: CaptureSource) {
+  const pending = capturer.capture(view);
+  await vi.advanceTimersByTimeAsync(10_000);
+  return pending;
+}
+
+describe("a page that gives no frame", () => {
+  it.each([
+    ["an error word of Chromium", () => viewOf([new Error("UnknownVizError")]).view, "UnknownVizError"],
+    ["another error", () => viewOf([new Error("no file C:\\Users\\someone")]).view, "Error"],
+    ["an empty image", () => viewOf([image(frameA, true)]).view, "empty"],
+    ["an old size", () => viewOf([image(frameA, false, { width: 9, height: 9 })]).view, "size"],
+    ["a wrong bitmap", () => viewOf([image(Buffer.from([1]))]).view, "bitmap"],
+    [
+      "no answer",
+      () =>
+        ({
+          webContents: { isDestroyed: () => false, capturePage: () => new Promise(() => undefined) },
+          getBounds: () => ({ width: 2, height: 1 }),
+        }) as unknown as CaptureSource,
+      "TIMEOUT",
+    ],
+    [
+      "a thrown text",
+      () =>
+        ({
+          webContents: { isDestroyed: () => false, capturePage: () => Promise.reject("secret") },
+          getBounds: () => ({ width: 2, height: 1 }),
+        }) as unknown as CaptureSource,
+      "unknown",
+    ],
+  ])(
+    "is told once, from the second failed window in a row on, with its cause: %s",
+    async (_name, view, cause) => {
+      const onStuck = vi.fn();
+      const capturer = createFrameCapturer(onStuck);
+      const source = view();
+      expect(await failOnce(capturer, source)).toBeNull();
+      expect(onStuck).not.toHaveBeenCalled();
+      await failOnce(capturer, source);
+      await failOnce(capturer, source);
+      expect(onStuck.mock.calls).toEqual([[cause]]);
+    },
+  );
+
+  it("is told again only after a good frame or a reset", async () => {
+    const onStuck = vi.fn();
+    const capturer = createFrameCapturer(onStuck);
+    const { view: broken } = viewOf([new Error("UnknownVizError")]);
+    const { view: good } = viewOf([image(frameA)]);
+    await failOnce(capturer, broken);
+    await capturer.capture(good);
+    await failOnce(capturer, broken);
+    expect(onStuck).not.toHaveBeenCalled();
+    capturer.reset();
+    await failOnce(capturer, broken);
+    expect(onStuck).not.toHaveBeenCalled();
+    await failOnce(capturer, broken);
+    expect(onStuck).toHaveBeenCalledTimes(1);
+  });
+});

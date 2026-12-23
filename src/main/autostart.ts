@@ -65,6 +65,7 @@ export interface AutostartFlowOptions {
   readonly hideWindow: () => void;
   /** Reveal the window (first run, or the verdict never came). */
   readonly showWindow: () => void;
+  readonly log: { warn(message: string): void };
 }
 
 /**
@@ -80,6 +81,9 @@ export function runAutostartFlow(options: AutostartFlowOptions): void {
   // Safety net: if the renderer never reports (e.g. renderer error), reveal
   // the window after a timeout instead of leaving the app invisible.
   const timer = setTimeout(() => {
+    options.log.warn(
+      `The page did not report its settings within ${SETTINGS_VERDICT_TIMEOUT_MS / 1000} s — showing the window.`,
+    );
     gate.giveUp();
     options.showWindow();
   }, SETTINGS_VERDICT_TIMEOUT_MS);

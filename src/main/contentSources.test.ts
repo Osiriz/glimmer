@@ -48,7 +48,7 @@ for (const [name, module] of [
 
 const { registerContentSources } = await import("./contentSources");
 
-const log = { info: vi.fn(), warn: vi.fn() };
+const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
 const window = { id: "main" };
 const env = { kind: "environment" };
 const options = { isMainRenderer: () => true, getMainWindow: () => window as never, log, env: env as never };
@@ -87,10 +87,10 @@ describe("registerContentSources", () => {
     }
   });
 
-  it("logs host messages as warnings", () => {
+  it("logs host messages as warnings that name the source", () => {
     registerContentSources(options);
     (hosts[0]!.options["log"] as (message: string) => void)("oops");
-    expect(log.warn).toHaveBeenCalledWith("oops");
+    expect(log.warn).toHaveBeenCalledWith("clock: oops");
   });
 
   it("registers the IPC of every source with its host and page", () => {
@@ -134,11 +134,21 @@ describe("registerContentSources", () => {
     }
   });
 
+  it("names no cause when a source fails to stop with something that is no error", async () => {
+    const sources = registerContentSources(options);
+    vi.mocked(registrations.get("pihole")!.stop).mockReturnValueOnce(Promise.reject("https://secret"));
+    await sources.stopAll();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.not.stringContaining("secret"));
+  });
+
   it("stops all sources before a quit, even when one of them fails", async () => {
     const sources = registerContentSources(options);
     await expect(sources.stopAll()).resolves.toBeUndefined();
     for (const registration of registrations.values()) {
       expect(registration.stop).toHaveBeenCalledTimes(1);
     }
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("pihole"));
   });
 });

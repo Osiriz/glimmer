@@ -19,7 +19,8 @@ import { session } from "electron";
 import type { BrowserWindow } from "electron";
 import { attachCrashRecovery } from "./crashRecovery";
 import { createFrameCapturer } from "./frameCapture";
-import type { CaptureSource } from "./frameCapture";
+import type { CaptureSource, FrameCapturer } from "./frameCapture";
+import { networkCause, shapeCause } from "../core/http";
 import { captureSourceOf, createOffscreenWindow } from "./offscreenWindow";
 import { onLayoutSizeChange } from "./viewLayout";
 import type { WebsiteCaptureResult } from "../shared/ipc";
@@ -29,7 +30,11 @@ const PARTITION = "turing-template";
 
 /** The part of a Zod schema the host needs to check a card (parsing also strips unknown keys). */
 export interface CardSchema {
-  safeParse(value: unknown): { readonly success: boolean; readonly data?: unknown };
+  safeParse(value: unknown): {
+    readonly success: boolean;
+    readonly data?: unknown;
+    readonly error?: Parameters<typeof shapeCause>[0] | undefined;
+  };
 }
 
 /** Dependencies of a template view (one per content source). */
@@ -40,19 +45,33 @@ export interface TemplateHostOptions {
   readonly indexPath: string;
   /** Schema every card must match before it reaches the page (a card that does not is dropped). */
   readonly cardSchema: CardSchema;
-  /** Log sink for crash-recovery warnings (default: none). */
+  /** Log sink for crashes, errors of the page and rejected cards (default: none). */
   readonly log?: (message: string) => void;
+}
+
+/**
+ * Where a page error happened, for the log. Only the script's own file name: the address holds the install folder.
+ * @param sourceId the address of the script
+ * @param line the line in it
+ * @returns for example `card.js:120`
+ */
+function errorPlace(sourceId: string, line: number): string {
+  const file = /([\w.-]{1,60})$/.exec(sourceId)?.[1] ?? "unknown script";
+  return `${file}:${line}`;
 }
 
 /** Owns the template's offscreen window. */
 export class TemplateHost {
   private readonly options: TemplateHostOptions;
-  private readonly capturer = createFrameCapturer();
+  private readonly capturer: FrameCapturer;
   private window: BrowserWindow | null = null;
   // What the capturer takes its frames from (the window's page and its size).
   private source: CaptureSource | null = null;
   private pageReady = false;
   private lastCard: unknown = null;
+  // What was logged last, kept over a stop and a new start: the Content Source Switcher opens the page again and again.
+  private lastPageError: string | null = null;
+  private lastRejection: string | null = null;
 
   /**
    * Lock down the template partition. Must run after the app is ready.
@@ -60,6 +79,9 @@ export class TemplateHost {
    */
   constructor(options: TemplateHostOptions) {
     this.options = options;
+    this.capturer = createFrameCapturer((cause) =>
+      options.log?.(`Template view gives no picture (${cause}); the display keeps the old one.`),
+    );
     const ses = session.fromPartition(PARTITION);
     ses.setPermissionCheckHandler(() => false);
     ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
@@ -118,6 +140,14 @@ export class TemplateHost {
       this.pageReady = true;
       this.flush();
     });
+    // A script error keeps the page from reporting the card as painted, so the display would keep its old picture
+    // without a trace. The text of the error stays out of the log: it can quote the card.
+    webContents.on("console-message", ({ level, lineNumber, sourceId }) => {
+      if (level === "error") this.pageError(`error at ${errorPlace(sourceId, lineNumber)}`);
+    });
+    webContents.on("preload-error", (_event, _path, error) => {
+      this.pageError(`preload script failed (${networkCause(error) ?? "unknown"})`);
+    });
     // A crashed page renderer would leave the display frozen; the reload replays the last card
     // (did-finish-load above).
     attachCrashRecovery(webContents, {
@@ -139,6 +169,16 @@ export class TemplateHost {
       if (this.window === window) this.close();
       throw error;
     }
+  }
+
+  /**
+   * Log an error of the page, unless it is the same as the last one.
+   * @param what the kind and place of the error
+   */
+  private pageError(what: string): void {
+    if (what === this.lastPageError) return;
+    this.lastPageError = what;
+    this.options.log?.(`Template page: ${what}.`);
   }
 
   /** Destroy the window and its renderer process. */
@@ -165,15 +205,22 @@ export class TemplateHost {
    * Hand a card to the page (replayed once the page finished loading). The card is checked against
    * the source's schema first: the page only ever receives data of the expected shape and size.
    * @param card the card to render
+   * @returns false when the card was rejected
    */
-  sendCard(card: unknown): void {
+  sendCard(card: unknown): boolean {
     const parsed = this.options.cardSchema.safeParse(card);
     if (!parsed.success) {
-      this.options.log?.("Template card rejected: it does not match its schema.");
-      return;
+      const cause = (parsed.error && shapeCause(parsed.error)) ?? "unknown";
+      if (cause !== this.lastRejection) {
+        this.lastRejection = cause;
+        this.options.log?.(`Template card rejected: it does not match its schema (${cause}).`);
+      }
+      return false;
     }
+    this.lastRejection = null;
     this.lastCard = parsed.data;
     this.flush();
+    return true;
   }
 
   private flush(): void {

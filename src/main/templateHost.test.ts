@@ -389,11 +389,6 @@ describe("invalidate, capture, isTemplateContents", () => {
     expect(latest().invalidate).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the frame capturer no window to wake", () => {
-    makeHost();
-    expect(capturerOptions.value).toBeUndefined();
-  });
-
   it("captures the window's page at its content size", async () => {
     const host = makeHost();
     await host.open();
@@ -424,5 +419,50 @@ describe("invalidate, capture, isTemplateContents", () => {
     expect(host.isTemplateContents(latest().webContents as never)).toBe(false);
     latest().destroyed = true;
     expect(host.isTemplateContents(latest().webContents as never)).toBe(false);
+  });
+});
+
+describe("problems of the page", () => {
+  type Listener = (...args: unknown[]) => void;
+  const fire = (event: string, ...args: unknown[]): void =>
+    (latest().events.get(event) as unknown as Listener)(...args);
+  const consoleError = (sourceId: string, lineNumber: number, level = "error"): void =>
+    fire("console-message", { level, lineNumber, sourceId, message: "secret card text" });
+
+  it("logs the place of a script error once, never its text or folder", async () => {
+    const host = makeHost();
+    await host.open();
+    consoleError("file:///C:/Users/someone/steam/card.js", 12);
+    consoleError("file:///C:/Users/someone/steam/card.js", 12);
+    // The Content Source Switcher opens the page again and again.
+    host.close();
+    await host.open();
+    consoleError("file:///C:/Users/someone/steam/card.js", 12);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]![0]).toContain("card.js:12");
+    consoleError("", 3);
+    expect(log).toHaveBeenCalledTimes(2);
+    for (const [message] of log.mock.calls) expect(message).not.toMatch(/secret|someone/);
+  });
+
+  it("ignores console messages that are no errors", async () => {
+    await makeHost().open();
+    consoleError("card.js", 1, "warning");
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed preload script by its kind", async () => {
+    await makeHost().open();
+    fire("preload-error", {}, "C:\\Users\\someone\\preload.js", new TypeError("someone"));
+    fire("preload-error", {}, "C:\\Users\\someone\\preload.js", "someone");
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log.mock.calls[0]![0]).toContain("TypeError");
+    for (const [message] of log.mock.calls) expect(message).not.toContain("someone");
+  });
+
+  it("logs a page that gives no picture", () => {
+    makeHost();
+    (capturerOptions.value as (cause: string) => void)("TIMEOUT");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("TIMEOUT"));
   });
 });

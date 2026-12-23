@@ -19,6 +19,7 @@ import type { BrowserWindow, WebContents, WebPreferences } from "electron";
 import { SETUP_FRAME_INDEX, SETUP_FRAME_PRELOAD_PATH } from "./appInfo";
 import { attachCrashRecovery } from "./crashRecovery";
 import { createFrameCapturer } from "./frameCapture";
+import type { FrameCapturer } from "./frameCapture";
 import type { IpcSenderEvent, IsMainRenderer } from "../core/ipcAuth";
 import { captureSourceOf, createOffscreenWindow } from "./offscreenWindow";
 import { errorCode, isAllowedWebsiteNavigation, urlScheme, validateWebsiteUrl } from "../core/security";
@@ -56,6 +57,9 @@ export const SCROLL_RETRY_MS = 5000;
  *  arrives must not keep the website form locked until Chromium gives up. */
 export const PAGE_LOAD_MAX_MS = 30_000;
 
+/** Chromium's code for a load that was replaced by another one or stopped: no failure. */
+const ERR_ABORTED = -3;
+
 /** The top of the page. */
 const TOP: WebsiteScroll = { x: 0, y: 0 };
 
@@ -68,6 +72,55 @@ const WEBSITE_PREFERENCES: WebPreferences = {
   // alert()/confirm() of a page would block it with a native dialog nobody sees on the display.
   disableDialogs: true,
 };
+
+/** Reports the problems of a website page: each one once, until the page loaded properly or the problem changes. */
+interface PageProblems {
+  /** Something went wrong; `text` is the whole line. */
+  report(text: string): void;
+  /** The page loaded. */
+  loaded(): void;
+}
+
+/**
+ * Create the problem report of a page.
+ * @param log where the problems go
+ * @returns the report
+ */
+function createPageProblems(log: WebsiteViewOptions["log"]): PageProblems {
+  let last: string | null = null;
+  return {
+    report: (text) => {
+      if (text !== last) log.warn(text);
+      last = text;
+    },
+    loaded: () => {
+      last = null;
+    },
+  };
+}
+
+/**
+ * Log a page that cannot be loaded, also later: when it refreshes itself or is loaded again after a crash. Only
+ * Chromium's code goes to the log, never the address (it may carry a token).
+ * @param webContents the page
+ * @param problems where a failure is reported
+ * @param isReported whether somebody else reports the failure of the load that is running
+ */
+function watchLoads(webContents: WebContents, problems: PageProblems, isReported: () => boolean): void {
+  // Chromium shows an error page of its own after a failure, and that one finishes loading too.
+  let errorPage = false;
+  webContents.on("did-finish-load", () => {
+    if (!errorPage) problems.loaded();
+    errorPage = false;
+  });
+  webContents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
+    if (!isMainFrame || code === ERR_ABORTED) return;
+    errorPage = true;
+    if (isReported()) return;
+    const cause = /^ERR_[A-Z0-9_]{1,55}$/.test(description) ? description : `code ${code}`;
+    problems.report(`The webpage could not be loaded (${cause}).`);
+  });
+}
 
 /**
  * The rules of both website pages: no scrollbars, no popups, only http/https.
@@ -154,12 +207,19 @@ export class WebsiteViewHost {
   private scroll: WebsiteScroll = TOP;
   // Frame capture with main-process change detection (raw bitmap bytes,
   // BGRA on Windows) so unchanged pages transfer nothing over IPC.
-  private readonly capturer = createFrameCapturer();
+  private readonly capturer: FrameCapturer;
   private readonly options: WebsiteViewOptions;
+  private readonly problems: PageProblems;
+  // The load whose failure load() passes on to the renderer, which logs it.
+  private loading: Promise<void> | null = null;
 
   /** @param options the main window accessor and logger */
   constructor(options: WebsiteViewOptions) {
     this.options = options;
+    this.problems = createPageProblems(options.log);
+    this.capturer = createFrameCapturer((cause) =>
+      options.log.warn(`The webpage gives no picture (${cause}); the display keeps the old one.`),
+    );
     // Another display or a turn between portrait and landscape: the page and an open setup window follow at once.
     onLayoutSizeChange((size) => {
       this.live()?.setContentSize(size.width, size.height);
@@ -195,6 +255,7 @@ export class WebsiteViewHost {
       log: (message) => this.options.log.warn(message),
     });
     hardenPage(window.webContents, this.options.log);
+    watchLoads(window.webContents, this.problems, () => this.loading !== null);
     window.webContents.on("did-finish-load", () => scrollPage(window.webContents, this.scroll));
     this.window = window;
     return window;
@@ -207,17 +268,28 @@ export class WebsiteViewHost {
    */
   async load(url: string, scroll: WebsiteScroll = TOP): Promise<void> {
     this.scroll = scroll;
-    const loading = this.ensure().webContents.loadURL(url);
-    // Failing after the wait (late, or replaced by the next page) has nobody left to tell.
+    const window = this.ensure();
+    const loading = window.webContents.loadURL(url);
+    this.loading = loading;
+    // Failing after the wait has no caller left to tell: watchLoads() logs it.
     loading.catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, PAGE_LOAD_MAX_MS);
+      timer = setTimeout(() => {
+        // Not for a page that was closed or replaced meanwhile.
+        if (this.loading === loading && this.live() === window) {
+          this.problems.report(
+            `The webpage did not finish loading within ${PAGE_LOAD_MAX_MS / 1000} s; it is shown as far as it got.`,
+          );
+        }
+        resolve();
+      }, PAGE_LOAD_MAX_MS);
     });
     try {
       await Promise.race([loading, waited]);
     } finally {
       clearTimeout(timer);
+      if (this.loading === loading) this.loading = null;
     }
   }
 
@@ -248,7 +320,11 @@ export class WebsiteViewHost {
       preferences: WEBSITE_PREFERENCES,
       frameIndexPath: SETUP_FRAME_INDEX,
       framePreloadPath: SETUP_FRAME_PRELOAD_PATH,
-      harden: (webContents) => hardenPage(webContents, this.options.log),
+      harden: (webContents) => {
+        hardenPage(webContents, this.options.log);
+        watchLoads(webContents, createPageProblems(this.options.log), () => false);
+      },
+      log: this.options.log,
       scrollTo: scrollPage,
       readScroll,
     });

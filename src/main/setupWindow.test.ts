@@ -174,6 +174,7 @@ function setupOptions(overrides: Partial<SetupWindowOptions> = {}): SetupWindowO
     frameIndexPath: FRAME_INDEX,
     framePreloadPath: "C:/app/setupFramePreload.js",
     harden: vi.fn(),
+    log: { warn: vi.fn() },
     scrollTo: vi.fn(),
     readScroll: vi.fn(() => Promise.resolve({ x: 0, y: 640 })),
     ...overrides,
@@ -417,11 +418,17 @@ describe("openSetupWindow", () => {
     expect(latest().webContents.send).toHaveBeenCalledWith("setupFrame:size", 600, 1024);
   });
 
-  it("does not mind a frame page that does not load", async () => {
+  it("logs a frame page that does not load, unless the window was closed meanwhile", async () => {
     state.frameLoadFails = true;
-    openSetupWindow(setupOptions());
+    const opts = setupOptions();
+    openSetupWindow(opts);
     await Promise.resolve();
     expect(latest().show).toHaveBeenCalledTimes(1);
+    expect(opts.log.warn).toHaveBeenCalledTimes(1);
+    const closed = setupOptions();
+    openSetupWindow(closed).destroy();
+    await Promise.resolve();
+    expect(closed.log.warn).not.toHaveBeenCalled();
   });
 
   it("scrolls the page to where the display shows it and gives it the keyboard once it is loaded", async () => {
@@ -433,7 +440,7 @@ describe("openSetupWindow", () => {
     expect(pageView().webContents.focus).toHaveBeenCalledTimes(1);
   });
 
-  it("neither scrolls nor focuses a page that did not load: it shows its error page", async () => {
+  it("neither scrolls nor focuses a page that did not load", async () => {
     state.pageLoadFails = true;
     const opts = setupOptions();
     openSetupWindow(opts);

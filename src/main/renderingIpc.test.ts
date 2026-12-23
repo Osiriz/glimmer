@@ -16,7 +16,8 @@ function setup(options: { authorized?: boolean; running?: boolean; failWrite?: b
   const fs: StartupFs = {
     readFileSync: (path) => {
       const content = files.get(path);
-      if (content === undefined) throw new Error("ENOENT C:\\Users\\someone\\startup.json");
+      if (content === undefined)
+        throw Object.assign(new Error("ENOENT C:\\Users\\someone\\startup.json"), { code: "ENOENT" });
       return content;
     },
     writeFileSync: (path, data) => {

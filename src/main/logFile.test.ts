@@ -155,3 +155,14 @@ describe("RotatingLogFile details", () => {
     expect(encodings).toEqual(["utf8", "utf8", "utf8"]);
   });
 });
+
+describe("flush", () => {
+  it("waits for the lines queued so far", async () => {
+    const fs = memoryFs();
+    const log = new RotatingLogFile("app.log", fs, 100);
+    void log.append("a\n");
+    void log.append("b\n");
+    await log.flush();
+    expect(fs.files["app.log"]).toBe("a\nb\n");
+  });
+});
