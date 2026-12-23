@@ -10,7 +10,7 @@ import { ipcErrorMessage } from "../../renderer/ipcErrors";
 import { prepareWebsiteScene, resetPixelDiff } from "../../renderer/scene";
 import { saveSettings } from "../../renderer/settings";
 import { state } from "../../renderer/state";
-import { captureWebsiteFrame, holdDeviceFrames } from "../../renderer/website";
+import { cardPainted, holdForCard } from "../../renderer/website";
 import type { TemplateMode } from "../../shared/settings";
 
 /** The part of a source's preload bridge the shared flows use. */
@@ -58,15 +58,14 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<void> {
   state.screenMode = mode;
   // Set before start(): the template may report "painted" before start() resolves.
   state.websiteLoaded = true;
-  holdDeviceFrames();
+  // Keep the previous image on the display until the first card is painted.
+  holdForCard();
   prepareWebsiteScene();
   resetPixelDiff();
   try {
     await spec.start();
     // The mode was switched while starting; leave the other mode's state alone.
     if (state.screenMode !== mode) return;
-    // The template needs a moment to paint the card completely.
-    holdDeviceFrames();
     spec.onStarted?.();
     saveSettings();
     spec.setStatus("");
@@ -119,7 +118,7 @@ export function wireCardSignals(mode: TemplateMode, bridge: TemplateCardBridge):
   // The template painted a new card: capture it (the main process drops
   // unchanged frames, so this costs nothing when nothing changed).
   bridge.onRendered(() => {
-    if (state.screenMode === mode && state.websiteLoaded) void captureWebsiteFrame();
+    if (state.screenMode === mode && state.websiteLoaded) void cardPainted();
   });
   bridge.onConnected((connected) => setCardConnected(connected && state.screenMode === mode));
 }

@@ -78,6 +78,8 @@ describe("renderer state initial values", () => {
   it("starts the gallery without files, a current or a next image", () => {
     expect(state.galleryFiles).toEqual([]);
     expect(state.galleryIndex).toBe(-1);
+    expect(state.galleryImage).toBeNull();
+    expect(state.galleryNextImage).toBeNull();
     expect(state.galleryNextIndex).toBe(-1);
     expect(state.galleryLoadFailedLogged).toBe(false);
     expect(state.galleryCover).toBe(false);

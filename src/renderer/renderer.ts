@@ -16,7 +16,7 @@ import { wireDisplayControls } from "./controls/display";
 import { wireGalleryControls } from "./controls/gallery";
 import { wireInfoHints } from "./controls/infoHints";
 import { wireLanguageSelect } from "./controls/languageSelect";
-import { refreshPreview, wirePreviewControls } from "./controls/preview";
+import { redrawPreview, wirePreviewControls } from "./controls/preview";
 import { selectScreenMode, wireScreenModeControls } from "./controls/screenMode";
 import { wireRenderingMode } from "./controls/renderingMode";
 import { wireSettingsDialog } from "./controls/settingsDialog";
@@ -196,9 +196,9 @@ if (systemBridge) {
   // After an exclusive-fullscreen game switched the display mode back, the
   // main process may have stalled the compositor. Re-prime the capture/render
   // pipeline so the preview and the device update again without any user
-  // interaction (same refresh path as the manual "refresh" button).
+  // interaction.
   systemBridge.onDisplayChanged(() => {
-    refreshPreview();
+    redrawPreview();
   });
   // The accent colour of Windows changed: the window and the cards that use it follow.
   wireWindowAccent();

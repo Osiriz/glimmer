@@ -23,7 +23,10 @@ vi.mock("../elements", () => ({
   ...bridges,
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("../gallery", () => ({ prepareGallery: vi.fn(() => Promise.resolve()) }));
+vi.mock("../gallery", () => ({
+  prepareGallery: vi.fn(() => Promise.resolve()),
+  resetGalleryPlayback: vi.fn(),
+}));
 vi.mock("../scene", () => ({
   drawClock: vi.fn(),
   ensureScene: vi.fn(),
@@ -62,6 +65,7 @@ vi.mock("../../sourcekit/options/cardBridge", () => ({
 vi.mock("../trayModes", () => ({ wireTrayModes: vi.fn() }));
 vi.mock("../website", () => ({
   cancelWebsiteRetry: vi.fn(),
+  endCardHold: vi.fn(),
   holdDeviceFrames: vi.fn(),
   loadWebsite: vi.fn(),
   loadWebsiteUrl: vi.fn(() => Promise.resolve()),
@@ -71,7 +75,7 @@ vi.mock("../website", () => ({
 
 import { TEMPLATE_MODES } from "../../shared/settings";
 import { logger } from "../elements";
-import { prepareGallery } from "../gallery";
+import { prepareGallery, resetGalleryPlayback } from "../gallery";
 import {
   drawClock,
   ensureScene,
@@ -90,7 +94,14 @@ import { state } from "../state";
 import { setCardConnected } from "../../sourcekit/options/templateCard";
 import { TEMPLATE_SOURCES } from "../templateSources";
 import { wireTrayModes } from "../trayModes";
-import { holdDeviceFrames, loadWebsite, loadWebsiteUrl, parseWebsiteUrl, setupWebsite } from "../website";
+import {
+  endCardHold,
+  holdDeviceFrames,
+  loadWebsite,
+  loadWebsiteUrl,
+  parseWebsiteUrl,
+  setupWebsite,
+} from "../website";
 import { selectScreenMode, wireScreenModeControls } from "./screenMode";
 
 /** Let pending promises finish. */
@@ -107,6 +118,16 @@ describe("selectScreenMode", () => {
   it("applies the mode to the UI first", async () => {
     await selectScreenMode();
     expect(applyScreenModeUi).toHaveBeenCalledTimes(1);
+  });
+
+  it("no longer waits for the card of the mode before", async () => {
+    // Bug this catches: a switch from a card that is still loading to the gallery showed nothing for up to 5 s.
+    state.screenMode = "rss";
+    await selectScreenMode();
+    expect(endCardHold).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(endCardHold).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(holdDeviceFrames).mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it("shows the test pattern", async () => {
@@ -135,6 +156,29 @@ describe("selectScreenMode", () => {
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     expect(renderDiff).toHaveBeenCalledTimes(1);
     expect(drawClock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the images in the gallery and releases them for every other mode", async () => {
+    state.screenMode = "gallery";
+    await selectScreenMode();
+    expect(resetGalleryPlayback).not.toHaveBeenCalled();
+    const others = ["test", "website", ...TEMPLATE_MODES] as const;
+    for (const mode of others) {
+      state.screenMode = mode;
+      await selectScreenMode();
+    }
+    expect(resetGalleryPlayback).toHaveBeenCalledTimes(others.length);
+  });
+
+  it("leaves the display alone when another mode took over while the gallery was loading", async () => {
+    state.screenMode = "gallery";
+    state.lcd = {} as never;
+    vi.mocked(prepareGallery).mockImplementationOnce(async () => {
+      state.screenMode = "clock";
+    });
+    await selectScreenMode();
+    expect(resetPixelDiff).not.toHaveBeenCalled();
+    expect(renderDiff).not.toHaveBeenCalled();
   });
 
   it("does not send the gallery without a display", async () => {

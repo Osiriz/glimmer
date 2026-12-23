@@ -543,6 +543,8 @@ export async function applyOrientation(sync = true): Promise<void> {
     state.viewFrameDrawn &&
     frameSize(state.currentOrientation).w === previousSize.w;
   if (!keepViewFrame) resetScene();
+  // Before the capture below: it sends its frame at once, and the old baseline has the old width and height.
+  resetPixelDiff();
 
   if (isViewMode(state.screenMode)) {
     if (!keepViewFrame) prepareWebsiteScene();
@@ -559,6 +561,5 @@ export async function applyOrientation(sync = true): Promise<void> {
     drawClock();
   }
 
-  resetPixelDiff();
   if (sync) renderDiff();
 }

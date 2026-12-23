@@ -8,7 +8,7 @@ import {
   websiteSetupBtn,
   websiteUrlInput,
 } from "../elements";
-import { prepareGallery } from "../gallery";
+import { prepareGallery, resetGalleryPlayback } from "../gallery";
 import {
   drawClock,
   ensureScene,
@@ -30,6 +30,7 @@ import { cardBridge } from "../../sourcekit/options/cardBridge";
 import { wireTrayModes } from "../trayModes";
 import {
   cancelWebsiteRetry,
+  endCardHold,
   holdDeviceFrames,
   loadWebsite,
   loadWebsiteUrl,
@@ -48,6 +49,8 @@ import type { ScreenModeSetting } from "../../shared/settings";
 export async function selectScreenMode(loadsContentNext = false): Promise<void> {
   applyScreenModeUi();
   cancelWebsiteRetry();
+  // The new mode must not wait for the card of the old one.
+  endCardHold();
 
   // Leaving a template mode ends its polling and destroys its view process.
   for (const templateMode of TEMPLATE_MODES) {
@@ -57,11 +60,13 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
   }
 
   const mode = state.screenMode;
+  // The images are only needed while they are shown.
+  if (mode !== "gallery") resetGalleryPlayback();
   if (isTemplateMode(mode)) {
     state.websiteLoaded = false;
     websiteCapture.clear();
     // Keep the previous image on the display until the card is rendered
-    // (no black frame in between); loadSteamId/loadUnraid/loadWeather extend the hold.
+    // (no black frame in between); the start of the card then waits for its first picture (holdForCard).
     holdDeviceFrames();
     prepareWebsiteScene();
     resetPixelDiff();
@@ -87,8 +92,10 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
   websiteCapture.clear();
   resetScene();
 
-  if (state.screenMode === "gallery") {
+  if (mode === "gallery") {
     await prepareGallery();
+    // Another source took over while the image was loading.
+    if (state.screenMode !== mode) return;
     resetPixelDiff();
     if (state.lcd) renderDiff();
     return;

@@ -16,6 +16,7 @@ import {
   setDisplaySize,
   transferFrame,
   renderDiff,
+  sendChangedFrame,
 } from "./sceneCore";
 
 const FULL_FRAME_BYTES = fullFrameBytes(TURING_3_5_SIZE);
@@ -536,12 +537,96 @@ describe("renderDiff", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("sends nothing while a connect is running: the new connection sends the first frame", () => {
+    // Bug this catches: the settle time of the clock ended during the init sequence, and the display got its first
+    // full frame twice.
+    const { submit } = setupReady();
+    connection.beginConnect();
+    renderDiff();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("marks a frame that the hold kept back, so that it is sent afterwards, and clears the mark once it is sent", () => {
+    const { submit } = setupReady();
+    state.websiteFrameDirty = false;
+    state.deviceHoldUntil = performance.now() + 60_000;
+    renderDiff();
+    expect(state.websiteFrameDirty).toBe(true);
+    state.deviceHoldUntil = 0;
+    renderDiff();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(state.websiteFrameDirty).toBe(false);
+  });
+
   it("skips submission when any pipeline piece is missing", () => {
     const submit = vi.fn();
     state.sendLoop = { submit } as never;
     // lcd missing
     renderDiff();
     expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendChangedFrame", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 1, 12, 34, 56));
+    Object.assign(state, {
+      darkMode: DARK_MODE_DEFAULT,
+      darkShown: false,
+      viewFrameDrawn: true,
+      websiteFrameDirty: false,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    state.darkMode = DARK_MODE_DEFAULT;
+  });
+
+  it.each(["website", "steam", "gallery"] as const)("sends a changed %s picture once", (mode) => {
+    const { submit } = setupReady();
+    state.screenMode = mode;
+    sendChangedFrame();
+    expect(submit).not.toHaveBeenCalled();
+    state.websiteFrameDirty = true;
+    sendChangedFrame();
+    sendChangedFrame();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("always sends the test pattern, which marks nothing", () => {
+    const { submit } = setupReady();
+    state.screenMode = "test";
+    sendChangedFrame();
+    sendChangedFrame();
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["website", "gallery"] as const)(
+    "sends an unchanged %s picture when the dark mode flips",
+    (mode) => {
+      const { submit } = setupReady();
+      state.screenMode = mode;
+      state.darkMode = { enabled: true, from: 0, to: 0 };
+      sendChangedFrame();
+      expect(submit).toHaveBeenCalledTimes(1);
+      sendChangedFrame();
+      expect(submit).toHaveBeenCalledTimes(1);
+      state.darkMode = DARK_MODE_DEFAULT;
+      sendChangedFrame();
+      expect(submit).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("keeps the mark of a frame that cannot be sent yet", () => {
+    const { submit } = setupReady();
+    state.screenMode = "website";
+    state.websiteFrameDirty = true;
+    connection.beginConnect();
+    sendChangedFrame();
+    expect(submit).not.toHaveBeenCalled();
+    expect(state.websiteFrameDirty).toBe(true);
   });
 });
 

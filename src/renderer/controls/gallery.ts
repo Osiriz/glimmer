@@ -4,8 +4,8 @@ import { t } from "../../shared/i18n/translate";
 import { GalleryFolderSchema } from "../../shared/ipc";
 import { btnGalleryPick, gallery, galleryCoverCheckbox, galleryDurationSelect, logger } from "../elements";
 import {
-  drawGalleryImage,
   prepareGallery,
+  refitGallery,
   resetGalleryPlayback,
   showGalleryError,
   showGalleryFolder,
@@ -48,13 +48,10 @@ export function wireGalleryControls(): void {
   galleryCoverCheckbox.addEventListener("change", () => {
     state.galleryCover = galleryCoverCheckbox.checked;
     saveSettings();
-    drawGalleryImage();
-    if (state.lcd) {
-      resetPixelDiff();
-      void renderDiff();
-    }
     logger.info(
       `Image scaling: ${state.galleryCover ? "cover (fills the screen, overflow is cropped)" : "contain (whole image visible)"}.`,
     );
+    // The render loop sends the new picture once it is drawn.
+    if (state.screenMode === "gallery") void refitGallery();
   });
 }

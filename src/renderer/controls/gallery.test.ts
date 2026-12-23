@@ -22,7 +22,7 @@ vi.mock("../elements", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../gallery", () => ({
-  drawGalleryImage: vi.fn(),
+  refitGallery: vi.fn(() => Promise.resolve()),
   prepareGallery: vi.fn(() => Promise.resolve()),
   resetGalleryPlayback: vi.fn(),
   showGalleryError: vi.fn(),
@@ -33,8 +33,8 @@ vi.mock("../settings", () => ({ saveSettings: vi.fn(), showRefreshRate: vi.fn() 
 
 import { logger } from "../elements";
 import {
-  drawGalleryImage,
   prepareGallery,
+  refitGallery,
   resetGalleryPlayback,
   showGalleryError,
   showGalleryFolder,
@@ -148,12 +148,12 @@ function logged(checked: boolean): string {
 }
 
 describe("the fit mode", () => {
-  it("redraws the image and saves", () => {
+  it("loads the shown image again and saves", () => {
+    state.screenMode = "gallery";
     toggle(true);
     expect(state.galleryCover).toBe(true);
     expect(saveSettings).toHaveBeenCalledTimes(1);
-    expect(drawGalleryImage).toHaveBeenCalledTimes(1);
-    expect(resetPixelDiff).not.toHaveBeenCalled();
+    expect(refitGallery).toHaveBeenCalledTimes(1);
   });
 
   it("logs both fit modes with different messages", () => {
@@ -164,12 +164,10 @@ describe("the fit mode", () => {
     expect(cover).not.toBe(contain);
   });
 
-  it("resends the whole frame when a display is connected", () => {
-    state.lcd = {} as never;
-    toggle(false);
-    expect(state.galleryCover).toBe(false);
-    expect(resetPixelDiff).toHaveBeenCalledTimes(1);
-    expect(renderDiff).toHaveBeenCalledTimes(1);
+  it("loads nothing while another mode is shown", () => {
+    toggle(true);
+    expect(state.galleryCover).toBe(true);
+    expect(refitGallery).not.toHaveBeenCalled();
   });
 });
 

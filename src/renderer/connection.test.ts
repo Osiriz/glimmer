@@ -1240,6 +1240,20 @@ describe("applyOrientation", () => {
     expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
   });
 
+  it("starts the new pixel diff before the capture, which sends its frame at once", async () => {
+    // Bug this catches: after a quarter turn the first frame was compared with a baseline of the old width.
+    liveLcd();
+    state.screenMode = "weather";
+    state.websiteLoaded = true;
+    const done = applyOrientation();
+    await vi.advanceTimersByTimeAsync(250);
+    await done;
+    expect(resetPixelDiff).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(resetPixelDiff).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(captureWebsiteFrame).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
   it("keeps the captured view frame when only the direction flips", async () => {
     liveLcd();
     state.screenMode = "weather";

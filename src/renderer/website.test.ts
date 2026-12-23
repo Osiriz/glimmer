@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { capture, previewContext, urlInput } = vi.hoisted(() => ({
+const { capture, urlInput } = vi.hoisted(() => ({
   capture: vi.fn(),
-  previewContext: { drawImage: vi.fn() },
   urlInput: {
     value: "",
     setCustomValidity: vi.fn(),
@@ -12,7 +11,6 @@ const { capture, previewContext, urlInput } = vi.hoisted(() => ({
 }));
 
 vi.mock("./elements", () => ({
-  canvas: { style: { display: "block" }, getContext: () => previewContext },
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
   previewTitle: { textContent: "" },
   previewUrlLabel: { textContent: "" },
@@ -23,16 +21,16 @@ vi.mock("./elements", () => ({
   websiteUrlInput: urlInput,
 }));
 vi.mock("./scene", async () => ({
+  drawPreview: vi.fn(),
   frameSize: (await import("./sceneCore")).frameSize,
   prepareWebsiteScene: vi.fn(),
-  renderDiff: vi.fn(),
   resetPixelDiff: vi.fn(),
+  sendChangedFrame: vi.fn(),
 }));
 vi.mock("./settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("./viewBridge", () => ({ viewBridgeFor: () => ({ capture }) }));
 
 import {
-  canvas,
   logger,
   previewTitle,
   previewUrlLabel,
@@ -41,15 +39,20 @@ import {
   websiteSetupBtn,
   websiteStatus,
 } from "./elements";
-import { prepareWebsiteScene, renderDiff, resetPixelDiff } from "./scene";
+import { drawPreview, prepareWebsiteScene, resetPixelDiff, sendChangedFrame } from "./scene";
 import { saveSettings } from "./settings";
 import { Orientation } from "../shared/display/lcdRevA";
 import { WEBSITE_RETRY_BASE_MS } from "../shared/content/websiteRetry";
 import { state } from "./state";
 import {
+  CARD_SETTLE_MS,
+  CARD_WAIT_MS,
   cancelWebsiteRetry,
   captureWebsiteFrame,
+  cardPainted,
+  endCardHold,
   holdDeviceFrames,
+  holdForCard,
   loadWebsite,
   loadWebsiteUrl,
   parseWebsiteUrl,
@@ -64,7 +67,7 @@ interface FakeScratch {
   context: { putImageData: ReturnType<typeof vi.fn> };
 }
 
-const documentStub = { hidden: false, createElement: vi.fn() };
+const documentStub = { createElement: vi.fn() };
 const imageData: Array<{ data: Uint8ClampedArray; width: number; height: number }> = [];
 const sceneContext = { clearRect: vi.fn(), drawImage: vi.fn() };
 
@@ -112,7 +115,6 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 0, 1));
   vi.clearAllMocks();
   imageData.length = 0;
-  documentStub.hidden = false;
   documentStub.createElement.mockImplementation(fakeScratch);
   vi.stubGlobal("document", documentStub);
   vi.stubGlobal("ImageData", FakeImageData);
@@ -187,7 +189,7 @@ describe("captureWebsiteFrame", () => {
       320,
       480,
     );
-    expect(previewContext.drawImage).toHaveBeenCalledWith(state.sceneCanvas, 0, 0);
+    expect(drawPreview).toHaveBeenCalledTimes(1);
     expect(state).toMatchObject({
       websiteFrameDirty: true,
       viewFrameDrawn: true,
@@ -195,12 +197,10 @@ describe("captureWebsiteFrame", () => {
     });
   });
 
-  it("reuses the scratch canvas and skips the preview while the page is hidden", async () => {
-    documentStub.hidden = true;
+  it("reuses the scratch canvas", async () => {
     await captureWebsiteFrame();
     await captureWebsiteFrame();
     expect(documentStub.createElement).toHaveBeenCalledTimes(1);
-    expect(previewContext.drawImage).not.toHaveBeenCalled();
   });
 
   it("changes nothing for an unchanged frame", async () => {
@@ -290,14 +290,14 @@ describe("holdDeviceFrames", () => {
     expect(capture).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(capture).toHaveBeenCalledTimes(1);
-    expect(renderDiff).toHaveBeenCalledTimes(1);
+    expect(sendChangedFrame).toHaveBeenCalledTimes(1);
   });
 
-  it("sends nothing while the scene is still the black placeholder", async () => {
+  it("says in the debug log that the scene is still the black placeholder", async () => {
     capture.mockResolvedValue(null);
     holdDeviceFrames();
     await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS);
-    expect(renderDiff).not.toHaveBeenCalled();
+    expect(state.viewFrameDrawn).toBe(false);
     expect(logger.debug).toHaveBeenCalledTimes(1);
   });
 
@@ -336,6 +336,117 @@ describe("holdDeviceFrames", () => {
     expect(capture).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(capture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sending a captured frame", () => {
+  it("happens right after the capture, without waiting for the render loop", async () => {
+    vi.mocked(sendChangedFrame).mockImplementationOnce(() => {
+      expect(state.websiteFrameDirty).toBe(true);
+      expect(state.websiteCaptureInProgress).toBe(false);
+    });
+    await captureWebsiteFrame();
+    expect(sendChangedFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a frame that fails to the render loop", async () => {
+    vi.mocked(sendChangedFrame).mockImplementationOnce(() => {
+      throw new Error("no memory for the frame");
+    });
+    await expect(captureWebsiteFrame()).resolves.toBe(true);
+    expect(state.websiteFrameDirty).toBe(true);
+  });
+});
+
+describe("holdForCard", () => {
+  beforeEach(() => {
+    state.screenMode = "steam";
+  });
+
+  afterEach(() => {
+    endCardHold();
+  });
+
+  it("ends a moment after the first card is painted, with a new capture", async () => {
+    // Bug this catches: "painted" came just before the picture, and an empty card went out as a full frame.
+    holdForCard();
+    await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS * 2);
+    expect(capture).not.toHaveBeenCalled();
+    await cardPainted();
+    expect(state.deviceHoldUntil).toBe(performance.now() + CARD_SETTLE_MS);
+    await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS - 1);
+    expect(capture).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks the first picture once more, and only once", async () => {
+    // Bug this catches: an unfinished card of a source that polls every 30 minutes stayed on the display.
+    holdForCard();
+    await cardPainted();
+    await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS + VIEW_SETTLE_MS - 1);
+    expect(capture).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(capture).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(CARD_WAIT_MS * 2);
+    expect(capture).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not hold back the cards after the first one", async () => {
+    holdForCard();
+    await cardPainted();
+    await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS);
+    const until = state.deviceHoldUntil;
+    await cardPainted();
+    expect(state.deviceHoldUntil).toBe(until);
+  });
+
+  it("drops the check when another mode takes over", async () => {
+    holdForCard();
+    await cardPainted();
+    await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS);
+    capture.mockClear();
+    endCardHold();
+    await vi.advanceTimersByTimeAsync(CARD_WAIT_MS);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("ends without a painted card after the longest wait", async () => {
+    holdForCard();
+    await vi.advanceTimersByTimeAsync(CARD_WAIT_MS - 1);
+    expect(capture).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let a capture without a painted card end it", async () => {
+    holdForCard();
+    const until = state.deviceHoldUntil;
+    await captureWebsiteFrame();
+    expect(state.deviceHoldUntil).toBe(until);
+  });
+
+  it("leaves the hold of the hardware test alone", async () => {
+    holdForCard();
+    state.deviceHoldUntil = Number.POSITIVE_INFINITY;
+    await cardPainted();
+    expect(state.deviceHoldUntil).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("is dropped when another mode takes over", async () => {
+    holdForCard();
+    endCardHold();
+    expect(state.deviceHoldUntil).toBe(0);
+    await vi.advanceTimersByTimeAsync(CARD_WAIT_MS);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("does not count a card painted before the wait began", async () => {
+    await cardPainted();
+    holdForCard();
+    const until = state.deviceHoldUntil;
+    await captureWebsiteFrame();
+    expect(state.deviceHoldUntil).toBe(until);
   });
 });
 
@@ -399,25 +510,18 @@ describe("loadWebsiteUrl", () => {
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     expect(websiteCapture.load).toHaveBeenCalledWith(url.href, 0, 0);
-    // Two sends: the one that ends the settle hold, and the one of the load itself.
-    expect(renderDiff).toHaveBeenCalledTimes(2);
+    // Two captures, each sends what it changed: the one that ends the settle hold, and the one of the load itself.
+    expect(sendChangedFrame).toHaveBeenCalledTimes(2);
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(previewUrlLabel.textContent).toBe("example.com");
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(websiteLoadBtn.disabled).toBe(false);
   });
 
-  it("does not send a frame without a display", async () => {
-    await load();
-    // Only the end of the settle hold sends; the load itself has no display to send to.
-    expect(renderDiff).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not send a frame when nothing could be captured", async () => {
-    state.lcd = {} as never;
+  it("saves the address when nothing could be captured", async () => {
     capture.mockResolvedValue(null);
     await load();
-    expect(renderDiff).not.toHaveBeenCalled();
+    expect(state.websiteFrameDirty).toBe(false);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
@@ -592,16 +696,6 @@ describe("captureWebsiteFrame details", () => {
     capture.mockResolvedValue({ changed: true, width: 4, height: 6, data: new Uint8Array(96) });
     await captureWebsiteFrame();
     expect(scratch.assigned).toEqual(["width"]);
-  });
-
-  it("copies the scene into a preview context that is read back often", async () => {
-    const spy = vi.spyOn(canvas, "getContext");
-    try {
-      await captureWebsiteFrame();
-      expect(spy).toHaveBeenCalledWith("2d", { willReadFrequently: true });
-    } finally {
-      spy.mockRestore();
-    }
   });
 
   it("fits the capture to the landscape frame", async () => {

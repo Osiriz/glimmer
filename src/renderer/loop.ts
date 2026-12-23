@@ -11,9 +11,7 @@ import { advanceGallery, drawGalleryImage, prepareGallery } from "./gallery";
 import { shouldAdvanceGallery } from "../shared/content/galleryLogic";
 import { isViewMode } from "./screenModeView";
 import { updateDarkPreview } from "./darkModeForm";
-import { darkModeNow } from "./sceneCore";
-import { drawClock, ensureScene, renderDiff } from "./scene";
-import { connection } from "./connectionMachine";
+import { drawClock, ensureScene, sendChangedFrame } from "./scene";
 import { state } from "./state";
 import { captureWebsiteFrame } from "./website";
 import { LOOP_INTERVAL_MS } from "../shared/content/intervals";
@@ -51,7 +49,7 @@ async function drawFirstFrame(): Promise<void> {
     await prepareGallery();
     drawGalleryImage();
   }
-  tick();
+  sendChangedFrame();
 }
 
 /** Draw the current scene into the offscreen canvas and blit it to the
@@ -88,19 +86,6 @@ function drawFrame(): void {
   }
 }
 
-/** Draw a fresh frame and hand it to the SendLoop (frame-dropping). */
-function tick(): void {
-  // While connecting, the init sequence is still running and connect() queues the first frame itself.
-  if (!state.lcd || !state.pixelDiff || connection.isClosing || connection.isConnecting) return;
-  // With main-process change detection, unchanged website pages
-  // never reach the renderer — skip the (expensive) full readback+diff.
-  // Other modes redraw every tick and always need a diff run.
-  // The dark mode starting or ending changes every pixel without any source having drawn something new.
-  if (isViewMode(state.screenMode) && !state.websiteFrameDirty && darkModeNow() === state.darkShown) return;
-  renderDiff();
-  state.websiteFrameDirty = false;
-}
-
 /** Start the render loop (no-op when already running). Draws the scene once
  *  per second and submits the newest frame to the SendLoop. */
 export async function startAnimation(): Promise<void> {
@@ -118,7 +103,7 @@ export async function startAnimation(): Promise<void> {
     if (!state.animEnabled) break;
     await guarded(() => {
       drawFrame();
-      tick();
+      sendChangedFrame();
     });
   }
   state.animLoopRunning = false;

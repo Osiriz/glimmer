@@ -1,17 +1,31 @@
 /**
  * Image gallery mode: iterate images from a user-selected folder and draw them
  * onto the scene canvas (cover/contain scaling) for the smart screen display.
+ * A photo is scaled to the size of the display once, when it is loaded; only that small picture is kept.
  */
 
 import { t } from "../shared/i18n/translate";
-import { canvas, gallery, galleryFolderLabel, galleryStatus, logger } from "./elements";
+import { gallery, galleryFolderLabel, galleryStatus, logger } from "./elements";
 import { fitImage } from "../shared/content/galleryLogic";
 import { ipcErrorMessage } from "./ipcErrors";
-import { frameSize, prepareWebsiteScene } from "./scene";
-import { state } from "./state";
+import { drawPreview, frameSize, prepareWebsiteScene } from "./scene";
+import { state, type GalleryPicture } from "./state";
 
 /** Whether the last switch found no readable image: said in the window and in the log once, until one can be read. */
 let nothingReadable = false;
+
+/** Counts the loads: a newer load, another folder and leaving the gallery make the result of an older one worthless. */
+let generation = 0;
+
+/** The index the running load of the shown image began with, null when none runs. */
+let loadingFrom: number | null = null;
+
+/** The newest load of a shown image (it stays here when it is done), null after a reset. */
+let newestLoad: Promise<void> | null = null;
+
+/** What the scene holds: null when it has to be drawn (again). */
+let drawn: { readonly scene: CanvasRenderingContext2D; readonly picture: GalleryPicture | null } | null =
+  null;
 
 /** Show the selected gallery folder in the UI (label text, tooltip, stored path) and clear any
  *  earlier folder error; a folder without images is one.
@@ -31,26 +45,79 @@ export function showGalleryError(message: string): void {
   galleryStatus.textContent = message;
 }
 
-/** Forget the current/preloaded images so playback restarts with a new file list. */
+/** Forget the current/preloaded images, also those that are still loading: for a new file list, and to release the
+ *  memory when the gallery is left. */
 export function resetGalleryPlayback(): void {
+  generation++;
+  loadingFrom = null;
+  newestLoad = null;
+  drawn = null;
   state.galleryIndex = -1;
   state.galleryImage = null;
+  forgetPreloaded();
+}
+
+/** Drop the preloaded image. */
+function forgetPreloaded(): void {
   state.galleryNextImage = null;
   state.galleryNextIndex = -1;
 }
 
-/** Load the gallery image at `index` (data URL via IPC) into a fresh image.
+/** Turn a base64 data URL into a blob. By hand, because the page's CSP forbids fetch().
+ *  @param dataUrl the data URL of the main process
+ *  @returns the bytes with their MIME type */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(",");
+  const binary = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: dataUrl.slice("data:".length, dataUrl.indexOf(";")) });
+}
+
+/** Scale an image into a black canvas of the display's current frame size, with the current fit mode.
+ *  @param image the image in full size
+ *  @returns the picture for the display */
+function scaleToFrame(image: ImageBitmap): GalleryPicture {
+  const { w, h } = frameSize(state.currentOrientation);
+  const cover = state.galleryCover;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  // Kept in normal memory like the scene, which is read back for the display.
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("No 2D context for the image.");
+  context.fillStyle = "#000000";
+  context.fillRect(0, 0, w, h);
+  // An ImageBitmap is scaled down without averaging at the default quality: fine detail of a large photo would alias.
+  context.imageSmoothingQuality = "high";
+  const rect = fitImage(image.width, image.height, w, h, cover);
+  if (rect) context.drawImage(image, rect.x, rect.y, rect.w, rect.h);
+  return { canvas, cover };
+}
+
+/** Whether a picture has the current frame size of the display.
+ *  @param picture the picture
+ *  @returns true when it fills the scene exactly */
+function hasFrameSize(picture: GalleryPicture): boolean {
+  const { w, h } = frameSize(state.currentOrientation);
+  return picture.canvas.width === w && picture.canvas.height === h;
+}
+
+/** Load the gallery image at `index` (data URL via IPC) and scale it for the display.
  *  @param index index into the current gallery file list
- *  @returns the decoded image, or null when out of range or the read fails */
-export async function loadGalleryImage(index: number): Promise<HTMLImageElement | null> {
-  if (index < 0 || index >= state.galleryFiles.length) return null;
+ *  @returns the scaled picture, or null when out of range or the read fails */
+export async function loadGalleryImage(index: number): Promise<GalleryPicture | null> {
+  const file = state.galleryFiles[index];
+  if (file === undefined) return null;
   try {
-    const dataUrl = await gallery.readImage(state.galleryFiles[index]!);
+    const dataUrl = await gallery.readImage(file);
     if (!dataUrl) return null;
-    const img = new Image();
-    img.src = dataUrl;
-    await img.decode();
-    return img;
+    const image = await createImageBitmap(dataUrlToBlob(dataUrl));
+    try {
+      return scaleToFrame(image);
+    } finally {
+      image.close();
+    }
   } catch (error) {
     if (!state.galleryLoadFailedLogged) {
       state.galleryLoadFailedLogged = true;
@@ -62,9 +129,6 @@ export async function loadGalleryImage(index: number): Promise<HTMLImageElement 
 
 /** How many files one switch tries: in a folder that is gone, every file fails. The next switch goes on behind them. */
 const MAX_TRIES = 10;
-
-/** The file list a switch is running for: reading slow or broken files can take longer than the time per image. */
-let advancing: readonly string[] | null = null;
 
 /** Tell the user and the log when images cannot be read any more, and take it back when they can.
  *  @param tried how many files failed, 0 when an image is shown */
@@ -79,97 +143,125 @@ function noteReadable(tried: number): void {
     );
 }
 
-/** Show the first readable image from `start` on; the shown one stays when none can be read.
+/** Show the first readable image from `start` on, draw it and preload the one after it. Does nothing more once a newer
+ *  load, another folder or leaving the gallery replaced this one.
  *  @param start index of the image to try first
- *  @returns "none" when none of the tried files can be read, "replaced" when the list changed meanwhile (the new one has its own start) */
-async function showReadableImage(start: number): Promise<"shown" | "none" | "replaced"> {
+ *  @param own the generation of this load
+ *  @param keepShown whether the shown image stays when none of the tried files can be read */
+async function showReadableImage(start: number, own: number, keepShown: boolean): Promise<void> {
   const files = state.galleryFiles;
   const tries = Math.min(files.length, MAX_TRIES);
-  for (let step = 0; step < tries; step++) {
-    const index = (start + step) % files.length;
-    const image = await loadGalleryImage(index);
-    if (state.galleryFiles !== files) return "replaced";
-    if (image) {
-      state.galleryIndex = index;
-      state.galleryImage = image;
-      noteReadable(0);
-      return "shown";
-    }
+  let picture: GalleryPicture | null = null;
+  let index = start;
+  for (let step = 0; step < tries && !picture; step++) {
+    index = (start + step) % files.length;
+    picture = await loadGalleryImage(index);
+    if (own !== generation) return;
   }
-  state.galleryIndex = (start + tries - 1) % files.length;
-  noteReadable(tries);
-  return "none";
+  loadingFrom = null;
+  state.galleryIndex = index;
+  if (picture || !keepShown) state.galleryImage = picture;
+  noteReadable(picture ? 0 : tries);
+  drawGalleryImage();
+  preloadFollowing();
+}
+
+/** Load the shown image, in place of a load that is still running.
+ *  @param start index of the image to try first
+ *  @param keepShown whether the shown image stays when none of the tried files can be read
+ *  @returns a promise that resolves when the image is drawn: by this load, or by a newer one that replaced it */
+async function startLoad(start: number, keepShown: boolean): Promise<void> {
+  loadingFrom = start;
+  forgetPreloaded();
+  newestLoad = showReadableImage(start, ++generation, keepShown);
+  let awaited: Promise<void> | null = null;
+  for (;;) {
+    const load: Promise<void> | null = newestLoad;
+    if (!load || load === awaited) return;
+    awaited = load;
+    await load;
+  }
 }
 
 /** Load the image after the shown one in the background. */
 function preloadFollowing(): void {
-  const files = state.galleryFiles;
-  const following = (state.galleryIndex + 1) % files.length;
-  void loadGalleryImage(following).then((img) => {
-    // A picture of the folder before must not appear in the new one.
-    if (img && state.galleryFiles === files) {
-      state.galleryNextImage = img;
-      state.galleryNextIndex = following;
-    }
+  const count = state.galleryFiles.length;
+  if (count < 2) return;
+  const own = generation;
+  const following = (state.galleryIndex + 1) % count;
+  void loadGalleryImage(following).then((picture) => {
+    if (!picture || own !== generation) return;
+    state.galleryNextImage = picture;
+    state.galleryNextIndex = following;
   });
 }
 
 /** Advance the gallery: swap to the preloaded next image (or load it now, skipping files that cannot be read) and
  *  start preloading the one after, so the screen never shows a black gap. */
 export async function advanceGallery(): Promise<void> {
-  const files = state.galleryFiles;
-  if (files.length === 0 || advancing === files) return;
-  const nextIndex = (state.galleryIndex + 1) % files.length;
-  if (state.galleryNextImage && state.galleryNextIndex === nextIndex) {
+  // Reading slow or broken files can take longer than the time per image.
+  if (state.galleryFiles.length === 0 || loadingFrom !== null) return;
+  const nextIndex = (state.galleryIndex + 1) % state.galleryFiles.length;
+  const next = state.galleryNextImage;
+  // The display can have got another size since the image was preloaded.
+  if (
+    next &&
+    state.galleryNextIndex === nextIndex &&
+    hasFrameSize(next) &&
+    next.cover === state.galleryCover
+  ) {
     state.galleryIndex = nextIndex;
-    state.galleryImage = state.galleryNextImage;
+    state.galleryImage = next;
     noteReadable(0);
-  } else {
-    advancing = files;
-    const outcome = await showReadableImage(nextIndex);
-    if (outcome === "replaced") return;
-    advancing = null;
+    forgetPreloaded();
+    preloadFollowing();
+    return;
   }
-  state.galleryNextImage = null;
-  state.galleryNextIndex = -1;
-  preloadFollowing();
+  await startLoad(nextIndex, true);
 }
 
-/** Draw the current gallery image onto the scene canvas. With `galleryCover`
- *  the image fills the whole display (overflow cropped, like object-fit: cover);
- *  otherwise it is contain-fit (whole image visible, letterbox). */
+/** Bring the current gallery image into the scene and the preview, and mark the frame as changed for the render loop.
+ *  Costs nothing when both hold it already. */
 export function drawGalleryImage(): void {
-  const { w, h } = frameSize(state.currentOrientation);
-  const sc = state.sceneCtx!;
-  sc.fillStyle = "#000000";
-  sc.fillRect(0, 0, w, h);
+  const scene = state.sceneCtx;
+  // A caller can come back from a load after the gallery was left: the scene belongs to another source then.
+  if (state.screenMode !== "gallery" || !scene) return;
+  const picture = state.galleryImage;
+  // Until the image for this scene is loaded, the display keeps what it shows.
+  if (picture ? !hasFrameSize(picture) : loadingFrom !== null) return;
 
-  if (state.galleryImage) {
-    const rect = fitImage(
-      state.galleryImage.naturalWidth,
-      state.galleryImage.naturalHeight,
-      w,
-      h,
-      state.galleryCover,
-    );
-    if (rect) sc.drawImage(state.galleryImage, rect.x, rect.y, rect.w, rect.h);
+  if (drawn?.scene === scene && drawn.picture === picture) return;
+  if (picture) {
+    scene.drawImage(picture.canvas, 0, 0);
+  } else {
+    const { w, h } = frameSize(state.currentOrientation);
+    scene.fillStyle = "#000000";
+    scene.fillRect(0, 0, w, h);
   }
-  if (!document.hidden)
-    canvas.getContext("2d", { willReadFrequently: true })!.drawImage(state.sceneCanvas!, 0, 0);
+  drawn = { scene, picture };
+  state.websiteFrameDirty = true;
+  drawPreview();
 }
 
-/** (Re)initialize the gallery scene and preload the first images. */
+/** Load the shown image again after the fit mode changed; it stays until the new picture is ready.
+ *  @returns a promise that resolves when the new picture is drawn */
+export async function refitGallery(): Promise<void> {
+  if (state.galleryFiles.length === 0) return;
+  await startLoad(loadingFrom ?? Math.max(state.galleryIndex, 0), true);
+}
+
+/** (Re)initialize the gallery scene, load the image for it and preload the next one. An image that is shown already
+ *  (another orientation, a new connection) is loaded again, otherwise the gallery starts with the first one. */
 export async function prepareGallery(): Promise<void> {
   prepareWebsiteScene();
+  // The scene is only black now: nothing goes to the display before the image is drawn.
+  drawn = null;
+  state.websiteFrameDirty = false;
   state.galleryLoadFailedLogged = false;
-  if (state.galleryFiles.length === 0) return;
-  state.galleryIndex = 0;
+  if (state.galleryFiles.length === 0) {
+    drawGalleryImage();
+    return;
+  }
   state.galleryLastSwitchAt = performance.now();
-  const outcome = await showReadableImage(0);
-  if (outcome === "replaced") return;
-  // The picture of another folder must not stay.
-  if (outcome === "none") state.galleryImage = null;
-  state.galleryNextImage = null;
-  state.galleryNextIndex = -1;
-  if (state.galleryFiles.length > 1) preloadFollowing();
+  await startLoad(loadingFrom ?? (state.galleryImage ? state.galleryIndex : 0), false);
 }
