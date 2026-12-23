@@ -82,7 +82,7 @@ See [docs/architecture.md](docs/architecture.md).
 - **JSDoc is mandatory** on every exported function, class and arrow-function constant (`@param`/`@returns` with
   descriptions, no types in JSDoc). Enforced by `npm run lint`.
 - Errors: throw `Error` (or a typed error with `kind`/`status`); never include secrets, URLs or personal data in messages or logs.
-- Logging: the `Logger` from `src/shared/diagnostics/logger.ts`; warn/error are persisted, debug/info are console-only.
+- Logging: the `Logger` from `src/shared/diagnostics/logger.ts`; notice/warn/error are persisted, debug/info are console-only. `notice` is only for the start of the app, the end of a logged outage and sleep/resume (D95).
 - Git: Conventional Commits (`feat(scope): ...`, `fix:`, `refactor:`, `build:`, `chore:`, `docs:`, `perf:`, `release:`).
   Branches `feature/*`, `fix/*`. Pull requests: [CONTRIBUTING.md](CONTRIBUTING.md); releases follow [docs/releasing.md](docs/releasing.md) and every user-visible change goes into [CHANGELOG.md](CHANGELOG.md) under `[Unreleased]`.
 - **New content source:** it must also be added to the Content Source Switcher (settings dialog, drag-and-drop badges). That happens through its name in `src/sources/names.ts` and its title `mode.<name>` (badge label) in its `texts.ts`; `ScreenModeSchema` is in

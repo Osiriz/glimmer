@@ -122,7 +122,8 @@ The rules for files, secrets, network and IPC senders. Nothing here imports Elec
 | `offscreenWindow.ts`                                | The offscreen window of the cards and the website: never shown, at the display size, device scale factor 1 (D53, D54)                                                                                                            |
 | `trayMenu.ts`, `trayWindow.ts`                      | Mode shortcuts in the tray menu; hiding and showing the window                                                                                                                                                                   |
 | `logFile.ts`                                        | Size-bounded rotating log file (5 MB, then `<file>.1`)                                                                                                                                                                           |
-| `crashRecovery.ts`                                  | Reloads an embedded view (website, template) whose renderer process died, throttled against crash loops                                                                                                                          |
+| `crashRecovery.ts`                                  | Reloads an embedded view (website, template) whose renderer process died, with growing delays while it keeps crashing                                                                                                            |
+| `processHealth.ts`                                  | Logs crashes of Chromium's helper processes (GPU, network) with type, reason and exit code                                                                                                                                       |
 
 ### `src/renderer/`
 
@@ -307,7 +308,7 @@ The sources are `ScreenModeSchema` without `test`; the badge label is the text `
 | App colour cycle           | `localStorage` setting `appColorCycleSince` (start time, `null` = off; the colours are computed, D73; no secret)                                                                                                   | Renderer |
 | Dark mode                  | `localStorage` settings `darkModeEnabled`, `darkModeFrom`, `darkModeTo` (minutes since midnight, 00:00 to 00:00 = all day, D74; no secret)                                                                         | Renderer |
 | Trusted gallery folder     | `userData/gallery.json`                                                                                                                                                                                            | Main     |
-| Logs (warn/error only)     | `app.getPath("logs")/Glimmer.log` (+ `.1`)                                                                                                                                                                         | Main     |
+| Logs (notice/warn/error)   | `app.getPath("logs")/Glimmer.log` (+ `.1`)                                                                                                                                                                         | Main     |
 | Website login (cookies)    | Partition `persist:turing-screen-website`                                                                                                                                                                          | Main     |
 
 In the portable build (`PORTABLE_EXECUTABLE_DIR` set by the launcher) `userData`, `sessionData` and the logs folder are moved to `GlimmerData` next to the EXE before anything reads a path (`main/portableData.ts`, D58); every row above follows.

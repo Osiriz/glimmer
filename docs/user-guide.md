@@ -26,8 +26,8 @@ where to find the value and where it is in the menu of the other program. A clic
 ## Report a problem
 
 The flag button in the top bar copies a **problem report** to the clipboard (a short note next to the button says that it worked). Paste it where you ask for help. The app sends nothing itself.
-The report holds the app version and whether it is an installed or a development build, the versions of Electron, Chromium and Node, the Windows version, the active content, whether the display is connected, and the last 60 lines of the log file
-(warnings and errors only, which contain no keys, passwords, addresses or names). The version is also shown at the bottom of the settings dialog.
+The report holds the app version and whether it is an installed or a development build, the versions of Electron, Chromium and Node, the Windows version, the active content, whether the display is connected, and the end of the log file (60 lines at most, repeated ones counted)
+(app starts, outages, warnings and errors, which contain no keys, passwords, addresses or names). The version is also shown at the bottom of the settings dialog.
 
 ## Display settings
 
@@ -70,7 +70,7 @@ The report holds the app version and whether it is an installed or a development
 | Pi-hole address                | In the app settings (`localStorage`), not a secret; the password is never stored with it                                            |
 | Language                       | `userData/startup.json` (`language`, with the software-rendering choice and the update check)                                       |
 | Trusted gallery folder         | `userData/gallery.json`                                                                                                             |
-| Log file (warnings and errors) | `%APPDATA%\Glimmer\logs\Glimmer.log`, rotates at 5 MB to `<file>.1`                                                                 |
+| Log file                       | `%APPDATA%\Glimmer\logs\Glimmer.log`, rotates at 5 MB to `<file>.1`                                                                 |
 
 The portable build keeps all of this (including the log, as `GlimmerData\logs\Glimmer.log`) in a `GlimmerData` folder next to the EXE instead of `%APPDATA%\Glimmer`; see [the portable version](#the-portable-version).
 

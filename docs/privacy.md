@@ -14,7 +14,7 @@ What the Windows app protects, what each source sends and where. Security of the
   Use an app password so that the main password never has to be stored; it can be revoked in Pi-hole.
 - The Media Player listens to the media sessions of Windows in a worker thread and needs no network. The native library (prebuilt N-API binaries, MIT) runs with the rights of the app; it only reads what Windows shows on the volume overlay.
   Cover images are checked by their first bytes (JPEG, PNG, GIF, WebP, BMP) and size-limited before they reach the card page.
-- Secrets live only in the main process, encrypted by the OS, and are never logged. Logs contain error kinds and HTTP statuses, never URLs, tokens, values or names.
+- Secrets live only in the main process, encrypted by the OS, and are never logged. Logs contain error kinds, HTTP statuses and technical cause codes (such as `ERR_CERT_AUTHORITY_INVALID`), never URLs, tokens, values or names.
 - The Unraid address you type is re-validated in the main process (http/https only, no credentials, origin only, fixed `/graphql` path), redirects are refused and the response size and time are limited.
   **With a plain `http://` address the API key travels unencrypted over your network.** Use `https://` with a trusted certificate if the network is not fully yours; a read-only VIEWER key limits the damage of a leaked key.
 - The Weather source sends your coordinates, **rounded to 2 decimals (about 1 km)**, and your IP address to `api.open-meteo.com` with every refresh (every 30 minutes), and the **search term you type** (plus your IP address) to

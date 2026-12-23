@@ -86,7 +86,8 @@ English. Numbers in the window follow the language (`en-US`, `de-DE`, `fr-FR`, `
 - Throw `Error` instances. For failures that callers must distinguish, use a typed error carrying a stable code:
   `OpenrouterApiError`/`SteamApiError`/`UnraidApiError`/`WeatherApiError`/`LhmApiError`/`RssApiError`/`DiscordApiError`/`PiholeApiError` (`kind`, `status`), `FatalSerialError` (name check via `classifySerialError`).
 - **Error messages and logs never contain secrets, URLs, response bodies or personal names** (tokens, keys, friend names). API
-  clients report only a `kind` and an HTTP status. A user-supplied server URL (Unraid) is re-validated in main (`normalizeServerUrl`), only its origin is used, and requests to it
+  clients report only a `kind`, an HTTP status and a cause code (`networkCause`, `shapeCause` in `src/core/http.ts`: `ERR_CERT_AUTHORITY_INVALID`, `ECONNREFUSED`,
+  `at players.*.steamid (invalid_type)`), never the message of the original error: it can quote the address or a header. `shapeCause` needs schemas without `z.record`. A user-supplied server URL (Unraid) is re-validated in main (`normalizeServerUrl`), only its origin is used, and requests to it
   refuse redirects and are bounded in time and size. The place picked in Weather is re-validated in main (channel schema), its coordinates are rounded to 2 decimals in the request, and neither they nor the search term appear in logs or errors (the place name is only the card label). The LibreHardwareMonitor host and port are re-validated in main (`normalizeLhmEndpoint`), the path is fixed and the login is never logged or sent to the renderer.
 - Validate at boundaries and fail closed: IPC arguments, localStorage, HTTP responses, results returned over IPC to the renderer.
   Settings use per-field fallbacks (`.catch(default)`) so one bad value does not discard the others.
@@ -98,10 +99,14 @@ English. Numbers in the window follow the language (`en-US`, `de-DE`, `fr-FR`, `
 
 ## 8. Logging
 
-- `Logger` (`src/shared/diagnostics/logger.ts`) with levels `debug`, `info`, `warn`, `error` and pluggable sinks. Main wires the
+- `Logger` (`src/shared/diagnostics/logger.ts`) with levels `debug`, `info`, `notice`, `warn`, `error` and pluggable sinks. Main wires the
   console and the rotating file; the renderer forwards records through the `logger` bridge (`log:append`).
-- Persisted: warn/error only. Console: everything unpackaged, warn/error when packaged. Throttled telemetry stays `debug`.
-- Log on state changes, not per tick (see `lastErrorKind` in the services) so an outage cannot flood the log.
+- Persisted: notice/warn/error, with file paths masked in the sink. Console: everything unpackaged, the same three when packaged.
+- `notice` is only for the lines without which the log cannot be understood and that are no problem themselves: the start of the app with its
+  version, the end of an outage that was logged, suspend and resume (D95). Everything else that is no problem stays `info`.
+- Throttled telemetry stays `debug`.
+- Log on state changes, not per tick, so an outage cannot flood the log. A source uses `OutageLog` (`src/sourcekit/host/polling/outageLog.ts`): the first
+  failure, a change of its kind, and once that it answers again.
 
 ## 9. Dependency injection for testability
 
