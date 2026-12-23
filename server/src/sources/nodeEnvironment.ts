@@ -1,6 +1,6 @@
 /**
  * The `SourceEnvironment` of the server: what the source modules get instead of
- * Electron. Node's own `fetch` and `WebSocket` (Node 24) take the place of `net.fetch` and `net.WebSocket`; there is
+ * Electron. Node's own `fetch` and `WebSocket` take the place of `net.fetch` and `net.WebSocket`; there is
  * no file dialog (`pickPath` is left out).
  *
  * The secrets are encrypted by the file-based store of `secrets/fileSafeStorage.ts` (D67).
