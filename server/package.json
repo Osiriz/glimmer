@@ -32,7 +32,7 @@
     "test:mutation": "npm --prefix .. run test:mutation:server"
   },
   "dependencies": {
-    "playwright-core": "1.66.0",
+    "playwright-core": "1.66.1",
     "pngjs": "^7.0.0",
     "serialport": "^13.0.0"
   },
