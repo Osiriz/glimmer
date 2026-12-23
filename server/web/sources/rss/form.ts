@@ -45,13 +45,21 @@ function feedList(kit: FormKit): HTMLElement {
     maxLength: 2048,
     placeholder: "https://example.org/feed.xml",
     info: { label: "rss.feedInfoLabel", texts: ["rss.feedInfo1", "rss.feedInfo2"] },
-    onInput: () => input.setError(null),
+    onInput: () => {
+      input.setError(null);
+      kit.touched();
+    },
   });
+  let checking = false;
   const add = async (): Promise<void> => {
+    // Enter can arrive while a check is running.
+    if (checking) return;
     const checked = checkFeedAddress(kit.draft.rssFeeds, input.input.value);
     if (!checked.ok) return status.say(t(checked.say.key, checked.say.params));
     status.say(t("rss.checking"));
+    checking = true;
     const answer = await kit.ctx.api.call("rss:check", [checked.url]);
+    checking = false;
     if (!answer.ok) return status.say(failure(answer.problem));
     const check = RssCheckSchema.safeParse(answer.value);
     if (!check.success) return status.say(t("web.error.refused"));

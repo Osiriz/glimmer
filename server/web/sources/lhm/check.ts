@@ -34,19 +34,16 @@ export function parsePort(text: string): number | null {
 }
 
 /**
- * Check the login: both fields or none; a user without a password (or the reverse) is refused unless the server
- * already holds a login.
+ * Check the login: both fields or none (which keeps a stored login). A user without a password, or the reverse, is
+ * refused: the two are stored together.
  * @param typed what the user typed
- * @param stored whether the server holds a login
  * @returns the text per field, null for one that is fine
  */
-function checkLogin(typed: LhmTyped, stored: boolean): Record<"user" | "secret", MessageKey | null> {
+function checkLogin(typed: LhmTyped): Record<"user" | "secret", MessageKey | null> {
   if (typed.user === "" && typed.password === "") return { user: null, secret: null };
-  const keepsPassword = stored && typed.password === "";
   return {
     user: LhmUserSchema.safeParse(typed.user).success ? null : "lhm.userInvalid",
-    secret:
-      keepsPassword || LhmPasswordSchema.safeParse(typed.password).success ? null : "lhm.passwordMissing",
+    secret: LhmPasswordSchema.safeParse(typed.password).success ? null : "lhm.passwordMissing",
   };
 }
 
@@ -54,10 +51,9 @@ function checkLogin(typed: LhmTyped, stored: boolean): Record<"user" | "secret",
  * Check the form.
  * @param draft the settings of the controls
  * @param typed what the user typed
- * @param stored whether the server holds a login
  * @returns what to send, or the text per wrong field
  */
-export function checkLhm(draft: AppSettings, typed: LhmTyped, stored: boolean): FormCheck {
+export function checkLhm(draft: AppSettings, typed: LhmTyped): FormCheck {
   const lhmHost = typed.host.trim();
   const port = parsePort(typed.port);
   const hostFits =
@@ -66,7 +62,7 @@ export function checkLhm(draft: AppSettings, typed: LhmTyped, stored: boolean): 
     {
       lhmHost: hostFits ? null : "lhm.hostInvalid",
       port: port === null ? "lhm.portInvalid" : null,
-      ...checkLogin(typed, stored),
+      ...checkLogin(typed),
     },
     {
       lhmHost,

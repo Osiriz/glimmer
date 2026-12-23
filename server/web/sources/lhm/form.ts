@@ -80,15 +80,11 @@ export function lhmForm(kit: FormKit): SourceForm {
       kit.flag("lhmHistory", "lhm.history"),
     ],
     check: () =>
-      checkLhm(
-        kit.draft,
-        {
-          host: host.input.value,
-          port: port.input.value,
-          user: user.input.value,
-          password: password.input.value,
-        },
-        kit.hasSecret,
-      ),
+      checkLhm(kit.draft, {
+        host: host.input.value,
+        port: port.input.value,
+        user: user.input.value,
+        password: password.input.value,
+      }),
   };
 }

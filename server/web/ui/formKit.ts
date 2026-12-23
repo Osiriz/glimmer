@@ -139,6 +139,7 @@ export class FormKit {
     const remove = async (): Promise<void> => {
       const answer = await this.ctx.api.call(`${this.#mode}:clearSecret`, []);
       if (answer.ok) await this.ctx.refresh();
+      else this.#errors.get("secret")?.(failure(answer.problem));
     };
     this.removers.push(button(t(label), () => void remove(), { class: "btn-secondary" }));
   }

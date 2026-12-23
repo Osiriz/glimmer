@@ -7,13 +7,14 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { chromium } from "playwright-core";
 import type { Browser, Locator, Page } from "playwright-core";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LANGUAGES } from "../../src/shared/i18n/languages";
 import type { MessageKey } from "../../src/shared/i18n/messages";
 import { setLanguage, t } from "../../src/shared/i18n/translate";
@@ -108,6 +109,61 @@ async function saveSettings(patch: Record<string, unknown>): Promise<void> {
   expect(answer.status).toBe(200);
 }
 
+/**
+ * Call a channel without the page.
+ * @param channel the channel
+ * @param args its arguments
+ */
+async function callChannel(channel: string, args: readonly unknown[]): Promise<void> {
+  const answer = await fetch(`${origin}/api/${channel}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  expect(answer.status).toBe(200);
+}
+
+/**
+ * A server on this machine that refuses every login and keeps what it was sent.
+ * @returns its address, the bodies it got and how to end it
+ */
+async function fakePihole(): Promise<{ url: string; bodies: string[]; close: () => void }> {
+  const bodies: string[] = [];
+  const http = createHttpServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += String(chunk)));
+    request.on("end", () => {
+      bodies.push(body);
+      response.writeHead(401, { "content-type": "application/json" }).end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => {
+    http.listen(0, "127.0.0.1", resolve);
+  });
+  return {
+    url: `http://127.0.0.1:${(http.address() as AddressInfo).port}`,
+    bodies,
+    close: () => void http.close(),
+  };
+}
+
+/**
+ * The answer of the server with a list of Discord.
+ * @param items the servers or channels
+ * @returns the answer for `route.fulfill`
+ */
+function discordList(items: { id: string; name: string }[]): { json: unknown } {
+  return { json: { ok: true, result: { ok: true, items } } };
+}
+
+/**
+ * @param page the page
+ * @returns the line below the form that says how the last save went
+ */
+function formMessage(page: Page): Locator {
+  return page.locator("#source-form form > .form-status");
+}
+
 beforeAll(async () => {
   setLanguage("en");
   dataDir = await mkdtemp(path.join(tmpdir(), "glimmer-page-"));
@@ -139,6 +195,11 @@ afterAll(async () => {
   server?.kill("SIGTERM");
   await ended;
   await rm(dataDir, { recursive: true, force: true });
+});
+
+afterEach(async () => {
+  // Every open page holds one of the few places of the event stream.
+  await Promise.all(browser.contexts().map((context) => context.close()));
 });
 
 beforeEach(async () => {
@@ -217,6 +278,170 @@ describe("the configuration page", () => {
 
     await remove.click();
     await eventually(async () => expect((await stateOf()).secrets.pihole?.hasKey).toBe(false));
+  });
+
+  it("sends a password typed together with a new address only to the new address, and keeps it", async () => {
+    const before = await fakePihole();
+    const after = await fakePihole();
+    try {
+      await saveSettings({ piholeUrl: before.url });
+      await callChannel("pihole:saveSecret", ["old-password"]);
+      await saveSettings({ screenMode: "pihole" });
+      await eventually(() => expect(before.bodies.join()).toContain("old-password"));
+
+      const { page } = await openPage();
+      await page.getByLabel(t("pihole.urlLabel"), { exact: true }).fill(after.url);
+      await page.getByLabel(t("common.password"), { exact: true }).fill(PASSWORD);
+      await submit(page);
+      await eventually(() => expect(after.bodies.join()).toContain(PASSWORD));
+      expect(before.bodies.join()).not.toContain(PASSWORD);
+      expect((await stateOf()).secrets.pihole?.hasKey).toBe(true);
+    } finally {
+      await saveSettings({ screenMode: "clock" });
+      await callChannel("pihole:clearSecret", []);
+      before.close();
+      after.close();
+    }
+  });
+
+  it("keeps the message of the last save until another source is chosen", async () => {
+    const { page } = await openPage();
+    await minimal(page).check();
+    await submit(page);
+    await eventually(async () => expect(await formMessage(page).textContent()).not.toBe(""));
+    // Long enough for the events of the save itself.
+    await page.waitForTimeout(1000);
+    expect(await formMessage(page).textContent()).not.toBe("");
+    await choose(page, "website");
+    expect(await formMessage(page).textContent()).toBe("");
+  });
+
+  it.each([
+    ["rss", "rss.feedLabel"],
+    ["weather", "weather.place"],
+  ] as const)(
+    "keeps what is typed in the form of %s when another page changes something",
+    async (mode, label) => {
+      const { page } = await openPage();
+      await choose(page, mode);
+      const field = page.getByLabel(t(label), { exact: true });
+      await field.fill("half typed");
+      const { orientation } = (await stateOf()).settings;
+      await saveSettings({ orientation: "landscape" });
+      await eventually(async () => expect(await page.locator("#orientation").inputValue()).toBe("landscape"));
+      expect(await field.inputValue()).toBe("half typed");
+      await saveSettings({ orientation });
+    },
+  );
+
+  it("adds a feed once when Enter is pressed twice", async () => {
+    const { page } = await openPage();
+    await page.route("**/api/rss:check", async (route) => {
+      await page.waitForTimeout(300);
+      await route.fulfill({ json: { ok: true, result: { ok: true, title: "A", entries: 1 } } });
+    });
+    await choose(page, "rss");
+    const field = page.getByLabel(t("rss.feedLabel"), { exact: true });
+    await field.fill("https://feeds.example/a.xml");
+    await field.press("Enter");
+    await field.press("Enter");
+    await page.locator("#source-form .feed-item").first().waitFor();
+    await page.waitForTimeout(500);
+    expect(await page.locator("#source-form .feed-item").count()).toBe(1);
+  });
+
+  it("shows the channels of the Discord server that is picked, whichever answer comes last", async () => {
+    const [first, second] = ["100000000000000001", "100000000000000002"];
+    await callChannel("discord:saveSecret", [`${"A".repeat(26)}.${"B".repeat(6)}.${"C".repeat(38)}`]);
+    try {
+      const { page } = await openPage();
+      await page.route("**/api/discord:guilds", (route) =>
+        route.fulfill(
+          discordList([
+            { id: first, name: "First" },
+            { id: second, name: "Second" },
+          ]),
+        ),
+      );
+      await page.route("**/api/discord:channels", async (route) => {
+        const guild = (route.request().postDataJSON() as string[])[0];
+        if (guild === first) await page.waitForTimeout(600);
+        await route.fulfill(discordList([{ id: `${guild}9`, name: `channel of ${guild}` }]));
+      });
+      await choose(page, "discord");
+      const guilds = page.getByLabel(t("discord.server"), { exact: true });
+      await guilds.locator("option", { hasText: "Second" }).waitFor({ state: "attached" });
+      await guilds.selectOption(first);
+      await guilds.selectOption(second);
+      await page.waitForTimeout(1000);
+      const channels = await page.getByLabel(t("discord.newestFrom"), { exact: true }).textContent();
+      expect(channels).toContain(second);
+      expect(channels).not.toContain(first);
+    } finally {
+      await callChannel("discord:clearSecret", []);
+    }
+  });
+
+  it("says in the settings dialog that a change was not saved, and shows the saved value again", async () => {
+    const { page } = await openPage();
+    await page.locator("#settings-open").click();
+    const orientation = page.locator("#orientation");
+    const saved = await orientation.inputValue();
+    await page.route("**/api/settings", (route) =>
+      route.fulfill({ status: 500, json: { ok: false, error: "writeFailed" } }),
+    );
+    await orientation.selectOption("landscape");
+    await eventually(async () => expect(await page.locator("#settings-error").textContent()).not.toBe(""));
+    expect(await orientation.inputValue()).toBe(saved);
+  });
+
+  it("says when a stored password could not be removed", async () => {
+    await callChannel("pihole:saveSecret", [PASSWORD]);
+    const { page } = await openPage();
+    await page.route("**/api/pihole:clearSecret", (route) =>
+      route.fulfill({ status: 422, json: { ok: false, error: "locked" } }),
+    );
+    await choose(page, "pihole");
+    await page.getByRole("button", { name: t("common.removeStoredPassword") }).click();
+    await eventually(async () =>
+      expect((await page.locator("#source-form [role=alert]").allTextContents()).join("")).not.toBe(""),
+    );
+    await callChannel("pihole:clearSecret", []);
+  });
+
+  it("opens the event stream again after an HTTP error", async () => {
+    const context = await browser.newContext({ locale: "en-US" });
+    const page = await context.newPage();
+    let requests = 0;
+    await page.route("**/api/events", (route) => {
+      requests++;
+      return requests === 1 ? route.fulfill({ status: 502, body: "bad gateway" }) : route.continue();
+    });
+    await page.goto(origin);
+    await page.locator("#offline").waitFor({ state: "visible" });
+    await page.locator("#offline").waitFor({ state: "hidden" });
+    expect(requests).toBe(2);
+  });
+
+  it("loads no picture while the tab is in the background, and the newest one when it is back", async () => {
+    const { page } = await openPage();
+    const show = (hidden: boolean): Promise<void> =>
+      page.evaluate(`(() => {
+        Object.defineProperty(document, "hidden", { value: ${hidden}, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      })()`);
+    await show(true);
+    // A picture that was asked for before may still be on its way.
+    await page.waitForTimeout(300);
+    let pictures = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("preview.png")) pictures++;
+    });
+    // The clock paints every second.
+    await page.waitForTimeout(2500);
+    expect(pictures).toBe(0);
+    await show(false);
+    await eventually(() => expect(pictures).toBeGreaterThan(0));
   });
 
   it.each(LANGUAGES)("follows the language of the browser: %s", async (language) => {
