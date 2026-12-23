@@ -159,7 +159,7 @@ function createDisplay(
  * @param parts what the sources are made of
  * @param settings the settings now
  * @param stopping whether the server is stopping: then no source is started any more
- * @returns the browser, null when it could not start; it has to be closed even when the sources failed
+ * @param onBrowser takes over the browser as soon as it runs; it has to be closed even when the sources failed
  */
 async function startContent(
   deps: ServerDeps,
@@ -167,21 +167,22 @@ async function startContent(
   parts: Omit<CreateSourcesOptions, "browser" | "deps" | "locale" | "log">,
   settings: () => AppSettings,
   stopping: () => boolean,
-): Promise<RunningCardBrowser | null> {
+  onBrowser: (browser: RunningCardBrowser) => void,
+): Promise<void> {
   const { logger } = deps;
   const { config } = parts;
   const locale = {
     locale: config.LANG,
     ...(config.TZ === undefined ? {} : { timezoneId: config.TZ }),
   };
-  let browser: RunningCardBrowser | null = null;
   try {
-    browser = await deps.launchBrowser(locale);
+    const browser = await deps.launchBrowser(locale);
     logger.info(`Chromium ${browser.version} started.`);
     if (stopping()) {
       await browser.close();
-      return null;
+      return;
     }
+    onBrowser(browser);
     await content.start(await createSources({ ...parts, deps, browser, locale, log: logger }));
     if (
       settings().lhmLayout.includes("network") &&
@@ -196,7 +197,18 @@ async function startContent(
   } catch (error) {
     logger.error(`The sources could not be started: ${errorMessage(error)}`);
   }
-  return browser;
+}
+
+/** How long the stop waits for the sources. */
+const SOURCES_STOP_MS = 5000;
+
+/**
+ * The end of the wait for the sources: a website that is still loading holds them for up to 30 s, but the screen has to
+ * be off before Docker kills the process (15 s in `compose.yaml`).
+ * @returns resolves once the time is up
+ */
+function sourcesDeadline(): Promise<void> {
+  return new Promise((resolve) => void setTimeout(resolve, SOURCES_STOP_MS).unref());
 }
 
 /** One step of the stop: what it stops, for the log, and how. */
@@ -277,7 +289,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     logger.info("Stopping.");
     stopping = runStopSteps(
       [
-        ["the sources", () => content.stop()],
+        ["the sources", () => Promise.race([content.stop(), sourcesDeadline()])],
         ["the display", () => engine.stop()],
         // A browser that is gone already is no failure.
         ["the browser", () => browser?.close().catch(() => undefined)],
@@ -298,12 +310,13 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
 
   links.start();
   engine.start();
-  browser = await startContent(
+  await startContent(
     deps,
     content,
     { config, layout, ipc, display: engine, sensors, galleryRoots },
     settings,
     () => stopping !== null,
+    (started) => (browser = started),
   );
 
   return { config, data: layout, port: http.port, engine, stop };

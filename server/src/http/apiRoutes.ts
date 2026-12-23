@@ -10,11 +10,11 @@ import type { SettingsStore } from "../store/settingsStore";
 import { callChannel } from "./apiRegistrar";
 import type { ApiResult } from "./apiRegistrar";
 import type { PageEvent } from "./eventHub";
-import { namesBoundAddress, secretsToClear } from "./secretBinding";
+import { secretsToClear, typedForOtherAddress } from "./secretBinding";
 
 /** What the routes need. */
 export interface ApiRoutesDeps {
-  readonly store: Pick<SettingsStore, "update">;
+  readonly store: Pick<SettingsStore, "get" | "update">;
   readonly controller: {
     applyChange: ContentController["applyChange"];
     secretChanged(mode: ServerScreenMode): Promise<ApplyOutcome>;
@@ -44,15 +44,18 @@ export interface ApiRoutes {
  * @returns the routes
  */
 export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
+  const notRunning: ApiResult = { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
   return {
     state: deps.state,
     updateSettings: async (patch) => {
+      if (deps.stopping()) return notRunning;
       // Without the sources nothing can delete the secret of an address that changes: refuse before it is saved.
-      if (deps.stopping() || (!deps.sourcesReady() && namesBoundAddress(patch))) {
-        return { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
-      }
-      const result = await deps.store.update(patch);
+      const result = await deps.store.update(
+        patch,
+        (previous, next) => deps.sourcesReady() || secretsToClear(previous, next).length === 0,
+      );
       if (!result.ok) {
+        if (result.reason === "refused") return notRunning;
         return result.reason === "invalid"
           ? { status: 400, body: { ok: false, error: "invalidSettings", invalid: result.invalid } }
           : { status: 500, body: { ok: false, error: "writeFailed" } };
@@ -69,11 +72,21 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
         await deps.invoke(channel);
       }
       const outcome = apply.length > 0 ? await deps.controller.applyChange(apply) : { shown: null };
-      if (result.changed.length > 0) deps.publish("state");
+      // Also when only the source on the display changed (a form that is loaded again with the same settings).
+      if (apply.length > 0) deps.publish("state");
       return { status: 200, body: { ok: true, changed: result.changed, outcome } };
     },
     call: async (channel, body) => {
-      if (!deps.sourcesReady()) return { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
+      if (!deps.sourcesReady()) return notRunning;
+      // The page says which address a secret was typed for. Checked in the same step that queues the save: a change of
+      // the address after it deletes the secret again.
+      const form = typeof body === "object" && body !== null && "args" in body ? body : null;
+      if (
+        form &&
+        typedForOtherAddress(channel, deps.store.get(), "settings" in form ? form.settings : null)
+      ) {
+        return { status: 409, body: { ok: false, error: "addressChanged" } };
+      }
       return callChannel(
         {
           invoke: deps.invoke,
@@ -81,7 +94,7 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
           changed: () => deps.publish("state"),
         },
         channel,
-        body,
+        form ? form.args : body,
       );
     },
   };

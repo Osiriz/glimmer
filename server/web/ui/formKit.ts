@@ -36,8 +36,6 @@ export type BuildSourceForm = (kit: FormKit) => SourceForm;
 export class FormKit {
   /** The settings the form changes (a copy of the saved ones). */
   readonly draft: AppSettings;
-  /** Whether the server holds the secret of the source. */
-  readonly hasSecret: boolean;
   /** The buttons that remove a stored secret (they stand next to the button that loads the form). */
   readonly removers: HTMLButtonElement[] = [];
   /** Whether the user entered something. */
@@ -54,7 +52,11 @@ export class FormKit {
     this.#mode = mode;
     this.ctx = ctx;
     this.draft = structuredClone(ctx.state().settings);
-    this.hasSecret = ctx.state().secrets[mode]?.hasKey === true;
+  }
+
+  /** @returns whether the server holds the secret of the source now (a new address deletes it) */
+  get hasSecret(): boolean {
+    return this.ctx.state().secrets[this.#mode]?.hasKey === true;
   }
 
   /** Tell the form that something was entered (so that a redraw does not throw it away). */
@@ -138,8 +140,10 @@ export class FormKit {
     if (!this.hasSecret) return;
     const remove = async (): Promise<void> => {
       const answer = await this.ctx.api.call(`${this.#mode}:clearSecret`, []);
-      if (answer.ok) await this.ctx.refresh();
-      else this.#errors.get("secret")?.(failure(answer.problem));
+      if (!answer.ok) return this.#errors.get("secret")?.(failure(answer.problem));
+      // What the last save said is no longer true.
+      this.ctx.notify(this.#mode, "", false);
+      await this.ctx.refresh();
     };
     this.removers.push(button(t(label), () => void remove(), { class: "btn-secondary" }));
   }

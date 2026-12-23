@@ -164,6 +164,14 @@ function formMessage(page: Page): Locator {
   return page.locator("#source-form form > .form-status");
 }
 
+/**
+ * Let the page work through an answer that has arrived.
+ * @param page the page
+ */
+async function handled(page: Page): Promise<void> {
+  await page.evaluate("new Promise((resolve) => setTimeout(resolve, 0))");
+}
+
 beforeAll(async () => {
   setLanguage("en");
   dataDir = await mkdtemp(path.join(tmpdir(), "glimmer-page-"));
@@ -203,7 +211,13 @@ afterEach(async () => {
 });
 
 beforeEach(async () => {
-  await saveSettings({ screenMode: "clock", clockMinimal: false });
+  await saveSettings({
+    screenMode: "clock",
+    clockMinimal: false,
+    orientation: "portrait",
+    switcherEnabled: false,
+  });
+  await callChannel("pihole:clearSecret", []);
 });
 
 describe("the configuration page", () => {
@@ -326,11 +340,9 @@ describe("the configuration page", () => {
       await choose(page, mode);
       const field = page.getByLabel(t(label), { exact: true });
       await field.fill("half typed");
-      const { orientation } = (await stateOf()).settings;
       await saveSettings({ orientation: "landscape" });
       await eventually(async () => expect(await page.locator("#orientation").inputValue()).toBe("landscape"));
       expect(await field.inputValue()).toBe("half typed");
-      await saveSettings({ orientation });
     },
   );
 
@@ -363,20 +375,33 @@ describe("the configuration page", () => {
           ]),
         ),
       );
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
       await page.route("**/api/discord:channels", async (route) => {
         const guild = (route.request().postDataJSON() as string[])[0];
-        if (guild === first) await page.waitForTimeout(600);
-        await route.fulfill(discordList([{ id: `${guild}9`, name: `channel of ${guild}` }]));
+        // The answer for the first server comes after the one for the second, and it is a failure.
+        if (guild === first) {
+          await held;
+          return route.fulfill({ json: { ok: true, result: { ok: false, reason: "unauthorized" } } });
+        }
+        return route.fulfill(discordList([{ id: `${guild}9`, name: `channel of ${guild}` }]));
       });
       await choose(page, "discord");
       const guilds = page.getByLabel(t("discord.server"), { exact: true });
       await guilds.locator("option", { hasText: "Second" }).waitFor({ state: "attached" });
-      await guilds.selectOption(first);
-      await guilds.selectOption(second);
-      await page.waitForTimeout(1000);
-      const channels = await page.getByLabel(t("discord.newestFrom"), { exact: true }).textContent();
-      expect(channels).toContain(second);
-      expect(channels).not.toContain(first);
+      const late = page.waitForResponse(
+        (answer) =>
+          answer.url().endsWith("discord:channels") && (answer.request().postData() ?? "").includes(first!),
+      );
+      await guilds.selectOption(first!);
+      await guilds.selectOption(second!);
+      const channels = page.getByLabel(t("discord.newestFrom"), { exact: true });
+      await channels.locator("option", { hasText: second! }).waitFor({ state: "attached" });
+      release();
+      await (await late).finished();
+      await handled(page);
+      expect(await channels.textContent()).toContain(second);
+      expect((await page.locator("#source-form [role=status]").allTextContents()).join("")).toBe("");
     } finally {
       await callChannel("discord:clearSecret", []);
     }
@@ -406,7 +431,6 @@ describe("the configuration page", () => {
     await eventually(async () =>
       expect((await page.locator("#source-form [role=alert]").allTextContents()).join("")).not.toBe(""),
     );
-    await callChannel("pihole:clearSecret", []);
   });
 
   it("opens the event stream again after an HTTP error", async () => {
@@ -430,6 +454,9 @@ describe("the configuration page", () => {
         Object.defineProperty(document, "hidden", { value: ${hidden}, configurable: true });
         document.dispatchEvent(new Event("visibilitychange"));
       })()`);
+    // The server does send pictures.
+    await page.waitForRequest((request) => request.url().includes("preview.png"));
+    await page.waitForRequest((request) => request.url().includes("preview.png"));
     await show(true);
     // A picture that was asked for before may still be on its way.
     await page.waitForTimeout(300);
@@ -442,6 +469,129 @@ describe("the configuration page", () => {
     expect(pictures).toBe(0);
     await show(false);
     await eventually(() => expect(pictures).toBeGreaterThan(0));
+  });
+
+  it("leaves the form alone when only the state was read again", async () => {
+    const { page } = await openPage();
+    const form = await page.locator("#source-form form").elementHandle();
+    const read = page.waitForResponse("**/api/state");
+    await page.locator("#refresh-preview-btn").click();
+    await (await read).finished();
+    await handled(page);
+    expect(await form!.evaluate((node: unknown) => (node as { isConnected: boolean }).isConnected)).toBe(
+      true,
+    );
+  });
+
+  it("drops a state that was overtaken by a newer one", async () => {
+    const { page } = await openPage();
+    const old = await stateOf();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    await page.route("**/api/state", async (route) => {
+      if (++reads > 1) return route.continue();
+      await held;
+      await route.fulfill({ json: old });
+    });
+    await page.locator("#refresh-preview-btn").click();
+    await eventually(() => expect(reads).toBe(1));
+    await saveSettings({ clockMinimal: true });
+    await eventually(async () => expect(await minimal(page).isChecked()).toBe(true));
+    const late = page.waitForResponse("**/api/state");
+    release();
+    await (await late).finished();
+    await handled(page);
+    expect(await minimal(page).isChecked()).toBe(true);
+  });
+
+  it("searches the same place once when Enter is pressed twice, and shows the answer of the newest search", async () => {
+    const { page } = await openPage();
+    const searches: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/weather:search", async (route) => {
+      const text = (route.request().postDataJSON() as string[])[0]!;
+      searches.push(text);
+      if (text === "Berlin") await held;
+      const place = { name: text, detail: "", latitude: 1, longitude: 2, timeZone: "UTC" };
+      await route.fulfill({ json: { ok: true, result: [place] } });
+    });
+    await choose(page, "weather");
+    const field = page.getByLabel(t("weather.place"), { exact: true });
+    await field.fill("Berlin");
+    await field.press("Enter");
+    await field.press("Enter");
+    await field.fill("London");
+    await field.press("Enter");
+    const places = page.getByLabel(t("weather.result"), { exact: true });
+    await places.locator("option", { hasText: "London" }).waitFor({ state: "attached" });
+    const late = page.waitForResponse("**/api/weather:search");
+    release();
+    await (await late).finished();
+    await handled(page);
+    expect(searches).toEqual(["Berlin", "London"]);
+    expect(await places.textContent()).toContain("London");
+  });
+
+  it("keeps a feed address that is typed while another one is checked", async () => {
+    const { page } = await openPage();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/rss:check", async (route) => {
+      await held;
+      await route.fulfill({ json: { ok: true, result: { ok: true, title: "A", entries: 1 } } });
+    });
+    await choose(page, "rss");
+    const field = page.getByLabel(t("rss.feedLabel"), { exact: true });
+    await field.fill("https://feeds.example/a.xml");
+    await field.press("Enter");
+    await field.fill("https://feeds.example/b.xml");
+    release();
+    await page.locator("#source-form .feed-item").first().waitFor();
+    expect(await field.inputValue()).toBe("https://feeds.example/b.xml");
+  });
+
+  it("clears the message of the settings dialog with the next change that is saved", async () => {
+    const { page } = await openPage();
+    await page.locator("#settings-open").click();
+    const error = page.locator("#settings-error");
+    await page.route("**/api/settings", (route) =>
+      route.fulfill({ status: 500, json: { ok: false, error: "writeFailed" } }),
+    );
+    await page.locator("#orientation").selectOption("landscape");
+    await eventually(async () => expect(await error.textContent()).not.toBe(""));
+    await page.unroute("**/api/settings");
+    await page.locator("#orientation").selectOption("landscape");
+    await eventually(async () => expect(await error.textContent()).toBe(""));
+  });
+
+  it("does not repeat that a source is shown after its password was removed", async () => {
+    await saveSettings({ piholeUrl: "http://127.0.0.1:9" });
+    await callChannel("pihole:saveSecret", [PASSWORD]);
+    const { page } = await openPage();
+    await choose(page, "pihole");
+    await submit(page);
+    await eventually(async () => expect(await formMessage(page).textContent()).not.toBe(""));
+    await page.getByRole("button", { name: t("common.removeStoredPassword") }).click();
+    await eventually(async () => expect(await formMessage(page).textContent()).toBe(""));
+  });
+
+  it("finishes a picture on a slow connection before it asks for the next one", async () => {
+    const { page } = await openPage();
+    let running = 0;
+    let most = 0;
+    let finished = 0;
+    await page.route("**/preview.png*", async (route) => {
+      most = Math.max(most, ++running);
+      // Longer than the time between two pictures of the clock.
+      await new Promise((resolve) => setTimeout(resolve, 1300));
+      await route.continue().catch(() => undefined);
+      running--;
+      finished++;
+    });
+    await eventually(() => expect(finished).toBeGreaterThan(1));
+    expect(most).toBe(1);
   });
 
   it.each(LANGUAGES)("follows the language of the browser: %s", async (language) => {

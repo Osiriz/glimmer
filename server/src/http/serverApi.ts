@@ -57,6 +57,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     sources: content,
     display: engine,
     settings,
+    stopSwitcher: () => content.stopSwitcher(),
     restartSwitcher: () => content.restartSwitcher(),
     restartColorCycle: () => content.restartColorCycle(),
     log: deps.logger,

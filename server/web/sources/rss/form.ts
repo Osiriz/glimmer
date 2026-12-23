@@ -54,7 +54,8 @@ function feedList(kit: FormKit): HTMLElement {
   const add = async (): Promise<void> => {
     // Enter can arrive while a check is running.
     if (checking) return;
-    const checked = checkFeedAddress(kit.draft.rssFeeds, input.input.value);
+    const typed = input.input.value;
+    const checked = checkFeedAddress(kit.draft.rssFeeds, typed);
     if (!checked.ok) return status.say(t(checked.say.key, checked.say.params));
     status.say(t("rss.checking"));
     checking = true;
@@ -65,7 +66,8 @@ function feedList(kit: FormKit): HTMLElement {
     if (!check.success) return status.say(t("web.error.refused"));
     if (!check.data.ok) return status.say(t(rssRejectText(check.data.reason)));
     kit.set("rssFeeds", [...kit.draft.rssFeeds, checked.url]);
-    input.input.value = "";
+    // Another address may have been typed during the check.
+    if (input.input.value === typed) input.input.value = "";
     status.say(check.data.entries === 0 ? t("rss.addedEmpty") : "");
     draw();
   };

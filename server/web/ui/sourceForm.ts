@@ -52,12 +52,13 @@ export function sourceForm(
     const answer = await sendForm(ctx.api, result, mode);
     if (!answer.ok) {
       const problem = problemText(answer.problem);
-      return say(problem.key, problem.params);
+      say(problem.key, problem.params);
+      return ctx.notify(mode, feedback.textContent ?? "", true);
     }
     kit.changed = false;
     const text = savedText(answer.value.shown, answer.value.startError, screenModeTitle(mode));
     say(text.key, text.params, answer.value.startError !== null);
-    ctx.notify(feedback.textContent ?? "", answer.value.startError !== null);
+    ctx.notify(mode, feedback.textContent ?? "", answer.value.startError !== null);
     await ctx.refresh();
   };
   const root = el("form", { class: "form-row form-row--stack", attrs: { novalidate: "" } });

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
-import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
-import { ADDRESS_KEYS, namesBoundAddress, secretsToClear } from "./secretBinding";
+import { secretsToClear, typedForOtherAddress } from "./secretBinding";
 
 const base: AppSettings = {
   ...DEFAULT_SETTINGS,
@@ -41,22 +40,22 @@ describe("secretsToClear", () => {
   });
 });
 
-describe("namesBoundAddress", () => {
-  it("recognizes a change of a bound address, and nothing else", () => {
-    expect(namesBoundAddress({ brightness: 10, piholeUrl: "" })).toBe(true);
-    for (const patch of [{ brightness: 10 }, {}, null, "piholeUrl"])
-      expect(namesBoundAddress(patch)).toBe(false);
+describe("typedForOtherAddress", () => {
+  it.each([
+    ["pihole:saveSecret", { piholeUrl: "http://192.168.1.2" }, { piholeUrl: "http://evil.example" }],
+    ["unraid:saveSecret", { unraidUrl: "HTTP://TOWER.lan:80" }, { unraidUrl: "https://tower.lan" }],
+    ["lhm:saveSecret", { lhmHost: "192.168.1.5", lhmPort: 8085 }, { lhmHost: "192.168.1.5", lhmPort: 9999 }],
+  ])("compares the address of %s with the saved one", (channel, same, other) => {
+    expect(typedForOtherAddress(channel, base, same)).toBe(false);
+    expect(typedForOtherAddress(channel, base, other)).toBe(true);
   });
 
-  it("knows the address of every source whose secret is bound to one", () => {
-    const empty = { ...base, piholeUrl: "", unraidUrl: "", lhmHost: "" };
-    for (const mode of SECRET_MODES) {
-      const { address } = SOURCES[mode].secret;
-      if (address === null) continue;
-      expect(address.origin(base), mode).not.toBeNull();
-      // Without the settings of the list there is no address left.
-      expect(address.origin(empty), mode).toBeNull();
-    }
-    expect(ADDRESS_KEYS).toContain("lhmPort");
+  it.each([null, "x", { piholeUrl: 5 }])("refuses what is no settings (%j)", (typedFor) => {
+    expect(typedForOtherAddress("pihole:saveSecret", base, typedFor)).toBe(true);
+  });
+
+  it("does not ask for sources with a fixed address and for other channels", () => {
+    expect(typedForOtherAddress("steam:saveSecret", base, null)).toBe(false);
+    expect(typedForOtherAddress("pihole:clearSecret", base, null)).toBe(false);
   });
 });

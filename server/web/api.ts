@@ -49,8 +49,15 @@ export interface Api {
   state(): Promise<Result<PageState>>;
   /** Save settings (the keys that did not change are not sent). */
   saveSettings(patch: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
-  /** Call a channel of a source module (store a secret, search a location, check a feed). */
-  call(channel: string, args: readonly unknown[]): Promise<Result<unknown>>;
+  /**
+   * Call a channel of a source module (store a secret, search a location, check a feed). With `settings`, the ones a
+   * secret was typed for, the server refuses to store it when the address was changed meanwhile.
+   */
+  call(
+    channel: string,
+    args: readonly unknown[],
+    settings?: Readonly<Record<string, unknown>>,
+  ): Promise<Result<unknown>>;
 }
 
 const OutcomeSchema = z.object({ shown: z.string().nullable(), error: z.string().optional() });
@@ -149,8 +156,8 @@ export function createApi(send: FetchFn): Api {
       const { changed, outcome } = saved.data;
       return { ok: true, value: { changed, shown: outcome.shown, startError: outcome.error ?? null } };
     },
-    async call(channel, args) {
-      const answer = await post(`api/${channel}`, args);
+    async call(channel, args, settings) {
+      const answer = await post(`api/${channel}`, settings === undefined ? args : { args, settings });
       if (answer === null) return { ok: false, problem: { kind: "network" } };
       const done = CallSchema.safeParse(answer.body);
       if (answer.status !== 200 || !done.success)

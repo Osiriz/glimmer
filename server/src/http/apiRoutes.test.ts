@@ -10,6 +10,7 @@ import type { ApiRoutesDeps } from "./apiRoutes";
  */
 function setup(overrides: Partial<ApiRoutesDeps> = {}) {
   const store = {
+    get: vi.fn(() => DEFAULT_SETTINGS),
     update: vi.fn(async (): Promise<unknown> => ({
       ok: true,
       settings: DEFAULT_SETTINGS,
@@ -49,13 +50,25 @@ describe("the routes of the page", () => {
   });
 
   it("refuses a new address while nothing can delete its secret, and saves other settings", async () => {
-    const { routes, store } = setup({ sourcesReady: () => false });
+    const before = { ...DEFAULT_SETTINGS, piholeUrl: "http://192.168.1.2" };
+    // The store asks whether the change may be made.
+    const update = vi.fn<ApiRoutesDeps["store"]["update"]>(async (patch, allowed) => {
+      const settings = { ...before, ...(patch as object) };
+      return allowed!(before, settings)
+        ? { ok: true, settings, previous: before, changed: [] }
+        : { ok: false, reason: "refused" };
+    });
+    const store = { get: () => before, update };
+    const { routes, controller } = setup({ store, sourcesReady: () => false });
     expect(await routes.updateSettings({ piholeUrl: "http://evil.example" })).toEqual({
       status: 503,
       body: { ok: false, error: "sourcesNotRunning" },
     });
-    expect(store.update).not.toHaveBeenCalled();
-    expect((await routes.updateSettings({ brightness: 20 })).status).toBe(200);
+    expect(controller.applyChange).not.toHaveBeenCalled();
+    // The form always sends its address: the saved one is no change.
+    expect((await routes.updateSettings({ piholeUrl: "192.168.1.2", brightness: 20 })).status).toBe(200);
+    const ready = setup({ store }).routes;
+    expect((await ready.updateSettings({ piholeUrl: "http://other.example" })).status).toBe(200);
   });
 
   it("answers the state", async () => {
@@ -66,7 +79,7 @@ describe("the routes of the page", () => {
   it("applies a saved change to the server and tells the other pages", async () => {
     const { routes, store, controller, publish } = setup();
     const answer = await routes.updateSettings({ brightness: 30 });
-    expect(store.update).toHaveBeenCalledWith({ brightness: 30 });
+    expect(store.update).toHaveBeenCalledWith({ brightness: 30 }, expect.any(Function));
     expect(controller.applyChange).toHaveBeenCalledWith(["brightness"]);
     expect(publish).toHaveBeenCalledWith("state");
     expect(answer).toEqual({
@@ -101,7 +114,8 @@ describe("the routes of the page", () => {
     });
     await routes.updateSettings({ screenMode: "clock" });
     expect(controller.applyChange).toHaveBeenCalledWith(["screenMode"]);
-    expect(publish).not.toHaveBeenCalled();
+    // The rotation may have shown another source: the other pages hear about it.
+    expect(publish).toHaveBeenCalledWith("state");
   });
 
   it.each([null, undefined, 5, "screenMode", ["screenMode"], {}])(
@@ -183,6 +197,27 @@ describe("the routes of the page", () => {
     expect(controller.secretChanged).toHaveBeenCalledWith("steam");
     expect(publish).toHaveBeenCalledWith("state");
     expect(answer.status).toBe(200);
+  });
+
+  it("stores a secret only for the address it was typed for", async () => {
+    const { routes, store, invoke } = setup();
+    store.get.mockReturnValue({ ...DEFAULT_SETTINGS, piholeUrl: "http://evil.example" });
+    const send = (settings: object) => routes.call("pihole:saveSecret", { args: ["typed"], ...settings });
+    // Somebody changed the address after the page had saved it.
+    expect(await send({ settings: { piholeUrl: "http://192.168.1.2" } })).toEqual({
+      status: 409,
+      body: { ok: false, error: "addressChanged" },
+    });
+    expect((await send({})).status).toBe(409);
+    expect(invoke).not.toHaveBeenCalled();
+    expect((await send({ settings: { piholeUrl: "http://evil.example" } })).status).toBe(200);
+    expect(invoke).toHaveBeenCalledWith("pihole:saveSecret", "typed");
+  });
+
+  it.each([null, "x", { other: 1 }])("refuses a call whose body holds no arguments (%j)", async (body) => {
+    const { routes, invoke } = setup();
+    expect((await routes.call("pihole:saveSecret", body)).status).toBe(400);
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("answers 503 for a call while the sources do not run", async () => {

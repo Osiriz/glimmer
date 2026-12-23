@@ -31,6 +31,7 @@ function setup(
     show,
   } as SourceControl;
   const display = { applyBrightness: vi.fn(async () => undefined), applyOrientation: vi.fn() };
+  const stopSwitcher = vi.fn();
   const restartSwitcher = vi.fn();
   const restartColorCycle = vi.fn();
   const log = { info: vi.fn(), warn: vi.fn() };
@@ -38,11 +39,12 @@ function setup(
     sources,
     display,
     settings: () => state.settings,
+    stopSwitcher,
     restartSwitcher,
     restartColorCycle,
     log,
   });
-  return { controller, state, show, display, restartSwitcher, restartColorCycle, log };
+  return { controller, state, show, display, stopSwitcher, restartSwitcher, restartColorCycle, log };
 }
 
 describe("MODE_SETTING_KEYS", () => {
@@ -91,11 +93,13 @@ describe("ContentController.applyChange", () => {
     }
   });
 
-  it("restarts the rotation after a source was picked, once the source is shown", async () => {
-    const { controller, restartSwitcher, show } = setup({ screenMode: "weather" });
+  it("stops the rotation while a picked source starts, and restarts it once the source is shown", async () => {
+    const { controller, stopSwitcher, restartSwitcher, show } = setup({ screenMode: "weather" });
     await controller.applyChange(["screenMode"]);
     expect(restartSwitcher).toHaveBeenCalledTimes(1);
-    expect(show.mock.invocationCallOrder[0]).toBeLessThan(restartSwitcher.mock.invocationCallOrder[0]!);
+    const shown = show.mock.invocationCallOrder[0]!;
+    expect(stopSwitcher.mock.invocationCallOrder[0]).toBeLessThan(shown);
+    expect(restartSwitcher.mock.invocationCallOrder[0]).toBeGreaterThan(shown);
   });
 
   it("sends the brightness only when the brightness changed", async () => {

@@ -126,6 +126,18 @@ describe("SettingsStore", () => {
     expect(calls).toEqual([]);
   });
 
+  it("asks before it writes a change, and changes nothing when the caller refuses", async () => {
+    const { store, calls } = setup();
+    const allowed = vi.fn(() => false);
+    expect(await store.update({ orientation: "landscape" }, allowed)).toEqual({
+      ok: false,
+      reason: "refused",
+    });
+    expect(allowed).toHaveBeenCalledWith(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, orientation: "landscape" });
+    expect(store.get()).toBe(DEFAULT_SETTINGS);
+    expect(calls).toEqual([]);
+  });
+
   it("stamps the start of the colour cycle with the server's clock, whatever the client sent", async () => {
     const { store, files } = setup();
     // A browser whose clock is a day behind, and one that is a day ahead.

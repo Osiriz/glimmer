@@ -157,6 +157,12 @@ describe("call", () => {
     });
   });
 
+  it("sends the settings a secret was typed for along with it", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    await createApi(send).call("pihole:saveSecret", ["k"], { piholeUrl: "http://pi" });
+    expect(sent[0]?.init?.body).toBe('{"args":["k"],"settings":{"piholeUrl":"http://pi"}}');
+  });
+
   it("returns null for a call without an answer", async () => {
     const { send } = answer(200, { ok: true });
     expect(await createApi(send).call("rss:check", ["x"])).toEqual({ ok: true, value: null });

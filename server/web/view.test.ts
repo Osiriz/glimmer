@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { isMessageKey } from "../../src/shared/i18n/messages";
+import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import type { Problem } from "./api";
 import { DISPLAY_STATES } from "./state";
-import { displayNeedsAttention, displayText, problemText, savedText } from "./view";
+import { displayNeedsAttention, displayText, formSource, problemText, savedText } from "./view";
+
+it("draws a form again for the settings, the secrets and the sources, not for the display", () => {
+  const state = { settings: { ...DEFAULT_SETTINGS }, secrets: {}, modes: [] };
+  const drawn = formSource(state);
+  expect(formSource({ ...state, mode: "clock", display: {} } as typeof state)).toBe(drawn);
+  expect(formSource({ ...state, settings: { ...DEFAULT_SETTINGS, brightness: 1 } })).not.toBe(drawn);
+  expect(formSource({ ...state, secrets: { pihole: { hasKey: true } } } as unknown as typeof state)).not.toBe(
+    drawn,
+  );
+  expect(formSource({ ...state, modes: [{ mode: "clock" }] } as unknown as typeof state)).not.toBe(drawn);
+});
 
 describe("displayText", () => {
   it("has a text in the catalogue for every state", () => {

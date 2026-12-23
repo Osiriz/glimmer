@@ -8,25 +8,9 @@
  */
 
 import type { IpcChannel } from "../../../src/shared/ipc";
+import { AppSettingsSchema } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
-
-/** The settings that name an address a secret is bound to (a test compares them with the table of the sources). */
-export const ADDRESS_KEYS = [
-  "piholeUrl",
-  "unraidUrl",
-  "lhmHost",
-  "lhmPort",
-] as const satisfies readonly (keyof AppSettings)[];
-
-/**
- * Whether a change names an address a secret is bound to.
- * @param patch the change (untrusted)
- * @returns true when it holds one of these settings
- */
-export function namesBoundAddress(patch: unknown): boolean {
-  return typeof patch === "object" && patch !== null && ADDRESS_KEYS.some((key) => Object.hasOwn(patch, key));
-}
 
 /**
  * Which secrets lose their address with a change.
@@ -40,4 +24,23 @@ export function secretsToClear(previous: AppSettings, next: AppSettings): IpcCha
     const before = address === null ? null : address.origin(previous);
     return before !== null && before !== address?.origin(next);
   }).map((mode) => `${mode}:clearSecret` as const);
+}
+
+const TypedForSchema = AppSettingsSchema.partial();
+
+/**
+ * Whether a secret was typed for another address than the saved one: someone changed the address between the two
+ * requests of the page, and the secret must not go there.
+ * @param channel the channel of the call
+ * @param settings the settings now
+ * @param typedFor the settings the form sent with the secret (untrusted)
+ * @returns true when the secret must not be stored
+ */
+export function typedForOtherAddress(channel: string, settings: AppSettings, typedFor: unknown): boolean {
+  const mode = SECRET_MODES.find((name) => channel === `${name}:saveSecret`);
+  const address = mode === undefined ? null : SOURCES[mode].secret.address;
+  if (address === null) return false;
+  const typed = TypedForSchema.safeParse(typedFor);
+  if (!typed.success) return true;
+  return address.origin({ ...settings, ...typed.data } as AppSettings) !== address.origin(settings);
 }
