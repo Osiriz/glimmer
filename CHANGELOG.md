@@ -6,6 +6,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Changed
+
+- Docker variant: Chromium 161 (Playwright 1.66.1).
+
 ## [0.16.0] - 2026-12-23
 
 The first public version. Earlier versions were not published.
