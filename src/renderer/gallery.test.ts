@@ -64,6 +64,16 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/**
+ * Let some files fail.
+ * @param broken the files that cannot be read
+ */
+function failFor(...broken: string[]): void {
+  readImage.mockImplementation((path: string) =>
+    broken.includes(path) ? Promise.reject(new Error("gone")) : Promise.resolve(`data:${path}`),
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("Image", FakeImage);
@@ -230,6 +240,56 @@ describe("advanceGallery", () => {
     state.galleryNextIndex = 2;
     await advanceGallery();
     expect(state.galleryImage).toMatchObject({ src: "data:b.png" });
+  });
+});
+
+describe("files that cannot be read", () => {
+  it("skips a broken file in the middle, and preloads the one after the shown one", async () => {
+    failFor("b.png");
+    await prepareGallery();
+    await settle();
+    await advanceGallery();
+    await settle();
+    expect(state.galleryIndex).toBe(2);
+    expect(state.galleryImage).toMatchObject({ src: "data:c.png" });
+    expect(state.galleryNextIndex).toBe(0);
+  });
+
+  it("starts with the first file that can be read", async () => {
+    failFor("a.png");
+    await prepareGallery();
+    await settle();
+    expect(state.galleryIndex).toBe(1);
+    expect(state.galleryImage).toMatchObject({ src: "data:b.png" });
+    expect(state.galleryNextIndex).toBe(2);
+  });
+
+  it("keeps the shown image when no file can be read any more, but not the one of another folder", async () => {
+    await prepareGallery();
+    await settle();
+    state.galleryNextImage = null;
+    const shown = state.galleryImage;
+    failFor("a.png", "b.png", "c.png");
+    await advanceGallery();
+    expect(state.galleryImage).toBe(shown);
+    expect(state.galleryIndex).toBe(0);
+    await prepareGallery();
+    expect(state.galleryImage).toBeNull();
+  });
+
+  it.each([
+    ["prepareGallery", prepareGallery],
+    ["advanceGallery", advanceGallery],
+  ])("%s leaves a folder alone that was picked meanwhile", async (_name, run) => {
+    let release!: (data: string) => void;
+    readImage.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const pending = run();
+    state.galleryFiles = ["new.png", "newer.png"];
+    release("data:old");
+    await pending;
+    await settle();
+    expect(state.galleryImage).toBeNull();
+    expect(readImage).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -93,6 +93,18 @@ describe("SessionBook", () => {
     expect(book.select()?.session.asOfMs).toBe(16_000);
   });
 
+  it.each([{ title: "Next track" }, { artist: "Someone else" }])(
+    "starts the clock again for a new track at position 0: %j",
+    (next) => {
+      const book = new SessionBook();
+      book.apply(sessions([wire({ position: 0, duration: 0 })]), 1000);
+      book.apply(sessions([wire({ position: 0, duration: 0 })]), 2000);
+      expect(book.select()?.session.asOfMs).toBe(1000);
+      book.apply(sessions([wire({ position: 0, duration: 0, ...next })]), 181_000);
+      expect(book.select()?.session.asOfMs).toBe(181_000);
+    },
+  );
+
   it("stamps a session that shows up later", () => {
     const book = new SessionBook();
     book.apply(sessions([wire({ appId: "a.exe", status: 5 })], "a.exe"), 1000);

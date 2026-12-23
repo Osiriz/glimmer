@@ -170,15 +170,16 @@ const MAX_DEPTH = 24;
 const MAX_NODES = 50_000;
 const MAX_TEXT = 128;
 
-/** Size factors to the canonical unit of a type (Data: GB, SmallData: MB). */
+/** Factors to the canonical unit of a type (Data: GB, SmallData: MB, Throughput: bytes per second). */
 const SIZE_FACTORS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   Data: { kb: 1 / 1024 ** 2, mb: 1 / 1024, gb: 1, tb: 1024 },
   SmallData: { kb: 1 / 1024, mb: 1, gb: 1024, tb: 1024 ** 2 },
+  Throughput: { "b/s": 1, "kb/s": 1024, "mb/s": 1024 ** 2, "gb/s": 1024 ** 3 },
 };
 
 /**
  * A sensor reading as a number in the canonical unit of its type: °C, %, MHz, W,
- * GB (Data) or MB (SmallData).
+ * GB (Data), MB (SmallData) or bytes per second (Throughput).
  *
  * Newer LibreHardwareMonitor versions send `RawValue` as a number (already canonical).
  * Older ones send text in the PC's number format with a unit, e.g. "50,5 °C",

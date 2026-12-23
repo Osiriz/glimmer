@@ -167,8 +167,17 @@ describe("parseSensorValue", () => {
     expect(parseSensorValue("1,5 GB", "SmallData")).toBe(1536);
     expect(parseSensorValue("2048 KB", "SmallData")).toBe(2);
     expect(parseSensorValue("1 TB", "SmallData")).toBe(1024 ** 2);
-    // Unknown units of other types are kept as they are.
-    expect(parseSensorValue("128,1 KB/s", "Throughput")).toBeCloseTo(128.1);
+    // Unknown units are kept as they are.
+    expect(parseSensorValue("128,1 XB/s", "Throughput")).toBeCloseTo(128.1);
+  });
+
+  it.each([
+    ["10,0 B/s", 10],
+    ["512,0 KB/s", 512 * 1024],
+    ["12.5 MB/s", 12.5 * 1024 ** 2],
+    ["1 GB/s", 1024 ** 3],
+  ])("reads the throughput %s as bytes per second", (text, bytes) => {
+    expect(parseSensorValue(text, "Throughput")).toBe(bytes);
   });
 
   it("returns null for anything else", () => {
