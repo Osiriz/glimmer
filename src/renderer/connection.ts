@@ -32,6 +32,7 @@ import {
   logger,
   orientationSelect,
   portSelect,
+  retentionBtn,
   screenViewport,
   websiteUrlInput,
 } from "./elements";
@@ -75,6 +76,7 @@ function showConnection(view: ConnectionView): void {
   btnConnect.disabled = p.buttonDisabled;
   liveBadge.textContent = p.liveText;
   btnOrient.disabled = !p.orientationEnabled;
+  retentionBtn.disabled = !p.orientationEnabled;
   screenViewport.dataset.live = String(p.previewLive);
   if (view.kind === "connected") stopPortPolling();
   else if (view.kind === "idle") startPortPolling();

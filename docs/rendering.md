@@ -329,6 +329,12 @@ The loop (once a second) sends the frame again when the mode starts or ends, als
 every pixel changed and sends a full frame. The preview canvas of the app gets a CSS filter (`grayscale` and `brightness`) that only
 approximates the grey; the preview of the server page is the darkened picture itself.
 
+### Against image retention (D97)
+
+While `state.retentionRunning` is set, `renderDiff` sends nothing and only marks the frame. `controls/imageRetention.ts` hands full
+white and full black frames to the same `SendLoop` instead, the next one only when the last is through (about 2 s each, so 25 to 30 in
+the minute). They go through the pixel diff, so its baseline stays right and the content afterwards needs no reset.
+
 ## 10. Findings at a glance
 
 1. **The link is the bottleneck, not the CPU.** The panel takes about 160 KB/s (D87), a full frame of 307 KB

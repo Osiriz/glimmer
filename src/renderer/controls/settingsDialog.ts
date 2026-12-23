@@ -25,11 +25,13 @@ import {
 } from "../appThemeForm";
 import { darkModeChanged } from "../darkModeForm";
 import { saveSettings } from "../settings";
+import { wireImageRetention } from "./imageRetention";
 import { wireModalDialog } from "./modalDialog";
 
 /** Wire the dialog and its sliders. */
 export function wireSettingsDialog(): void {
   wireModalDialog(settingsDialog, settingsOpenBtn, settingsCloseBtn);
+  wireImageRetention();
 
   // The window is repainted while a slider moves (nothing is sent to the display); the colours are
   // saved when it is released, and only then the cards that follow them are recoloured (every repaint

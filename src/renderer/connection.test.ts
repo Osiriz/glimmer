@@ -17,6 +17,7 @@ vi.mock("./elements", () => ({
   brightnessRange: new FakeControlClass(),
   btnConnect: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
+  retentionBtn: new FakeControlClass(),
   connectBtnLabel: new FakeControlClass(),
   connectionBadge: new FakeControlClass(),
   connectionText: new FakeControlClass(),
@@ -1341,8 +1342,10 @@ describe("connection state details", () => {
       stubSerial([turingPort()]);
       await connect();
       expect(el["btnOrient"]!.disabled).toBe(false);
+      expect(el["retentionBtn"]!.disabled).toBe(false);
       await disconnect();
       expect(el["btnOrient"]!.disabled).toBe(true);
+      expect(el["retentionBtn"]!.disabled).toBe(true);
     });
 
     it("starts the port polling when the connection returns to idle", async () => {

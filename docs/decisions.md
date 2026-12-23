@@ -103,6 +103,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D94. No automatic connect around a sleep of the computer (2026-12-23)](#d94-no-automatic-connect-around-a-sleep-of-the-computer-2026-12-23)
 - [D95. The log explains a problem on its own (2026-12-23)](#d95-the-log-explains-a-problem-on-its-own-2026-12-23)
 - [D96. When a frame goes to the display (2026-12-23)](#d96-when-a-frame-goes-to-the-display-2026-12-23)
+- [D97. A minute of white and black against image retention (2026-12-23)](#d97-a-minute-of-white-and-black-against-image-retention-2026-12-23)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1248,3 +1249,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The portable exe is packed with zip instead of 7z** (`portable.useZip`): it unpacks itself at every start, which took about 5 s and now about 2 s, for a download that is about 48 MB larger.
 - **The preview is drawn only while the window can be seen**, as the main process reports it: `document.hidden` stays false in the tray, because background throttling is off.
 - **Not checked:** the behaviour on a real panel.
+
+## D97. A minute of white and black against image retention (2026-12-23)
+
+- **Why:** bright areas that stay in one place for a long time leave a shadow on the panel that fades by itself. On an LCD this is image retention (charges that collect in the liquid crystal), not the wear of an OLED. Manufacturers advise a uniform or changing picture against it.
+- **Decision:** a button in the settings (section _Display_) sends full white and full black frames in turn for one minute, with a countdown, and then the content again. A second click or a lost connection ends it.
+- **Not proven:** that alternating is better than a plain white, a plain black or a switched-off panel, and that one minute is enough. The texts therefore say "may".
+- **Full contrast on purpose:** the dark mode does not apply to these frames. The brightness stays as it is set.
+- **App only:** the Docker variant does not have it.

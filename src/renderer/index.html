@@ -753,6 +753,30 @@
             <span class="mono slider-labels">60%</span>
           </div>
         </div>
+        <div class="settings-row">
+          <div class="label-row">
+            <button
+              id="retention-btn"
+              class="btn-secondary"
+              type="button"
+              disabled
+              aria-describedby="info-retention"
+              data-i18n="settings.retentionStart"
+            ></button>
+            <button
+              type="button"
+              class="info-btn"
+              aria-expanded="false"
+              aria-controls="info-retention"
+              data-i18n-attrs="aria-label=settings.retentionInfoLabel"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-retention" class="info-panel" role="note" popover>
+            <p data-i18n="settings.retentionInfo"></p>
+          </div>
+        </div>
       </section>
       <hr class="dialog-divider" />
       <section class="appearance" aria-labelledby="settings-colors-title">

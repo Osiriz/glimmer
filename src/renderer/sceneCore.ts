@@ -123,7 +123,8 @@ export function renderDiff(): void {
   if (connection.isClosing || connection.isConnecting) return;
   // Hold-off after a screen switch (see holdDeviceFrames in website.ts): the
   // scene is not complete yet. The frame stays marked, so the end of the hold sends it.
-  if (performance.now() < state.deviceHoldUntil) {
+  // The same goes for the minute against image retention, which has the panel for itself (D97).
+  if (state.retentionRunning || performance.now() < state.deviceHoldUntil) {
     state.websiteFrameDirty = true;
     return;
   }

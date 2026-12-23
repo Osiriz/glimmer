@@ -91,6 +91,9 @@ export interface RendererState {
   darkMode: DarkModeSetting;
   darkShown: boolean;
 
+  // The white and black pictures against image retention are running (controls/imageRetention.ts): no content is sent.
+  retentionRunning: boolean;
+
   // Reusable RGB565 buffer sized for one frame of the display (the same pixel
   // count in both orientations); avoids a per-frame allocation.
   rgb565buf: Rgb565Buffer | null;
@@ -179,6 +182,7 @@ export const state: RendererState = {
   writerRef: null,
   darkMode: DARK_MODE_DEFAULT,
   darkShown: false,
+  retentionRunning: false,
   rgb565buf: null,
   sceneCanvas: null,
   sceneCtx: null,
