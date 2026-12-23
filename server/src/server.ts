@@ -79,6 +79,8 @@ startServer({
   templatesDir: path.join(path.dirname(fileURLToPath(import.meta.url)), "templates"),
   webAssets: readWebAssets(path.join(path.dirname(fileURLToPath(import.meta.url)), "web")),
 }).catch((error: unknown) => {
-  logger.error(errorMessage(error));
+  // A plain Error says what is wrong with the setup; anything else is a bug, which needs its stack.
+  const bug = error instanceof Error && error.name !== "Error";
+  logger.error(`The server could not start: ${bug ? (error.stack ?? error.message) : errorMessage(error)}`);
   process.exit(1);
 });

@@ -5,6 +5,7 @@
  * then taken over, so the file and the running server never disagree. Changes run one after the other.
  */
 
+import { errorCode } from "../../../src/core/security";
 import { AppSettingsSchema } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { DataLayout } from "../config/dataDir";
@@ -78,6 +79,8 @@ export class SettingsStore {
   private current: AppSettings;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly options: SettingsStoreOptions;
+  /** Whether the last backup failed (it was reported then). */
+  private backupFailed = false;
 
   /** @param options the first settings, the files and the log */
   constructor(options: SettingsStoreOptions) {
@@ -136,8 +139,10 @@ export class SettingsStore {
     if (!allowed(previous, settings)) return { ok: false, reason: "refused" };
     try {
       await this.write(settings);
-    } catch {
-      this.options.log.warn("settings.json could not be written; the change was not applied.");
+    } catch (error) {
+      this.options.log.warn(
+        `settings.json could not be written (${errorCode(error)}); the change was not applied.`,
+      );
       return { ok: false, reason: "writeFailed" };
     }
     this.current = settings;
@@ -160,8 +165,18 @@ export class SettingsStore {
     } finally {
       await file.close();
     }
-    // There is nothing to keep before the first write.
-    await this.options.fs.copyFile(settingsFile, settingsBackupFile).catch(() => undefined);
+    await this.options.fs.copyFile(settingsFile, settingsBackupFile).then(
+      () => {
+        this.backupFailed = false;
+      },
+      (error: unknown) => {
+        const code = errorCode(error);
+        // There is nothing to keep before the first write.
+        if (code === "ENOENT" || this.backupFailed) return;
+        this.backupFailed = true;
+        this.options.log.warn(`The backup of settings.json could not be written (${code}).`);
+      },
+    );
     await this.options.fs.rename(temporary, settingsFile);
   }
 }

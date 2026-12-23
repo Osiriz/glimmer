@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FatalSerialError, classifySerialError } from "../../../src/shared/display/serialErrors";
 import {
   DeviceMissingError,
+  NoPermissionError,
   NotASerialPortError,
   PortLockedError,
   mapNodeSerialError,
@@ -30,6 +31,11 @@ describe("mapNodeSerialError", () => {
       nodeError("Error: No such device or address, cannot open /dev/ttyACM0"),
       DeviceMissingError,
     ],
+    [
+      "a device of a group the container is not in",
+      nodeError("Error: Permission denied, cannot open /dev/ttyACM0"),
+      NoPermissionError,
+    ],
     ["a locked port", nodeError("Error Resource temporarily unavailable Cannot lock port"), PortLockedError],
     [
       "a port in exclusive mode",
@@ -54,6 +60,8 @@ describe("mapNodeSerialError", () => {
     ["EAGAIN", PortLockedError],
     ["EBUSY", PortLockedError],
     ["ENOTTY", NotASerialPortError],
+    ["EACCES", NoPermissionError],
+    ["EPERM", NoPermissionError],
   ])("recognizes the code %s", (code, kind) => {
     expect(mapNodeSerialError(nodeError("something", code))).toBeInstanceOf(kind);
   });

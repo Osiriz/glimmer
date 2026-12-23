@@ -60,6 +60,7 @@ export interface ApiDeps {
   readonly secretChanged: (mode: ServerScreenMode) => Promise<ApplyOutcome>;
   /** Something changed that other pages should hear about. */
   readonly changed: () => void;
+  readonly log: { warn(message: string): void };
 }
 
 /**
@@ -97,6 +98,8 @@ export async function callChannel(deps: ApiDeps, channel: string, body: unknown)
   try {
     result = await deps.invoke(channel, ...args);
   } catch (error) {
+    // What a question of the page fails with (an address that does not answer) is for the page only.
+    if (SECRET_CHANNELS.has(channel)) deps.log.warn(`${channel} failed (${describeError(error)}).`);
     return { status: 422, body: { ok: false, error: describeError(error) } };
   }
   if (channel.endsWith(":status")) {

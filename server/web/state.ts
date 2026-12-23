@@ -16,6 +16,7 @@ export const DISPLAY_STATES = [
   "missing",
   "locked",
   "notASerialPort",
+  "noPermission",
   "error",
   "stopped",
 ] as const;

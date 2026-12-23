@@ -4,6 +4,7 @@
  */
 
 import * as path from "node:path";
+import { errorCode } from "../../../src/core/security";
 
 /** The file system calls the data folder needs (node:fs/promises in production, a fake in tests). */
 export interface DataDirFs {
@@ -66,7 +67,10 @@ export async function prepareDataDir(root: string, fs: DataDirFs): Promise<Prepa
     await fs.mkdir(root, { recursive: true, mode: DATA_DIR_MODE });
     await fs.access(root, WRITABLE);
   } catch (cause) {
-    throw new Error("The data folder (DATA_DIR) cannot be created or written.", { cause });
+    throw new Error(
+      `The data folder (DATA_DIR) cannot be created or written (${errorCode(cause)}). It must belong to uid 10001: run "chown -R 10001:10001" on the folder or volume that is mounted there.`,
+      { cause },
+    );
   }
   const isPrivate = await fs.chmod(root, DATA_DIR_MODE).then(
     () => true,

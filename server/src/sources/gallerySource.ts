@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { z } from "zod";
 import { GalleryAccess } from "../../../src/core/gallery";
 import type { GalleryFileSystem } from "../../../src/core/gallery";
-import { isUncPath } from "../../../src/core/security";
+import { errorCode, isUncPath } from "../../../src/core/security";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { CardBrowser } from "../render/chromiumCardHost";
 import { createCardView } from "./cardView";
@@ -32,7 +32,7 @@ export interface GallerySourceOptions {
   /** The folder of the built card pages (`dist/templates`). */
   readonly templatesDir: string;
   readonly display: CardViewOptions["display"];
-  readonly log: CardViewOptions["log"];
+  readonly log: CardViewOptions["log"] & { info(message: string): void };
   readonly fs: GalleryFileSystem;
   /** The folders the gallery may read from (a gallery folder must be one of them or below one). */
   readonly roots: readonly string[];
@@ -121,10 +121,10 @@ export function createGallerySource(options: GallerySourceOptions): ManagedSourc
         if (mine !== generation) return null;
         host.sendCard({ src, cover });
         return index;
-      } catch {
+      } catch (error) {
         if (!loadFailedLogged) {
           loadFailedLogged = true;
-          options.log.warn("An image of the gallery could not be read.");
+          options.log.warn(`An image of the gallery could not be read (${errorCode(error)}); it is skipped.`);
         }
       }
     }
@@ -188,11 +188,14 @@ export function createGallerySource(options: GallerySourceOptions): ManagedSourc
         await host.open();
         // The manager runs a hide only after a show has ended, so the source is still the same here.
         const first = await present(access, files, 0, settings.galleryCover, mine);
-        schedule(access, files, first ?? 0, settings, mine);
+        if (mine !== generation) return;
+        if (first === null) throw new Error("No image of the gallery folder could be read.");
+        schedule(access, files, first, settings, mine);
       } catch (error) {
         await hide();
         throw error;
       }
+      options.log.info("Gallery started.");
     },
     hide,
     shutdown: hide,

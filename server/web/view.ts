@@ -31,6 +31,7 @@ const DISPLAY_TEXTS: Readonly<Record<DisplayStateName, MessageKey>> = {
   missing: "web.display.missing",
   locked: "web.display.locked",
   notASerialPort: "web.display.notASerialPort",
+  noPermission: "web.display.noPermission",
   error: "web.display.error",
   stopped: "web.display.stopped",
 };
@@ -63,7 +64,9 @@ export function problemText(problem: Problem): Say {
     case "network":
       return { key: "web.error.network" };
     case "refused":
-      return { key: "web.error.refused" };
+      return { key: problem.reason === "origin" ? "web.error.refusedOrigin" : "web.error.refused" };
+    case "addressChanged":
+      return { key: "web.error.addressChanged" };
     case "invalid":
       return { key: "web.error.invalid" };
     case "writeFailed":
@@ -71,9 +74,9 @@ export function problemText(problem: Problem): Say {
     case "sourcesNotRunning":
       return { key: "web.error.sourcesNotRunning" };
     case "module":
-      return { key: "web.startFailed", params: { reason: problem.message } };
+      return { key: "web.error.module", params: { reason: problem.message } };
     case "other":
-      return { key: "web.error.refused" };
+      return { key: "web.error.other" };
   }
 }
 

@@ -7,6 +7,7 @@
  * defaults; the server always starts. The options the server cannot offer stay off whatever the file says.
  */
 
+import { errorCode } from "../../../src/core/security";
 import type { AppSettings } from "../../../src/shared/settings";
 import { DEFAULT_SETTINGS, parseSettings } from "../../../src/shared/settings";
 import type { DataLayout } from "../config/dataDir";
@@ -60,8 +61,8 @@ async function readSettingsFile(file: string, fs: SettingsFs): Promise<ReadResul
   try {
     text = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return { kind: "missing" };
-    return { kind: "broken", reason: "it cannot be read" };
+    const code = errorCode(error);
+    return code === "ENOENT" ? { kind: "missing" } : { kind: "broken", reason: `it cannot be read, ${code}` };
   }
   let raw: unknown;
   try {

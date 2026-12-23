@@ -69,6 +69,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     sourcesReady: () => content.running && !stopping(),
     stopping,
     publish: (event) => events.publish(event),
+    log: deps.logger,
     state: () =>
       buildState({
         version: deps.version,
@@ -91,10 +92,16 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
       trustProxy: config.TRUST_PROXY,
     }),
     basePath: config.BASE_PATH,
+    log: deps.logger,
     routes: {
       ...routes,
       events,
-      health: () => ({ status: "ok", version: deps.version, display: engine.state }),
+      health: () => ({
+        status: "ok",
+        version: deps.version,
+        display: engine.state,
+        sourcesRunning: content.running,
+      }),
       assets: deps.webAssets,
       preview: createPreview(engine),
       diagnostics: () => diagnosticsText(options),

@@ -115,6 +115,7 @@ describe("seedSecrets", () => {
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(String(log.warn.mock.calls[0]?.[0])).toContain("STEAM_API_KEY_FILE");
     expect(String(log.warn.mock.calls[0]?.[0])).not.toContain("/run");
+    expect(String(log.warn.mock.calls[0]?.[0])).toContain("ENOENT");
   });
 
   it("skips a value in the wrong format and never logs it", async () => {
@@ -141,6 +142,17 @@ describe("seedSecrets", () => {
     expect(memory.writes.length).toBeGreaterThan(0);
     const steam = new KeyStore(path.join(DATA, "steam-key.bin"), first.safe, memory.fs, STEAM_KEY_PATTERN);
     expect(await steam.load()).toBe("A".repeat(32));
+  });
+
+  it("replaces a stored secret it cannot read, and says so without a warning", async () => {
+    const { applied, log, steam } = await run(
+      { STEAM_API_KEY: STEAM_KEY },
+      { [path.join(DATA, "steam-key.bin")]: Buffer.from("garbage") },
+    );
+    expect(applied).toEqual(["STEAM_API_KEY"]);
+    expect(await steam.load()).toBe(STEAM_KEY);
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith(expect.stringContaining("decrypt"));
   });
 
   it("warns when secrets cannot be stored", async () => {

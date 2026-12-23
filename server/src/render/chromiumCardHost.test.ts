@@ -88,9 +88,26 @@ describe("opening", () => {
     const page = new FakePage();
     const { host, options } = setup([page]);
     await host.open();
-    host.sendCard({ text: 42 });
+    expect(host.sendCard({ text: 42 })).toBe(false);
     await settle();
     expect(page.delivered).toEqual([]);
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a repeated rejection once, and again after a good card", () => {
+    const { host, options } = setup([]);
+    host.sendCard({ text: 42 });
+    host.sendCard({ text: 43 });
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    expect(options.log.warn).toHaveBeenCalledWith(expect.stringContaining("at text (invalid_type)"));
+    expect(host.sendCard({ text: "good" })).toBe(true);
+    host.sendCard({ text: 42 });
+    expect(options.log.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("copes with a schema that does not say why", () => {
+    const { host, options } = setup([], { cardSchema: { safeParse: () => ({ success: false }) } });
+    expect(host.sendCard({ text: "x" })).toBe(false);
     expect(options.log.warn).toHaveBeenCalledTimes(1);
   });
 
@@ -286,14 +303,37 @@ describe("rendered and capture", () => {
 
   it("logs a card that could not be delivered", async () => {
     const page = new FakePage();
+    let gone = true;
     page.deliver = async () => {
-      throw "gone";
+      if (gone) throw "gone";
     };
     const { host, options } = setup([page]);
     await host.open();
-    host.sendCard({ text: "x" });
-    await settle();
+    const deliver = async (): Promise<void> => {
+      host.sendCard({ text: "x" });
+      await settle();
+    };
+    await deliver();
     expect(vi.mocked(options.log.warn).mock.calls[0]![0]).toContain("gone");
+    // The next failures of the series are no warning, one after a delivery that worked is.
+    await deliver();
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    expect(options.log.debug).toHaveBeenCalledTimes(1);
+    gone = false;
+    await deliver();
+    gone = true;
+    await deliver();
+    expect(options.log.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs the first failed script of a page, without paths", async () => {
+    const page = new FakePage();
+    const { host, options } = setup([page]);
+    await host.open();
+    page.events!.onError("cannot read '/app/x.js'");
+    page.events!.onError("again");
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    expect(options.log.warn).not.toHaveBeenCalledWith(expect.stringContaining("/app"));
   });
 });
 
@@ -386,6 +426,62 @@ describe("a page that is still loading", () => {
     expect(page.delivered).toEqual([{ text: "early" }]);
     expect(await host.capture()).toMatchObject({ changed: true });
     expect(shot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a page that cannot be kept up", () => {
+  it("is loaded again after a wait, longer each time, until it works", async () => {
+    vi.useFakeTimers();
+    try {
+      const [first, second, broken, good] = [new FakePage(), new FakePage(), new FakePage(), new FakePage()];
+      broken.goto.mockRejectedValueOnce(new Error("no file"));
+      const { host, browser } = setup([first, second, broken, good]);
+      host.sendCard({ text: "card" });
+      await host.open();
+      first.events!.onCrash();
+      await vi.advanceTimersByTimeAsync(0);
+      second.events!.onCrash();
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(browser.newPage).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(browser.newPage).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(good.delivered).toEqual([{ text: "card" }]);
+      host.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is not loaded again once it was closed, also when its reload was running", async () => {
+    vi.useFakeTimers();
+    try {
+      const [first, second, slow] = [new FakePage(), new FakePage(), new FakePage()];
+      let fail!: () => void;
+      slow.goto.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (fail = () => reject(new Error("closed")))),
+      );
+      const { host, options } = setup([first, second, slow]);
+      await host.open();
+      first.events!.onCrash();
+      await vi.advanceTimersByTimeAsync(0);
+      second.events!.onCrash();
+      host.close();
+      expect(vi.getTimerCount()).toBe(0);
+
+      const other = setup([new FakePage(), slow]);
+      await other.host.open();
+      (await vi.mocked(other.browser.newPage).mock.results[0]!.value).events.onCrash();
+      await vi.advanceTimersByTimeAsync(0);
+      other.host.close();
+      fail();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(other.options.log.warn).toHaveBeenCalledTimes(1);
+      expect(options.log.warn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

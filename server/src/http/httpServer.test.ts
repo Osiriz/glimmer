@@ -10,7 +10,7 @@ import { RequestGuard } from "./requestGuard";
 import type { GuardConfig } from "./requestGuard";
 import { eventually } from "../testUtils";
 
-const HEALTH: HealthReport = { status: "ok", version: "1.2.3", display: "missing" };
+const HEALTH: HealthReport = { status: "ok", version: "1.2.3", display: "missing", sourcesRunning: true };
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 let preview: Uint8Array | null = PNG;
 let diagnostics: () => Promise<string> = async () => '{"kernel":"6.12"}\n';
@@ -21,6 +21,7 @@ const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> =>
   body: { ok: true, channel, body },
 }));
 const ASSETS = { html: "<!doctype html><title>page</title>", script: "window.page = 1;", styles: "body {}" };
+const log = { warn: vi.fn(), error: vi.fn() };
 let events = new EventHub();
 let server: RunningHttpServer | null = null;
 
@@ -46,6 +47,8 @@ afterEach(async () => {
   preview = PNG;
   diagnostics = async () => '{"kernel":"6.12"}\n';
   state = async () => ({ version: "1.2.3" });
+  log.warn.mockClear();
+  log.error.mockClear();
   updateSettings.mockClear();
   call.mockClear();
 });
@@ -65,6 +68,7 @@ interface Answer {
  */
 async function start(guard: Partial<GuardConfig> = {}, basePath = ""): Promise<number> {
   const handler = createRequestHandler({
+    log,
     routes: routes(),
     guard: new RequestGuard({ allowedHosts: [], trustProxy: false, ...guard }),
     basePath,
@@ -183,6 +187,7 @@ describe("reading", () => {
     diagnostics = () => Promise.reject(new Error("EIO"));
     const failed = await send(port, "GET", "/api/diagnostics");
     expect(failed.status).toBe(500);
+    expect(log.error).toHaveBeenCalledTimes(1);
     expect(failed.text).not.toBe("");
   });
 
@@ -194,6 +199,7 @@ describe("reading", () => {
     state = () => Promise.reject(new Error("boom"));
     const failed = await send(port, "GET", "/api/state");
     expect(failed.status).toBe(500);
+    expect(log.error).toHaveBeenCalledTimes(1);
     expect(failed.text).not.toBe("");
     expect(failed.text).not.toContain("boom");
   });
@@ -215,6 +221,7 @@ describe("reading", () => {
   ])("hands %s the body %j to the response", (method, expected) => {
     const ended: unknown[] = [];
     const handler = createRequestHandler({
+      log,
       routes: routes(),
       guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
       basePath: "",
@@ -234,6 +241,7 @@ describe("reading", () => {
   it("treats a request without a URL as the root", () => {
     const written: { status?: number } = {};
     const handler = createRequestHandler({
+      log,
       routes: routes(),
       guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
       basePath: "",
@@ -273,6 +281,7 @@ function fakeChange() {
     },
   };
   const handler = createRequestHandler({
+    log,
     routes: routes(),
     guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
     basePath: "",
@@ -463,6 +472,30 @@ describe("changing", () => {
     expect(answer.status).toBe(500);
     expect(answer.text).not.toContain("boom");
     expect(JSON.parse(answer.text)).toEqual({ ok: false, error: "failed" });
+    // The log has the route and the cause, once however often it fails, and no path of a system error.
+    updateSettings.mockRejectedValueOnce(new Error("boom"));
+    await post(port, "/api/settings", "{}");
+    expect(log.error).toHaveBeenCalledTimes(1);
+    expect(log.error).toHaveBeenCalledWith(expect.stringMatching(/\/api\/settings.*boom/));
+    updateSettings.mockRejectedValueOnce(new Error("EACCES: permission denied, unlink '/data/x.bin'"));
+    await post(port, "/api/settings", "{}");
+    expect(log.error).toHaveBeenLastCalledWith(expect.stringContaining("EACCES"));
+    expect(log.error).not.toHaveBeenLastCalledWith(expect.stringContaining("/data"));
+  });
+
+  it("logs why it refuses requests, once per reason and without what the client sent", async () => {
+    const port = await start();
+    const headers = { "Content-Type": "application/json" };
+    for (let i = 0; i < 2; i++) {
+      await send(port, "GET", "/", { Host: "evil.example" });
+      await send(port, "POST", "/api/settings", { ...headers, Origin: "http://evil.example" }, "{}");
+      await send(port, "GET", "/api/state", { "Sec-Fetch-Site": "cross-site" });
+    }
+    const lines = log.warn.mock.calls.map(([line]) => String(line));
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain("ALLOWED_HOSTS");
+    expect(lines[1]).toContain("PUBLIC_URL");
+    expect(lines.join()).not.toContain("evil");
   });
 
   it("takes a body of exactly the limit", async () => {
@@ -689,6 +722,7 @@ describe("the listener", () => {
   it("reports a port that is taken", async () => {
     const port = await start();
     const handler = createRequestHandler({
+      log,
       routes: routes(),
       guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
       basePath: "",
@@ -732,7 +766,7 @@ const failing = (response: object): void => {
       throw new Error("broken");
     },
   } as unknown as RequestGuard;
-  createRequestHandler({ routes: routes(), guard, basePath: "" })({} as never, response as never);
+  createRequestHandler({ log, routes: routes(), guard, basePath: "" })({} as never, response as never);
 };
 
 describe("a request that must not end the process", () => {
@@ -749,6 +783,7 @@ describe("a request that must not end the process", () => {
     const writeHead = vi.fn();
     failing({ headersSent: false, writeHead, end: vi.fn() });
     expect(writeHead.mock.calls[0]?.[0]).toBe(500);
+    expect(log.error).toHaveBeenCalledWith(expect.stringContaining("broken"));
   });
 
   it("drops the connection when the answer had already begun", () => {

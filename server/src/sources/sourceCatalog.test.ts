@@ -99,7 +99,7 @@ describe("the source catalog", () => {
         browser: {} as CardBrowser,
         templatesDir: "/app/dist/templates",
         display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-        log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+        log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       },
       catalog,
     );
@@ -274,7 +274,7 @@ function managed(status: () => Promise<unknown>) {
       browser: {} as CardBrowser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
-      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+      log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     },
     catalog,
   );

@@ -9,4 +9,7 @@ import { probeHealth } from "./health/healthProbe";
 const parsed = parseServerEnv(process.env);
 const port = parsed.ok ? parsed.config.PORT : 8080;
 const address = parsed.ok ? parsed.config.BIND_ADDRESS : undefined;
-process.exit((await probeHealth(fetch, port, address)) ? 0 : 1);
+const problem = await probeHealth(fetch, port, address);
+// `docker inspect` keeps what the check prints.
+if (problem !== null) process.stdout.write(`${problem}\n`);
+process.exit(problem === null ? 0 : 1);

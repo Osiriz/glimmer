@@ -13,6 +13,7 @@
 
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import type { SafeStorageLike } from "../../../src/core/keyStore";
+import { errorCode } from "../../../src/core/security";
 
 /** Version byte in front of every encrypted value, so the format can change later. */
 const FORMAT_VERSION = 1;
@@ -38,17 +39,10 @@ export interface FileSafeStorageOptions {
   readonly fs: KeyFileFs;
   /** Random bytes (`crypto.randomBytes`). */
   readonly randomBytes: (size: number) => Buffer;
-  /** Where a key file that cannot be used is reported (once). */
+  /** Whether secrets are stored already: then a missing key file is a lost one. */
+  readonly hasSecrets?: () => Promise<boolean>;
+  /** Where a key file that cannot be used is reported (once), and a lost one. */
   readonly log: { warn(message: string): void };
-}
-
-/**
- * The error code of a failed file system call.
- * @param error the thrown value
- * @returns its `code`, or undefined
- */
-function errorCode(error: unknown): string | undefined {
-  return (error as NodeJS.ErrnoException | undefined)?.code;
 }
 
 /**
@@ -91,7 +85,7 @@ export function createFileSafeStorage(options: FileSafeStorageOptions): SafeStor
       text = await options.fs.readFile(options.keyFile, "utf8");
     } catch (error) {
       if (errorCode(error) !== "ENOENT") {
-        report("the key file cannot be read.");
+        report(`the key file cannot be read (${errorCode(error)}).`);
         return null;
       }
       text = options.randomBytes(KEY_BYTES).toString("hex");
@@ -100,10 +94,15 @@ export function createFileSafeStorage(options: FileSafeStorageOptions): SafeStor
       } catch (writeError) {
         // Another start created it first: use that one.
         if (errorCode(writeError) !== "EEXIST") {
-          report("the key file cannot be created.");
+          report(`the key file cannot be created (${errorCode(writeError)}).`);
           return null;
         }
         return loadKey();
+      }
+      if (await options.hasSecrets?.()) {
+        options.log.warn(
+          "The key file of the secrets was missing and a new one was created: secrets stored before cannot be read any more. Put the old secret.key back, or enter them again on the page.",
+        );
       }
     }
     key = parseKey(text);

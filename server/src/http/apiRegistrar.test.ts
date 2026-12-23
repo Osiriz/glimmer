@@ -16,7 +16,7 @@ function deps(answers: Record<string, unknown> = {}) {
   });
   const secretChanged = vi.fn(async () => ({ shown: null }));
   const changed = vi.fn();
-  return { invoke, secretChanged, changed } satisfies ApiDeps;
+  return { invoke, secretChanged, changed, log: { warn: vi.fn() } } satisfies ApiDeps;
 }
 
 describe("WEB_CHANNELS", () => {
@@ -156,4 +156,16 @@ describe("callChannel", () => {
     expect(d.secretChanged).not.toHaveBeenCalled();
     expect(d.changed).not.toHaveBeenCalled();
   });
+});
+
+it("logs a secret that could not be stored, without its path, and no failed question", async () => {
+  const d = deps({
+    "steam:clearSecret": new Error("EROFS: read-only file system, unlink '/data/steam-key.bin'"),
+    "discord:guilds": new Error("unauthorized"),
+  });
+  await callChannel(d, "discord:guilds", []);
+  expect(d.log.warn).not.toHaveBeenCalled();
+  await callChannel(d, "steam:clearSecret", []);
+  expect(d.log.warn).toHaveBeenCalledWith(expect.stringMatching(/steam:clearSecret.*EROFS/));
+  expect(d.log.warn).not.toHaveBeenCalledWith(expect.stringContaining("/data"));
 });

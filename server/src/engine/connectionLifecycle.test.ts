@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { Cmd, LcdCommRevA, Orientation } from "../../../src/shared/display/lcdRevA";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
-import { DeviceMissingError, NotASerialPortError, PortLockedError } from "../display/serialErrorMap";
+import {
+  DeviceMissingError,
+  NoPermissionError,
+  NotASerialPortError,
+  PortLockedError,
+} from "../display/serialErrorMap";
 import { ConnectionLifecycle, stateOfError } from "./connectionLifecycle";
 import type { DisplayLink, DisplayState, LifecycleDeps } from "./connectionLifecycle";
 
@@ -62,7 +67,7 @@ function setup(outcomes: Outcome[], overrides: Overrides = {}) {
     onConnected: vi.fn(),
     onDisconnected: vi.fn(),
     onState: (state) => states.push(state),
-    log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     // Yields to the timers once per wait, so a retry loop cannot starve the test.
     sleep: () => new Promise((resolve) => setTimeout(resolve, 0)),
     random: () => 0.5,
@@ -399,7 +404,8 @@ describe("losing the connection", () => {
     expect(deps.log.warn).toHaveBeenCalledTimes(1);
     expect(logged(deps.log.warn)[0]).toContain("EIO");
     expect(logged(deps.log.info).every((message) => message.length > 0)).toBe(true);
-    expect(logged(deps.log.info)).toHaveLength(3);
+    expect(logged(deps.log.info)).toHaveLength(2);
+    expect(deps.log.notice).toHaveBeenCalledTimes(1);
     await lifecycle.stop();
   });
 
@@ -574,5 +580,34 @@ describe("stateOfError", () => {
     expect(stateOfError(new PortLockedError("x"))).toBe("locked");
     expect(stateOfError(new NotASerialPortError("x"))).toBe("notASerialPort");
     expect(stateOfError("x")).toBe("error");
+  });
+});
+
+describe("the log of an outage", () => {
+  it("names every cause once, gives the hint for a missing permission, and tells how long it took", async () => {
+    let now = 0;
+    const { lifecycle, deps } = setup(
+      [
+        new FatalSerialError(new Error("first")),
+        new FatalSerialError(new Error("second")),
+        new FatalSerialError(new Error("first")),
+        new NoPermissionError(new Error("Permission denied")),
+        new FakeLink(),
+      ],
+      { resetOnStartup: false, now: () => (now += 45_000) },
+    );
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    const warnings = logged(deps.log.warn);
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toContain("first");
+    expect(warnings[1]).toContain("second");
+    expect(warnings[2]).toContain("DEVICE_GID");
+    expect(logged(deps.log.notice)).toEqual([expect.stringContaining("45 s")]);
+    await lifecycle.stop();
+  });
+
+  it("maps a missing permission to a state of its own", () => {
+    expect(stateOfError(new NoPermissionError(new Error("x")))).toBe("noPermission");
   });
 });

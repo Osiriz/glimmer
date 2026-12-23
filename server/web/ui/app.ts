@@ -37,6 +37,7 @@ const BADGE_STATES = {
   missing: "error",
   locked: "error",
   notASerialPort: "error",
+  noPermission: "error",
   error: "error",
   stopped: "idle",
 } as const;
@@ -49,6 +50,7 @@ const BADGE_TEXTS = {
   missing: "connection.failed",
   locked: "connection.failed",
   notASerialPort: "connection.failed",
+  noPermission: "connection.failed",
   error: "connection.failed",
   stopped: "connection.notConnected",
 } as const;
@@ -80,7 +82,10 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
   const load = async (): Promise<PageState | null> => {
     const answer = await api.state();
     offline.hidden = answer.ok;
-    if (!answer.ok) offline.textContent = t(problemText(answer.problem).key);
+    if (!answer.ok) {
+      const problem = problemText(answer.problem);
+      offline.textContent = t(problem.key, problem.params);
+    }
     return answer.ok ? answer.value : null;
   };
   const begin = (): void => {

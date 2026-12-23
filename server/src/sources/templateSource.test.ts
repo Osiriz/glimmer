@@ -57,7 +57,7 @@ function setup(spec: TemplateSourceSpec = sourceCatalog({ tree: async () => ({})
   const { browser, pages, gate } = fakeBrowser();
   const ipc = new InProcessIpc();
   const submit = vi.fn();
-  const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
+  const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() };
   const source = createTemplateSource(
     {
       ipc,

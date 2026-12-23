@@ -515,7 +515,7 @@ describe("the configuration page", () => {
       searches.push(text);
       if (text === "Berlin") await held;
       const place = { name: text, detail: "", latitude: 1, longitude: 2, timeZone: "UTC" };
-      await route.fulfill({ json: { ok: true, result: [place] } });
+      await route.fulfill({ json: { ok: true, result: { ok: true, places: [place] } } });
     });
     await choose(page, "weather");
     const field = page.getByLabel(t("weather.place"), { exact: true });
