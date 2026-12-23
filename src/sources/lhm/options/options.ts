@@ -209,10 +209,15 @@ async function removeLogin(): Promise<void> {
   if (endpoint) await loadLhm(endpoint);
 }
 
-/** Send the picked colours to the card (no new request) and save them. */
-function applyStyle(): void {
+/** Send the picked colours to the card (no new request). */
+function sendStyle(): void {
   const style = readLhmStyle();
   lhm.setStyle(style.hue, style.hue2, style.theme);
+}
+
+/** Send the picked colours to the card (no new request) and save them. */
+function applyStyle(): void {
+  sendStyle();
   saveSettings();
 }
 
@@ -250,10 +255,12 @@ export function wireLhmControls(): void {
     saveSettings();
   });
   // The colours of the app changed (a slider, Windows, the default colours): follow them while the box is ticked.
-  onAppStyleChange((appStyle) => {
+  // A step of the colour cycle only recolours the card, nothing is saved at its pace (D73).
+  onAppStyleChange((appStyle, cycleStep) => {
     if (!readLhmFollowsApp()) return;
     syncLhmColors(appStyle);
-    applyStyle();
+    if (cycleStep) sendStyle();
+    else applyStyle();
   });
   wireCardSignals("lhm", lhm);
 }

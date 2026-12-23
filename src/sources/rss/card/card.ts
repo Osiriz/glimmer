@@ -12,7 +12,7 @@
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
-import { nextPage, pageCount, pageEntries, RSS_PAGE_SIZE, textLines } from "../view";
+import { nextPage, pageCount, pageEntries, PageRotation, RSS_PAGE_SIZE, textLines } from "../view";
 import type { RssCard, RssEntry, RssListBody } from "../model";
 import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
 
@@ -104,7 +104,11 @@ const notifyRendered = createRenderNotifier(400);
 /** The whole entries of the live card and the page that is shown. */
 let allEntries: readonly RssEntry[] = [];
 let page = 0;
-let rotation: ReturnType<typeof setInterval> | null = null;
+const rotation = new PageRotation(() => {
+  page = nextPage(page, pageCount(allEntries.length));
+  showPage();
+  notifyRendered();
+});
 
 /** Show the current page: its rows, fitted, and the page indicator. */
 function showPage(): void {
@@ -120,14 +124,9 @@ function showPage(): void {
   for (const row of list.children) if (row instanceof HTMLElement) fitRow(row);
 }
 
-/** Stop turning the pages. */
-function stopRotation(): void {
-  if (rotation !== null) clearInterval(rotation);
-  rotation = null;
-}
-
 /**
- * Write the whole live card and start turning its pages.
+ * Write the whole live card and turn its pages. A card with the same list (new colours, sent every
+ * second by the colour cycle) keeps the page that is shown and its running time.
  * @param body the entries
  * @param pageSeconds how long a page stays
  */
@@ -136,17 +135,9 @@ function showEntries(body: RssListBody, pageSeconds: number): void {
   el("status").hidden = false;
   el("badge").dataset["state"] = body.stale ? "stale" : "live";
   el("badge-text").textContent = `${body.feeds} ${body.feeds === 1 ? "feed" : "feeds"}`;
+  if (!rotation.show(body.entries, pageSeconds)) return;
   allEntries = body.entries;
   showPage();
-  stopRotation();
-  const pages = pageCount(allEntries.length);
-  if (pages > 1) {
-    rotation = setInterval(() => {
-      page = nextPage(page, pages);
-      showPage();
-      notifyRendered();
-    }, pageSeconds * 1000);
-  }
 }
 
 /**
@@ -167,7 +158,7 @@ window.templateBridge.onCard((raw) => {
   const card = raw as RssCard;
   applyStyle(card.style);
   if (card.body.kind === "message") {
-    stopRotation();
+    rotation.stop();
     showMessage(card.body);
   } else {
     showEntries(card.body, card.pageSeconds);

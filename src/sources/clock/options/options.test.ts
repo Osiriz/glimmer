@@ -28,7 +28,7 @@ const { controls, bridge, form, app } = vi.hoisted(() => {
     // The colours of the app: what the window shows, and who asked to hear about changes.
     app: {
       style: { primary: 150, secondary: 60 },
-      listeners: [] as Array<(style: { primary: number; secondary: number }) => void>,
+      listeners: [] as Array<(style: { primary: number; secondary: number }, cycleStep: boolean) => void>,
     },
   };
 });
@@ -38,9 +38,11 @@ vi.mock("./bridge", () => ({ clock: bridge }));
 vi.mock("./form", () => form);
 vi.mock("../../../renderer/appThemeForm", () => ({
   readAppStyle: vi.fn(() => app.style),
-  onAppStyleChange: vi.fn((listener: (style: { primary: number; secondary: number }) => void) => {
-    app.listeners.push(listener);
-  }),
+  onAppStyleChange: vi.fn(
+    (listener: (style: { primary: number; secondary: number }, cycleStep: boolean) => void) => {
+      app.listeners.push(listener);
+    },
+  ),
 }));
 vi.mock("../../../renderer/settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("../../../sourcekit/options/templateCard", () => ({
@@ -140,15 +142,24 @@ describe("wireClockControls", () => {
   it("follows a change of the app colours while the box is ticked", () => {
     form.readClockFollowsApp.mockReturnValue(true);
     const changed = { primary: 1, secondary: 2 };
-    for (const listener of app.listeners) listener(changed);
+    for (const listener of app.listeners) listener(changed, false);
     expect(form.syncClockColors).toHaveBeenCalledWith(changed);
     expect(bridge.setStyle).toHaveBeenCalledWith(12, 141, false);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
+  it("recolours the card on a step of the colour cycle without saving", () => {
+    form.readClockFollowsApp.mockReturnValue(true);
+    const changed = { primary: 1, secondary: 2 };
+    for (const listener of app.listeners) listener(changed, true);
+    expect(form.syncClockColors).toHaveBeenCalledWith(changed);
+    expect(bridge.setStyle).toHaveBeenCalledWith(12, 141, false);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
   it("ignores a change of the app colours while the box is cleared", () => {
     form.readClockFollowsApp.mockReturnValue(false);
-    for (const listener of app.listeners) listener({ primary: 1, secondary: 2 });
+    for (const listener of app.listeners) listener({ primary: 1, secondary: 2 }, false);
     expect(form.syncClockColors).not.toHaveBeenCalled();
     expect(bridge.setStyle).not.toHaveBeenCalled();
     expect(saveSettings).not.toHaveBeenCalled();

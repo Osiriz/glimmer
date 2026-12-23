@@ -60,10 +60,15 @@ export async function autoLoadClock(): Promise<void> {
   await loadClock();
 }
 
-/** Send the picked colours and variant to the card and save them. */
-function applyStyle(): void {
+/** Send the picked colours and variant to the card. */
+function sendStyle(): void {
   const style = readClockStyle();
   clock.setStyle(style.primary, style.secondary, readClockMinimal());
+}
+
+/** Send the picked colours and variant to the card and save them. */
+function applyStyle(): void {
+  sendStyle();
   saveSettings();
 }
 
@@ -86,10 +91,12 @@ export function wireClockControls(): void {
     applyStyle();
   });
   // The colours of the app changed (a slider, Windows, the default colours): follow them while the box is ticked.
-  onAppStyleChange((appStyle) => {
+  // A step of the colour cycle only recolours the card, nothing is saved at its pace (D73).
+  onAppStyleChange((appStyle, cycleStep) => {
     if (!readClockFollowsApp()) return;
     syncClockColors(appStyle);
-    applyStyle();
+    if (cycleStep) sendStyle();
+    else applyStyle();
   });
   wireCardSignals("clock", clock);
 }

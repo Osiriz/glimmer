@@ -155,13 +155,13 @@ describe("windowColorsToggled", () => {
     windowColorsToggled();
     expect(readAppStyle()).toEqual(BLUE_STYLE);
     expect(controls.appPrimaryRange.disabled).toBe(true);
-    expect(listener).toHaveBeenLastCalledWith(BLUE_STYLE);
+    expect(listener).toHaveBeenLastCalledWith(BLUE_STYLE, false);
 
     controls.appWindowColorsCheckbox.checked = false;
     windowColorsToggled();
     expect(readAppStyle()).toEqual({ primary: 10, secondary: 20 });
     expect(controls.appPrimaryRange.disabled).toBe(false);
-    expect(listener).toHaveBeenLastCalledWith({ primary: 10, secondary: 20 });
+    expect(listener).toHaveBeenLastCalledWith({ primary: 10, secondary: 20 }, false);
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
@@ -206,7 +206,7 @@ describe("setWindowAccent", () => {
     setWindowAccent(BLUE);
     expect(readAppStyle()).toEqual(BLUE_STYLE);
     expect(controls.appRoot.style.properties.get("--primary")).toBe(appPalette(BLUE_STYLE)["--primary"]);
-    expect(listener).toHaveBeenCalledWith(BLUE_STYLE);
+    expect(listener).toHaveBeenCalledWith(BLUE_STYLE, false);
   });
 
   it("keeps the own colours safe through accent changes", async () => {
@@ -241,7 +241,7 @@ describe("resetAppColors", () => {
     showAppTheme({ primary: 10, secondary: 20 }, false, BLUE, null);
     resetAppColors();
     expect(readAppStyle()).toEqual(APP_DEFAULT_STYLE);
-    expect(listener).toHaveBeenCalledWith(APP_DEFAULT_STYLE);
+    expect(listener).toHaveBeenCalledWith(APP_DEFAULT_STYLE, false);
   });
 
   it("keeps the Windows colours off afterwards, so an accent change does not bring them back", async () => {
@@ -309,7 +309,7 @@ describe("the colour cycle", () => {
     expect(listener).toHaveBeenCalledTimes(8);
     // 250 + 8 steps wrapped around the end of the colour wheel.
     expect(readAppStyle().primary).toBe(2);
-    expect(listener).toHaveBeenLastCalledWith(readAppStyle());
+    expect(listener).toHaveBeenLastCalledWith(readAppStyle(), true);
   });
 
   it("starts at the colour on the slider when the box is ticked, and takes the Windows colours off", async () => {
@@ -353,7 +353,7 @@ describe("the colour cycle", () => {
     expect(readAppStyle()).toEqual({ primary: 10, secondary: 20 });
     expect(controls.appPrimaryRange.disabled).toBe(false);
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith({ primary: 10, secondary: 20 });
+    expect(listener).toHaveBeenCalledWith({ primary: 10, secondary: 20 }, false);
     expect(vi.getTimerCount()).toBe(0);
 
     vi.advanceTimersByTime(10 * COLOR_CYCLE_STEP_MS);
@@ -423,7 +423,7 @@ describe("notifyAppStyleChange", () => {
     onAppStyleChange(first);
     onAppStyleChange(second);
     notifyAppStyleChange();
-    expect(first).toHaveBeenCalledWith({ primary: 40, secondary: 200 });
-    expect(second).toHaveBeenCalledWith({ primary: 40, secondary: 200 });
+    expect(first).toHaveBeenCalledWith({ primary: 40, secondary: 200 }, false);
+    expect(second).toHaveBeenCalledWith({ primary: 40, secondary: 200 }, false);
   });
 });

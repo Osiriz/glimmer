@@ -33,8 +33,11 @@ let cycleSince: number | null = null;
 /** The timer of the next step of the colour cycle, null while none is waiting. */
 let cycleTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** Told about new app colours; `isCycleStep` is true for a step of the colour cycle, which must not save anything (D73). */
+type AppStyleListener = (style: AppStyle, isCycleStep: boolean) => void;
+
 /** Who wants to know when the colours of the app changed (the cards that take them over). */
-const listeners: Array<(style: AppStyle) => void> = [];
+const listeners: AppStyleListener[] = [];
 
 /**
  * The colours shown in the sliders: the picked ones, or the ones of Windows while the box is ticked.
@@ -93,17 +96,25 @@ export function applyAppTheme(): void {
 
 /**
  * Ask to be told whenever the colours of the app change (a slider was released, the Windows colours
- * were switched or changed, the default colours were restored).
- * @param listener called with the new colours
+ * were switched or changed, the default colours were restored, the colour cycle moved on).
+ * @param listener called with the new colours and whether they are a step of the colour cycle
  */
-export function onAppStyleChange(listener: (style: AppStyle) => void): void {
+export function onAppStyleChange(listener: AppStyleListener): void {
   listeners.push(listener);
 }
 
-/** Tell everybody who follows the app colours that they changed. */
-export function notifyAppStyleChange(): void {
+/**
+ * Hand the colours the sliders show to everybody who follows them.
+ * @param isCycleStep whether this is a step of the colour cycle
+ */
+function tellListeners(isCycleStep: boolean): void {
   const style = readAppStyle();
-  for (const listener of listeners) listener(style);
+  for (const listener of listeners) listener(style, isCycleStep);
+}
+
+/** Tell everybody who follows the app colours that they changed (not for a step of the colour cycle). */
+export function notifyAppStyleChange(): void {
+  tellListeners(false);
 }
 
 /**
@@ -126,7 +137,7 @@ function showCurrentColors(): void {
 function cycleStep(): void {
   cycleTimer = null;
   showCurrentColors();
-  notifyAppStyleChange();
+  tellListeners(true);
   scheduleCycleStep();
 }
 
