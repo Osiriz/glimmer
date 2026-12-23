@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PortInfoLike } from "../shared/display/deviceMatcher";
 import {
   SIMULATED_DISPLAYS,
   simulatedDisplayOf,
@@ -23,7 +24,7 @@ describe("simulatedPorts", () => {
 
   it("reports the serial number that names its panel", () => {
     SIMULATED_DISPLAYS.forEach((display, index) => {
-      expect(portAt(index).getInfo().serialNumber).toBe(simulatedSerialNumber(display));
+      expect((portAt(index).getInfo() as PortInfoLike).serialNumber).toBe(simulatedSerialNumber(display));
       expect(simulatedDisplayOf(portAt(index))).toBe(display);
     });
   });

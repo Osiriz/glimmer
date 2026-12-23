@@ -29,8 +29,7 @@
     "src/sources/*.ts",
     "src/sources/*/*.ts",
     "src/sources/*/card/**/*.ts",
-    "src/sources/*/options/**/*.ts",
-    "src/web-serial.d.ts"
+    "src/sources/*/options/**/*.ts"
   ],
   "exclude": ["src/**/*.test.ts"]
 }
