@@ -28,6 +28,8 @@ export interface SendLoopOptions {
   /** Called when the loop gives up (fatal error or retries exhausted) so the
    *  owner can tear down the transport and reconnect. */
   onFatalError?: (error: Error) => void;
+  /** Called before a retry with the error and the number of the retry; 1 starts a new series, a success ends it. */
+  onRetry?: (error: Error, retry: number) => void;
 }
 
 /** The injected transfer: sends one frame to the device and resolves when done. */
@@ -46,12 +48,14 @@ export class SendLoop {
   private readonly maxRetries: number;
   private readonly retryBaseDelayMs: number;
   private readonly onFatalError: ((error: Error) => void) | undefined;
+  private readonly onRetry: ((error: Error, retry: number) => void) | undefined;
 
   constructor(transfer: FrameTransfer, options: SendLoopOptions = {}) {
     this.transfer = transfer;
     this.maxRetries = options.maxRetries ?? 3;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 1000;
     this.onFatalError = options.onFatalError;
+    this.onRetry = options.onRetry;
   }
 
   /**
@@ -113,6 +117,7 @@ export class SendLoop {
             return;
           }
           this.retries++;
+          this.onRetry?.(classified, this.retries);
           // Retry *this* frame after backoff, unless a newer frame arrived
           // meanwhile (the newest content wins; the failed one is dropped).
           if (!this.stopped) this.latest ??= frame;

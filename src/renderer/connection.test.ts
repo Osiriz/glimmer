@@ -25,7 +25,7 @@ vi.mock("./elements", () => ({
   portSelect: new FakeControlClass(),
   screenViewport: new FakeControlClass(),
   websiteUrlInput: new FakeControlClass(),
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./scene", async () => ({
   drawClock: vi.fn(),
@@ -62,6 +62,7 @@ vi.mock("./templateSources", () => ({
 
 import { applyOrientation, connect, disconnect, refreshPorts, startPortPolling } from "./connection";
 import { connection, ConnectionMachine } from "./connectionMachine";
+import { outage } from "./connectionOutage";
 import { buildPortOptions } from "../shared/display/connectionLogic";
 import { drawGalleryImage, prepareGallery } from "./gallery";
 import { drawClock, ensureScene, prepareWebsiteScene, renderDiff, resetPixelDiff, resetScene } from "./scene";
@@ -76,6 +77,7 @@ import { captureWebsiteFrame, loadWebsiteUrl, parseWebsiteUrl } from "./website"
 import { Orientation, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
 import { setDisplaySize } from "./sceneCore";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
+import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import { BRIGHTNESS_MAX } from "../shared/settings";
 import { describePort, TURING_PID, TURING_VID } from "../shared/display/deviceMatcher";
 import { SIMULATED_DISPLAYS } from "../shared/display/simulatedDisplay";
@@ -152,6 +154,7 @@ function resetState(): void {
   if (state.portPollTimer) clearInterval(state.portPollTimer);
   if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
   Object.assign(connection, new ConnectionMachine());
+  outage.clear();
   Object.assign(state, {
     lcd: null,
     serialPort: null,
@@ -448,6 +451,46 @@ describe("connect", () => {
       expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
     });
 
+    it("does not call a dismissed chooser a failure in the log", async () => {
+      stubSerial([], Object.assign(new Error("No port selected"), { name: "NotFoundError" }));
+      await connect({ viaUserGesture: true });
+      expect(elements.logger.error).not.toHaveBeenCalled();
+      expect(elements.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("logs the same failure once, and once more when the display is back", async () => {
+      stubSerial([turingPort()]);
+      vi.mocked(openSession).mockRejectedValue(new PortOpenError(new Error("busy")));
+      vi.mocked(closeSession).mockImplementation((onError) => {
+        onError("Closing port", new Error("gone"));
+        state.lcd = null;
+        state.serialPort = null;
+        return Promise.resolve();
+      });
+      await connect();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(openAttempts()).toBeGreaterThan(3);
+      expect(elements.logger.error).toHaveBeenCalledTimes(1);
+      expect(elements.logger.warn).toHaveBeenCalledTimes(1);
+      expect(elements.logger.notice).not.toHaveBeenCalled();
+      fakeSession();
+      await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
+      expect(connection.phase.kind).toBe("connected");
+      expect(elements.logger.notice).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells a blocked port, a silent panel and other failures apart", async () => {
+      const shown: string[] = [];
+      for (const error of [new PortOpenError("x"), new FatalSerialError("x"), new Error("x")]) {
+        stubSerial([turingPort()]);
+        vi.mocked(openSession).mockRejectedValueOnce(error);
+        await connect();
+        shown.push(el["connectionText"]!.textContent);
+        resetState();
+      }
+      expect(new Set(shown).size).toBe(3);
+    });
+
     it("treats a session that ended during initialization as a failed attempt", async () => {
       stubSerial([turingPort()]);
       vi.mocked(runInitSequence).mockImplementation(() => {
@@ -471,8 +514,19 @@ describe("connect", () => {
       onLoss?.("test");
       await vi.advanceTimersByTimeAsync(0);
       expect(closeSession).toHaveBeenCalledTimes(1);
-      expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
+      // Reconnecting: like connecting, but the button stays usable.
+      expect(el["connectionBadge"]!.dataset["state"]).toBe("connecting");
+      expect(el["btnConnect"]!.disabled).toBe(false);
       expect(state.reconnectTimer).not.toBeNull();
+    });
+
+    it("does not promise a reconnect while the computer goes to sleep", async () => {
+      stubSerial([turingPort()]);
+      await connect();
+      connection.fellAsleep();
+      vi.mocked(openSession).mock.calls[0]?.[1]("test");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
     });
 
     it("ignores a loss while a connect attempt owns the session", async () => {

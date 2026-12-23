@@ -24,7 +24,7 @@ const h = vi.hoisted(() => {
       screenMode: "clock",
     },
     connection: { isConnecting: false, shouldReconnect: false, fellAsleep: vi.fn(), wokeUp: vi.fn() },
-    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
     btnConnect: {
       disabled: false,
       addEventListener: (type: string, listener: () => void) => {
@@ -337,10 +337,20 @@ describe("error reporting", () => {
 
   it("logs an unhandled error with its location", async () => {
     const win = await start();
-    win.listeners.get("error")?.({ message: "bad", filename: "file.js", lineno: 7 });
+    win.listeners.get("error")?.({ message: "bad", filename: "file.js", lineno: 7, colno: 12 });
     const line = String(h.logger.error.mock.calls[0]?.[0]);
     expect(line).toContain("bad");
-    expect(line).toContain("file.js:7");
+    expect(line).toContain("file.js:7:12");
+  });
+
+  it("logs an unhandled error with its stack when there is one", async () => {
+    const win = await start();
+    const error = new Error("bad");
+    error.stack = "Error: bad\n    at draw (file:///C:/Users/someone/app/renderer.js:1:99)";
+    win.listeners.get("error")?.({ message: "bad", filename: "renderer.js", lineno: 1, colno: 99, error });
+    const line = String(h.logger.error.mock.calls[0]?.[0]);
+    expect(line).toContain("at draw (renderer.js:1:99)");
+    expect(line).not.toContain("someone");
   });
 
   it("logs no install folder (it holds the Windows user name)", async () => {

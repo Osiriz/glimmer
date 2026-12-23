@@ -38,12 +38,29 @@ describe("presentConnection", () => {
   });
 
   it("error: shows the message as text (not only colour) and allows retrying", () => {
-    const p = presentConnection({ kind: "error", message: "Connection failed" });
+    const p = presentConnection({ kind: "error", failure: "other" });
     expect(p.badgeState).toBe("error");
-    expect(p.statusText).toContain("Connection failed");
+    expect(p.statusText).not.toBe(idle.statusText);
+    expect(p.hint).toBe("");
     expect(p.buttonLabel).toBe(idle.buttonLabel);
     expect(p.buttonDisabled).toBe(false);
     expect(p.previewLive).toBe(false);
+  });
+
+  it("error: says what the user can do when that is known", () => {
+    const blocked = presentConnection({ kind: "error", failure: "portUnavailable" });
+    const silent = presentConnection({ kind: "error", failure: "notResponding" });
+    expect(blocked.hint).not.toBe("");
+    expect(silent.hint).not.toBe("");
+    expect(silent.hint).not.toBe(blocked.hint);
+    expect(silent.statusText).not.toBe(blocked.statusText);
+  });
+
+  it("reconnecting: is neither idle nor locked, so the user can connect at once", () => {
+    const p = presentConnection({ kind: "reconnecting" });
+    expect(p.badgeState).toBe("connecting");
+    expect(p.statusText).not.toBe(idle.statusText);
+    expect(p.buttonDisabled).toBe(false);
   });
 
   it("rejects an unknown kind", () => {
@@ -57,7 +74,10 @@ describe("presentConnection shared parts", () => {
     { kind: "idle" },
     { kind: "connecting" },
     { kind: "connected", portDesc: "USB 0x1a86:0x5722" },
-    { kind: "error", message: "Connection failed" },
+    { kind: "reconnecting" },
+    { kind: "error", failure: "other" },
+    { kind: "error", failure: "portUnavailable" },
+    { kind: "error", failure: "notResponding" },
   ];
 
   it.each(views)("$kind: always has a button label, a live text and a status text", (view) => {

@@ -3,6 +3,7 @@
 import { t } from "../../shared/i18n/translate";
 import { ScreenModeSchema } from "../../shared/settings";
 import { appInfo, logger, reportBtn, reportStatus, screenModeSelect } from "../elements";
+import { ipcErrorMessage } from "../ipcErrors";
 import { state } from "../state";
 
 /** How long the note next to the button stays visible. */
@@ -34,7 +35,7 @@ export function wireReportButton(): void {
       await appInfo.copyReport({ mode: mode.success ? mode.data : null, connected: state.lcd !== null });
       showOutcome("copied");
     } catch (error) {
-      logger.warn(`The problem report could not be copied: ${error}`);
+      logger.warn(`The problem report could not be copied: ${ipcErrorMessage(error)}`);
       showOutcome("failed");
     }
   });

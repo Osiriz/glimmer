@@ -15,7 +15,7 @@ vi.mock("./elements", () => {
     gallery: { readImage: vi.fn() },
     galleryFolderLabel: { textContent: "", title: "", dataset: {} as Record<string, string> },
     galleryStatus: { textContent: "" },
-    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
 });
 vi.mock("./scene", async () => ({
@@ -399,6 +399,29 @@ describe("drawing details", () => {
     expect(logger.error).toHaveBeenCalledTimes(1);
     await prepareGallery();
     await settle();
+    // Once for the image, once for the folder that has no readable one.
+    expect(logger.error).toHaveBeenCalledTimes(3);
+  });
+
+  it("says that a folder holds no images", () => {
+    showGalleryFolder("C:\\pics", []);
+    expect(galleryStatus.textContent).not.toBe("");
+    showGalleryFolder("C:\\pics", ["a.png"]);
+    expect(galleryStatus.textContent).toBe("");
+  });
+
+  it("says once that no image can be read, until one can", async () => {
+    showGalleryFolder("C:\\pics");
+    failFor("a.png", "b.png", "c.png");
+    await prepareGallery();
+    await advanceGallery();
+    await advanceGallery();
+    await settle();
+    expect(galleryStatus.textContent).not.toBe("");
+    // One line for the first image, one for the folder.
     expect(logger.error).toHaveBeenCalledTimes(2);
+    failFor();
+    await advanceGallery();
+    expect(galleryStatus.textContent).toBe("");
   });
 });

@@ -8,7 +8,7 @@
 import type { Orientation } from "../shared/display/lcdRevA";
 import { describePort, isTuringPort, portKey, TURING_VID, TURING_PID } from "../shared/display/deviceMatcher";
 import { nextReconnectDelayMs } from "../shared/display/reconnectPolicy";
-import { isPortChooserDismissed } from "../shared/display/serialErrors";
+import { connectFailureOf, FatalSerialError, isPortChooserDismissed } from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import {
   orientationFromString,
@@ -17,10 +17,10 @@ import {
   pickReappearedPort,
 } from "../shared/display/connectionLogic";
 import { connection, type ConnectAttempt } from "./connectionMachine";
+import { outage } from "./connectionOutage";
 import { presentConnection, type ConnectionView } from "./connectionView";
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, isTemplateMode, screenModeTitle } from "../shared/settings";
-import { t } from "../shared/i18n/translate";
 import {
   brightnessRange,
   btnConnect,
@@ -69,6 +69,7 @@ const REAPPEAR_TIMEOUT_MS = 10_000;
 function showConnection(view: ConnectionView): void {
   const p = presentConnection(view);
   connectionBadge.dataset.state = p.badgeState;
+  connectionBadge.title = p.hint;
   connectionText.textContent = p.statusText;
   connectBtnLabel.textContent = p.buttonLabel;
   btnConnect.disabled = p.buttonDisabled;
@@ -145,7 +146,8 @@ export async function refreshPorts(): Promise<void> {
       void connect();
     }
   } catch (e) {
-    logger.error(`Port query failed: ${e}`);
+    // The poll repeats every 3 s.
+    outage.once("error", `Port query failed: ${e}`);
   } finally {
     state.isRefreshingPorts = false;
   }
@@ -203,24 +205,34 @@ function scheduleReconnect(label: string): void {
  */
 function handleConnectionLoss(reason: string): void {
   if (!connection.beginLoss()) return;
-  logger.warn(`Connection lost (${reason}) — trying to reconnect automatically.`);
+  outage.lost(reason);
   // Schedule only after the teardown: a retry timer that fires earlier would find the connection still
   // closing and silently drop the reconnect.
   lossTeardown = teardownSerial().finally(() => {
     lossTeardown = null;
   });
   void lossTeardown.then(() => {
-    if (connection.wanted) scheduleReconnect("Next reconnect attempt");
+    if (!connection.wanted) return;
+    scheduleReconnect("Next reconnect attempt");
+    // Not when the port poll has started an attempt already, or the computer goes to sleep.
+    if (connection.shouldReconnect) showConnection({ kind: "reconnecting" });
   });
 }
 
 /** The teardown after a connection loss that is running right now, if any (disconnect() waits for it). */
 let lossTeardown: Promise<void> | null = null;
 
+/** Log a step of closing the session that failed, once per outage: a panel that is gone fails with every retry.
+ *  @param what the step
+ *  @param error why it failed */
+function noteCloseFailure(what: string, error: unknown): void {
+  outage.once("warn", `${what} failed: ${error}`);
+}
+
 /** Tear down the serial session without changing the connected UI state yet
  *  (used by handleConnectionLoss; disconnect() covers the UI transition). */
 async function teardownSerial(): Promise<void> {
-  await closeSession();
+  await closeSession(noteCloseFailure);
   connection.ended();
   showConnection({ kind: "idle" });
   logger.info("Disconnected (waiting for the device).");
@@ -230,7 +242,7 @@ async function teardownSerial(): Promise<void> {
  *  re-enumerates, the SerialPort object may change).
  *  @param previousKey the portKey of the port used before the RESET
  *  @returns the reappeared port
- *  @throws Error when the panel does not reappear within the timeout */
+ *  @throws FatalSerialError when the panel does not reappear within the timeout */
 async function waitForReappearedPort(previousKey: string): Promise<SerialPort> {
   const deadline = performance.now() + REAPPEAR_TIMEOUT_MS;
   for (;;) {
@@ -238,7 +250,9 @@ async function waitForReappearedPort(previousKey: string): Promise<SerialPort> {
     const port = pickReappearedPort(ports, previousKey);
     if (port) return port;
     if (performance.now() >= deadline) {
-      throw new Error(`Display did not reappear after the reset (${REAPPEAR_TIMEOUT_MS / 1000} s).`);
+      throw new FatalSerialError(
+        new Error(`Display did not reappear after the reset (${REAPPEAR_TIMEOUT_MS / 1000} s).`),
+      );
     }
     await sleep(500);
   }
@@ -287,9 +301,9 @@ async function choosePort(viaUserGesture: boolean): Promise<SerialPort | null> {
  *  from such a path (no user gesture, and it would pop a dialog from a
  *  background attempt): wait for a previously granted device to reappear. */
 function waitForDevice(): void {
-  logger.warn("No granted Turing port available — waiting for the device.");
+  outage.noDevice();
   connection.ended();
-  showConnection({ kind: "idle" });
+  showConnection({ kind: "reconnecting" });
   startPortPolling();
 }
 
@@ -304,13 +318,16 @@ async function establishSession(firstPort: SerialPort, attempt: ConnectAttempt):
   const resetFirst = attempt.resetFirst && simulatedDisplayOf(firstPort) === null;
   let port = firstPort;
   const firstLcd = await openSession(port, handleConnectionLoss);
-  if (resetFirst) connection.resetSent();
+  if (resetFirst) {
+    connection.resetSent();
+    outage.resetSent();
+  }
   const previousKey = portKey(port);
   const lcd = await runInitSequence(
     firstLcd,
     { resetFirst, brightness: Math.min(Number(brightnessRange.value), BRIGHTNESS_MAX) },
     {
-      closeSession: () => closeSession(),
+      closeSession: () => closeSession(noteCloseFailure),
       reopenSession: async () => {
         port = await waitForReappearedPort(previousKey);
         // A disconnect ended this attempt meanwhile: it must not open the port again.
@@ -341,6 +358,7 @@ function enterConnectedState(port: SerialPort, attempt: ConnectAttempt): void {
   showConnection({ kind: "connected", portDesc });
   resetPixelDiff();
   renderDiff();
+  outage.connected();
   logger.info(`Connected (${portDesc}), display initialized. Starting ${screenModeTitle(state.screenMode)}.`);
   void startAnimation();
 }
@@ -375,26 +393,28 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
     logger.info(`Connect attempt ended: ${error}`);
     return;
   }
-  logger.error(`Connection failed: ${error}`);
-  // Clean up any partially established session (open port, writer, send
-  // loop) so a retry does not run with stale state or a locked port.
-  await closeSession();
-  if (!connection.owns(attempt)) return;
-  connection.ended();
-
   // The user dismissed the Web Serial chooser (NotFoundError: "No port
   // selected by the user") or the attempt had no user gesture (SecurityError).
   // That is NOT a transient link problem — the user decided not to connect.
+  const dismissed = isPortChooserDismissed(error);
+  if (!dismissed) outage.failed(error);
+  // Clean up any partially established session (open port, writer, send
+  // loop) so a retry does not run with stale state or a locked port.
+  await closeSession(noteCloseFailure);
+  if (!connection.owns(attempt)) return;
+  connection.ended();
+
   // Do not auto-reconnect in a loop; hand control back to the user.
-  if (isPortChooserDismissed(error)) {
+  if (dismissed) {
     connection.dismissed();
+    outage.clear();
     showConnection({ kind: "idle" });
-    logger.warn("Connection aborted — no automatic reconnect.");
+    logger.info(`Connection aborted, no automatic reconnect: ${error}`);
     startPortPolling();
     return;
   }
 
-  showConnection({ kind: "error", message: t("connection.failed") });
+  showConnection({ kind: "error", failure: connectFailureOf(error) });
 
   // Auto-reconnect: keep trying while the user wants a connection and the
   // device is absent (e.g. not yet re-enumerated after unplug). The
@@ -445,6 +465,7 @@ export async function disconnect(options: { keepWantConnected?: boolean } = {}):
   if (!teardown && !lossTeardown && !state.lcd && !state.serialPort) return;
   if (!options.keepWantConnected) {
     connection.stopWanting();
+    outage.clear();
     if (state.reconnectTimer) {
       clearTimeout(state.reconnectTimer);
       state.reconnectTimer = null;

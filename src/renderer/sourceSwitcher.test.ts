@@ -6,7 +6,7 @@ const { dialog } = vi.hoisted(() => ({
 
 vi.mock("./elements", () => ({
   settingsDialog: dialog,
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./trayModes", () => ({ getAvailableModes: vi.fn() }));
 vi.mock("./website", () => ({ VIEW_SETTLE_MS: 1000 }));
@@ -172,6 +172,24 @@ describe("a switch", () => {
     vi.mocked(getAvailableModes).mockReturnValue(["test", "openrouter", "weather"]);
     await vi.advanceTimersByTimeAsync(INTERVAL);
     expect(activate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not claim a switch to a source that could not be started", async () => {
+    const lines: string[] = [];
+    for (const websiteLoaded of [true, false]) {
+      state.websiteLoaded = websiteLoaded;
+      restartSourceSwitcher();
+      await vi.advanceTimersByTimeAsync(INTERVAL);
+      lines.push(String(vi.mocked(logger.info).mock.calls.at(-1)?.[0]));
+    }
+    vi.mocked(getAvailableModes).mockReturnValue(["openrouter", "gallery"]);
+    state.switcherOrder = ["openrouter", "gallery"];
+    restartSourceSwitcher();
+    await vi.advanceTimersByTimeAsync(INTERVAL);
+    lines.push(String(vi.mocked(logger.info).mock.calls.at(-1)?.[0]));
+    // The gallery is no view: nothing has to be loaded for it.
+    expect(lines[0]).not.toBe(lines[1]);
+    expect(lines[2]).toBe(lines[0]!.replace("weather", "gallery"));
   });
 
   it("logs a failing switch and carries on", async () => {

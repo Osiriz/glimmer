@@ -7,6 +7,7 @@
  */
 
 import { appInfo, logger } from "../elements";
+import { ipcErrorMessage } from "../ipcErrors";
 import { isInfoLinkUrl } from "../../shared/app/infoLinks";
 
 /** Wire every info button and every link of an info text. */
@@ -29,6 +30,8 @@ export function wireInfoHints(): void {
     event.preventDefault();
     const url = link.getAttribute("href");
     if (!isInfoLinkUrl(url) || !appInfo) return;
-    appInfo.openExternal(url).catch((error: unknown) => logger.warn(`Could not open the link: ${error}`));
+    appInfo
+      .openExternal(url)
+      .catch((error: unknown) => logger.warn(`Could not open the link: ${ipcErrorMessage(error)}`));
   });
 }

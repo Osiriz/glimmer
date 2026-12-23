@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   classifySerialError,
+  connectFailureOf,
+  PortOpenError,
   TransientWriteError,
   FatalSerialError,
   isPortChooserDismissed,
@@ -69,7 +71,29 @@ describe("isPortChooserDismissed", () => {
   });
 });
 
+describe("connectFailureOf", () => {
+  it("sorts a failure by what the user can do", () => {
+    expect(connectFailureOf(new PortOpenError(namedError("NetworkError", "Failed to open")))).toBe(
+      "portUnavailable",
+    );
+    expect(connectFailureOf(new FatalSerialError("timed out"))).toBe("notResponding");
+    expect(connectFailureOf(new Error("boom"))).toBe("other");
+  });
+});
+
 describe("error classes", () => {
+  it("keep the kind of a Web Serial error in the text and the error as the cause", () => {
+    const cause = namedError("NetworkError", "The device has been lost.");
+    for (const error of [
+      new TransientWriteError(cause),
+      new FatalSerialError(cause),
+      new PortOpenError(cause),
+    ]) {
+      expect(error.message).toContain("NetworkError: The device has been lost.");
+      expect(error.cause).toBe(cause);
+    }
+  });
+
   it("carry a stable name and the cause of the failure", () => {
     const transient = new TransientWriteError(new Error("device busy"));
     const fatal = new FatalSerialError("usb gone");

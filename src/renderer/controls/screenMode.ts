@@ -28,7 +28,14 @@ import { setCardConnected } from "../../sourcekit/options/templateCard";
 import { TEMPLATE_SOURCES } from "../templateSources";
 import { cardBridge } from "../../sourcekit/options/cardBridge";
 import { wireTrayModes } from "../trayModes";
-import { holdDeviceFrames, loadWebsite, loadWebsiteUrl, parseWebsiteUrl, setupWebsite } from "../website";
+import {
+  cancelWebsiteRetry,
+  holdDeviceFrames,
+  loadWebsite,
+  loadWebsiteUrl,
+  parseWebsiteUrl,
+  setupWebsite,
+} from "../website";
 import { isTemplateMode, TEMPLATE_MODES } from "../../shared/settings";
 import type { ScreenModeSetting } from "../../shared/settings";
 
@@ -40,6 +47,7 @@ import type { ScreenModeSetting } from "../../shared/settings";
  */
 export async function selectScreenMode(loadsContentNext = false): Promise<void> {
   applyScreenModeUi();
+  cancelWebsiteRetry();
 
   // Leaving a template mode ends its polling and destroys its view process.
   for (const templateMode of TEMPLATE_MODES) {

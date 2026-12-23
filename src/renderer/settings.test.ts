@@ -53,7 +53,7 @@ const { controls, galleryBridge } = vi.hoisted(() => {
 vi.mock("./elements", () => ({
   ...controls,
   gallery: galleryBridge,
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./gallery", () => ({
   drawGalleryImage: vi.fn(),
@@ -244,6 +244,74 @@ describe("loadSettingsRaw / loadSettings", () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
     stored({ brightness: 30 });
     expect(loadSettings().brightness).toBe(30);
+  });
+});
+
+/**
+ * What a fresh start logs about a payload.
+ * @param payload the stored text
+ * @returns the warnings
+ */
+async function warningsFor(payload: string): Promise<string[]> {
+  storage.items.set(SETTINGS_KEY, payload);
+  vi.resetModules();
+  const fresh = await import("./settings");
+  const { logger: freshLogger } = await import("./elements");
+  vi.mocked(freshLogger.warn).mockClear();
+  fresh.loadSettings();
+  fresh.loadSettings();
+  fresh.loadSettingsRaw();
+  return vi.mocked(freshLogger.warn).mock.calls.map(([line]) => line);
+}
+
+describe("the log about damaged settings", () => {
+  it("says nothing about intact settings and about ones an older version saved", async () => {
+    expect(await warningsFor(JSON.stringify(DEFAULT_SETTINGS))).toEqual([]);
+    expect(await warningsFor(JSON.stringify({ brightness: 20 }))).toEqual([]);
+  });
+
+  it("reports text that is no JSON once, without quoting it", async () => {
+    const lines = await warningsFor("https://private.example/ {");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("SyntaxError");
+    expect(lines[0]).not.toContain("private");
+  });
+
+  it("reports a storage that throws something else than an Error", async () => {
+    storage.getItem = () => {
+      // Anything can be thrown, not only an Error.
+      throw "denied" as unknown as Error;
+    };
+    expect(await warningsFor("{}")).toHaveLength(1);
+  });
+
+  it("reports a payload that is no object", async () => {
+    expect(await warningsFor("[]")).toHaveLength(1);
+  });
+
+  it("names the fields that fell back, never their values", async () => {
+    const lines = await warningsFor(
+      JSON.stringify({ ...DEFAULT_SETTINGS, brightness: "bright", websiteUrl: ["https://private.example"] }),
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("brightness");
+    expect(lines[0]).toContain("websiteUrl");
+    expect(lines[0]).not.toContain("private");
+    expect(lines[0]).not.toContain("bright,");
+  });
+
+  it("reports a failing save once until one works again", () => {
+    storage.failSet = false;
+    saveSettings();
+    storage.failSet = true;
+    saveSettings();
+    saveSettings();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    storage.failSet = false;
+    saveSettings();
+    storage.failSet = true;
+    saveSettings();
+    expect(logger.warn).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -522,7 +590,7 @@ describe("applySettings", () => {
     await applySettings();
     expect(galleryBridge.useFolder).toHaveBeenCalledWith("C:\\pics");
     expect(state.galleryFiles).toEqual(["C:\\pics\\a.png"]);
-    expect(showGalleryFolder).toHaveBeenCalledWith("C:\\pics");
+    expect(showGalleryFolder).toHaveBeenCalledWith("C:\\pics", ["C:\\pics\\a.png"]);
     expect(prepareGallery).toHaveBeenCalledTimes(1);
     expect(drawGalleryImage).toHaveBeenCalledTimes(1);
   });

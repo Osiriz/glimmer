@@ -69,6 +69,28 @@ describe("SendLoop", () => {
     expect(sent).toEqual([42]);
   });
 
+  it("tells about every retry, counted from 1 again after a success", async () => {
+    const retries: number[] = [];
+    const results = [false, false, true, false, true];
+    const loop = new SendLoop(
+      async () => {
+        if (results.shift() === false) throw new Error("device busy");
+      },
+      {
+        retryBaseDelayMs: 10,
+        onRetry: (error, retry) => {
+          expect(error).toBeInstanceOf(TransientWriteError);
+          retries.push(retry);
+        },
+      },
+    );
+    loop.submit(Uint8Array.of(1));
+    await sleep(100);
+    loop.submit(Uint8Array.of(2));
+    await sleep(100);
+    expect(retries).toEqual([1, 2, 1]);
+  });
+
   it("forgets earlier transient failures once a frame went through", async () => {
     // Every frame fails once and then goes through: never more than one failure in a row.
     let attempts = 0;

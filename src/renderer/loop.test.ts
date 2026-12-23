@@ -4,7 +4,7 @@ const { previewTime } = vi.hoisted(() => ({ previewTime: { textContent: "" } }))
 
 vi.mock("./elements", () => ({
   previewTime,
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./gallery", () => ({
   advanceGallery: vi.fn(() => Promise.resolve()),
@@ -182,13 +182,25 @@ describe("startAnimation", () => {
     expect(advanceGallery).not.toHaveBeenCalled();
   });
 
-  it("logs a failing loop and stops", async () => {
+  it("goes on after a failed start", async () => {
     Object.assign(state, { screenMode: "website", websiteLoaded: true });
     vi.mocked(captureWebsiteFrame).mockRejectedValueOnce(new Error("capture failed"));
-    await startAnimation();
+    await runFor(2);
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(state.animEnabled).toBe(false);
-    expect(state.animLoopRunning).toBe(false);
+    expect(captureWebsiteFrame).toHaveBeenCalledTimes(3);
+  });
+
+  it("loses only the frame that failed, and logs the same error once", async () => {
+    liveSession();
+    for (let i = 0; i < 3; i++) {
+      vi.mocked(renderDiff).mockImplementationOnce(() => {
+        throw new Error("no memory for the frame");
+      });
+    }
+    await runFor(4);
+    expect(renderDiff).toHaveBeenCalledTimes(5);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("no memory for the frame"));
   });
 });
 

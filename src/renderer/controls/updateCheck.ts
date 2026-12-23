@@ -16,6 +16,7 @@ import {
   updates,
 } from "../elements";
 import { ipcErrorMessage } from "../ipcErrors";
+import { showSettingsProblem } from "./settingsStatus";
 
 /** Show the saved choice in the box and the buttons of a newer version. */
 async function showStatus(): Promise<void> {
@@ -63,8 +64,10 @@ export function wireUpdateCheck(): void {
     void (async () => {
       try {
         await updates.setAutomatic(updateCheckbox.checked);
+        showSettingsProblem(null);
       } catch (error) {
         logger.error(`The choice of the update check could not be saved: ${ipcErrorMessage(error)}`);
+        showSettingsProblem("saveFailed");
       }
       // Whatever happened, the box shows what is really saved.
       await showStatus();

@@ -21,7 +21,7 @@ const { controls, bridges } = vi.hoisted(() => {
 vi.mock("../elements", () => ({
   ...controls,
   ...bridges,
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../gallery", () => ({ prepareGallery: vi.fn(() => Promise.resolve()) }));
 vi.mock("../scene", () => ({
@@ -61,6 +61,7 @@ vi.mock("../../sourcekit/options/cardBridge", () => ({
 }));
 vi.mock("../trayModes", () => ({ wireTrayModes: vi.fn() }));
 vi.mock("../website", () => ({
+  cancelWebsiteRetry: vi.fn(),
   holdDeviceFrames: vi.fn(),
   loadWebsite: vi.fn(),
   loadWebsiteUrl: vi.fn(() => Promise.resolve()),

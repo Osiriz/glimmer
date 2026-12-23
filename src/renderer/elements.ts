@@ -20,6 +20,8 @@ export const portSelect = mustGet("port-select", HTMLSelectElement);
 export const btnConnect = mustGet("btn-connect", HTMLButtonElement);
 export const screenModeSelect = mustGet("screen-mode", HTMLSelectElement);
 export const websiteForm = mustGet("website-form", HTMLFormElement);
+/** Why the page of the website form is not shown. */
+export const websiteStatus = mustGet("website-status", HTMLParagraphElement);
 export const websiteUrlInput = mustGet("website-url", HTMLInputElement);
 /** "Connected" badge next to Sync: shown while a template card shows real data. */
 export const connectedBadge = mustGet("connected-badge", HTMLSpanElement);
@@ -74,6 +76,8 @@ export const reportBtn = mustGet("report-open", HTMLButtonElement);
 export const reportStatus = mustGet("report-status", HTMLElement);
 export const aboutCloseBtn = mustGet("about-close", HTMLButtonElement);
 export const settingsDialog = mustGet("settings-dialog", HTMLDialogElement);
+/** What went wrong with the last change in the settings dialog. */
+export const settingsStatus = mustGet("settings-status", HTMLParagraphElement);
 export const settingsOpenBtn = mustGet("settings-open", HTMLButtonElement);
 export const settingsCloseBtn = mustGet("settings-close", HTMLButtonElement);
 /** The root element: the window colours are custom properties on it. */
