@@ -1,6 +1,6 @@
 {
   "name": "glimmer-server",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "description": "The Docker variant of Glimmer: a headless console server that drives the display and serves a configuration page",
   "author": "Leonard Flake",
