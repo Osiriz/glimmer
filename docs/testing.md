@@ -136,26 +136,33 @@ Triggered by every change outside `server/`. After the build `npm run test:elect
 Coverage says which lines the tests run; mutation testing says whether they would notice a change. [StrykerJS](https://stryker-mutator.io) changes the code in small ways (a `<` becomes `<=`, a `+` a `-`, a condition `true`) and runs the tests for each change: a failing test **kills** the mutant, a mutant that no test notices **survives**.
 
 ```
-npm run test:mutation                          # whole project, writes reports/mutation.html
-npm run test:release                              # test:coverage (100 % thresholds), then test:mutation
-npx stryker run --mutate src/shared/display/bgra.ts    # one file (the fast way while working on a test)
-npm run test:mutation:server                   # the Docker variant (server/), writes reports/mutation-server.html; `npm run test:mutation` in server/ starts the same run
-npx stryker run stryker.server.config.json --mutate server/web/formCheck.ts   # one file of the server
+npm run test:mutation                                  # the app: only the files changed since the branch left main
+npm run test:mutation -- src/shared/display/bgra.ts    # these files only (the fast way while working on a test)
+npm run test:mutation -- --plan                        # say what would run, and stop
+npm run test:mutation -- --workers=4                   # use four cores, so that the computer stays usable
+npm run test:mutation -- --all                         # every file, before a release; must reach 95 %
+npm run test:mutation:server                           # the Docker variant (server/), same options
+npm run test:release                                   # coverage, then both runs with --all
 ```
 
-- Configuration: [stryker.config.json](../stryker.config.json) (reasons in D48). It uses the Vitest runner with [vitest.stryker.config.mts](../vitest.stryker.config.mts) (the normal configuration plus a 60 s test timeout: the instrumented code is much slower, and the seeded PixelDiff test ran into Vitest's 5 s limit in the first test run), `coverageAnalysis: "all"` (every mutant runs against all tests and stops at the first failure; `perTest` never saw the tests of a file for code that runs when the file is loaded, such as schemas and constants) and incremental mode (`reports/stryker-incremental.json`; delete it to force a full run).
+### Rules
 
-- **The server has its own run** (D75): [stryker.server.config.json](../stryker.server.config.json) mutates `server/src/**` and `server/web/**` and runs the tests of `server/` (through [server/vitest.stryker.config.mts](../server/vitest.stryker.config.mts), the server's normal configuration plus the 60 s timeout). It is started from this directory, not from `server/`, because the server imports `../src` and the sandbox copy has to contain both. Its own incremental file is `reports/stryker-server-incremental.json`, its report `reports/mutation-server.html`. The `mutate` list repeats the coverage `exclude` list of [server/vitest.config.mts](../server/vitest.config.mts) (process entries, `chromiumBrowser.ts`, `web/ui/**`, `web/sources/*/form.ts`); the Electron run does not touch `server/`, and the server run mutates nothing under `src/`.
+1. **Never the whole project in between.** A full run tests about 25,000 mutants and takes one to two hours with all cores. It belongs to a release. For everything else, test the files you changed.
+2. **Always through [scripts/mutation.mjs](../scripts/mutation.mjs), not `npx stryker run`** (D98). Stryker writes its result only at the very end: a run that is interrupted after an hour leaves nothing. The script cuts the work into parts and keeps each finished part.
+3. **Interrupted? Start the same command again.** It goes on with the parts that are missing. A change of the code or of a test starts from the beginning, because it can change every result; `--fresh` does so on purpose.
+4. **Do not wait blindly.** The script writes a line every minute: finished parts, time, an estimate once the first part is through, and `SILENT` when a part has said nothing for five minutes. Read a finished part while the others run: `part-N.html` in `reports/mutation/<app|server>/`.
+5. **Do not edit tests in the working copy while it runs.** Every part copies the project when it starts, so a half-written test falsifies it. Write them in a second copy (`git worktree`), or wait.
+6. **Read only what is new.** `summary.md` in the folder of the run lists the survivors that the last full run did not have, then the known ones. Without a full run on this computer everything is new.
+7. **Look at the timeouts too.** They count as killed. Many more than usual mean that the computer was overloaded and the score is too good.
 
-- **After adding tests, run with `--force`** (`npm run test:mutation:server -- --force`, or `npx stryker run stryker.server.config.json --force`). The incremental file does not run a surviving _static_ mutant again when only tests were added: a static mutant is one in code that runs when the module is loaded (constants, regular expressions, tables), Stryker cannot tie it to a single test, and keeps its old result (found on 2026-12-21: 145 survivors with `testsCompleted` equal to the old suite size). Without `--force` the score shows the state before the new tests for those mutants.
+**For coding agents:** run it in the background, tell the user at the start how long it will take, report at least every ten minutes, and stop to ask when it will take much longer than announced. Evaluate finished parts right away instead of waiting for the last one.
 
-### When to run it
+### How it is set up
 
-- **Not for every feature, and not what "full test run" means** (see section 2). The daily loop is `npm test` and `npm run test:coverage`; neither runs Stryker, so they stay as fast as before. A new feature or a fix needs its normal tests and the 100 % coverage, not a mutation run. Do not add it to the "Before you call a change done" commands of AGENTS.md.
-- **Run time, measured on 2026-12-12:** one file takes 2 to 3 minutes (`npx stryker run --mutate src/sources/lhm/model.ts`). A surviving mutant runs the whole suite (about 85 s), a killed one only up to its first failing test, so the run time depends on the survivors: with about 2,400 of them the first full run was stopped after 47 minutes; after the survivors were reduced (score 96.65 %, 479 survivors) three group runs over the whole project took 6 to 25 minutes each. Later runs are shorter through the incremental file. The first full run of the server (`npm run test:mutation:server`, 2026-12-21) took 27 min 38 s and scored 85.81 % (760 survivors). After tests were written for the survivors (D75), the run with `--force` took 21 min 21 s and scored 96.98 % (151 survivors). The second pass (31 min) gave 97.00 % (150); the survivors left were read by hand and are equivalent (D75).
-- **At every release, before the package is built.** [releasing.md](releasing.md) runs `npm run test:release` (the coverage run, then the mutation run of the app, then the one of the server) before `npm run dist`. A full run takes a long time (the first one is the slowest; the incremental file makes later runs much shorter), so it is a release step, not a step of the daily work.
-- **On the file you just changed, when you want to.** `npx stryker run --mutate src/shared/foo.ts` takes seconds to a few minutes and shows where the tests of that file are weak. Worth doing for a new or changed module with real logic (parsers, validation, decisions), not for wiring.
-- **Not in CI, but a release needs 95 %** (`thresholds.break` in both configurations, D81): below it `npm run test:mutation` and `npm run test:release` fail. The limit counts for a run on a single file as well, because the incremental file brings the rest of the project along. The score also colours the report: 90 % and more green, below 75 % red.
+- Configuration: [stryker.config.json](../stryker.config.json) (reasons in D48). It uses the Vitest runner with [vitest.stryker.config.mts](../vitest.stryker.config.mts) (the normal configuration plus a 60 s test timeout, because the instrumented code is much slower) and `coverageAnalysis: "all"` (every mutant runs against all tests and stops at the first failure; `perTest` never saw the tests of a file for code that runs when the file is loaded, such as schemas and constants).
+- **The server has its own configuration** (D75): [stryker.server.config.json](../stryker.server.config.json) mutates `server/src/**` and `server/web/**` and runs the tests of `server/` (through [server/vitest.stryker.config.mts](../server/vitest.stryker.config.mts)). It is started from this directory, not from `server/`, because the server imports `../src` and the sandbox copy has to contain both. The app run does not touch `server/`, and the server run mutates nothing under `src/`.
+- **Why it takes so long:** a killed mutant runs the tests up to the first failure, a survivor the whole suite. The time therefore depends on the survivors, not on waiting: the tests use fake timers wherever time matters (section 5).
+- **Not in CI and not part of a "full test run"** (section 2). `thresholds.break` (95 %, D81) applies to `--all` only.
 
 ### How to work with the result
 
