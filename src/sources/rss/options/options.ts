@@ -160,10 +160,15 @@ async function removeFeed(url: string): Promise<void> {
   await applyFeedChange();
 }
 
-/** Send the picked colours to the card (no new request) and save them. */
-function applyStyle(): void {
+/** Send the picked colours to the card (no new request). */
+function sendStyle(): void {
   const style = readRssStyle();
   rss.setStyle(style.hue, style.hue2, style.theme);
+}
+
+/** Send the picked colours to the card (no new request) and save them. */
+function applyStyle(): void {
+  sendStyle();
   saveSettings();
 }
 
@@ -206,10 +211,12 @@ export function wireRssControls(): void {
     applyStyle();
   });
   // The colours of the app changed (a slider, Windows, the default colours): follow them while the box is ticked.
-  onAppStyleChange((appStyle) => {
+  // A step of the colour cycle only recolours the card, nothing is saved at its pace (D73).
+  onAppStyleChange((appStyle, cycleStep) => {
     if (!readRssFollowsApp()) return;
     syncRssColors(appStyle);
-    applyStyle();
+    if (cycleStep) sendStyle();
+    else applyStyle();
   });
   rssPageSecondsSelect.addEventListener("change", applyPageSeconds);
   wireCardSignals("rss", rss);

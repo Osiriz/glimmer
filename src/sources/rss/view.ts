@@ -36,6 +36,44 @@ export function nextPage(page: number, pages: number): number {
   return pages <= 1 ? 0 : (Math.min(Math.max(0, page), pages - 1) + 1) % pages;
 }
 
+/** Turns the pages of a list of entries on a timer. */
+export class PageRotation {
+  private readonly turn: () => void;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  /** The entries and the time per page that are shown, null while no list is. */
+  private shown: string | null = null;
+
+  /**
+   * @param turn called when the next page is due
+   */
+  constructor(turn: () => void) {
+    this.turn = turn;
+  }
+
+  /**
+   * Take the list of a new card. The same entries with the same time per page (a card that only
+   * brings new colours) keep the running timer; anything else starts it anew.
+   * @param entries all entries
+   * @param pageSeconds how long a page stays
+   * @returns whether the list is new and has to be drawn
+   */
+  show(entries: readonly unknown[], pageSeconds: number): boolean {
+    const next = JSON.stringify([entries, pageSeconds]);
+    if (next === this.shown) return false;
+    this.stop();
+    this.shown = next;
+    if (pageCount(entries.length) > 1) this.timer = setInterval(this.turn, pageSeconds * 1000);
+    return true;
+  }
+
+  /** Stop turning the pages (the list is no longer shown). */
+  stop(): void {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    this.shown = null;
+  }
+}
+
 /**
  * How many lines of text fit into the space that is left in a card.
  * @param availableHeight the free height in pixels
