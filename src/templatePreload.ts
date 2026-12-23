@@ -29,7 +29,10 @@ const bridge: TemplateBridge = {
     handler = callback;
     if (latest) callback(latest);
   },
-  rendered: () => ipcRenderer.send("template:rendered"),
+  // A page without a card (resized before the first one arrived) has nothing worth a capture.
+  rendered: () => {
+    if (latest) ipcRenderer.send("template:rendered");
+  },
 };
 
 contextBridge.exposeInMainWorld("templateBridge", bridge);

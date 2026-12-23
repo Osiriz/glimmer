@@ -117,12 +117,32 @@ export async function transferFrame(frame: Uint8Array): Promise<void> {
  * draw rate.
  */
 export function renderDiff(): void {
-  if (!state.lcd || !state.pixelDiff || !state.sceneCtx || !state.sendLoop || connection.isClosing) return;
+  if (!state.lcd || !state.pixelDiff || !state.sceneCtx || !state.sendLoop) return;
+  // While connecting, the init sequence is still running; the new connection sends the first frame itself. A frame
+  // sent before that would go out a second time, because the new connection starts with a new diff baseline.
+  if (connection.isClosing || connection.isConnecting) return;
   // Hold-off after a screen switch (see holdDeviceFrames in website.ts): the
-  // scene is not complete yet. The hold's end triggers a fresh render.
-  if (performance.now() < state.deviceHoldUntil) return;
+  // scene is not complete yet. The frame stays marked, so the end of the hold sends it.
+  if (performance.now() < state.deviceHoldUntil) {
+    state.websiteFrameDirty = true;
+    return;
+  }
   // A view mode has nothing to show until its first frame is captured: the scene is only the black
-  // placeholder, which must not reach the device. The capture marks the frame dirty and the loop sends it.
+  // placeholder, which must not reach the device. The capture sends its frame itself.
   if (isViewMode(state.screenMode) && !state.viewFrameDrawn) return;
   state.sendLoop.submit(captureFrame());
+  state.websiteFrameDirty = false;
+}
+
+/**
+ * Send the scene when it holds something new: called by every tick of the render loop and right after a capture, so a
+ * captured frame does not wait for the next tick.
+ */
+export function sendChangedFrame(): void {
+  // The pages and the gallery mark the scene when they draw something new: skip the (expensive) full readback and
+  // diff otherwise. The test pattern redraws every tick and always needs a diff run.
+  // The dark mode starting or ending changes every pixel without any source having drawn something new.
+  const marksChanges = isViewMode(state.screenMode) || state.screenMode === "gallery";
+  if (marksChanges && !state.websiteFrameDirty && darkModeNow() === state.darkShown) return;
+  renderDiff();
 }

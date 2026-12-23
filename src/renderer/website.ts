@@ -6,7 +6,6 @@
 
 import { t } from "../shared/i18n/translate";
 import {
-  canvas,
   logger,
   previewTitle,
   previewUrlLabel,
@@ -16,7 +15,7 @@ import {
   websiteStatus,
   websiteUrlInput,
 } from "./elements";
-import { frameSize, prepareWebsiteScene, renderDiff, resetPixelDiff } from "./scene";
+import { drawPreview, frameSize, prepareWebsiteScene, resetPixelDiff, sendChangedFrame } from "./scene";
 import { ipcErrorMessage } from "./ipcErrors";
 import type { WebsiteScroll } from "../shared/settings";
 import { screenModeTitle, WebsiteScrollSchema } from "../shared/settings";
@@ -34,7 +33,19 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** How long a freshly switched HTML screen may render before it is sent to the device. */
 export const VIEW_SETTLE_MS = 1000;
 
+/** How long the display keeps its old picture at most while a card waits for its first data. */
+export const CARD_WAIT_MS = 5000;
+
+/** How long a card may take from "painted" until a capture shows it: the signal can be a moment ahead of the picture. */
+export const CARD_SETTLE_MS = 150;
+
 let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The capture that checks the first picture of a card once more. */
+let checkTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The end of the hold that waits for the first painted card, null when none does. */
+let cardHoldUntil: number | null = null;
 
 /** The RGBA copy of the last capture, reused while the capture keeps its size. */
 let rgbaBuffer: Uint8ClampedArray<ArrayBuffer> | null = null;
@@ -51,10 +62,11 @@ let failing: { readonly href: string; readonly since: number; count: number; rea
 let currentLoad = 0;
 
 /**
- * Keep frames off the device for a moment after a screen switch, so the HTML
- * view (website, Steam, Unraid) can render completely first; otherwise the
+ * Keep frames off the device for a moment after a screen switch, so the
+ * webpage can render completely first; otherwise the
  * display briefly shows black or only the background colors. When the hold
  * ends, a fresh frame is captured and sent. Calling it again extends the hold.
+ * A card says when it is painted: see holdForCard.
  * @param ms how long to hold from now (default VIEW_SETTLE_MS)
  */
 export function holdDeviceFrames(ms: number = VIEW_SETTLE_MS): void {
@@ -68,19 +80,65 @@ export function holdDeviceFrames(ms: number = VIEW_SETTLE_MS): void {
       return;
     }
     holdTimer = null;
-    // Render only when the scene holds a captured frame. When the capture is still running (or found
-    // nothing yet) the scene is the black placeholder: sending it would blank the display for a full
-    // frame transfer. The capture that is still running marks the frame dirty and the render loop sends it.
+    // The capture sends its frame, or the one that was captured during the hold. When it is still running (or found
+    // nothing yet) the scene is the black placeholder, which is never sent (see renderDiff).
     void captureWebsiteFrame().then(() => {
-      if (state.viewFrameDrawn) renderDiff();
-      else logger.debug("View not captured yet after the settle time; the frame follows with the capture.");
+      if (!state.viewFrameDrawn)
+        logger.debug("View not captured yet after the settle time; the frame follows with the capture.");
     });
   };
   holdTimer = setTimeout(release, state.deviceHoldUntil - performance.now());
 }
 
+/**
+ * Keep frames off the device until the first card of a source is painted (cardPainted), so the display goes from the
+ * old picture straight to the finished card and never shows an empty one. A source that has nothing to show after
+ * CARD_WAIT_MS replaces the old picture anyway: it would pass for the new source.
+ */
+export function holdForCard(): void {
+  endCardHold();
+  holdDeviceFrames(CARD_WAIT_MS);
+  cardHoldUntil = state.deviceHoldUntil;
+}
+
+/** Stop waiting for a card, because another card or mode takes over. A hold of somebody else (the hardware test) stays. */
+export function endCardHold(): void {
+  if (checkTimer) clearTimeout(checkTimer);
+  checkTimer = null;
+  if (cardHoldUntil !== null && state.deviceHoldUntil === cardHoldUntil) {
+    if (holdTimer) clearTimeout(holdTimer);
+    holdTimer = null;
+    state.deviceHoldUntil = 0;
+  }
+  cardHoldUntil = null;
+}
+
+/**
+ * The card of the shown source was painted: capture and send it. The first one ends the wait of holdForCard after
+ * CARD_SETTLE_MS, and is captured once more later: a source that rarely has something new must not leave an
+ * unfinished picture on the display.
+ * @returns a promise that resolves once the capture ended
+ */
+export async function cardPainted(): Promise<void> {
+  if (cardHoldUntil !== null && state.deviceHoldUntil === cardHoldUntil) {
+    endCardHold();
+    holdDeviceFrames(CARD_SETTLE_MS);
+    checkTimer = setTimeout(() => void captureWebsiteFrame(), CARD_SETTLE_MS + VIEW_SETTLE_MS);
+  }
+  await captureWebsiteFrame();
+}
+
+/** A capture ended: send its frame right away. */
+function sendCapturedFrame(): void {
+  try {
+    sendChangedFrame();
+  } catch {
+    // The frame is still marked as changed: the render loop tries it again and logs the error once.
+  }
+}
+
 /** Capture the current frame of the active page (the website or a
- *  template view) into the scene canvas.
+ *  template view) into the scene canvas and send it to the display.
  *  @returns true when a new frame was drawn */
 export async function captureWebsiteFrame(): Promise<boolean> {
   if (!isViewMode(state.screenMode) || !state.websiteLoaded || !state.sceneCanvas || !state.sceneCtx)
@@ -157,9 +215,7 @@ export async function captureWebsiteFrame(): Promise<boolean> {
 
     scene.clearRect(0, 0, w, h);
     scene.drawImage(scratch, 0, 0, capW, capH, 0, 0, w, h);
-    // Nobody sees the preview while the window is hidden: skip drawing it then.
-    if (!document.hidden)
-      canvas.getContext("2d", { willReadFrequently: true })!.drawImage(state.sceneCanvas, 0, 0);
+    drawPreview();
     state.websiteCaptureErrorLogged = false;
     state.websiteFrameDirty = true;
     state.viewFrameDrawn = true;
@@ -175,6 +231,8 @@ export async function captureWebsiteFrame(): Promise<boolean> {
     if (state.websiteCaptureQueued) {
       state.websiteCaptureQueued = false;
       void captureWebsiteFrame();
+    } else {
+      sendCapturedFrame();
     }
   }
 }
@@ -281,8 +339,7 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     failing = null;
     await sleep(1500);
     if (state.screenMode !== "website") return;
-    const captured = await captureWebsiteFrame();
-    if (captured && state.lcd) renderDiff();
+    await captureWebsiteFrame();
     saveSettings();
     previewTitle.textContent = screenModeTitle("website");
     previewUrlLabel.textContent = url.host;

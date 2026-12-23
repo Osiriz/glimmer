@@ -17,6 +17,7 @@ export {
   captureFrame,
   transferFrame,
   renderDiff,
+  sendChangedFrame,
 } from "./sceneCore";
 
 /** Size the preview canvases and show them at a whole-number scale (D52): 1:1 up to a long side of 800 px,
@@ -60,6 +61,11 @@ export function resizePreview(w: number, h: number): void {
   announceLayoutSize(w, h);
 }
 
+/** Show the scene in the preview; nothing while nobody can see the window (it catches up when it is shown again). */
+export function drawPreview(): void {
+  if (state.windowVisible && state.sceneCanvas) ctx.drawImage(state.sceneCanvas, 0, 0);
+}
+
 /** Prepare the offscreen scene canvas for the website mode (black base). */
 export function prepareWebsiteScene(): void {
   const { w, h } = frameSize(state.currentOrientation);
@@ -74,7 +80,7 @@ export function prepareWebsiteScene(): void {
   state.sceneCtx.fillRect(0, 0, w, h);
   // The scene is only a black placeholder until the first captured frame is drawn into it.
   state.viewFrameDrawn = false;
-  if (!document.hidden) ctx.drawImage(state.sceneCanvas, 0, 0);
+  drawPreview();
 }
 
 /**
@@ -188,5 +194,5 @@ export function drawClock(): void {
   sc.textBaseline = "middle";
   sc.fillText(timeStr, w / 2, h / 2);
 
-  if (!document.hidden) ctx.drawImage(state.sceneCanvas, 0, 0);
+  drawPreview();
 }

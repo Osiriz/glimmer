@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { syncButton } = vi.hoisted(() => ({ syncButton: { addEventListener: vi.fn() } }));
+const { syncButton, onVisibilityChanged } = vi.hoisted(() => ({
+  syncButton: { addEventListener: vi.fn() },
+  onVisibilityChanged: vi.fn<(callback: (visible: boolean) => void) => void>(),
+}));
 
-vi.mock("../elements", () => ({ refreshPreviewBtn: syncButton }));
+vi.mock("../elements", () => ({
+  refreshPreviewBtn: syncButton,
+  systemBridge: { onVisibilityChanged },
+}));
 vi.mock("../gallery", () => ({ drawGalleryImage: vi.fn() }));
 vi.mock("../scene", () => ({
   drawClock: vi.fn(),
+  drawPreview: vi.fn(),
   ensureScene: vi.fn(),
   renderDiff: vi.fn(),
   resetPixelDiff: vi.fn(),
@@ -13,10 +20,10 @@ vi.mock("../scene", () => ({
 vi.mock("../website", () => ({ captureWebsiteFrame: vi.fn() }));
 
 import { drawGalleryImage } from "../gallery";
-import { drawClock, ensureScene, renderDiff, resetPixelDiff } from "../scene";
+import { drawClock, drawPreview, ensureScene, renderDiff, resetPixelDiff } from "../scene";
 import { state } from "../state";
 import { captureWebsiteFrame } from "../website";
-import { refreshPreview, wirePreviewControls } from "./preview";
+import { redrawPreview, refreshPreview, wirePreviewControls } from "./preview";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -64,9 +71,30 @@ describe("refreshPreview", () => {
   });
 });
 
+describe("redrawPreview", () => {
+  it("draws again but does not resend the whole frame", () => {
+    // Bug this catches: Windows reports a monitor change at every start, and the display got its first frame twice.
+    state.lcd = {} as never;
+    redrawPreview();
+    expect(drawClock).toHaveBeenCalledTimes(1);
+    expect(resetPixelDiff).not.toHaveBeenCalled();
+    expect(renderDiff).not.toHaveBeenCalled();
+  });
+});
+
 describe("wirePreviewControls", () => {
   it("refreshes on a click of the Sync button", () => {
     wirePreviewControls();
     expect(syncButton.addEventListener).toHaveBeenCalledWith("click", refreshPreview);
+  });
+
+  it("remembers whether the window can be seen and catches up on the preview", () => {
+    wirePreviewControls();
+    const report = onVisibilityChanged.mock.calls[0]?.[0];
+    report?.(false);
+    expect(state.windowVisible).toBe(false);
+    report?.(true);
+    expect(state.windowVisible).toBe(true);
+    expect(drawPreview).toHaveBeenCalled();
   });
 });

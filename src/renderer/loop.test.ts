@@ -12,7 +12,7 @@ vi.mock("./gallery", () => ({
   prepareGallery: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("./darkModeForm", () => ({ updateDarkPreview: vi.fn() }));
-vi.mock("./scene", () => ({ drawClock: vi.fn(), ensureScene: vi.fn(), renderDiff: vi.fn() }));
+vi.mock("./scene", () => ({ drawClock: vi.fn(), ensureScene: vi.fn(), sendChangedFrame: vi.fn() }));
 vi.mock("./website", () => ({ captureWebsiteFrame: vi.fn(() => Promise.resolve()) }));
 
 import { DARK_MODE_DEFAULT } from "../shared/display/darkMode";
@@ -21,7 +21,7 @@ import { updateDarkPreview } from "./darkModeForm";
 import { logger } from "./elements";
 import { advanceGallery, drawGalleryImage, prepareGallery } from "./gallery";
 import { startAnimation } from "./loop";
-import { drawClock, ensureScene, renderDiff } from "./scene";
+import { drawClock, ensureScene, sendChangedFrame } from "./scene";
 import { state } from "./state";
 import { captureWebsiteFrame } from "./website";
 
@@ -43,11 +43,6 @@ function resetState(): void {
     animEnabled: false,
     animLoopRunning: false,
   });
-}
-
-/** A live session: the loop may diff and send. */
-function liveSession(): void {
-  Object.assign(state, { lcd: {}, pixelDiff: {} });
 }
 
 /**
@@ -191,88 +186,25 @@ describe("startAnimation", () => {
   });
 
   it("loses only the frame that failed, and logs the same error once", async () => {
-    liveSession();
     for (let i = 0; i < 3; i++) {
-      vi.mocked(renderDiff).mockImplementationOnce(() => {
+      vi.mocked(sendChangedFrame).mockImplementationOnce(() => {
         throw new Error("no memory for the frame");
       });
     }
     await runFor(4);
-    expect(renderDiff).toHaveBeenCalledTimes(5);
+    expect(sendChangedFrame).toHaveBeenCalledTimes(5);
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("no memory for the frame"));
   });
 });
 
 describe("the send tick", () => {
-  it("diffs and sends once the session is live", async () => {
-    liveSession();
-    await runFor(1);
-    expect(renderDiff).toHaveBeenCalledTimes(2);
-  });
-
-  it.each([
-    ["no LCD", { lcd: null }],
-    ["no pixel diff", { pixelDiff: null }],
-  ])("sends nothing with %s", async (_name, change) => {
-    liveSession();
-    Object.assign(state, change);
-    await runFor(1);
-    expect(renderDiff).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["a disconnect", () => connection.beginDisconnect()],
-    ["a connect", () => connection.beginConnect()],
-  ])("sends nothing while %s is running", async (_name, begin) => {
-    liveSession();
-    begin();
-    await runFor(1);
-    expect(renderDiff).not.toHaveBeenCalled();
-  });
-
-  it("skips an unchanged native view page", async () => {
-    liveSession();
-    Object.assign(state, { screenMode: "website", websiteLoaded: true, websiteFrameDirty: false });
-    await runFor(1);
-    expect(renderDiff).not.toHaveBeenCalled();
-  });
-
-  it("sends an unchanged native view page when the dark mode started or ended", async () => {
-    liveSession();
-    Object.assign(state, { screenMode: "website", websiteLoaded: true, websiteFrameDirty: false });
-    // 12:34 local time: the mode is on all day, but the last frame went out in colour.
-    state.darkMode = { enabled: true, from: 0, to: 0 };
-    state.darkShown = false;
-    await runFor(1);
-    expect(renderDiff).toHaveBeenCalled();
-    vi.clearAllMocks();
-    // The last frame was darkened and the mode is off now.
-    state.darkMode = DARK_MODE_DEFAULT;
-    state.darkShown = true;
-    await runFor(1);
-    expect(renderDiff).toHaveBeenCalled();
-  });
-
-  it("keeps skipping an unchanged native view page while the dark mode stays as it was", async () => {
-    liveSession();
-    Object.assign(state, { screenMode: "website", websiteLoaded: true, websiteFrameDirty: false });
-    state.darkMode = { enabled: true, from: 0, to: 0 };
-    state.darkShown = true;
-    await runFor(1);
-    expect(renderDiff).not.toHaveBeenCalled();
-  });
-
-  it("sends a changed native view page once and clears the dirty flag", async () => {
-    liveSession();
-    Object.assign(state, { screenMode: "website", websiteLoaded: true, websiteFrameDirty: true });
-    const loop = startAnimation();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(renderDiff).toHaveBeenCalledTimes(1);
-    expect(state.websiteFrameDirty).toBe(false);
-    state.animEnabled = false;
-    await vi.advanceTimersByTimeAsync(1000);
-    await loop;
+  it("sends what changed at the start and after every draw", async () => {
+    await runFor(2);
+    expect(sendChangedFrame).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(drawClock).mock.invocationCallOrder[1]).toBeLessThan(
+      vi.mocked(sendChangedFrame).mock.invocationCallOrder[1] ?? 0,
+    );
   });
 });
 

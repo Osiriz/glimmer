@@ -24,6 +24,13 @@ import type {
 /** Content mode; derived from the settings schema (single source of truth). */
 export type ScreenMode = ScreenModeSetting;
 
+/** A gallery image, scaled once into a canvas of the display's frame size. It is only valid for that size and fit mode. */
+export interface GalleryPicture {
+  readonly canvas: HTMLCanvasElement;
+  /** The fit mode it was scaled with (see galleryCover). */
+  readonly cover: boolean;
+}
+
 export interface RendererState {
   lcd: LcdCommRevA | null;
   serialPort: SerialPort | null;
@@ -62,8 +69,8 @@ export interface RendererState {
   galleryFiles: string[];
   galleryIndex: number;
   galleryDurationMs: number;
-  galleryImage: HTMLImageElement | null;
-  galleryNextImage: HTMLImageElement | null;
+  galleryImage: GalleryPicture | null;
+  galleryNextImage: GalleryPicture | null;
   galleryNextIndex: number;
   /** When the gallery last switched images (performance.now() time, monotonic). */
   galleryLastSwitchAt: number;
@@ -95,13 +102,17 @@ export interface RendererState {
   sceneCanvas: HTMLCanvasElement | null;
   sceneCtx: CanvasRenderingContext2D | null;
 
+  // Whether the user can see the window (not in the tray, not minimized), as the main process reports it: only then is
+  // the scene blitted to the preview. document.hidden cannot tell, because background throttling is off.
+  windowVisible: boolean;
+
   // Scratch canvas used to convert the raw BGRA capture bitmap (main process)
   // into a drawImage-able surface before scaling it into the scene canvas.
   websiteScratchCanvas: HTMLCanvasElement | null;
 
-  // True while a freshly captured website frame is waiting to be sent by
+  // True while a freshly captured page (website, card) or a newly drawn gallery image is waiting to be sent by
   // renderDiff(). With the main-process change detection unchanged
-  // pages never reach the renderer, so renderDiff() can skip the full
+  // pages never reach the renderer, so sendChangedFrame() can skip the full
   // readback+convert and only run when a new frame actually arrived.
   websiteFrameDirty: boolean;
 
@@ -171,6 +182,7 @@ export const state: RendererState = {
   rgb565buf: null,
   sceneCanvas: null,
   sceneCtx: null,
+  windowVisible: true,
   websiteScratchCanvas: null,
   websiteFrameDirty: false,
   viewFrameDrawn: false,

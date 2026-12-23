@@ -37,7 +37,7 @@ import { contentWidthFor } from "../shared/display/previewLayout";
 /** The window the preview is shown in: a 1920 px wide screen and a window with a 16 px frame. */
 const windowStub = { outerWidth: 1196, innerWidth: 1180, screen: { availWidth: 1920 } };
 const setProperty = vi.fn();
-const documentStub = { hidden: false, createElement: vi.fn(), documentElement: { style: { setProperty } } };
+const documentStub = { createElement: vi.fn(), documentElement: { style: { setProperty } } };
 
 /**
  * A canvas element whose context is a recording fake.
@@ -50,7 +50,7 @@ function fakeCanvas() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  documentStub.hidden = false;
+  state.windowVisible = true;
   documentStub.createElement.mockImplementation(fakeCanvas);
   vi.stubGlobal("document", documentStub);
   vi.stubGlobal("window", windowStub);
@@ -163,10 +163,10 @@ describe("prepareWebsiteScene", () => {
     expect(previewCtx.drawImage).toHaveBeenCalledTimes(1);
   });
 
-  it("reuses an existing scene canvas and skips the preview while the page is hidden", () => {
+  it("reuses an existing scene canvas and skips the preview while nobody can see the window", () => {
     const existing = fakeCanvas();
     state.sceneCanvas = existing as never;
-    documentStub.hidden = true;
+    state.windowVisible = false;
     prepareWebsiteScene();
     expect(documentStub.createElement).not.toHaveBeenCalled();
     expect(state.sceneCanvas).toBe(existing);
@@ -219,9 +219,9 @@ describe("drawClock", () => {
     expect(previewCtx.drawImage).toHaveBeenCalledTimes(1);
   });
 
-  it("skips the preview while the page is hidden", () => {
+  it("skips the preview while nobody can see the window", () => {
     ensureScene();
-    documentStub.hidden = true;
+    state.windowVisible = false;
     drawClock();
     expect(previewCtx.drawImage).not.toHaveBeenCalled();
   });

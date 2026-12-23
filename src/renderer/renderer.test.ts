@@ -44,7 +44,7 @@ const h = vi.hoisted(() => {
     wireLanguageSelect: tracked("wireLanguageSelect"),
     wireDisplayControls: tracked("wireDisplayControls"),
     wireGalleryControls: tracked("wireGalleryControls"),
-    refreshPreview: tracked("refreshPreview"),
+    redrawPreview: tracked("redrawPreview"),
     wirePreviewControls: tracked("wirePreviewControls"),
     wireScreenModeControls: tracked("wireScreenModeControls"),
     selectScreenMode: vi.fn(() => Promise.resolve()),
@@ -92,7 +92,7 @@ vi.mock("./controls/reportButton", () => ({ wireReportButton: h.wireReportButton
 vi.mock("./controls/display", () => ({ wireDisplayControls: h.wireDisplayControls }));
 vi.mock("./controls/gallery", () => ({ wireGalleryControls: h.wireGalleryControls }));
 vi.mock("./controls/preview", () => ({
-  refreshPreview: h.refreshPreview,
+  redrawPreview: h.redrawPreview,
   wirePreviewControls: h.wirePreviewControls,
 }));
 vi.mock("./controls/screenMode", () => ({
@@ -618,6 +618,6 @@ describe("power events", () => {
   it("refreshes the preview after a display mode change", async () => {
     const handlers = await startWithSystemBridge();
     handlers.display?.();
-    expect(h.refreshPreview).toHaveBeenCalledTimes(1);
+    expect(h.redrawPreview).toHaveBeenCalledTimes(1);
   });
 });

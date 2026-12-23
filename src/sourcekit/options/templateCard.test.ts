@@ -9,7 +9,7 @@ vi.mock("../../renderer/scene", () => ({
   resetPixelDiff: vi.fn(),
 }));
 vi.mock("../../renderer/settings", () => ({ saveSettings: vi.fn() }));
-vi.mock("../../renderer/website", () => ({ captureWebsiteFrame: vi.fn(), holdDeviceFrames: vi.fn() }));
+vi.mock("../../renderer/website", () => ({ cardPainted: vi.fn(), holdForCard: vi.fn() }));
 
 import * as elements from "../../renderer/elements";
 import { prepareWebsiteScene, resetPixelDiff } from "../../renderer/scene";
@@ -17,7 +17,7 @@ import { saveSettings } from "../../renderer/settings";
 import { state } from "../../renderer/state";
 import { removeStoredSecret, setCardConnected, startTemplateCard, wireCardSignals } from "./templateCard";
 import type { TemplateCardBridge } from "./templateCard";
-import { captureWebsiteFrame, holdDeviceFrames } from "../../renderer/website";
+import { cardPainted, holdForCard } from "../../renderer/website";
 
 /**
  * A fake preload bridge that keeps the callbacks the card registers.
@@ -84,8 +84,11 @@ describe("startTemplateCard", () => {
     expect(state.websiteLoaded).toBe(true);
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
-    // Once before start() (keep the previous image), once after (let the card paint).
-    expect(holdDeviceFrames).toHaveBeenCalledTimes(2);
+    // Only before start(): the card may be painted before start() resolves, and nothing may hold it back then.
+    expect(holdForCard).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(holdForCard).mock.invocationCallOrder[0]).toBeLessThan(
+      t.start.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(t.statuses).toEqual([""]);
     expect(t.bridge.stop).not.toHaveBeenCalled();
@@ -198,7 +201,7 @@ describe("wireCardSignals", () => {
     state.screenMode = "weather";
     state.websiteLoaded = true;
     fireRendered();
-    expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
+    expect(cardPainted).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a painted card of a source that is not active or not loaded", () => {
@@ -210,7 +213,7 @@ describe("wireCardSignals", () => {
     state.screenMode = "weather";
     state.websiteLoaded = false;
     fireRendered();
-    expect(captureWebsiteFrame).not.toHaveBeenCalled();
+    expect(cardPainted).not.toHaveBeenCalled();
   });
 
   it("shows the badge only for the active source", () => {

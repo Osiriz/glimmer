@@ -75,9 +75,16 @@ describe("templatePreload", () => {
   });
 
   it("reports a painted card to the main process, and nothing else", async () => {
-    const { bridge } = await load();
+    const { bridge, deliver } = await load();
+    deliver({ kind: "a" });
     bridge.rendered();
     expect(ipcRenderer.send).toHaveBeenCalledWith("template:rendered");
     expect(Object.keys(bridge).toSorted()).toEqual(["onCard", "rendered"]);
+  });
+
+  it("does not report a page that has no card yet: an empty card would reach the display", async () => {
+    const { bridge } = await load();
+    bridge.rendered();
+    expect(ipcRenderer.send).not.toHaveBeenCalled();
   });
 });
