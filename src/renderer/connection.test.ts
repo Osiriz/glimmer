@@ -278,6 +278,7 @@ describe("connect", () => {
     await connect();
     expect(openSession).not.toHaveBeenCalled();
     expect(connection.isConnecting).toBe(false);
+    expect(connection.wanted).toBe(false);
     expect(vi.mocked(elements.logger.error)).toHaveBeenCalledTimes(1);
   });
 
@@ -480,6 +481,68 @@ describe("connect", () => {
       expect(elements.logger.notice).toHaveBeenCalledTimes(1);
     });
 
+    it("reports a missing device once until it is there", async () => {
+      const serial = stubSerial([]);
+      await connect();
+      await connect();
+      expect(elements.logger.warn).toHaveBeenCalledTimes(1);
+      serial.getPorts.mockResolvedValue([turingPort()]);
+      await connect();
+      expect(connection.phase.kind).toBe("connected");
+      expect(elements.logger.notice).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports the end of an outage that began with a lost link", async () => {
+      stubSerial([turingPort()]);
+      await connect();
+      expect(elements.logger.notice).not.toHaveBeenCalled();
+      vi.mocked(openSession).mock.calls[0]?.[1]("unplugged");
+      await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
+      expect(connection.phase.kind).toBe("connected");
+      expect(elements.logger.warn).toHaveBeenCalledTimes(1);
+      expect(elements.logger.warn).toHaveBeenCalledWith(expect.stringContaining("unplugged"));
+      expect(elements.logger.notice).toHaveBeenCalledTimes(1);
+    });
+
+    it("notes a RESET for the report about the outage", async () => {
+      const resetSent = vi.spyOn(outage, "resetSent");
+      stubSerial([turingPort()]);
+      await connect();
+      expect(resetSent).not.toHaveBeenCalled();
+      connection.ended();
+      failedRetries(1);
+      await connect();
+      expect(resetSent).toHaveBeenCalledTimes(1);
+      resetSent.mockRestore();
+    });
+
+    it.each([
+      [
+        "dismissed the chooser",
+        async () => {
+          stubSerial([], Object.assign(new Error("No port selected"), { name: "NotFoundError" }));
+          await connect({ viaUserGesture: true });
+        },
+      ],
+      [
+        "disconnected",
+        async () => {
+          liveSession();
+          await settled(disconnect());
+        },
+      ],
+    ])("forgets the outage once the user %s", async (_name, giveUp) => {
+      stubSerial([turingPort()]);
+      vi.mocked(openSession).mockRejectedValueOnce(new Error("busy"));
+      await connect();
+      expect(elements.logger.error).toHaveBeenCalledTimes(1);
+      await giveUp();
+      stubSerial([turingPort()]);
+      await connect({ viaUserGesture: true });
+      expect(connection.phase.kind).toBe("connected");
+      expect(elements.logger.notice).not.toHaveBeenCalled();
+    });
+
     it("tells a blocked port, a silent panel and other failures apart", async () => {
       const shown: string[] = [];
       for (const error of [new PortOpenError("x"), new FatalSerialError("x"), new Error("x")]) {
@@ -656,6 +719,7 @@ describe("more connect paths", () => {
     // The wait for the panel is 10 s; the retry is scheduled right after it gives up.
     await vi.advanceTimersByTimeAsync(10_000);
     await attempt;
+    expect(elements.logger.error).toHaveBeenCalledWith(expect.stringContaining("(10 s)"));
     expect(closeSession).toHaveBeenCalled();
     expect(connection.reconnectAttempts).toBe(1);
     expect(state.reconnectTimer).not.toBeNull();

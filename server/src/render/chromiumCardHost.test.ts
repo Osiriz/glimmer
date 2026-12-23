@@ -435,12 +435,15 @@ describe("a page that cannot be kept up", () => {
     try {
       const [first, second, broken, good] = [new FakePage(), new FakePage(), new FakePage(), new FakePage()];
       broken.goto.mockRejectedValueOnce(new Error("no file"));
-      const { host, browser } = setup([first, second, broken, good]);
+      const { host, browser, options } = setup([first, second, broken, good]);
       host.sendCard({ text: "card" });
       await host.open();
       first.events!.onCrash();
+      // The first crash is answered at once, without a timer.
+      expect(vi.getTimerCount()).toBe(0);
       await vi.advanceTimersByTimeAsync(0);
       second.events!.onCrash();
+      expect(vi.mocked(options.log.warn).mock.calls.at(-1)![0]).toMatch(/\b60 s/);
       await vi.advanceTimersByTimeAsync(59_999);
       expect(browser.newPage).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(1);

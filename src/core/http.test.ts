@@ -162,6 +162,13 @@ describe("networkCause", () => {
     [Object.assign(new Error("x"), { code: "a secret" }), "Error"],
     [Object.assign(new Error("x"), { code: 7 }), "Error"],
     [Object.assign(new Error("x"), { name: "http://host/" }), null],
+    // Text around a code can be an address or a key: only a code on its own is passed on.
+    [new Error("key=1 net::ERR_FAILED"), "Error"],
+    [Object.assign(new Error("x"), { code: "key ECONNRESET" }), "Error"],
+    [Object.assign(new Error("x"), { code: "ECONNRESET key" }), "Error"],
+    [Object.assign(new Error("x"), { code: ["ECONNRESET"] }), "Error"],
+    [Object.assign(new Error("x"), { name: "http://host" }), null],
+    [new Error("x", { cause: null }), "Error"],
     ["http://host/", null],
   ])("%#", (error, code) => {
     expect(networkCause(error)).toBe(code);
@@ -174,6 +181,10 @@ describe("shapeCause", () => {
     const result = schema.safeParse({ players: [{ id: 7 }] });
     expect(shapeCause(result.error!)).toBe("at players.*.id (invalid_type)");
     expect(shapeCause(schema.safeParse("secret").error!)).toBe("at top (invalid_type)");
+  });
+
+  it("is cut to a length that fits into a log line", () => {
+    expect(shapeCause({ issues: [{ path: ["x".repeat(500)] }] })).toHaveLength(120);
   });
 
   it("copes with an error without an issue or a code", () => {

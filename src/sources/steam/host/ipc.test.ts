@@ -156,6 +156,7 @@ describe("the key", () => {
     expect(keyStore.save).toHaveBeenCalledWith(KEY);
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(String(log.info.mock.calls[0]![0])).not.toContain(KEY);
+    expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 
   it("deletes the key, stops the card and forgets its data", async () => {

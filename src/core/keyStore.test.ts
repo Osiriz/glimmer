@@ -431,6 +431,8 @@ describe("a stored secret that cannot be used", () => {
     locked.files.set("key.bin", Buffer.from(`enc:${KEY}`));
     locked.fs.readFile = read;
     expect(await locked.store.load()).toBe(KEY);
+    // Nothing more to tell now that it works.
+    expect(locked.unreadable).toEqual(["EBUSY", "EACCES"]);
   });
 
   it("needs nobody who listens", async () => {

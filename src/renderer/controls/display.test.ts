@@ -20,6 +20,7 @@ vi.mock("../elements", () => ({
 vi.mock("../settings", () => ({ saveSettings: vi.fn(), updateMeta: vi.fn() }));
 vi.mock("../connection", () => ({ applyOrientation: vi.fn() }));
 
+import { t } from "../../shared/i18n/translate";
 import { applyOrientation } from "../connection";
 import * as elements from "../elements";
 import { saveSettings, updateMeta } from "../settings";
@@ -85,8 +86,13 @@ describe("display controls", () => {
     state.lcd = { setBrightness } as never;
     setBrightness.mockRejectedValueOnce(new Error("usb gone")).mockResolvedValue(undefined);
     el["brightnessRange"]!.dispatchEvent(new Event("change"));
-    await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).not.toBe(""));
+    await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).toBe(t("settings.sendFailed")));
     el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).toBe(""));
+    vi.mocked(applyOrientation).mockRejectedValueOnce(new Error("usb gone")).mockResolvedValueOnce(undefined);
+    el["btnOrient"]!.dispatchEvent(new Event("click"));
+    await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).toBe(t("settings.sendFailed")));
+    el["btnOrient"]!.dispatchEvent(new Event("click"));
     await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).toBe(""));
   });
 

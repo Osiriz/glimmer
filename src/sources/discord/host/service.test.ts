@@ -1029,6 +1029,46 @@ describe("DiscordService: what the log tells", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(world.log.notice).toHaveBeenCalledTimes(1);
   });
+
+  it("reports the unreadable message again for another channel only", async () => {
+    const world = setup();
+    world.world.messages = () => json(500, {});
+    await live(world);
+    expect(world.log.warn).toHaveBeenCalledTimes(1);
+    world.service.start(GUILD, null);
+    await live(world);
+    expect(world.log.warn).toHaveBeenCalledTimes(2);
+    // The rotation comes back after the connection was closed: the same channel, so nothing new.
+    world.service.stop();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    await live(world);
+    expect(world.log.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a lost connection once and its end, and both failures again after a new token", async () => {
+    const world = setup();
+    world.world.messages = () => json(500, {});
+    const gateway = world.world.gateway;
+    world.world.gateway = () => new Error("offline");
+    world.service.start(GUILD, TEXT);
+    await settle();
+    expect(world.log.warn).toHaveBeenCalledTimes(1);
+    world.service.forget();
+    world.service.start(GUILD, TEXT);
+    await settle();
+    expect(world.log.warn).toHaveBeenCalledTimes(2);
+    expect(world.log.notice).not.toHaveBeenCalled();
+
+    world.world.gateway = gateway;
+    await vi.advanceTimersByTimeAsync(60_000);
+    session(world).dispatch("GUILD_CREATE", guild());
+    await settle();
+    expect(world.log.notice).toHaveBeenCalledTimes(1);
+    expect(world.log.warn).toHaveBeenCalledTimes(3);
+    world.service.forget();
+    await live(world);
+    expect(world.log.warn).toHaveBeenCalledTimes(4);
+  });
 });
 
 describe("DiscordService with a channel without messages", () => {

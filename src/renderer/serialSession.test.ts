@@ -331,6 +331,26 @@ describe("openSession", () => {
     expect(onLoss).toHaveBeenCalledTimes(1);
     expect(vi.mocked(onLoss).mock.calls[0]?.[0]).toContain("gone");
   });
+
+  it("warns about the first retry of a series only", async () => {
+    vi.useFakeTimers();
+    try {
+      const { port } = fakePort();
+      vi.mocked(transferFrame)
+        .mockRejectedValueOnce(new Error("stalled"))
+        .mockRejectedValueOnce(new Error("stalled again"));
+      const opening = openSession(port, vi.fn());
+      await vi.advanceTimersByTimeAsync(1000);
+      await opening;
+      vi.mocked(logger.warn).mockClear();
+      state.sendLoop?.submit(new Uint8Array(4));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(logger.warn).mock.calls[0]?.[0]).toMatch(/stalled$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("attachDisconnectListener", () => {

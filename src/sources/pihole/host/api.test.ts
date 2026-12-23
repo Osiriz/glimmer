@@ -400,6 +400,25 @@ describe("PiholeApi.missing", () => {
     expect(api.missing).toEqual([]);
   });
 
+  it("names each section by itself, in the same order whichever answer comes first", async () => {
+    const slow = res(200, []);
+    const read = slow.arrayBuffer;
+    slow.arrayBuffer = () => new Promise((resolve) => setImmediate(() => resolve(read())));
+    const { api } = setup(
+      server((url) => {
+        if (url.endsWith("/dns/blocking")) return slow;
+        return url.includes("/stats/top_") ? res(500, {}) : undefined;
+      }),
+    );
+    await api.status();
+    expect(api.missing.map((section) => section.name)).toEqual([
+      "blocking",
+      "topBlocked",
+      "topClients",
+      "topPermitted",
+    ]);
+  });
+
   it("passes a bug on instead of leaving a gap", async () => {
     const broken = res(200, {});
     Object.defineProperty(broken, "status", {

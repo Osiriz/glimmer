@@ -27,6 +27,8 @@ interface World {
   /** What was spent today. */
   cost: number;
   failWith: (() => FetchResponse | Error) | null;
+  /** The key has no right for the balance; everything else is answered. */
+  withoutBalance: boolean;
   hold: Promise<void> | null;
 }
 
@@ -39,7 +41,7 @@ function deferred(): { promise: Promise<void>; release: () => void } {
 }
 
 function setup(options: { key?: string | null; keyGate?: Promise<void> } = {}) {
-  const world: World = { cost: 2, failWith: null, hold: null };
+  const world: World = { cost: 2, failWith: null, withoutBalance: false, hold: null };
   const cards: OpenrouterCard[] = [];
   const warnings: string[] = [];
   const keys: string[] = [];
@@ -60,6 +62,7 @@ function setup(options: { key?: string | null; keyGate?: Promise<void> } = {}) {
       const failure = world.failWith();
       return failure instanceof Error ? Promise.reject(failure) : Promise.resolve(failure);
     }
+    if (url.endsWith("/credits") && world.withoutBalance) return json(403, {});
     if (url.endsWith("/credits")) return json(200, { data: { total_credits: 100, total_usage: 40 } });
     const withModels = typeof init.body === "string" && init.body.includes("dimensions");
     return json(200, {
@@ -385,6 +388,63 @@ describe("OpenrouterService failures", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     s.world.failWith = () => new Error("offline");
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    expect(s.warnings).toHaveLength(2);
+    s.service.stop();
+  });
+
+  it("counts the failures and their waits from the start again after a success", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    s.service.start(null);
+    await settle();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(s.cycles()).toBe(2);
+    s.world.failWith = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.cycles()).toBe(3);
+    s.world.failWith = () => new Error("offline");
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    expect(s.cycles()).toBe(4);
+    // The first failure of a new outage: the numbers stay current, and the retry comes after the shortest wait.
+    expect(usage(s.cards.at(-1)).stale).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(s.cycles()).toBe(5);
+    s.service.stop();
+  });
+
+  it("reports a lasting outage once over several starts, and again after another key was saved", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    const startOnce = async () => {
+      s.advanceClock(MIN_REQUEST_GAP_MS);
+      s.service.start(null);
+      await settle();
+      s.service.stop();
+    };
+    await startOnce();
+    await startOnce();
+    expect(s.cycles()).toBe(2);
+    expect(s.warnings).toHaveLength(1);
+    s.service.forget();
+    await startOnce();
+    expect(s.warnings).toHaveLength(2);
+  });
+
+  it("reports a missing balance once, and again after another key was saved", async () => {
+    const s = setup();
+    s.world.withoutBalance = true;
+    s.service.start(null);
+    await settle();
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    expect(s.cycles()).toBe(2);
+    expect(usage(s.cards.at(-1)).balance).toBeNull();
+    expect(s.warnings).toHaveLength(1);
+    expect(s.warnings[0]).toContain("balance");
+    s.service.stop();
+    s.service.forget();
+    s.advanceClock(MIN_REQUEST_GAP_MS);
+    s.service.start(null);
+    await settle();
     expect(s.warnings).toHaveLength(2);
     s.service.stop();
   });

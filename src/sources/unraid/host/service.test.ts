@@ -428,6 +428,27 @@ describe("UnraidService failures", () => {
     s.service.stop();
   });
 
+  it("starts the waits and the count of failures over after a success", async () => {
+    const s = setup();
+    s.world.failWith = () => new Error("offline");
+    s.service.start(ORIGIN);
+    await settle();
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS);
+    s.world.failWith = null;
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS * 2);
+    expect(status(s.cards.at(-1)).stale).toBe(false);
+    s.world.failWith = () => new Error("offline");
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    const before = s.requests();
+    // One failure alone does not make the numbers old, and the next try comes after the first wait again.
+    expect(status(s.cards.at(-1)).stale).toBe(false);
+    await vi.advanceTimersByTimeAsync(RETRY_BASE_MS - 1);
+    expect(s.requests()).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.requests()).toBe(before + 1);
+    s.service.stop();
+  });
+
   it("restarts the backoff small when the failure kind changes", async () => {
     const s = setup();
     s.world.failWith = () => new Error("offline");
@@ -734,6 +755,23 @@ describe("UnraidService: what the log tells over several runs", () => {
     await start("http://other.local");
     expect(s.warnings).toHaveLength(3);
     void s.service.stop();
+  });
+
+  it("reports a missing part of the answer once over several starts, and anew for another secret", async () => {
+    const s = setup();
+    s.world.failWith = () => json(200, { data: { ...dataBody(40).data, docker: "nope" } });
+    const start = async (): Promise<void> => {
+      s.service.start(ORIGIN);
+      await settle();
+    };
+    await start();
+    await start();
+    expect(s.warnings).toHaveLength(1);
+    expect(s.warnings[0]).toContain("docker");
+    s.service.secretChanged();
+    await start();
+    expect(s.warnings).toHaveLength(2);
+    s.service.stop();
   });
 
   it("tells a certificate that is not trusted from a server that is off", async () => {

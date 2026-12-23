@@ -63,6 +63,16 @@ describe("presentConnection", () => {
     expect(p.buttonDisabled).toBe(false);
   });
 
+  it("has a hint only for a failure", () => {
+    const views: ConnectionView[] = [
+      { kind: "idle" },
+      { kind: "connecting" },
+      { kind: "reconnecting" },
+      { kind: "connected", portDesc: "test port" },
+    ];
+    expect(views.map((view) => presentConnection(view).hint)).toEqual(["", "", "", ""]);
+  });
+
   it("rejects an unknown kind", () => {
     expect(() => presentConnection({ kind: "bogus" } as never)).toThrow();
   });

@@ -199,6 +199,25 @@ describe("startServer", () => {
     expect(messages(records, "warn")[0]).toContain("no login");
   });
 
+  it("logs the settings of the container, but neither the public address nor the host names", async () => {
+    const { value, records } = deps({
+      PUBLIC_URL: "https://glimmer.example.org",
+      ALLOWED_HOSTS: "panel.example.org",
+    });
+    running = await startServer(value);
+    const info = messages(records, "info");
+    const line = info.find((message) => message.includes("PUBLIC_URL="));
+    expect(line).toMatch(/TZ=Europe\/Berlin\b.*ALLOWED_HOSTS=1\b.*PUBLIC_URL=set\b.*BASE_PATH=not set\b/);
+    expect(info.some((message) => message.includes("example.org"))).toBe(false);
+  });
+
+  it("tells an unset public address and a path prefix apart in the log", async () => {
+    const { value, records } = deps({ BASE_PATH: "/glimmer" });
+    running = await startServer(value);
+    const line = messages(records, "info").find((message) => message.includes("PUBLIC_URL="));
+    expect(line).toMatch(/PUBLIC_URL=not set\b.*BASE_PATH=set\b/);
+  });
+
   it("applies LOG_LEVEL to the logger", async () => {
     const { value, records } = deps({ LOG_LEVEL: "warn" });
     running = await startServer(value);
@@ -234,6 +253,13 @@ describe("startServer", () => {
     });
     running = await startServer({ ...value, fs: { ...value.fs, stat } as unknown as ServerDeps["fs"] });
     expect(messages(records, "warn").some((message) => message.includes("secret.key"))).toBe(true);
+  });
+
+  it("does not take a first start with a secret for a lost key file", async () => {
+    const { value, records, written } = deps({ STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" });
+    running = await startServer(value);
+    expect(written.some((file) => file.endsWith("secret.key"))).toBe(true);
+    expect(messages(records, "warn").some((message) => message.includes("secret.key"))).toBe(false);
   });
 
   it.each(["SIGTERM", "SIGINT"])("stops and exits 0 on %s", async (signal) => {
@@ -358,7 +384,7 @@ describe("startServer", () => {
     await eventually(() => expect(exit).toHaveBeenCalledWith(0));
     expect(running.engine.state).toBe("stopped");
     expect(messages(records, "error")).toEqual(["Stopping the page failed (socket gone)."]);
-    expect(messages(records, "info").at(-1)).toContain("1 step");
+    expect(messages(records, "info").at(-1)).toMatch(/(^|[^-\d])1 step/);
   });
 
   it("stops only once however often it is asked", async () => {
@@ -778,6 +804,23 @@ describe("the stop", () => {
     expect(messages(records, "error")).toEqual([]);
     await eventually(() => expect(received.join("")).toContain("event: display"));
     await eventually(() => expect(ended).toBe(true));
+  });
+
+  it("calls off the deadline of the sources once they stopped, and counts no failed step", async () => {
+    const { value, records } = deps({});
+    running = await startServer(value);
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const cleared = vi.spyOn(globalThis, "clearTimeout");
+    try {
+      await running.stop();
+      const index = timers.mock.calls.findIndex(([, ms]) => ms === 5000);
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(cleared).toHaveBeenCalledWith(timers.mock.results[index]!.value);
+      expect(messages(records, "info").at(-1)).not.toMatch(/\d/);
+    } finally {
+      timers.mockRestore();
+      cleared.mockRestore();
+    }
   });
 
   it("takes no change from the API once it began, and says so", async () => {

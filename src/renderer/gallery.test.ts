@@ -244,6 +244,13 @@ describe("prepareGallery", () => {
     expect(state.galleryNextImage).toBeNull();
   });
 
+  it("preloads the other one of two images", async () => {
+    state.galleryFiles = ["a.png", "b.png"];
+    await prepareGallery();
+    await settle();
+    expect(fileOf(state.galleryNextImage)).toBe("b.png");
+  });
+
   it("skips a preload that failed", async () => {
     readImage.mockImplementation((path: string) =>
       path === "b.png" ? Promise.reject(new Error("gone")) : Promise.resolve(dataUrl(path)),
@@ -274,6 +281,17 @@ describe("advanceGallery", () => {
     expect(readImage).toHaveBeenCalledTimes(1);
     expect(readImage).toHaveBeenCalledWith("c.png");
     expect(state.galleryNextIndex).toBe(2);
+  });
+
+  it("does not keep the preloaded image once it is shown", async () => {
+    await prepareGallery();
+    await settle();
+    failFor("c.png");
+    await advanceGallery();
+    await settle();
+    expect(fileOf(state.galleryImage)).toBe("b.png");
+    expect(state.galleryNextImage).toBeNull();
+    expect(state.galleryNextIndex).toBe(-1);
   });
 
   it("loads the image itself when nothing was preloaded, and wraps around", async () => {
@@ -403,6 +421,7 @@ describe("scaling an image for the display", () => {
     const canvas = canvases[0];
     expect(picture).toEqual({ canvas, cover: false });
     expect([canvas?.width, canvas?.height]).toEqual([320, 480]);
+    expect(canvas?.getContext).toHaveBeenCalledWith("2d", { willReadFrequently: true });
     expect(canvas?.context.fillStyle).toBe("#000000");
     expect(canvas?.context.fillRect).toHaveBeenCalledWith(0, 0, 320, 480);
     // 100x50 into 320x480 (contain): width fills the frame.
@@ -554,6 +573,21 @@ describe("another frame size or fit mode", () => {
     expect(state.galleryNextImage?.cover).toBe(true);
   });
 
+  it("loads the shown image again and not the first one, and keeps it when that fails", async () => {
+    await prepareGallery();
+    await settle();
+    await advanceGallery();
+    await settle();
+    state.galleryCover = true;
+    await refitGallery();
+    expect(state.galleryIndex).toBe(1);
+    const shown = state.galleryImage;
+    expect(fileOf(shown)).toBe("b.png");
+    failFor("a.png", "b.png", "c.png");
+    await refitGallery();
+    expect(state.galleryImage).toBe(shown);
+  });
+
   it("ends with the last setting after quick toggles, whatever load finishes last", async () => {
     await prepareGallery();
     await settle();
@@ -667,6 +701,18 @@ describe("messages", () => {
     // One line for the first image, one for the folder.
     expect(logger.error).toHaveBeenCalledTimes(2);
     failFor();
+    await advanceGallery();
+    expect(galleryStatus.textContent).toBe("");
+    expect(logger.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes the message back when a preloaded image can be shown", async () => {
+    showGalleryFolder("C:\\pics");
+    for (let i = 0; i < state.galleryFiles.length; i++) readImage.mockRejectedValueOnce(new Error("gone"));
+    await prepareGallery();
+    await settle();
+    expect(galleryStatus.textContent).not.toBe("");
+    expect(state.galleryNextImage).not.toBeNull();
     await advanceGallery();
     expect(galleryStatus.textContent).toBe("");
   });

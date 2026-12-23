@@ -285,6 +285,10 @@ describe("the log about damaged settings", () => {
     expect(await warningsFor("{}")).toHaveLength(1);
   });
 
+  it("says nothing on the first start, when nothing is saved yet", async () => {
+    expect(await warningsFor("")).toEqual([]);
+  });
+
   it("reports a payload that is no object", async () => {
     expect(await warningsFor("[]")).toHaveLength(1);
   });

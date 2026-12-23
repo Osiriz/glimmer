@@ -101,7 +101,12 @@ describe("error classes", () => {
     expect(fatal.name).toBe("FatalSerialError");
     expect(transient.message).toContain("device busy");
     expect(fatal.message).toContain("usb gone");
-    expect(new TransientWriteError("plain text").message).toContain("plain text");
+    expect(new PortOpenError("busy").name).toBe("PortOpenError");
+    const text = new TransientWriteError("plain text");
+    expect(text.message).toContain("plain text");
+    // The kind is only there when it says something.
+    expect(transient.message).not.toContain("Error: ");
+    expect(text.message).not.toContain("undefined");
   });
 
   it("are passed through as the same object when classified again", () => {

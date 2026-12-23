@@ -264,4 +264,16 @@ describe("what the log says about the files", () => {
     expect(failing.log.warn).toHaveBeenCalledTimes(1);
     expect(failing.log.warn).toHaveBeenCalledWith(expect.stringContaining("ENOSPC"));
   });
+
+  it("says again that backups fail after one that worked", async () => {
+    const { store, log, fs } = setup();
+    const full = Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+    const copy = vi.spyOn(fs, "copyFile").mockRejectedValueOnce(full);
+    await store.update({ brightness: 20 });
+    await store.update({ brightness: 21 });
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    copy.mockRejectedValueOnce(full);
+    await store.update({ brightness: 22 });
+    expect(log.warn).toHaveBeenCalledTimes(2);
+  });
 });

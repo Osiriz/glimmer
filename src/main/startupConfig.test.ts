@@ -114,6 +114,10 @@ describe("an unreadable start-up config", () => {
     readStartupConfig("a.json", memoryFs({ "a.json": "{" }), told);
     expect(told).toHaveBeenCalledTimes(1);
   });
+
+  it("gives the defaults when nobody wants to be told", () => {
+    expect(readStartupConfig("a.json", lockedFs())).toEqual(DEFAULT_STARTUP_CONFIG);
+  });
 });
 
 describe("updateStartupConfig", () => {

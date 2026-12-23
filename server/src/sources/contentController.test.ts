@@ -85,6 +85,13 @@ describe("ContentController.applyChange", () => {
     expect(restartSwitcher).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the rotation running when a setting changed that has nothing to do with it", async () => {
+    const { controller, stopSwitcher, restartSwitcher } = setup();
+    await controller.applyChange(["brightness"]);
+    expect(stopSwitcher).not.toHaveBeenCalled();
+    expect(restartSwitcher).not.toHaveBeenCalled();
+  });
+
   it("restarts the rotation for each of its three settings, also among others", async () => {
     for (const key of ["switcherEnabled", "switcherIntervalMin", "switcherOrder"] as const) {
       const { controller, restartSwitcher } = setup();

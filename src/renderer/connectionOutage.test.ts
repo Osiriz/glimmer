@@ -52,6 +52,16 @@ describe("ConnectionOutage", () => {
     expect(String(log.notice.mock.calls[1]?.[0])).toContain("reset: no");
   });
 
+  it("counts a missing device as an outage, and claims no reset that was not sent", () => {
+    outage.noDevice();
+    vi.advanceTimersByTime(45_000);
+    outage.connected();
+    expect(log.notice).toHaveBeenCalledTimes(1);
+    const line = String(log.notice.mock.calls[0]?.[0]);
+    expect(line).toContain("45 s");
+    expect(line).toContain("reset: no");
+  });
+
   it("forgets the outage when the user gives up", () => {
     outage.lost("unplugged");
     outage.clear();

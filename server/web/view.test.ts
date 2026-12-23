@@ -54,6 +54,11 @@ describe("problemText", () => {
     expect(new Set(problems.map((problem) => problemText(problem).key)).size).toBe(problems.length);
   });
 
+  it("blames the address only for a request that was refused because of its origin", () => {
+    expect(problemText({ kind: "refused", reason: "origin" }).key).toBe("web.error.refusedOrigin");
+    expect(problemText({ kind: "refused" }).key).toBe("web.error.refused");
+  });
+
   it("hands a module's message on as the reason", () => {
     expect(problemText({ kind: "module", message: "no key" })).toEqual({
       key: "web.error.module",

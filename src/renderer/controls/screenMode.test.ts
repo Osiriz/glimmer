@@ -95,6 +95,7 @@ import { setCardConnected } from "../../sourcekit/options/templateCard";
 import { TEMPLATE_SOURCES } from "../templateSources";
 import { wireTrayModes } from "../trayModes";
 import {
+  cancelWebsiteRetry,
   endCardHold,
   holdDeviceFrames,
   loadWebsite,
@@ -118,6 +119,11 @@ describe("selectScreenMode", () => {
   it("applies the mode to the UI first", async () => {
     await selectScreenMode();
     expect(applyScreenModeUi).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up the next try of a webpage that could not be loaded", async () => {
+    await selectScreenMode();
+    expect(cancelWebsiteRetry).toHaveBeenCalledTimes(1);
   });
 
   it("no longer waits for the card of the mode before", async () => {

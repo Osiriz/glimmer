@@ -108,6 +108,11 @@ describe("app:copyReport log files", () => {
     expect(text.indexOf("[WARN] old")).toBeLessThan(text.indexOf("[WARN] new"));
   });
 
+  it("starts the current file on a line of its own when the older one ends in the middle of a line", async () => {
+    const text = await report("[t] [WARN] new\n", "[t] [WARN] old");
+    expect(text).toMatch(/\[WARN\] old\r?\n/);
+  });
+
   it("names the code when the current file cannot be read, without its path", async () => {
     const text = await report(failure("EACCES"), failure("ENOENT"));
     expect(text).toContain("EACCES");

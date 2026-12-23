@@ -15,3 +15,11 @@ it("reloads at once, waits longer and longer while the page keeps crashing, and 
   expect(backoff.crashed()).toBe(0);
   expect(backoff.failed()).toBe(FIRST_RELOAD_WAIT_MS);
 });
+
+it("counts the life of a page from its delayed reload, not from the crash before it", () => {
+  let now = 0;
+  const backoff = new ReloadBackoff(5000, () => now);
+  expect(backoff.failed()).toBe(FIRST_RELOAD_WAIT_MS);
+  now += FIRST_RELOAD_WAIT_MS + 4999;
+  expect(backoff.crashed()).toBe(2 * FIRST_RELOAD_WAIT_MS);
+});

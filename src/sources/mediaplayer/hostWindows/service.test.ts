@@ -449,6 +449,18 @@ describe("refreshSoon", () => {
     expect(cards).toHaveLength(1);
   });
 
+  it("does not count the worker it ends as recovered", () => {
+    const service = make();
+    service.start();
+    workers[0]!.emit("exit");
+    vi.advanceTimersByTime(RETRY_BASE_MS);
+    report(workers[1]!, [wire()]);
+    service.refreshSoon();
+    vi.advanceTimersByTime(RESUME_DELAY_MS + HEALTHY_AFTER_MS);
+    expect(workers).toHaveLength(3);
+    expect(log.notice).not.toHaveBeenCalled();
+  });
+
   it("does nothing when no worker runs", () => {
     make().refreshSoon();
     vi.advanceTimersByTime(RESUME_DELAY_MS);

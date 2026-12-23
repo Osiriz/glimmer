@@ -467,6 +467,7 @@ describe("handleSecret", () => {
     expect(new Set(lines).size).toBe(2);
     for (const line of lines) {
       expect(line).toContain("(EPERM)");
+      expect(line).toContain("Test: login");
       expect(line).not.toContain("someone");
       expect(line).not.toContain("pässword");
     }

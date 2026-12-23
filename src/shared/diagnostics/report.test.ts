@@ -142,11 +142,25 @@ describe("collapseRepeats", () => {
     }
   });
 
+  it("does not take a longer group for a repeat", () => {
+    const group = ["[t] a", "[t] b", "[t] c", "[t] d"];
+    const log = [...group, ...group].join("\n");
+    expect(collapseRepeats(log)).toBe(log);
+  });
+
+  it("skips blank lines and takes only a time at the start of a line for one", () => {
+    expect(collapseRepeats("[t1] a\n  \n[t2] b")).toBe("[t1] a\n[t2] b");
+    expect(collapseRepeats("one [t1] a\ntwo [t2] a")).toBe("one [t1] a\ntwo [t2] a");
+  });
+
   it("leaves a log without repeats and lines without a time alone", () => {
     expect(collapseRepeats("a\nb\na\nc")).toBe("a\nb\na\nc");
     const same = collapseRepeats("a\na");
     expect(same.split("\n")).toHaveLength(1);
     expect(same).toContain("2");
+    // The part with the last time is only there when the line has one.
+    expect(same).not.toContain(",");
+    expect(collapseRepeats("[t1] a\n[t2] a")).toContain(", ");
   });
 });
 

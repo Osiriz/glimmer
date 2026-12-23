@@ -34,6 +34,7 @@ describe("registerProcessHealth", () => {
   });
 
   it("does not fill the log with a process that keeps crashing", () => {
+    vi.advanceTimersByTime(1000); // the app has run for a while
     gone({ type: "GPU", reason: "crashed", exitCode: 1 });
     vi.advanceTimersByTime(REPEAT_LOG_MS - 1);
     gone({ type: "GPU", reason: "crashed", exitCode: 1 });
