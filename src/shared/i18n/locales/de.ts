@@ -158,6 +158,9 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "about.vitest": "Unit-Tests und die Prüfung der Testabdeckung.",
   "about.oxlint": "Statische Prüfungen des Quellcodes.",
   "about.prettier": "Hält die Formatierung einheitlich.",
+  "about.protocolsTitle": "Display-Protokolle",
+  "about.turingPython": "Vorlage für die Display-Protokolle und die Farbumrechnung.",
+  "about.turzx": "Informationen zu den Displays mit reinem USB-Anschluss.",
   "about.servicesTitle": "Daten und Dienste",
   "about.servicesIntro":
     "Die öffentlichen Dienste, von denen die Inhaltskarten ihre Daten beziehen. Unraid, Pi-hole, LibreHardwareMonitor und die RSS-Feeds stammen von selbst eingerichteten Servern und Adressen.",

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Rules and context for coding agents (Claude, GitHub Copilot, Cline, and others) working on **Glimmer**.
-The display protocols and the colour conversion are ports of the Python project `turing-smart-screen-python`, which is not part of this repository.
+Where the display protocols come from is in the [credits](README.md#credits-and-license) and in `COPYRIGHT`; keep both and the copyright lines of the drivers.
 
 Details live in `docs/`:
 
@@ -109,23 +109,23 @@ See [docs/conventions.md](docs/conventions.md).
 
 Run everything from the root of the repository.
 
-| Task                         | Command                                                                                                  |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Install                      | `npm ci` (CI) or `npm install`                                                                           |
-| Build + run                  | `npm start` (runs `npm run build`, then `electron .`)                                                    |
-| Build only                   | `npm run build` (clean, typecheck, esbuild, copy assets)                                                 |
-| Watch build                  | `npm run build:watch` (+ `npx tsc --noEmit --watch` for types)                                           |
-| Typecheck                    | `npm run typecheck` (main, renderer, tests: three tsconfigs)                                             |
-| Lint                         | `npm run lint` (oxlint `--deny-warnings` + `scripts/check-jsdoc.mjs`)                                    |
-| Format                       | `npm run format` / `npm run format:check` (Prettier)                                                     |
-| All checks                   | `npm run check` (app) / `npm run check:all` (app and `server/`)                                          |
-| Tests                        | `npm test` / `npm run test:watch` / `npm run test:coverage`                                              |
-| Mutation tests               | `npm run test:mutation` (StrykerJS, the changed files only; `-- --all` for a release, takes long)        |
-| Mutation tests, server       | `npm run test:mutation:server` (from this directory, same options)                                       |
-| Release test run             | `npm run test:release` (`test:coverage`, both mutation runs; at a release, before `npm run dist`)        |
-| Windows packages             | `npm run dist` / `npm run dist:portable` (output in `release/`)                                          |
-| App icon (PNG + ICO)         | `npm run build:icons` (renders `assets/app-icon.svg`; run after changing the SVG)                        |
-| RGB565 parity (TS vs Python) | part of `npm test` (`rgb565.golden.test.ts`); regenerate the fixture with `scripts/gen-rgb565-golden.py` |
+| Task                             | Command                                                                                                  |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Install                          | `npm ci` (CI) or `npm install`                                                                           |
+| Build + run                      | `npm start` (runs `npm run build`, then `electron .`)                                                    |
+| Build only                       | `npm run build` (clean, typecheck, esbuild, copy assets)                                                 |
+| Watch build                      | `npm run build:watch` (+ `npx tsc --noEmit --watch` for types)                                           |
+| Typecheck                        | `npm run typecheck` (main, renderer, tests: three tsconfigs)                                             |
+| Lint                             | `npm run lint` (oxlint `--deny-warnings` + `scripts/check-jsdoc.mjs`)                                    |
+| Format                           | `npm run format` / `npm run format:check` (Prettier)                                                     |
+| All checks                       | `npm run check` (app) / `npm run check:all` (app and `server/`)                                          |
+| Tests                            | `npm test` / `npm run test:watch` / `npm run test:coverage`                                              |
+| Mutation tests                   | `npm run test:mutation` (StrykerJS, the changed files only; `-- --all` for a release, takes long)        |
+| Mutation tests, server           | `npm run test:mutation:server` (from this directory, same options)                                       |
+| Release test run                 | `npm run test:release` (`test:coverage`, both mutation runs; at a release, before `npm run dist`)        |
+| Windows packages                 | `npm run dist` / `npm run dist:portable` (output in `release/`)                                          |
+| App icon (PNG + ICO)             | `npm run build:icons` (renders `assets/app-icon.svg`; run after changing the SVG)                        |
+| RGB565 conversion, byte for byte | part of `npm test` (`rgb565.golden.test.ts`); regenerate the fixture with `scripts/gen-rgb565-golden.py` |
 
 Debugging: `electron . --remote-debugging-port=9222` (VS Code configs in the tracked `.vscode/launch.json`), log file
 `%APPDATA%\Glimmer\logs\Glimmer.log`. See [docs/onboarding.md](docs/onboarding.md).

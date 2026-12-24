@@ -162,6 +162,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "about.vitest": "Tests unitaires et contrôle de la couverture de code.",
   "about.oxlint": "Vérifications statiques du code source.",
   "about.prettier": "Garantit une mise en forme cohérente.",
+  "about.protocolsTitle": "Protocoles des écrans",
+  "about.turingPython": "Base des protocoles des écrans et de la conversion des couleurs.",
+  "about.turzx": "Informations sur les écrans à connexion purement USB.",
   "about.servicesTitle": "Données et services",
   "about.servicesIntro":
     "Les services en ligne dont les cartes de contenu tirent leurs données. Unraid, Pi-hole, LibreHardwareMonitor et les flux RSS proviennent de serveurs et d'adresses que vous configurez vous-même.",

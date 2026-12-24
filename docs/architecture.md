@@ -342,8 +342,6 @@ source modules and the card pages with the Electron app; a build check fails if 
 
 - Runtime: `zod` (bundled into the output) and `@coooookies/windows-smtc-monitor` (native, the only runtime package that is **not** bundled: `build.files` ships `node_modules/@coooookies/**/*` and `build.asarUnpack` unpacks its `.node` files, D36).
 - Dev: Electron, electron-builder, esbuild, TypeScript, Vitest (+ v8 coverage), oxlint, Prettier, `@types/node`.
-- The Python project [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) is a protocol and conversion reference. Byte parity of the RGB565 conversion is tested against
-  a fixture it produced (`rgb565.golden.test.ts`); the build and CI do not need it.
 - Media Player: no network. It reads the media sessions of Windows (`Windows.Media.Control`) in a worker thread through the prebuilt native module `@coooookies/windows-smtc-monitor` (win32 x64, ia32 and arm64 binaries as optional packages).
 - Network targets: `api.github.com` (`/repos/Osiriz/glimmer/releases/latest`, the update check, see D84), `api.steampowered.com`, Steam CDN images, the Unraid server the user enters (`<origin>/graphql`, fixed path;
   see [decisions.md](decisions.md) D22) `api.open-meteo.com` (`/v1/forecast`, no API key; only the coordinates rounded to 2 decimals are sent, see D23) and

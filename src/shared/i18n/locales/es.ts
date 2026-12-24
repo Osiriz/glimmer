@@ -160,6 +160,9 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "about.vitest": "Pruebas unitarias y control de la cobertura de código.",
   "about.oxlint": "Comprobaciones estáticas del código fuente.",
   "about.prettier": "Mantiene un formato coherente.",
+  "about.protocolsTitle": "Protocolos de las pantallas",
+  "about.turingPython": "Base de los protocolos de las pantallas y de la conversión de colores.",
+  "about.turzx": "Información sobre las pantallas con conexión puramente USB.",
   "about.servicesTitle": "Datos y servicios",
   "about.servicesIntro":
     "Los servicios en línea de los que las tarjetas de contenido obtienen sus datos. Unraid, Pi-hole, LibreHardwareMonitor y los feeds RSS proceden de servidores y direcciones que configuras tú.",
