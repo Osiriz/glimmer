@@ -154,6 +154,7 @@ describe("check", () => {
   it("repeats the last result instead of asking again too soon", async () => {
     const { updates, fetchFn } = setup({ minIntervalMs: 60_000 });
     fetchFn.mockRejectedValueOnce(new Error("offline"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
     await expect(updates.check()).resolves.toBe("failed");
     await vi.advanceTimersByTimeAsync(59_999);
     await expect(updates.check()).resolves.toBe("failed");
@@ -227,6 +228,15 @@ describe("the automatic check", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS - 1);
     expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends with stop", async () => {
+    const { updates, fetchFn } = setup();
+    updates.start();
+    updates.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2 * CHECK_INTERVAL_MS);
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it("ends with stop, and turning it on does not begin it again", async () => {

@@ -247,6 +247,16 @@ describe("a webpage that cannot be loaded", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("is given up once the settings ask for another source", async () => {
+    const { content, set, sources } = await failing();
+    set({ screenMode: "weather" });
+    expect(content.websiteRetrying).toBe(false);
+    sources.website.show.mockClear();
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS);
+    expect(sources.website.show).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("starts from the beginning when it is loaded by hand again", async () => {
     const { content, sources } = await failing();
     sources.website.show.mockResolvedValue(undefined);
@@ -268,6 +278,7 @@ describe("a webpage that cannot be loaded", () => {
     await content.start(map);
     await content.redraw();
     expect(content.websiteRetrying).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
     sources.website.show.mockRejectedValueOnce(new Error("offline"));
     await content.redraw();
     expect(content.current).toBeNull();

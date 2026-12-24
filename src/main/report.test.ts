@@ -80,7 +80,7 @@ describe("app:copyReport sources", () => {
     await call(context);
     electron.app.isPackaged = true;
     const [packaged, development] = electron.clipboard.writeText.mock.calls.map(
-      ([text]) => /\(([^)]+)\)/.exec(String(text))?.[1],
+      ([text]) => /^App: 9\.8\.7 \((.+)\)$/m.exec(String(text))?.[1],
     );
     expect(packaged).toBeTruthy();
     expect(development).toBeTruthy();
@@ -94,6 +94,7 @@ describe("app:copyReport sources", () => {
     const text = String(electron.clipboard.writeText.mock.calls[0]?.[0]);
     expect(text).toContain(process.platform);
     expect(text).toContain(process.arch);
+    expect(text).toContain(`Node ${process.versions.node}`);
   });
 });
 

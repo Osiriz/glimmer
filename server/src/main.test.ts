@@ -690,8 +690,10 @@ describe("what the server hands to its parts", () => {
     running = await startServer(value);
     const { port, engine } = running;
     await eventually(() => expect(engine.state).toBe("connected"));
-    engine.submit(picture(0));
-    await eventually(() => expect(engine.busy).toBe(false));
+    for (const shade of [0, 100]) {
+      engine.submit(picture(shade));
+      await eventually(() => expect(engine.busy).toBe(false));
+    }
     const events = await fetch(`http://127.0.0.1:${port}/api/events`);
     const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
     engine.submit(picture(255));
@@ -700,6 +702,7 @@ describe("what the server hands to its parts", () => {
     await reader.cancel();
     expect(heard).toContain('event: regions\ndata: {"areas":[{"x":0,"y":0,');
     expect(heard.indexOf("event: regions")).toBeLessThan(heard.indexOf("event: transfer"));
+    expect(heard).toContain(JSON.stringify((await stateOf(port)).transfers.at(-1)));
   });
 
   it("offers a newer version on every open page and keeps the choice of the automatic check", async () => {
