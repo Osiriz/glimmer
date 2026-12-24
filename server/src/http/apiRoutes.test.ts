@@ -289,7 +289,10 @@ describe("the update check", () => {
     "refuses %j",
     async (body) => {
       const { routes, updates } = setup();
-      expect((await routes.update(body)).status).toBe(400);
+      expect(await routes.update(body)).toEqual({
+        status: 400,
+        body: { ok: false, error: "invalidArguments" },
+      });
       expect(updates.setAutomatic).not.toHaveBeenCalled();
       expect(updates.check).not.toHaveBeenCalled();
     },
@@ -355,7 +358,10 @@ describe("the setup of the webpage", () => {
     { action: "input", id: "s1", input: { type: "click", x: -1, y: 0 } },
   ])("refuses %j", async (body) => {
     const { routes, websiteSetup } = setup();
-    expect((await routes.websiteSetup(body)).status).toBe(400);
+    expect(await routes.websiteSetup(body)).toEqual({
+      status: 400,
+      body: { ok: false, error: "invalidArguments" },
+    });
     for (const call of Object.values(websiteSetup)) expect(call).not.toHaveBeenCalled();
   });
 

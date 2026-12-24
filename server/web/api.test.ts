@@ -182,6 +182,7 @@ describe("the setup of the webpage", () => {
   it("reads the picture, or that there is none", async () => {
     const { send, sent } = answer(200, { ok: true, picture: "AQID" });
     expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: true, value: "AQID" });
+    expect(sent[0]?.url).toBe("api/website-setup");
     expect(sent[0]?.init?.body).toBe('{"action":"look","id":"s1"}');
     const none = answer(200, { ok: true, picture: null });
     expect(await createApi(none.send).lookAtSetup("s1")).toEqual({ ok: true, value: null });
@@ -197,6 +198,7 @@ describe("the setup of the webpage", () => {
     const api = createApi(send);
     expect(await api.enterInSetup("s1", { type: "key", key: "Tab" })).toEqual({ ok: true, value: null });
     expect(await api.closeSetup("s1")).toEqual({ ok: true, value: null });
+    expect(sent.map(({ url }) => url)).toEqual(["api/website-setup", "api/website-setup"]);
     expect(sent.map(({ init }) => init?.body)).toEqual([
       '{"action":"input","id":"s1","input":{"type":"key","key":"Tab"}}',
       '{"action":"close","id":"s1"}',
@@ -235,6 +237,7 @@ describe("the update check", () => {
   it("asks for a check and returns how it ended", async () => {
     const { send, sent } = answer(200, { ok: true, result: "available" });
     expect(await createApi(send).checkForUpdate()).toBe("available");
+    expect(sent[0]?.url).toBe("api/update");
     expect(sent[0]?.init?.body).toBe('{"check":true}');
   });
 
