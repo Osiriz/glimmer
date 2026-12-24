@@ -6,7 +6,7 @@ import {
   SetupInputSchema,
   WebsiteSetup,
 } from "./websiteSetup";
-import type { SetupInput, WebsiteRemote, WebsiteSetupOptions } from "./websiteSetup";
+import type { RemoteState, SetupInput, WebsiteRemote, WebsiteSetupOptions } from "./websiteSetup";
 
 const ENTER: SetupInput = { type: "key", key: "Enter" };
 const PICTURE = new Uint8Array([1]);
@@ -25,7 +25,7 @@ function make() {
     input: vi.fn<WebsiteRemote["input"]>(async () => undefined),
     scrollPosition: vi.fn<WebsiteRemote["scrollPosition"]>(async () => ({ x: 1, y: 2 })),
   };
-  const shown: { remote: WebsiteRemote | null } = { remote };
+  const shown: { remote: RemoteState } = { remote };
   const holdRotation = vi.fn();
   const leave = vi.fn<WebsiteSetupOptions["leave"]>(async () => undefined);
   let ids = 0;
@@ -58,6 +58,8 @@ describe("WebsiteSetup", () => {
   it("begins only for a webpage on the display, and one at a time", () => {
     const { setup, shown, holdRotation } = make();
     shown.remote = null;
+    expect(setup.open()).toBe("notShown");
+    shown.remote = "loading";
     expect(setup.open()).toBe("notShown");
     expect(holdRotation).not.toHaveBeenCalled();
     shown.remote = make().remote;
@@ -153,6 +155,33 @@ describe("WebsiteSetup", () => {
     expect(leave).not.toHaveBeenCalled();
     shown.remote = remote;
     expect(setup.open()).toEqual({ id: "id-3" });
+  });
+
+  it("goes on while the webpage is loaded again, and lets nobody else begin", async () => {
+    const { setup, shown, remote, leave, id } = opened();
+    shown.remote = "loading";
+    expect(await setup.look(id)).toBeNull();
+    expect(await setup.input(id, ENTER)).toBe(true);
+    expect(setup.open()).toBe("busy");
+    shown.remote = remote;
+    expect(remote.input).not.toHaveBeenCalled();
+    expect(await setup.look(id)).toBe(PICTURE);
+    shown.remote = "loading";
+    expect(await setup.close(id)).toBe(true);
+    expect(leave).not.toHaveBeenCalled();
+    shown.remote = remote;
+    expect(setup.open()).toEqual({ id: "id-2" });
+  });
+
+  it("does not take away a source that was picked while the setup ends", async () => {
+    const { setup, shown, remote, leave, holdRotation, id } = opened();
+    remote.scrollPosition.mockImplementation(async () => {
+      shown.remote = "loading";
+      return { x: 1, y: 2 };
+    });
+    expect(await setup.close(id)).toBe(true);
+    expect(leave).not.toHaveBeenCalled();
+    expect(holdRotation).toHaveBeenLastCalledWith(false);
   });
 
   it("does not wait for a webpage that hangs, and goes on after one that fails", async () => {

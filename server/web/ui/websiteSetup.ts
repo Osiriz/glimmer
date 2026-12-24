@@ -55,9 +55,7 @@ export function mountWebsiteSetup(
     while (running === setup) {
       const input = setup.queue.take();
       const answer =
-        input === undefined
-          ? await api.lookAtSetup(setup.id)
-          : await api.enterInSetup(setup.id, input);
+        input === undefined ? await api.lookAtSetup(setup.id) : await api.enterInSetup(setup.id, input);
       if (running !== setup) return;
       status.textContent = answer.ok ? "" : failure(answer.problem);
       if (!answer.ok && answer.problem.kind !== "network") {
@@ -99,9 +97,9 @@ export function mountWebsiteSetup(
   /**
    * Where an event of the mouse or a finger is on the webpage.
    * @param event the event
-   * @returns the pixel of the webpage
+   * @returns the pixel of the webpage, null before the first picture
    */
-  const at = (event: MouseEvent): { x: number; y: number } =>
+  const at = (event: MouseEvent): { x: number; y: number } | null =>
     pagePoint({ x: event.clientX, y: event.clientY }, image.getBoundingClientRect(), {
       width: image.naturalWidth,
       height: image.naturalHeight,
@@ -122,7 +120,9 @@ export function mountWebsiteSetup(
     (event) => {
       event.preventDefault();
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX;
-      enter({ type: "wheel", ...at(event), dx: event.deltaX * unit, dy: event.deltaY * unit });
+      const point = at(event);
+      if (point !== null)
+        enter({ type: "wheel", ...point, dx: event.deltaX * unit, dy: event.deltaY * unit });
     },
     { passive: false },
   );
@@ -135,8 +135,8 @@ export function mountWebsiteSetup(
     start = null;
   });
   image.addEventListener("pointerup", (event) => {
-    if (start === null) return;
     const end = at(event);
+    if (start === null || end === null) return;
     const [dx, dy] = [start.x - end.x, start.y - end.y];
     start = null;
     if (Math.hypot(dx, dy) <= CLICK_SLOP_PX) enter({ type: "click", ...end });

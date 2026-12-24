@@ -42,7 +42,13 @@ export const SetupInputSchema = z.discriminatedUnion("type", [
     dx: DistanceSchema,
     dy: DistanceSchema,
   }),
-  z.strictObject({ type: z.literal("text"), text: z.string().max(1000).regex(/^\P{Cc}+$/u) }),
+  z.strictObject({
+    type: z.literal("text"),
+    text: z
+      .string()
+      .max(1000)
+      .regex(/^\P{Cc}+$/u),
+  }),
   z.strictObject({ type: z.literal("key"), key: z.enum(SETUP_KEYS) }),
 ]);
 export type SetupInput = z.infer<typeof SetupInputSchema>;
@@ -57,10 +63,12 @@ export interface WebsiteRemote {
   scrollPosition(): Promise<WebsiteScroll | null>;
 }
 
+/** What is on the display: the webpage, a source that is just being loaded (it may be the webpage), or another source. */
+export type RemoteState = WebsiteRemote | "loading" | null;
+
 /** What the setup needs. */
 export interface WebsiteSetupOptions {
-  /** The webpage, null while something else is on the display. */
-  readonly remote: () => WebsiteRemote | null;
+  readonly remote: () => RemoteState;
   /** Keep the Content Source Switcher from taking the webpage off the display, or let it go on. */
   readonly holdRotation: (held: boolean) => void;
   /** Keep the scroll position (null: unknown) and load the webpage of the settings again. */
@@ -117,7 +125,8 @@ export class WebsiteSetup {
    */
   open(): { readonly id: string } | "busy" | "notShown" {
     if (this.active !== null) return "busy";
-    if (this.options.remote() === null) return "notShown";
+    const remote = this.options.remote();
+    if (remote === null || remote === "loading") return "notShown";
     const id = this.options.newId();
     this.active = id;
     this.lastInput = performance.now();
@@ -139,7 +148,7 @@ export class WebsiteSetup {
       return "ended";
     }
     this.seen();
-    return answerOf(remote.picture());
+    return remote === "loading" ? null : answerOf(remote.picture());
   }
 
   /**
@@ -153,7 +162,7 @@ export class WebsiteSetup {
     if (remote === null) return false;
     this.lastInput = performance.now();
     this.seen();
-    await answerOf(remote.input(input));
+    if (remote !== "loading") await answerOf(remote.input(input));
     return true;
   }
 
@@ -169,11 +178,12 @@ export class WebsiteSetup {
   }
 
   /**
-   * The webpage for a setup. One whose webpage left the display (another source was loaded) is over.
+   * The webpage for a setup. One whose webpage left the display for another source is over; one whose webpage is loaded
+   * again (a change of the settings) goes on.
    * @param id the id of the setup
    * @returns the webpage, null when this setup is over
    */
-  private remoteFor(id: string): WebsiteRemote | null {
+  private remoteFor(id: string): RemoteState {
     if (this.active !== id || this.ending) return null;
     const remote = this.options.remote();
     if (remote === null) this.release();
@@ -200,7 +210,11 @@ export class WebsiteSetup {
     clearTimeout(this.goneTimer);
     const remote = this.options.remote();
     try {
-      if (remote !== null) await this.options.leave(await answerOf(remote.scrollPosition()));
+      if (remote !== null && remote !== "loading") {
+        const scroll = await answerOf(remote.scrollPosition());
+        // Another source that was picked meanwhile stays.
+        if (this.options.remote() === remote) await this.options.leave(scroll);
+      }
     } catch {
       // The address was changed to one that cannot be shown: there is nothing to keep.
     }

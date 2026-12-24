@@ -23,8 +23,7 @@ as on the display, and you can use it as usual. The window is at most as large a
 scrolls the page like a picture in a frame (the page itself scrolls as usual, too). Close the window when you are done; the display then loads the page again with your login, scrolled to where you left it (also after a restart; another address starts at the top). Logins that open a popup ("Sign in
 with ...") are not supported, and what a page keeps only until its tab is closed does not carry over.
 
-In the Docker variant the webpage has to be on the display first (**Load**). **Set up page** then shows it as a picture in the configuration
-page: click, scroll and type in it. It is the page on the display, so everybody who sees the display sees what you do. Choose from a
+In the Docker variant **Set up page** puts the webpage on the display and shows it as a picture in the configuration page: click, scroll and type in it. It is the page on the display, so everybody who sees the display sees what you do. Choose from a
 selection list with the arrow keys, as the opened list is not visible. Logins that open a popup are not supported here either. Read
 [what this means for the login](docker.md#security) first.
 

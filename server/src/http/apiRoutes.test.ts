@@ -48,7 +48,18 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     publish,
     ...overrides,
   } as unknown as ApiRoutesDeps;
-  return { routes: createApiRoutes(deps), store, controller, display, updates, websiteSetup, log, invoke, publish, state };
+  return {
+    routes: createApiRoutes(deps),
+    store,
+    controller,
+    display,
+    updates,
+    websiteSetup,
+    log,
+    invoke,
+    publish,
+    state,
+  };
 }
 
 describe("the routes of the page", () => {

@@ -79,7 +79,11 @@ export function sourceForm(
         : [
             button(
               t(afterLoad.label),
-              () => void apply().then((loaded) => (loaded ? afterLoad.run() : undefined)),
+              // Loading what is on the display already would only take it away for a moment.
+              () =>
+                void (kit.changed || ctx.state().mode !== mode ? apply() : Promise.resolve(true)).then(
+                  (loaded) => (loaded ? afterLoad.run() : undefined),
+                ),
               { class: "btn-secondary" },
             ),
           ]),

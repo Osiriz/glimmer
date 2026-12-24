@@ -96,13 +96,14 @@ function place(offset: number, shown: number, real: number): number {
  * @param size the size of the webpage
  * @param size.width its width
  * @param size.height its height
- * @returns the pixel of the webpage, always inside it
+ * @returns the pixel of the webpage, always inside it; null while there is no picture (its size is 0)
  */
 export function pagePoint(
   point: { readonly x: number; readonly y: number },
   box: Box,
   size: { readonly width: number; readonly height: number },
-): { x: number; y: number } {
+): { x: number; y: number } | null {
+  if (size.width === 0 || size.height === 0) return null;
   return {
     x: place(point.x - box.left, box.width, size.width),
     y: place(point.y - box.top, box.height, size.height),
@@ -144,8 +145,7 @@ export class InputQueue {
    * @param input the input
    */
   add(input: SetupInput): void {
-    const next =
-      input.type === "wheel" ? { ...input, dx: bounded(input.dx), dy: bounded(input.dy) } : input;
+    const next = input.type === "wheel" ? { ...input, dx: bounded(input.dx), dy: bounded(input.dy) } : input;
     const both = merged(this.waiting.at(-1), next);
     if (both === null) this.waiting.push(next);
     else this.waiting[this.waiting.length - 1] = both;

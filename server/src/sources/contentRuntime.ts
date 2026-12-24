@@ -16,7 +16,7 @@ import type { ServerScreenMode } from "./sourceTable";
 import { startSwitcher } from "./switcher";
 import type { RunningSwitcher, SwitcherOptions } from "./switcher";
 import { WebsiteRetry } from "./websiteRetry";
-import type { WebsiteRemote } from "./websiteSetup";
+import type { RemoteState } from "./websiteSetup";
 
 /** What the content needs from the server. */
 export interface ContentRuntimeOptions {
@@ -74,9 +74,10 @@ export class ContentRuntime implements SourceControl {
     return this.websiteRetry.active;
   }
 
-  /** @returns the webpage on the display for its setup, null while something else is shown */
-  get websiteRemote(): WebsiteRemote | null {
-    return this.manager?.remote ?? null;
+  /** @returns what the setup of the webpage finds on the display */
+  get websiteRemote(): RemoteState {
+    if (this.manager === null) return null;
+    return this.current === null ? "loading" : this.manager.remote;
   }
 
   /**

@@ -600,20 +600,24 @@ describe("changing", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it.each(["/api/settings", "/api/retention", "/api/update", "/api/website-setup", "/api/steam:saveSecret", "/api/discord:guilds"])(
-    "refuses a GET to %s: no link or image can change anything",
-    async (path) => {
-      const port = await start();
-      const answer = await send(port, "GET", path);
-      expect(answer.status).toBe(405);
-      expect(answer.headers.allow).toBe("POST");
-      expect(updateSettings).not.toHaveBeenCalled();
-      expect(setRetention).not.toHaveBeenCalled();
-      expect(update).not.toHaveBeenCalled();
-      expect(websiteSetup).not.toHaveBeenCalled();
-      expect(call).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "/api/settings",
+    "/api/retention",
+    "/api/update",
+    "/api/website-setup",
+    "/api/steam:saveSecret",
+    "/api/discord:guilds",
+  ])("refuses a GET to %s: no link or image can change anything", async (path) => {
+    const port = await start();
+    const answer = await send(port, "GET", path);
+    expect(answer.status).toBe(405);
+    expect(answer.headers.allow).toBe("POST");
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(setRetention).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(websiteSetup).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["/healthz", "GET, HEAD"],
