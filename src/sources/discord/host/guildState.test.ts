@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GuildState, pickActivity } from "./guildState";
+import { DISCORD_MAX_PEOPLE, DISCORD_MAX_VOICE_CHANNELS, DISCORD_MAX_VOICE_MEMBERS } from "../model";
 import { WireActivitySchema, WireMessageSchema } from "./wire";
 import type { WireMessage } from "./wire";
 
@@ -262,7 +263,7 @@ describe("GuildState selection", () => {
 
   it("caps the people and voice members", () => {
     const state = new GuildState(GUILD, null);
-    const many = Array.from({ length: 30 }, (_, i) => i + 10);
+    const many = Array.from({ length: DISCORD_MAX_PEOPLE + 10 }, (_, i) => i + 10);
     state.apply(
       "GUILD_CREATE",
       guildCreate({
@@ -272,9 +273,9 @@ describe("GuildState selection", () => {
       }),
     );
     const selection = state.selection();
-    expect(selection.people).toHaveLength(10);
-    expect(selection.voice[0]?.count).toBe(30);
-    expect(selection.voice[0]?.members).toHaveLength(6);
+    expect(selection.people).toHaveLength(DISCORD_MAX_PEOPLE);
+    expect(selection.voice[0]?.count).toBe(many.length);
+    expect(selection.voice[0]?.members).toHaveLength(DISCORD_MAX_VOICE_MEMBERS);
   });
 
   it("names the channel even before its data arrived and shows none without a pick", () => {
@@ -670,6 +671,12 @@ describe("GuildState selection details", () => {
       name: "Five",
       position: 5,
     });
+    // Three more channels, further down: one more than the card takes.
+    const below = ["100000000000000010", "100000000000000011", "100000000000000012"];
+    for (const [n, id] of below.entries()) {
+      state.apply("CHANNEL_CREATE", { guild_id: GUILD, id, type: 2, name: `Below ${n}`, position: 6 + n });
+      state.apply("VOICE_STATE_UPDATE", { guild_id: GUILD, user_id: uid(20 + n), channel_id: id });
+    }
     for (const [n, channel] of [
       [1, VOICE],
       [2, STAGE],
@@ -680,7 +687,9 @@ describe("GuildState selection details", () => {
       state.apply("VOICE_STATE_UPDATE", { guild_id: GUILD, user_id: uid(n), channel_id: channel });
     }
     state.apply("VOICE_STATE_UPDATE", { guild_id: GUILD, user_id: uid(5), channel_id: null });
-    expect(state.selection().voice.map((channel) => channel.name)).toEqual(["Zero", "Stage", "Lounge"]);
+    const listed = state.selection().voice.map((channel) => channel.name);
+    expect(listed).toHaveLength(DISCORD_MAX_VOICE_CHANNELS);
+    expect(listed).toEqual(["Zero", "Stage", "Lounge", "Late", "Five", "Below 0"]);
   });
 
   it("does not show a voice state of a channel kind it does not store", () => {

@@ -125,6 +125,7 @@ body {
 
 /* ---------- Track card ---------- */
 .player {
+  container: player / size;
   position: relative;
   width: 100%;
   height: 100%;
@@ -384,5 +385,134 @@ body {
   }
   .title {
     font-size: 22px;
+  }
+}
+
+/* ---------- Large displays ----------
+   The cover takes what the text leaves of the stage, the text is larger and the title may wrap. The
+   sizes are container queries on the player (layout px inside its padding: a 400x640 page has 576), so the
+   3.5" and displays of about its size keep the values above. */
+@container player (min-height: 540px) {
+  .stage {
+    container-type: size;
+    gap: 24px;
+    padding: 8px 0;
+  }
+  /* The room the info below needs at most: two title lines, artist, album and some air. */
+  .cover {
+    width: min(100cqw, 100cqh - 220px);
+    height: min(100cqw, 100cqh - 220px);
+  }
+  .info {
+    gap: 8px;
+  }
+  .title,
+  .artist {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    /* The tight letter spacing would cut the last dot of the ellipsis. */
+    padding: 0 2px;
+  }
+  .title {
+    -webkit-line-clamp: 2;
+    font-size: 32px;
+  }
+  .artist {
+    -webkit-line-clamp: 1;
+    font-size: 20px;
+  }
+  .album {
+    font-size: 15px;
+  }
+  .badge-text,
+  .app-pill {
+    font-size: 12px;
+  }
+  /* On a narrow display a long app name gives way, never the clock. */
+  .top-right {
+    flex-shrink: 1;
+  }
+  .app-pill {
+    min-width: 0;
+  }
+  .clock {
+    font-size: 17px;
+  }
+  .times {
+    font-size: 15px;
+  }
+  .remaining {
+    font-size: 13px;
+  }
+  .bar {
+    height: 8px;
+  }
+  .bar-knob {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* Very long displays: the free room is shared evenly around the cover and the text. */
+@container player (min-height: 700px) {
+  .stage {
+    justify-content: space-evenly;
+  }
+  .cover {
+    width: min(100cqw, 100cqh - 320px);
+    height: min(100cqw, 100cqh - 320px);
+  }
+  .info {
+    gap: 14px;
+  }
+  .title {
+    -webkit-line-clamp: 3;
+    font-size: 40px;
+  }
+  .artist {
+    -webkit-line-clamp: 2;
+    font-size: 26px;
+  }
+  .album {
+    font-size: 18px;
+  }
+}
+
+/* Wide landscape displays (from 600 layout px): the cover as high as the stage, cover and text centred. */
+@media (orientation: landscape) {
+  @container player (min-width: 600px) {
+    .stage {
+      container-type: size;
+      gap: 32px;
+    }
+    .cover {
+      width: min(100cqh - 16px, 44cqw);
+      height: min(100cqh - 16px, 44cqw);
+    }
+    .info {
+      width: auto;
+      gap: 8px;
+    }
+    .title,
+    .artist {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      padding-right: 2px;
+    }
+    .title {
+      -webkit-line-clamp: 2;
+      font-size: clamp(24px, min(5cqw, 14cqh), 48px);
+    }
+    .artist {
+      -webkit-line-clamp: 1;
+      font-size: clamp(16px, min(3.2cqw, 9cqh), 30px);
+    }
+    .album {
+      font-size: clamp(12px, min(2cqw, 6cqh), 18px);
+    }
   }
 }

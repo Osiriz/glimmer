@@ -20,8 +20,9 @@ const card = (overrides: Partial<StatusCard> = {}): StatusCard => ({
   parityProgress: null,
   cpu: { percent: 16, threads: 16, tempC: 48 },
   ram: { percent: 58, usedBytes: 37.1 * GB, totalBytes: 64 * GB },
-  array: { percent: 71, usedBytes: 28.4 * TB, totalBytes: 40 * TB, disks: 6, avgTempC: 34 },
+  array: { percent: 71, usedBytes: 28.4 * TB, totalBytes: 40 * TB, disks: 6, avgTempC: 34, temps: [] },
   cache: { percent: 21, usedBytes: 420 * GB, totalBytes: 2 * TB, label: "fast" },
+  morePools: [],
   docker: { running: 14, total: 16 },
   vms: { running: 2, total: 3 },
   bootTimeMs: NOW - (18 * DAY + 4 * HOUR + 5 * MIN),
@@ -122,7 +123,7 @@ describe("buildStatusView: levels", () => {
       card({
         cpu: { percent: 75, threads: 4, tempC: 40 },
         ram: { percent: 90, usedBytes: 9 * GB, totalBytes: 10 * GB },
-        array: { percent: 74, usedBytes: GB, totalBytes: 2 * GB, disks: 1, avgTempC: null },
+        array: { percent: 74, usedBytes: GB, totalBytes: 2 * GB, disks: 1, avgTempC: null, temps: [] },
         cache: { percent: 100, usedBytes: GB, totalBytes: GB, label: "cache" },
       }),
       NOW,
@@ -131,6 +132,31 @@ describe("buildStatusView: levels", () => {
     expect(view.ram.level).toBe("critical");
     expect(view.storage.array.level).toBe("normal");
     expect(view.storage.cache?.level).toBe("critical");
+  });
+});
+
+describe("buildStatusView: further pools and disks", () => {
+  it("gives every further pool a block and every disk its temperature, spun down ones a placeholder", () => {
+    const { storage } = buildStatusView(
+      card({
+        array: { percent: 1, usedBytes: GB, totalBytes: 2 * GB, disks: 2, avgTempC: 31, temps: [31, null] },
+        morePools: [
+          { percent: 95, usedBytes: GB, totalBytes: GB, label: "nvme" },
+          { percent: 10, usedBytes: GB, totalBytes: 10 * GB, label: "Cache" },
+        ],
+      }),
+      NOW,
+    );
+    expect(storage.morePools.map((pool) => pool.level)).toEqual(["critical", "normal"]);
+    expect(storage.morePools[0]?.labelText).toContain("nvme");
+    expect(digitGroups(storage.diskTemps[0] ?? "")).toEqual(["31"]);
+    expect(storage.diskTemps[1]).toBe(PLACEHOLDER);
+  });
+
+  it("has neither without them", () => {
+    const { storage } = buildStatusView(card({ array: null }), NOW);
+    expect(storage.morePools).toEqual([]);
+    expect(storage.diskTemps).toEqual([]);
   });
 });
 
@@ -299,7 +325,7 @@ describe("buildStatusView: neutral words next to the numbers", () => {
       const view = buildStatusView(
         card({
           cpu: { percent: 5, threads: count, tempC: null },
-          array: { percent: 1, usedBytes: GB, totalBytes: 2 * GB, disks: count, avgTempC: null },
+          array: { percent: 1, usedBytes: GB, totalBytes: 2 * GB, disks: count, avgTempC: null, temps: [] },
         }),
         NOW,
       );

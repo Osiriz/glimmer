@@ -91,11 +91,12 @@ The app keeps only the origin (scheme, host, port) of the address and always app
 - The card needs no network and no web fonts: icons are inline SVG and fonts fall back to system fonts (Instrument Sans, Red Hat Mono and Wix Madefor Display are used only if they are installed).
 - The CPU temperature comes from the server's temperature sensors: only sensors of type CPU in degrees Celsius within 0-120 °C count, and the highest is shown. The summary value of the API is not used because it mixes
   fan speeds and voltages into its Celsius figures. If no CPU sensor is readable the temperature shows a placeholder.
+- A large display also shows the temperature of every data disk and up to four further cache pools. They come with the same request.
 
 ## Weather card
 
-Shows a weather forecast for a place you choose: the **current temperature** with the condition, **feels like**, a **gust badge** (only when gusts are above 40 km/h) and the **sunrise**; **five hourly slots** (every 3 hours, with
-temperature and rain probability); a **rain radar** for the next 2 hours (8 bars of 15 minutes, with the maximum amount in mm or the time until which it stays dry); the **next 3 days** (today and two more, with low / high and rain
+Shows a weather forecast for a place you choose: the **current temperature** with the condition, **feels like**, a **gust badge** (only when gusts are above 40 km/h) and the **sunrise**; **five hourly slots** (up to eight on a large display; every 3 hours, with
+temperature and rain probability); a **rain radar** for the next 2 hours (8 bars of 15 minutes, with the maximum amount in mm or the time until which it stays dry); the **next 3 days** (today and two more, up to seven days on a large display, with low / high and rain
 probability) and the **sunset**. The background gradient follows the weather (10 skies, a night variant for clear weather), and the panels are white and semi-transparent by day and black by night so the text stays readable.
 
 **Data source.** The card uses the free [Open-Meteo](https://open-meteo.com/) forecast API (`GET https://api.open-meteo.com/v1/forecast`) and its geocoding API (`GET https://geocoding-api.open-meteo.com/v1/search`) for the place search.
@@ -141,7 +142,8 @@ The source appears in the tray menu and the Content Source Switcher only after i
   drag one back down or press Delete to remove it; at least one card stays. Changes apply at once without a new request. CPU, GPU and RAM, in that order, is the default for a new installation.
 - **More detail with more room:** every card adapts to its height. With three cards the CPU also shows the load of every thread as small bars and the GPU a second bar for the video memory; with two cards both also show small figures
   (CPU: clock, peak clock, power; GPU: power, core and memory clock; RAM: free memory and module count; Network: download and upload speed and the traffic since the adapter came up); with one card the GPU also lists the other graphics adapters, the Network card the other adapters that moved data, and the drive list shows more drives wherever there is room.
-  The RAM card adds the virtual memory (RAM plus page file) as a second bar. LHM does not report the memory frequency, so it cannot be shown. Where extra detail would not make sense, the space stays empty.
+  The RAM card adds the virtual memory (RAM plus page file) as a second bar. LHM does not report the memory frequency, so it cannot be shown. Large displays use the room of a card for bigger figures.
+- **History graphs** (off by default): load and temperature of the last 2.5 minutes. With one or two cards every card but the drives has one. With three or four cards the display has to be large enough: three cards from about 7" on, four on long and wide displays.
 - **Waiting for LHM:** at login the app may start before LHM or its web server. Then the card shows **"Waiting for LibreHardwareMonitor API..."** and keeps trying: every 3 s for 2 minutes, then every 15 s,
   without giving up. The card switches to the numbers as soon as the web server answers. During a short outage the last numbers stay visible, marked **Stale** after 3 failed polls in a row; after 30 s without an answer the waiting card returns.
 - **Login:** the user name and password are stored encrypted (like the API keys of the other sources) and never sent back to the renderer. A rejected or missing login stops polling and shows a status card until you save a working one.
@@ -156,8 +158,8 @@ The source appears in the tray menu and the Content Source Switcher only after i
 ## RSS feeds card
 
 Shows the newest entries of a list of RSS 2.0, RSS 1.0 or Atom feeds, merged and sorted by date (newest first). Every entry has the name of its feed and its date, a **title** and a **short text** (the feed's summary or the beginning of its content, without markup).
-The card shows the **9 newest entries in 3 pages of 3 cards** of equal height; the pages turn on their own every **30, 60 or 100 seconds** (the **Switch pages** dropdown) and a line at the bottom reads "Page 2 of 3". With 3 entries or fewer there is
-only one page and no page line. A short title leaves more room for the text (up to four lines or more, a long title takes up to three), and whatever does not fit is cut with an ellipsis.
+The card shows the **9 newest entries in 3 pages of 3 cards** of equal height (a large display shows up to 10 per page, side by side where it is wide); the pages turn on their own every **30, 60 or 100 seconds** (the **Switch pages** dropdown) and a line at the bottom reads "Page 2 of 3". Entries that fit on
+one page have no page line. A short title leaves more room for the text (up to four lines or more, a long title takes up to three), and whatever does not fit is cut with an ellipsis.
 
 **Setup:** pick **RSS Feeds**, paste the address of a feed into **Feed URL**, click **Add** (or Enter) and repeat for every feed (up to 8), then click **Load**. An address is only accepted after it was **checked**: it has to be a
 http(s) address without a login in it, the server has to answer, and the answer has to be a readable feed. Otherwise the form says why (not an address, server not reachable, server refused, answer far too large, not a feed). A feed
@@ -215,7 +217,7 @@ listens to the Windows media controls all the time, also when another source is 
 
 Shows the statistics of your own Pi-hole (v6) in Pi-hole's colours: a header with the blocking status (**Active**, **Disabled** or **Disabled · n min**) and the upstream DNS answer time with the cache share, four tiles
 (**Total Queries** with clients and queries per second, **Queries Blocked**, **Percentage Blocked** with the number of unique domains, **Domains on Lists** with the age of the gravity list), a graph of the queries over time
-(total and blocked, the **peak** marked and named) and the top 3 of the **most blocked domains**, the **most permitted domains** and the **most active clients** (a client that suddenly asks very often stands out). Portrait: tiles 2×2, lists in two columns with the clients below; landscape: four tiles and three lists.
+(total and blocked, the **peak** marked and named) and the top 3 (up to 10 on a large display) of the **most blocked domains**, the **most permitted domains** and the **most active clients** (a client that suddenly asks very often stands out). Portrait: tiles 2×2, lists in two columns with the clients below; landscape: four tiles and three lists.
 
 All numbers are Pi-hole's own **rolling 24 hours** (not "since midnight").
 

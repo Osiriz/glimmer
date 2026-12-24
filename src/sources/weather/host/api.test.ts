@@ -84,9 +84,9 @@ describe("WeatherApi.forecast", () => {
       "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset",
     );
     expect(params.get("timezone")).toBe("Europe/Berlin");
-    expect(params.get("forecast_days")).toBe("4");
+    expect(params.get("forecast_days")).toBe("7");
     expect(params.get("forecast_minutely_15")).toBe("12");
-    expect(params.get("forecast_hours")).toBe("18");
+    expect(params.get("forecast_hours")).toBe("24");
     expect([...params.keys()].toSorted()).toEqual(
       [
         "current",

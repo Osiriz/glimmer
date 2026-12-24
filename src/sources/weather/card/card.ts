@@ -20,6 +20,9 @@ const TICK_MS = 60_000;
 const MIN_BAR_PERCENT = 14;
 /** From this rain chance (percent) on, a probability is highlighted. */
 const RAIN_CHANCE_PERCENT = 10;
+/** Hour slots and day rows of the template; the style sheet shows as many as the layout holds. */
+const HOUR_SLOTS = 8;
+const DAY_ROWS = 7;
 /** Separator between the low and the high of a day range (as built by buildWeatherView). */
 const RANGE_SEPARATOR = " / ";
 
@@ -172,9 +175,9 @@ function showForecast(view: WeatherView): void {
   if (!heroIcon) throw new Error("Template element .icon-hero is missing.");
   setIcon(heroIcon, view.hero.icon);
 
-  for (let index = 0; index < 5; index++) showHour(index, view.hourly[index]);
+  for (let index = 0; index < HOUR_SLOTS; index++) showHour(index, view.hourly[index]);
   showRadar(view.radar);
-  for (let index = 0; index < 3; index++) showDay(index, view.days[index]);
+  for (let index = 0; index < DAY_ROWS; index++) showDay(index, view.days[index]);
 }
 
 /**

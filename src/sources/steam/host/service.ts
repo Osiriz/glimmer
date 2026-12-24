@@ -48,6 +48,8 @@ const RATE_LIMIT_MIN_DELAY_MS = 300_000;
 /** Consecutive failures before an existing card is replaced by a message. */
 const STALE_AFTER_FAILURES = 3;
 const RESUME_DELAY_MS = 5000;
+/** Images kept: the friends' avatars, the own one and the cover, with room for friends that change. */
+const IMAGE_CACHE_ENTRIES = 64;
 /** Re-check interval while no API key is stored (local read, no network). */
 const NO_KEY_RETRY_MS = 30_000;
 
@@ -105,7 +107,7 @@ export class SteamService {
    */
   constructor(deps: SteamServiceDeps) {
     this.deps = deps;
-    this.images = new ImageCache(deps.fetchFn, isAllowedImageUrl);
+    this.images = new ImageCache(deps.fetchFn, isAllowedImageUrl, IMAGE_CACHE_ENTRIES);
     this.now = deps.now ?? Date.now;
     this.outage = new OutageLog(deps.log, "Steam", this.now);
   }

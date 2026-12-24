@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_DISK_TEMPS,
+  MAX_MORE_POOLS,
   buildStatusCard,
   StatusCardSchema,
   UNRAID_KEY_PATTERN,
@@ -300,6 +302,15 @@ describe("UnraidResponseSchema: cache devices and CPU sensors", () => {
 });
 
 const cacheOf = (caches: unknown) => build(withData({ array: { ...REAL.array, caches } })).cache;
+const poolsOf = (count: number) =>
+  build(
+    withData({
+      array: {
+        ...REAL.array,
+        caches: Array.from({ length: count }, (_, i) => ({ name: `pool${i}`, fsSize: 100, fsUsed: 10 })),
+      },
+    }),
+  );
 const sensor = (type: unknown, value: unknown, unit: unknown = "CELSIUS") => ({
   type,
   current: { value, unit },
@@ -320,17 +331,35 @@ describe("buildStatusCard", () => {
       parityProgress: null,
       cpu: { percent: 12, threads: 16, tempC: 46 },
       ram: { percent: 50, usedBytes: 17_179_869_184, totalBytes: 34_359_738_368 },
-      array: { percent: 75, usedBytes: 3_072_000, totalBytes: 4_096_000, disks: 3, avgTempC: 33 },
+      array: {
+        percent: 75,
+        usedBytes: 3_072_000,
+        totalBytes: 4_096_000,
+        disks: 3,
+        avgTempC: 33,
+        temps: [30, null, 35],
+      },
       cache: {
         label: "cache",
         percent: 16,
         usedBytes: 164_154_126 * 1024,
         totalBytes: 999_715_459 * 1024,
       },
+      morePools: [],
       docker: { running: 2, total: 3 },
       vms: { running: 1, total: 2 },
       bootTimeMs: Date.parse("2026-12-01T08:00:00.000Z"),
     });
+  });
+
+  it("puts the first pool in cache and the others, up to a limit, in morePools", () => {
+    const card = poolsOf(MAX_MORE_POOLS + 3);
+    expect(card.cache?.label).toBe("pool0");
+    expect(card.morePools.map((pool) => pool.label)).toEqual(
+      Array.from({ length: MAX_MORE_POOLS }, (_, i) => `pool${i + 1}`),
+    );
+    expect(StatusCardSchema.safeParse(card).success).toBe(true);
+    expect(poolsOf(0)).toMatchObject({ cache: null, morePools: [] });
   });
 
   it("passes the stale flag through", () => {
@@ -488,6 +517,13 @@ describe("buildStatusCard", () => {
       expect(temps([{ temp: null }, { temp: null }])).toMatchObject({ disks: 2, avgTempC: null });
       expect(temps([])).toMatchObject({ disks: 0, avgTempC: null });
       expect(temps(null)).toMatchObject({ disks: 0, avgTempC: null });
+    });
+
+    it("lists every disk's temperature in order, up to the limit of the card", () => {
+      expect(temps([{ temp: 30.4 }, { temp: null }, { temp: "40" }])?.temps).toEqual([30, null, 40]);
+      const many = Array.from({ length: MAX_DISK_TEMPS + 3 }, () => ({ temp: 30 }));
+      expect(temps(many)).toMatchObject({ disks: MAX_DISK_TEMPS + 3 });
+      expect(temps(many)?.temps).toHaveLength(MAX_DISK_TEMPS);
     });
 
     it("rounds the average", () => {

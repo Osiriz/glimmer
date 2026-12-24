@@ -18,8 +18,8 @@ describe("the RSS template page", () => {
     for (const name of wanted) expect(template, name).toMatch(new RegExp(`class="${name}"`));
   });
 
-  it("lays the page out in as many rows as an entry page holds", () => {
-    // card.css defaults to 3 rows and card.ts sets --rows from RSS_PAGE_SIZE.
+  it("lays the page out in at least as many rows as the smallest page holds", () => {
+    // card.css defaults to 3 rows and card.ts sets --rows from the measured page layout.
     expect(styles).toContain(`var(--rows, ${RSS_PAGE_SIZE})`);
     expect(script).toContain('"--rows"');
   });

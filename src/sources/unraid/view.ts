@@ -68,6 +68,10 @@ export interface StorageView {
   readonly array: PoolView;
   /** Null when the server has no cache pool: the block is hidden. */
   readonly cache: PoolView | null;
+  /** The further cache pools. */
+  readonly morePools: readonly PoolView[];
+  /** The temperature of every data disk ("—" when spun down). */
+  readonly diskTemps: readonly string[];
   readonly avgTempText: string;
   /** Whether the array is started. */
   readonly arrayStateText: string;
@@ -156,6 +160,20 @@ function pool(capacity: CapacityCard): Pick<PoolView, "sizeText" | "percent" | "
 }
 
 /**
+ * The block of a cache pool.
+ * @param cache the pool
+ * @returns the label, size text and bar values
+ */
+function cachePool(cache: NonNullable<StatusCard["cache"]>): PoolView {
+  const label = cache.label.trim();
+  return {
+    // "cache" is Unraid's default pool name: do not repeat it.
+    labelText: label === "" || label.toLowerCase() === "cache" ? "Cache" : `Cache · ${label}`,
+    ...pool(cache),
+  };
+}
+
+/**
  * One tile of a running/total pair.
  * @param card the pair, null when the section is missing
  * @returns the tile texts
@@ -185,7 +203,6 @@ function arrayState(health: UnraidHealth, known: boolean): string {
 export function buildStatusView(card: StatusCard, now: number): StatusView {
   const { cpu, ram, array, cache } = card;
   const hostname = card.hostname.trim();
-  const cacheLabel = (cache?.label ?? "").trim();
   return {
     stale: card.stale,
     hostname: hostname === "" ? FALLBACK_HOSTNAME : hostname,
@@ -209,15 +226,9 @@ export function buildStatusView(card: StatusCard, now: number): StatusView {
         labelText: array === null ? "Array" : `Array · ${formatQuantity(array.disks, "Disk", "Disks")}`,
         ...(array === null ? { sizeText: PLACEHOLDER, ...bar(0) } : pool(array)),
       },
-      cache:
-        cache === null
-          ? null
-          : {
-              // "cache" is Unraid's default pool name: do not repeat it.
-              labelText:
-                cacheLabel === "" || cacheLabel.toLowerCase() === "cache" ? "Cache" : `Cache · ${cacheLabel}`,
-              ...pool(cache),
-            },
+      cache: cache === null ? null : cachePool(cache),
+      morePools: card.morePools.map(cachePool),
+      diskTemps: (array?.temps ?? []).map((temp) => formatTemp(temp)),
       avgTempText: formatTemp(array?.avgTempC ?? null),
       arrayStateText: arrayState(card.health, array !== null),
     },

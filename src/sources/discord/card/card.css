@@ -1,13 +1,14 @@
 /* Discord card, designed for the 320x480 smart screen (portrait) with a landscape variant
    (480x320: two columns, the online list left, voice and the newest message right). The
-   colours follow Discord's dark theme. Static page: no animations and no transitions (every
+   colours follow Discord's dark theme. The online list and the voice channels get a second column
+   where their room is wide enough. Static page: no animations and no transitions (every
    changed pixel costs serial bandwidth). Fonts fall back to system fonts because the template
    view has no network access.
 
    Bigger panels: fitToDisplay() (runtime.ts, D56) zooms the page so that every px below stays a px of the
    3.5" layout. On the portrait 5" and 7" the page is --extra px higher than 480; the shares of it added to
-   the paddings and gaps below (about 0.67 of it for a typical card) keep the people list from taking all
-   of it. --extra is 0 on the 3.5" and in landscape, so the values there are the plain ones. --hair is the
+   the paddings and gaps below (about 0.67 of it, of at most 80 px, for a typical card) keep the people list from
+   taking all of it. --extra is 0 on the 3.5" and in landscape, so the values there are the plain ones. --hair is the
    width of a 1 px line (a whole number of device pixels). */
 :root {
   --primary: #5865f2;
@@ -59,6 +60,8 @@ body {
 }
 
 .card {
+  /* A very long display gets more rows, not wider gaps. */
+  --pad-extra: min(var(--extra, 0px), 80px);
   width: 100%;
   height: 100%;
 }
@@ -116,6 +119,7 @@ body {
 /* ---------- Live card ---------- */
 
 .server {
+  container-type: size;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -127,7 +131,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(8px + var(--extra, 0px) * 0.04) 12px;
+  padding: calc(8px + var(--pad-extra) * 0.04) 12px;
   background: var(--surface-low);
   border-bottom: var(--hair, 1px) solid var(--outline);
 }
@@ -215,14 +219,14 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(8px + var(--extra, 0px) * 0.04);
-  padding: calc(8px + var(--extra, 0px) * 0.03) 8px;
+  gap: calc(8px + var(--pad-extra) * 0.04);
+  padding: calc(8px + var(--pad-extra) * 0.03) 8px;
 }
 
 .col {
   display: flex;
   flex-direction: column;
-  gap: calc(6px + var(--extra, 0px) * 0.015);
+  gap: calc(6px + var(--pad-extra) * 0.015);
   min-height: 0;
   /* card.ts hides the voice channels and rows that do not fit. */
   overflow: hidden;
@@ -250,18 +254,21 @@ body {
 
 /* Voice channels */
 
+/* One column, two where the width allows (a single channel takes all of it). */
 .voice {
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: calc(6px + var(--extra, 0px) * 0.02);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  align-content: start;
+  gap: calc(6px + var(--pad-extra) * 0.02);
 }
 
 .vc {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(6px + var(--extra, 0px) * 0.02);
-  padding: calc(6px + var(--extra, 0px) * 0.025) 8px;
+  gap: calc(6px + var(--pad-extra) * 0.02);
+  padding: calc(6px + var(--pad-extra) * 0.025) 8px;
   border-radius: 8px;
   border: var(--hair, 1px) solid var(--outline);
   background: var(--surface-high);
@@ -357,8 +364,8 @@ body {
 .channel {
   display: flex;
   flex-direction: column;
-  gap: calc(4px + var(--extra, 0px) * 0.02);
-  padding: calc(6px + var(--extra, 0px) * 0.03) 8px;
+  gap: calc(4px + var(--pad-extra) * 0.02);
+  padding: calc(6px + var(--pad-extra) * 0.03) 8px;
   border-radius: 8px;
   border: var(--hair, 1px) solid var(--outline);
   background: var(--surface-low);
@@ -428,17 +435,19 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: calc(4px + var(--extra, 0px) * 0.015);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: calc(4px + var(--pad-extra) * 0.015);
 }
 
 .person {
-  flex: none;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: calc(4px + var(--extra, 0px) * 0.02) 8px;
+  padding: calc(4px + var(--pad-extra) * 0.02) 8px;
   border-radius: 8px;
   background: var(--surface-low);
 }
@@ -516,6 +525,51 @@ body {
   font-size: 11px;
   font-weight: 600;
   color: var(--on-surface-low);
+}
+
+/* ---------- Long displays: a longer message, bigger voice avatars and, when all rows still fit, bigger rows ---------- */
+
+@container (min-height: 600px) {
+  .channel-line {
+    -webkit-line-clamp: 3;
+    font-size: 13px;
+    line-height: 17px;
+  }
+
+  .vm,
+  .vm-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* card.ts sets data-large while every row fits at this size. */
+  .people[data-large="true"] .person {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .people[data-large="true"] .avatar-wrap,
+  .people[data-large="true"] .person-avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .people[data-large="true"] .person-name {
+    font-size: 16px;
+    line-height: 21px;
+  }
+
+  .people[data-large="true"] .person-sub,
+  .people[data-large="true"] .person-elapsed {
+    font-size: 13px;
+    line-height: 17px;
+  }
+}
+
+@container (min-height: 800px) {
+  .channel-line {
+    -webkit-line-clamp: 6;
+  }
 }
 
 /* ---------- Landscape (480x320): two columns like the mockup ---------- */

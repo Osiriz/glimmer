@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_LONG_SIDE, BASE_SHORT_SIDE, displayScale } from "./displayScale";
+import { BASE_LONG_SIDE, BASE_SHORT_SIDE, displayScale, ROOMY_SHORT_SIDE } from "./displayScale";
 
 describe("displayScale", () => {
   it("leaves the 3.5 inch panel as drawn, in both orientations", () => {
@@ -11,9 +11,6 @@ describe("displayScale", () => {
     const five = displayScale(480, 800);
     expect(five.zoom).toBeCloseTo(1.5, 10);
     expect(five.extraHeight).toBeCloseTo(800 / 1.5 - BASE_LONG_SIDE, 10);
-    const seven = displayScale(600, 1024);
-    expect(seven.zoom).toBeCloseTo(1.875, 10);
-    expect(seven.extraHeight).toBeCloseTo(1024 / 1.875 - BASE_LONG_SIDE, 10);
   });
 
   it("scales the same way in landscape, without extra height (the grid takes the extra width)", () => {
@@ -21,11 +18,6 @@ describe("displayScale", () => {
       zoom: 1.5,
       extraHeight: 0,
       hairline: expect.closeTo(2.01 / 1.5, 10),
-    });
-    expect(displayScale(1024, 600)).toEqual({
-      zoom: 1.875,
-      extraHeight: 0,
-      hairline: expect.closeTo(2.01 / 1.875, 10),
     });
   });
 
@@ -37,9 +29,28 @@ describe("displayScale", () => {
   it.each([
     [480, 1920],
     [1920, 480],
-    [720, 2560],
+    [440, 1920],
   ])("gives a bar of %i×%i the zoom of its short side", (width, height) => {
     expect(displayScale(width, height).zoom).toBe(Math.min(width, height) / BASE_SHORT_SIDE);
+  });
+
+  it.each([
+    [600, 1024],
+    [1024, 600],
+    [800, 1280],
+    [1280, 800],
+    [720, 2560],
+    [1080, 2320],
+    [666, 2560],
+  ])("gives a large display of %i×%i a layout with more room", (width, height) => {
+    const { zoom } = displayScale(width, height);
+    expect(Math.min(width, height) / zoom).toBeCloseTo(ROOMY_SHORT_SIDE, 10);
+    expect(Math.max(width, height) / zoom).toBeGreaterThanOrEqual(BASE_LONG_SIDE);
+  });
+
+  it("never gives a large square display less height than the layout needs", () => {
+    expect(1240 / displayScale(1080, 1240).zoom).toBeCloseTo(BASE_LONG_SIDE, 10);
+    expect(displayScale(720, 720).zoom).toBe(1.5);
   });
 
   it("never shrinks and never reports a negative extra height", () => {

@@ -17,7 +17,6 @@ import * as z from "zod";
 import type { MessageKey } from "../../shared/i18n/messages";
 import { CardStyleSchema } from "../../shared/appearance/cardStyle";
 import type { CardStyle } from "../../shared/appearance/cardStyle";
-import { lhmSoloCard } from "./view";
 import { LHM_HISTORY_POINTS } from "./intervals";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 
@@ -433,7 +432,7 @@ export const LhmStatusCardSchema = z.object({
   ram: LhmRamSchema.nullable(),
   drives: z.array(LhmDriveSchema).max(MAX_DRIVES),
   network: LhmNetworkSchema.nullable(),
-  /** The history of each card that draws a graph (lhmGraphCard), else null. */
+  /** The history of each card that can draw a graph (lhmGraphCard), else null. */
   history: LhmHistoriesSchema,
 });
 export type LhmStatusCard = z.infer<typeof LhmStatusCardSchema>;
@@ -587,10 +586,9 @@ export function shortGpuName(name: string): string {
  * The GPU card from the GPU with the most video memory (the dedicated card beats the iGPU).
  * The other GPUs follow with their name, load and temperature.
  * @param gpus the GPU nodes
- * @param solo whether the GPU card is alone on the screen (only then the extras are read)
  * @returns the GPU values, or null without a GPU
  */
-function buildGpu(gpus: readonly LhmHardware[], solo: boolean): LhmGpu | null {
+function buildGpu(gpus: readonly LhmHardware[]): LhmGpu | null {
   let main: LhmHardware | null = null;
   for (const gpu of gpus) if (main === null || gpuMemoryTotal(gpu) > gpuMemoryTotal(main)) main = gpu;
   if (main === null) return null;
@@ -607,7 +605,7 @@ function buildGpu(gpus: readonly LhmHardware[], solo: boolean): LhmGpu | null {
   const total = gpuMemoryTotal(main);
   const core = pick(main, "Temperature", ["GPU Core"]);
   // LHM reports -1 while no fullscreen app runs.
-  const fps = solo ? pick(main, "Factor", ["Fullscreen FPS"]) : null;
+  const fps = pick(main, "Factor", ["Fullscreen FPS"]);
   return {
     name: shortGpuName(main.name),
     percent: percent(pick(main, "Load", ["GPU Core", "D3D 3D"])),
@@ -618,8 +616,8 @@ function buildGpu(gpus: readonly LhmHardware[], solo: boolean): LhmGpu | null {
     clockMhz: amount(pick(main, "Clock", ["GPU Core"]), 10),
     memClockMhz: amount(pick(main, "Clock", ["GPU Memory"]), 10),
     // Without a core temperature the hot spot is the one in the header already.
-    hotSpotC: solo && core !== null ? celsius(pick(main, "Temperature", ["GPU Hot Spot"])) : null,
-    memTempC: solo ? celsius(pick(main, "Temperature", ["GPU Memory"])) : null,
+    hotSpotC: core !== null ? celsius(pick(main, "Temperature", ["GPU Hot Spot"])) : null,
+    memTempC: celsius(pick(main, "Temperature", ["GPU Memory"])),
     fps: fps !== null && fps >= 0 ? Math.min(10_000, Math.round(fps)) : null,
     others,
   };
@@ -721,9 +719,9 @@ function buildDrive(hw: LhmHardware): LhmDrive {
 
 /**
  * Build the live card from the sensor tree. Cards that are not on the screen stay empty, so a
- * value that nobody sees cannot change the card (an unchanged card is not republished); for the
- * same reason the GPU extras are read only when the GPU card is alone. The history is added by
- * the service, which keeps it.
+ * value that nobody sees cannot change the card (an unchanged card is not republished). What of a
+ * card on the screen is visible depends on the display, which only the page knows. The history is
+ * added by the service, which keeps it.
  * @param tree the flattened data.json tree
  * @param stale whether the numbers come from an older, last good answer
  * @param layout the cards on the screen
@@ -737,12 +735,7 @@ export function buildLhmStatus(tree: LhmTree, stale: boolean, layout: readonly L
     kind: "status",
     stale,
     cpu: cpu ? buildCpu(cpu) : null,
-    gpu: layout.includes("gpu")
-      ? buildGpu(
-          tree.hardware.filter((hw) => GPU_ID.test(hw.id)),
-          lhmSoloCard(layout) === "gpu",
-        )
-      : null,
+    gpu: layout.includes("gpu") ? buildGpu(tree.hardware.filter((hw) => GPU_ID.test(hw.id))) : null,
     ram: layout.includes("ram")
       ? buildRam(
           ram,

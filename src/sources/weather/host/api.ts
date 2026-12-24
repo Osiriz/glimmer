@@ -69,9 +69,9 @@ function forecastParams(location: WeatherLocation): URLSearchParams {
     hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
     daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset",
     timezone: location.timeZone,
-    forecast_days: "4",
+    forecast_days: "7",
     forecast_minutely_15: "12",
-    forecast_hours: "18",
+    forecast_hours: "24",
   });
 }
 

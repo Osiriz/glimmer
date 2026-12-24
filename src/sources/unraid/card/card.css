@@ -1,7 +1,8 @@
 /* Unraid status card, designed for the 320x480 smart screen (portrait). On a bigger panel the page is enlarged
    by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the extra
-   height of the page: it is spread over the header, the gaps, the CPU/RAM panels and the tiles (about 0.6 of it),
-   the storage panel (flexible) takes the rest. --hair is the width of a 1 px line.
+   height of the page: a part of it is spread over the header, the gaps, the CPU/RAM panels and the tiles, up to 70 px
+   of it (--air); the storage panel (flexible) takes the rest. Longer and larger displays have bigger figures and
+   bars and show the further pools and the disk temperatures (see the end). --hair is the width of a 1 px line.
    Static page: no animations and no transitions (every changed pixel costs
    serial bandwidth). Fonts fall back to system fonts because the template
    view has no network access. */
@@ -61,6 +62,9 @@ body {
 }
 
 .card {
+  --air: min(var(--extra, 0px), 70px);
+  /* The sizes for large displays (see the end) depend on the height of the page. */
+  container: page / size;
   width: 100%;
   height: 100%;
   padding: 12px;
@@ -129,7 +133,7 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(8px + var(--extra, 0px) * 0.04);
+  gap: calc(8px + var(--air, 0px) * 0.04);
 }
 
 .top {
@@ -137,7 +141,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(4px + var(--extra, 0px) * 0.03) 4px;
+  padding: calc(4px + var(--air, 0px) * 0.03) 4px;
 }
 .brand {
   display: flex;
@@ -266,8 +270,8 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: calc(8px + var(--extra, 0px) * 0.04);
-  padding-block: calc(12px + var(--extra, 0px) * 0.08);
+  gap: calc(8px + var(--air, 0px) * 0.04);
+  padding-block: calc(12px + var(--air, 0px) * 0.08);
 }
 .meter[data-meter="cpu"] .icon {
   color: var(--unraid-orange);
@@ -366,8 +370,8 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: calc(4px + var(--extra, 0px) * 0.03);
-  padding: calc(8px + var(--extra, 0px) * 0.06) 8px;
+  gap: calc(4px + var(--air, 0px) * 0.03);
+  padding: calc(8px + var(--air, 0px) * 0.06) 8px;
 }
 .tile[data-tile="docker"] .icon {
   color: var(--cache-cyan);
@@ -436,5 +440,204 @@ body {
   .tile {
     gap: 0;
     padding: 6px 10px;
+  }
+}
+
+/* ---- large displays ---- */
+/* The further pools and the disk temperatures: only in a high storage panel (never on the 3.5"). */
+.storage {
+  container: storage / size;
+}
+.more {
+  display: none;
+}
+@container storage (min-height: 230px) {
+  .storage > .more:not([hidden]) {
+    /* card.ts hides what ends below this box. */
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    grid-auto-rows: minmax(min-content, 76px);
+    align-content: start;
+    gap: 8px;
+  }
+  .more > .pool {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+/* A long pool name goes on its own line rather than being cut where the card is narrow. */
+.more .pool-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.disk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 3px 4px;
+  border-radius: 6px;
+  background: var(--icon-box);
+  border: var(--hair, 1px) solid var(--outline);
+}
+.disk-label {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--on-surface-variant);
+}
+.disk-temp {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* A large display in portrait (640 layout px and more): bigger figures and bars. */
+@container page (min-height: 600px) {
+  @media (orientation: portrait) {
+    .hostname {
+      font-size: 18px;
+      line-height: 22px;
+    }
+    .title {
+      font-size: 15px;
+      line-height: 20px;
+    }
+    .mono {
+      font-size: 13px;
+      line-height: 16px;
+    }
+    .small {
+      font-size: 14px;
+      line-height: 18px;
+    }
+    .pct {
+      font-size: 38px;
+      line-height: 44px;
+    }
+    .meter .bar {
+      height: 14px;
+    }
+    .pool .bar {
+      height: 14px;
+    }
+    .value {
+      font-size: 22px;
+      line-height: 28px;
+    }
+    .disk-temp {
+      font-size: 18px;
+      line-height: 24px;
+    }
+    .storage > .more:not([hidden]) {
+      grid-auto-rows: minmax(min-content, 110px);
+    }
+  }
+}
+/* A very long display (1000 layout px and more): CPU, RAM and the tiles get the whole width. */
+@container page (min-height: 1000px) {
+  @media (orientation: portrait) {
+    .duo {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pct {
+      font-size: 56px;
+      line-height: 64px;
+    }
+    .meter .bar {
+      height: 22px;
+    }
+    .pool .bar {
+      height: 20px;
+    }
+    .small {
+      font-size: 15px;
+      line-height: 20px;
+    }
+    .trio {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* A tile is a row: its name on the left, the figure and what it means on the right. */
+    .tile {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "title value"
+        "title sub";
+      align-items: center;
+      column-gap: 12px;
+      padding: 16px 14px;
+    }
+    .tile .title {
+      grid-area: title;
+      font-size: 17px;
+    }
+    .tile .value {
+      grid-area: value;
+      justify-self: end;
+      font-size: 34px;
+      line-height: 40px;
+    }
+    .tile .small {
+      grid-area: sub;
+      justify-self: end;
+    }
+    /* Few disks get big boxes; many make their rows as low as needed. */
+    .storage > .more:not([hidden]) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: minmax(min-content, 120px);
+    }
+    .disk-label {
+      font-size: 14px;
+      line-height: 18px;
+    }
+    .disk-temp {
+      font-size: 30px;
+      line-height: 38px;
+    }
+  }
+}
+/* A large display in landscape (400 layout px high, 384 inside the padding): bigger figures and bars. */
+@container page (min-height: 370px) {
+  @media (orientation: landscape) {
+    .pct {
+      font-size: 34px;
+      line-height: 40px;
+    }
+    .meter .bar,
+    .pool .bar {
+      height: 14px;
+    }
+    .value {
+      font-size: 20px;
+      line-height: 26px;
+    }
+  }
+}
+/* A very wide display has a wide storage panel: the further pools and disks fit in a lower one too. */
+@container storage (min-width: 500px) and (min-height: 150px) {
+  .storage > .more:not([hidden]) {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+    grid-auto-rows: minmax(min-content, 76px);
+    align-content: start;
+    gap: 6px;
+  }
+  .more > .pool {
+    grid-column: span 4;
+    justify-content: center;
+  }
+  .disk {
+    flex-direction: row;
+    gap: 6px;
+    padding: 2px 4px;
   }
 }

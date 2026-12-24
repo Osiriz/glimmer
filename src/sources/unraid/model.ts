@@ -49,6 +49,14 @@ export type RunningCard = z.infer<typeof RunningSchema>;
 export const UnraidHealthSchema = z.enum(["ok", "checking", "attention", "stopped"]);
 export type UnraidHealth = z.infer<typeof UnraidHealthSchema>;
 
+/** A cache pool of the card. */
+const PoolSchema = CapacitySchema.extend({ label: z.string().max(32) });
+
+/** The most disk temperatures on the card (the template shows as many as fit). */
+export const MAX_DISK_TEMPS = 32;
+/** The most cache pools on the card besides the first one. */
+export const MAX_MORE_POOLS = 4;
+
 /**
  * The status card the template renders. Every section is nullable: the API
  * answers partially (e.g. no VM service, no cache pool, sensors not readable) and
@@ -84,9 +92,13 @@ export const StatusCardSchema = z.object({
     disks: Count,
     /** Average temperature of the spinning disks in °C, null when unknown. */
     avgTempC: z.number().int().nullable(),
+    /** The temperature of every data disk in the order of the API, null when spun down or unreadable. */
+    temps: z.array(z.number().int().nullable()).max(MAX_DISK_TEMPS),
   }).nullable(),
   /** The first cache pool, null when the server has none. */
-  cache: CapacitySchema.extend({ label: z.string().max(32) }).nullable(),
+  cache: PoolSchema.nullable(),
+  /** The further cache pools, shown where the display has the room. */
+  morePools: z.array(PoolSchema).max(MAX_MORE_POOLS),
   docker: RunningSchema.nullable(),
   vms: RunningSchema.nullable(),
   /** When the server booted (epoch ms), null when unknown. */
@@ -403,21 +415,25 @@ function toArrayCard(array: UnraidResponse["array"]): StatusCard["array"] {
     ...base,
     disks: diskTemps.length,
     avgTempC: temps.length === 0 ? null : clampInt(average, -273, 1000),
+    temps: diskTemps
+      .slice(0, MAX_DISK_TEMPS)
+      .map((temp) => (temp === null ? null : clampInt(temp, -273, 1000))),
   };
 }
 
 /**
- * The cache section of the card: the first cache device with a usable size. Other pools and
- * the further devices of a pool are not shown (the card has room for one bar).
+ * The cache pools of the card: every cache device with a usable size. The further devices of a pool
+ * report none, so each pool appears once.
  * @param array the array part of the response (null when it is unavailable)
- * @returns the section, or null when the server has no (usable) cache pool
+ * @returns the pools in the order of the API, none when the server has no (usable) cache pool
  */
-function toCacheCard(array: UnraidResponse["array"]): StatusCard["cache"] {
-  for (const disk of array?.caches ?? []) {
+function toPools(array: UnraidResponse["array"]): NonNullable<StatusCard["cache"]>[] {
+  return (array?.caches ?? []).flatMap((disk) => {
     const capacity = disk === null ? null : toCapacity(disk.used, disk.size, 1024);
-    if (disk !== null && capacity !== null) return { ...capacity, label: cardText(disk.name, 32) ?? "Cache" };
-  }
-  return null;
+    return disk === null || capacity === null
+      ? []
+      : [{ ...capacity, label: cardText(disk.name, 32) ?? "Cache" }];
+  });
 }
 
 /** Plausible CPU temperature range in °C; readings outside it are sensor garbage. */
@@ -454,6 +470,7 @@ export function buildStatusCard(data: UnraidResponse, stale: boolean, now: numbe
   const memory = data.metrics?.memory ?? null;
   const cpuPercent = data.metrics?.cpuPercent ?? null;
   const threads = data.info?.threads ?? null;
+  const [cache = null, ...morePools] = toPools(data.array);
 
   return {
     kind: "status",
@@ -472,7 +489,8 @@ export function buildStatusCard(data: UnraidResponse, stale: boolean, now: numbe
           },
     ram: memory === null ? null : toCapacity(memory.used, memory.total, 1, memory.percentTotal),
     array: toArrayCard(data.array),
-    cache: toCacheCard(data.array),
+    cache,
+    morePools: morePools.slice(0, MAX_MORE_POOLS),
     docker: toRunning(data.docker),
     vms: toRunning(data.vms),
     bootTimeMs: toBootTime(data.info?.uptime ?? null, now),

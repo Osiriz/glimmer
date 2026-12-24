@@ -8,7 +8,7 @@
    values below are the defaults until the first card. On a bigger panel the page is enlarged by zoom
    (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the extra
    height of the page and is shared by the paddings and gaps (about 62 %, the time area keeps the rest),
-   --hair is the width of a 1 px line. */
+   --hair is the width of a 1 px line. Very wide and very long displays have their own rules at the end. */
 :root {
   --primary: hsl(17 100% 59%);
   --primary-2: hsl(33 100% 64%);
@@ -163,6 +163,9 @@ body {
   font-weight: 700;
   letter-spacing: -0.04em;
   color: #fff;
+}
+.hm-stacked {
+  display: none;
 }
 .sec {
   font-size: clamp(18px, 11cqw, 52px);
@@ -348,5 +351,108 @@ body {
   }
   .strip-item {
     justify-content: space-between;
+  }
+}
+
+/* ---------- Large and long displays ---------- */
+
+/* A wide page with room to spare (the minimal clock from 1280x800 on): the digits may grow beyond 130px. */
+@media (orientation: landscape) {
+  @container (min-width: 560px) {
+    .hm {
+      font-size: min(27cqw, 190px);
+    }
+    .sec {
+      font-size: min(11cqw, 76px);
+    }
+  }
+}
+
+/* Very wide (1920x480, 2560x720): the digits are limited by the height, the facts get a wider column. */
+@media (min-aspect-ratio: 2/1) {
+  .card {
+    grid-template-columns: minmax(0, 1fr) 240px;
+    column-gap: 24px;
+  }
+  .hero {
+    container-type: size;
+  }
+  .hm {
+    font-size: min(24cqw, 56cqh);
+  }
+  .sec {
+    font-size: min(10cqw, 22cqh);
+  }
+  .seconds {
+    max-width: min(100cqw, 130cqh);
+  }
+  .facts {
+    align-self: stretch;
+    justify-content: center;
+    gap: 10px;
+  }
+  .tiles {
+    row-gap: 10px;
+  }
+  .tile,
+  .strip {
+    padding: 10px 14px;
+  }
+  .tile-label,
+  .strip-label {
+    font-size: 15px;
+  }
+  .tile-value {
+    font-size: 22px;
+    line-height: 26px;
+  }
+  .strip {
+    font-size: 20px;
+    line-height: 28px;
+  }
+}
+
+/* Very long (1080x2320, 720x2560, 480x1920): hours above minutes, as large as width and height allow. */
+@media (max-aspect-ratio: 1/2) {
+  .card {
+    /* The paddings stop growing: the room goes to the digits. */
+    --extra: 120px;
+  }
+  .hero {
+    container-type: size;
+    gap: 32px;
+  }
+  .time-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .hm {
+    display: none;
+  }
+  .hm-stacked {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: min(80cqw, 30cqh);
+    line-height: 0.92;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+  .sec {
+    font-size: min(24cqw, 9cqh);
+  }
+  .caption {
+    margin-top: 16px;
+    font-size: 18px;
+  }
+  .seconds {
+    max-width: 100%;
+  }
+  .date {
+    font-size: 19px;
+  }
+  .week {
+    font-size: 16px;
   }
 }

@@ -4,7 +4,8 @@
    pixel costs serial bandwidth). Fonts fall back to system fonts because the template view has no
    network access. On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px
    of the 3.5" layout; in portrait --extra is the extra height of the page and is handed to the cards (the
-   list of models keeps what is left), --hair is the width of a 1 px line. */
+   list of models keeps what is left), --hair is the width of a 1 px line. Layouts with more room (the
+   container queries at the end, in layout px) show more models and a larger chart. */
 :root {
   --bg: #09090b;
   --surface: #111115;
@@ -64,6 +65,7 @@ body {
 }
 
 .card {
+  container: card / size;
   width: 100%;
   height: 100%;
   padding: 12px;
@@ -111,11 +113,13 @@ body {
 
 /* ---------- Usage card ---------- */
 .usage {
+  /* The share of the extra height that goes into padding ends here; beyond it there is more content. */
+  --x: min(var(--extra, 0px), 160px);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(8px + var(--extra, 0px) * 0.05);
+  gap: calc(8px + var(--x) * 0.05);
 }
 
 .top {
@@ -124,7 +128,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(8px + var(--extra, 0px) * 0.03) 12px;
+  padding: calc(8px + var(--x) * 0.03) 12px;
   background: var(--surface);
   border: var(--hair, 1px) solid var(--border);
   border-radius: 12px;
@@ -193,7 +197,7 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(8px + var(--extra, 0px) * 0.05);
+  gap: calc(8px + var(--x) * 0.05);
 }
 /* In portrait the left column dissolves: key figures, chart and models are stacked. */
 .left {
@@ -213,7 +217,7 @@ body {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: calc(12px + var(--extra, 0px) * 0.06) 12px;
+  padding: calc(12px + var(--x) * 0.06) 12px;
   background: var(--surface);
   border: var(--hair, 1px) solid var(--border);
   border-radius: 12px;
@@ -319,7 +323,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: calc(10px + var(--extra, 0px) * 0.03) 12px;
+  padding: calc(10px + var(--x) * 0.03) 12px;
 }
 .peak {
   font-size: 11px;
@@ -530,5 +534,125 @@ body {
   .models,
   .row-main {
     max-width: none;
+  }
+}
+
+/* ---------- the 3.5" layout shows four models ---------- */
+.row:nth-child(n + 5) {
+  display: none;
+}
+/* The four colours mark the leaders; the models after them are neutral. */
+.row:nth-child(n + 5) .row-dot {
+  background: var(--dim);
+}
+@container card (min-height: 560px) or ((min-width: 500px) and (min-height: 360px)) or (min-width: 800px) {
+  .row:nth-child(n + 5) {
+    display: flex;
+  }
+}
+
+/* ---------- long portrait: the models take their own height, the chart what is left ---------- */
+@container card (orientation: portrait) and (min-height: 760px) {
+  .chart {
+    flex: 1;
+    min-height: 0;
+  }
+  .bars {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+  .models {
+    flex: none;
+  }
+  .rows {
+    flex: none;
+    justify-content: flex-start;
+  }
+  .row {
+    min-height: 28px;
+  }
+}
+@container card (orientation: portrait) and (min-height: 1100px) {
+  .row {
+    min-height: 40px;
+  }
+}
+@container card (orientation: portrait) and (min-height: 1100px) and (min-width: 360px) {
+  .tile-value {
+    font-size: 34px;
+    line-height: 38px;
+  }
+  .row {
+    font-size: 15px;
+  }
+  .row-figures {
+    font-size: 14px;
+  }
+}
+
+/* ---------- large landscape: the models use their whole column ---------- */
+@container card (orientation: landscape) and (min-width: 600px) and (min-height: 360px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  .models,
+  .row-main {
+    max-width: none;
+  }
+}
+
+/* ---------- very wide: figures, chart and models beside each other ---------- */
+@container card (orientation: landscape) and (min-width: 1000px) {
+  .body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .left {
+    flex-direction: row;
+  }
+  .kpis {
+    width: 300px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .chart {
+    min-width: 0;
+  }
+  .tile {
+    justify-content: center;
+    gap: 12px;
+  }
+  .tile-value,
+  .tile-value[data-long="true"] {
+    font-size: 36px;
+    line-height: 40px;
+  }
+  /* The tiles are wide enough for the words beside the token counts. */
+  .word {
+    display: inline;
+  }
+}
+
+/* ---------- a large chart names the amount of every day above its bar ---------- */
+@container card ((orientation: portrait) and (min-height: 760px) and (min-width: 360px)) or
+  ((orientation: landscape) and (min-width: 1000px)) {
+  .bars {
+    padding-top: 18px;
+  }
+  .bar {
+    position: relative;
+  }
+  .bar::after {
+    content: attr(data-cost);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding-bottom: 3px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 13px;
+    color: var(--muted);
+    white-space: nowrap;
   }
 }

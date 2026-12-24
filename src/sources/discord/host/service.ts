@@ -49,7 +49,7 @@ const MEMBER_REQUEST_GAP_MS = 10_000;
 /** A failed read of the newest message is repeated after this time. */
 const MESSAGE_RETRY_MS = 60_000;
 /** Avatars of the listed members, the voice channels and the message author, plus the icon. */
-const IMAGE_CACHE_ENTRIES = 64;
+const IMAGE_CACHE_ENTRIES = 128;
 
 /** What the service needs from its environment. */
 export interface DiscordServiceDeps {

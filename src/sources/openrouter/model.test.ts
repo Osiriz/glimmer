@@ -320,8 +320,22 @@ describe("buildUsageCard", () => {
       { model: "a/extra", cost: 0.1, tokens: 1 },
     ];
     const card = buildUsageCard(data([], models), null, false);
-    expect(card.models).toHaveLength(OPENROUTER_MODEL_COUNT);
-    expect(card.models.map((entry) => entry.model)).toEqual(["a/top", "a/mid", "a/low", "a/extra"]);
+    expect(card.models.map((entry) => entry.model)).toEqual([
+      "a/top",
+      "a/mid",
+      "a/low",
+      "a/extra",
+      "a/free-big",
+      "a/free-small",
+    ]);
+    const many = Array.from({ length: OPENROUTER_MODEL_COUNT + 2 }, (_unused, index) => ({
+      model: `a/${index}`,
+      cost: index,
+      tokens: 1,
+    }));
+    const cut = buildUsageCard(data([], many), null, false).models;
+    expect(cut).toHaveLength(OPENROUTER_MODEL_COUNT);
+    expect(cut.at(-1)?.model).toBe("a/2");
     expect(card.models[0]).toEqual({ model: "a/top", tokens: 9_200_000, cost: 7.4 });
     const free = buildUsageCard(data([], models.slice(1, 3)), null, false);
     expect(free.models.map((entry) => entry.model)).toEqual(["a/free-big", "a/free-small"]);

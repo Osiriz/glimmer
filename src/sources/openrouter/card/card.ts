@@ -26,6 +26,7 @@ function showChart(view: UsageView): void {
     const element = el(`bar-${index}`);
     element.style.height = `${bar.heightPercent}%`;
     element.dataset["kind"] = bar.kind;
+    element.dataset["cost"] = bar.costText;
     const label = el(`bar-label-${index}`);
     label.textContent = bar.label;
     label.toggleAttribute("data-today", bar.isToday);
@@ -74,6 +75,23 @@ function showModels(models: readonly ModelView[]): void {
 }
 
 /**
+ * Hide the models that do not fit into the list (never half a row). Rows the style sheet does not
+ * offer at this size have no height and are not counted.
+ */
+function fitModels(): void {
+  const list = el("models-list");
+  const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  for (const row of rows) row.hidden = false;
+  // Added up from the heights: the list spreads its rows, so their positions say nothing.
+  const limit = list.clientHeight - (Number.parseFloat(getComputedStyle(list).paddingTop) || 0);
+  let used = 0;
+  for (const row of rows) {
+    used += row.offsetHeight;
+    row.hidden = used > limit;
+  }
+}
+
+/**
  * Write the whole usage card.
  * @param view the view model
  */
@@ -107,6 +125,8 @@ function showUsage(view: UsageView): void {
   showModels(view.models);
   el("foot-balance").textContent = view.balanceText;
   el("foot-budget").textContent = view.budgetText;
+  // Last: the foot line takes room from the list.
+  fitModels();
 }
 
 /**
@@ -130,4 +150,9 @@ mountTickingCard<OpenrouterCard, Extract<OpenrouterCard, { kind: "message" }>, U
   showMessage,
   buildView: (card) => buildUsageView(card),
   showView: showUsage,
+});
+
+// A resize re-lays out the page: fit the models again (mountTickingCard reports the repaint).
+window.addEventListener("resize", () => {
+  if (!el("usage").hidden) fitModels();
 });

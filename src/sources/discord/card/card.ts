@@ -5,7 +5,8 @@
  * data and are only ever written with textContent / data-URL image sources — never as HTML. The
  * texts that depend on the time (how long an activity runs, how old the message is) are
  * re-evaluated on a slow timer; the main process captures the page only when they changed.
- * Rows and voice channels that do not fit the screen are hidden after layout.
+ * Rows and voice channels that do not fit the screen are hidden after layout; long and wide displays
+ * show more of them.
  */
 
 import { buildDiscordView } from "../view";
@@ -17,6 +18,9 @@ type MessageCard = Extract<DiscordCard, { kind: "message" }>;
 
 /** How often the time texts are re-evaluated (they change once a minute). */
 const TICK_MS = 20_000;
+
+/** Voice channels that are shown whenever they fit, however little room is left for the online list. */
+const BASE_VOICE_CHANNELS = 3;
 
 /** Images whose source was set during the current render (decoded before the frame is captured). */
 let imagesToDecode: HTMLImageElement[] = [];
@@ -128,11 +132,31 @@ function fitMembers(members: HTMLElement): void {
   }
 }
 
-/** Hide the online rows below the list's bottom, and the voice channels that push the column over. */
-function fitRows(): void {
-  for (const members of el("voice").querySelectorAll<HTMLElement>(".vc-members")) fitMembers(members);
+/**
+ * Hide the voice channels that do not fit their column. In portrait the column sits above the online list,
+ * so more than three channels are only shown while they leave the list most of the room.
+ */
+function fitChannels(): void {
+  const column = el("voice").closest<HTMLElement>(".col");
+  const channels = [...el("voice").children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  for (const channel of channels) channel.hidden = false;
+  const columns = column?.parentElement;
+  if (!column || !columns) return;
+  const stacked = getComputedStyle(columns).flexDirection === "column";
+  for (let i = channels.length - 1; i > 0; i--) {
+    const crowded = stacked && i >= BASE_VOICE_CHANNELS && column.offsetHeight > columns.clientHeight * 0.45;
+    if (!crowded && column.scrollHeight <= column.clientHeight) break;
+    channels[i]!.hidden = true;
+  }
+}
+
+/**
+ * Hide the rows below the bottom of the online list.
+ * @param rows the rows of the list
+ * @returns whether all of them fit
+ */
+function hideOverflow(rows: readonly HTMLElement[]): boolean {
   const people = el("people");
-  const rows = [...people.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
   for (const row of rows) row.hidden = false;
   let overflow = false;
   for (const row of rows) {
@@ -140,13 +164,22 @@ function fitRows(): void {
     overflow ||= row.offsetTop + row.offsetHeight > people.clientHeight;
     row.hidden = overflow;
   }
-  const column = el("voice").closest<HTMLElement>(".col");
-  const channels = [...el("voice").children].filter((row): row is HTMLElement => row instanceof HTMLElement);
-  for (const channel of channels) channel.hidden = false;
-  if (!column) return;
-  for (let i = channels.length - 1; i > 0 && column.scrollHeight > column.clientHeight; i--) {
-    channels[i]!.hidden = true;
-  }
+  return !overflow;
+}
+
+/**
+ * Fit the voice channels and the online list into the screen. The list takes bigger rows on a long
+ * display while all of its rows fit that way.
+ */
+function fitRows(): void {
+  for (const members of el("voice").querySelectorAll<HTMLElement>(".vc-members")) fitMembers(members);
+  fitChannels();
+  const people = el("people");
+  const rows = [...people.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  people.dataset["large"] = "true";
+  if (hideOverflow(rows)) return;
+  people.dataset["large"] = "false";
+  hideOverflow(rows);
 }
 
 /**
@@ -180,6 +213,8 @@ function showServer(view: DiscordView): void {
 
   el("people-title").textContent = view.peopleTitle;
   el("people").replaceChildren(...view.people.map(personRow));
+  // Without rows the empty list would push the note to the bottom of the screen.
+  el("people").hidden = view.people.length === 0;
   el("people-empty").hidden = view.people.length > 0;
   fitRows();
 }

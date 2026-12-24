@@ -146,14 +146,16 @@ describe("LhmHistoryLog", () => {
     expect(history.network).toEqual({ down: [1000], up: [10] });
   });
 
-  it("gives no history to a layout of more than two cards or to cards without a graph", () => {
+  it("gives every card of a larger layout its history, the drives none", () => {
     const log = new LhmHistoryLog();
-    log.record(card(10, 70));
+    log.record(card(10, 70, 40, [1000, 10]));
+    const history = log.attach(card(10, 70), ["cpu", "gpu", "drives", "network"]).history;
+    expect(history.cpu?.load).toEqual([10]);
+    expect(history.gpu?.load).toEqual([70]);
+    expect(history.ram).toBeNull();
+    expect(history.network?.down).toEqual([1000]);
     const none = { cpu: null, gpu: null, ram: null, network: null };
-    expect(log.attach(card(10, 70), ["cpu", "gpu", "ram"]).history).toEqual(none);
-    expect(log.attach(card(10, 70), ["cpu", "gpu", "ram", "drives"]).history).toEqual(none);
     expect(log.attach(card(10, 70), ["drives"]).history).toEqual(none);
-    expect(log.attach(card(10, 70), ["drives", "drives"]).history).toEqual(none);
   });
 
   it("records an unknown point for a card without data", () => {

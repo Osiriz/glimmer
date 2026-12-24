@@ -4,7 +4,8 @@
    pixel costs serial bandwidth). Fonts fall back to system fonts because the template view has no
    network access. On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px
    of the 3.5" layout; in portrait --extra is the extra height of the page and is shared by the gaps, the key
-   figures, the graph and the top bar (the lists take what is left). */
+   figures, the graph and the top bar (the lists take what is left). Layouts with more room (the container
+   queries at the end, in layout px) show more rows and a larger graph. */
 :root {
   --bg: #22252a;
   --topbar: #2b3035;
@@ -59,6 +60,7 @@ body {
 }
 
 .card {
+  container: card / size;
   width: 100%;
   height: 100%;
   padding: 8px;
@@ -96,11 +98,13 @@ body {
 
 /* ---------- Status card ---------- */
 .status {
+  /* The share of the extra height that goes into padding ends here; beyond it there is more content. */
+  --x: min(var(--extra, 0px), 160px);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(6px + var(--extra, 0px) * 0.04);
+  gap: calc(6px + var(--x) * 0.04);
 }
 
 .top {
@@ -109,7 +113,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: calc(5px + var(--extra, 0px) * 0.02) 8px;
+  padding: calc(5px + var(--x) * 0.02) 8px;
   background: var(--topbar);
   border: var(--hair, 1px) solid var(--border);
   border-radius: 4px;
@@ -203,7 +207,7 @@ body {
   flex: none;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(6px + var(--extra, 0px) * 0.02);
+  gap: calc(6px + var(--x) * 0.02);
 }
 .tile {
   display: flex;
@@ -228,7 +232,7 @@ body {
 .tile-main {
   display: flex;
   flex-direction: column;
-  padding: calc(6px + var(--extra, 0px) * 0.04) 8px;
+  padding: calc(6px + var(--x) * 0.04) 8px;
   min-width: 0;
 }
 .tile-label {
@@ -250,7 +254,7 @@ body {
   justify-content: space-between;
   gap: 4px;
   min-height: 16px;
-  padding: calc(2px + var(--extra, 0px) * 0.02) 8px;
+  padding: calc(2px + var(--x) * 0.02) 8px;
   font-size: 9px;
   line-height: 12px;
   color: rgb(255 255 255 / 90%);
@@ -286,8 +290,8 @@ body {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: calc(4px + var(--extra, 0px) * 0.01);
-  padding: calc(6px + var(--extra, 0px) * 0.02) 10px;
+  gap: calc(4px + var(--x) * 0.01);
+  padding: calc(6px + var(--x) * 0.02) 10px;
 }
 .graph-head {
   display: flex;
@@ -329,6 +333,8 @@ body {
   background: var(--red);
 }
 .plot {
+  position: relative;
+  container: plot / size;
   height: calc(30px + var(--extra, 0px) * 0.15);
 }
 .plot svg {
@@ -363,6 +369,15 @@ body {
 }
 .peak-dot {
   fill: var(--amber);
+}
+.peak-mark {
+  display: none;
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  transform: translate(-50%, -50%);
 }
 .axis {
   display: flex;
@@ -418,6 +433,7 @@ body {
   color: var(--muted);
 }
 .rows {
+  position: relative;
   flex: 1;
   min-height: 0;
   list-style: none;
@@ -476,5 +492,115 @@ body {
   }
   .list[data-list="clients"] {
     grid-column: auto;
+  }
+}
+
+/* A tall plot: lines of the same width in every direction and a round peak mark. */
+@container plot (min-height: 60px) {
+  .line,
+  .grid {
+    vector-effect: non-scaling-stroke;
+  }
+  .peak-dot {
+    display: none;
+  }
+  .peak-mark {
+    display: block;
+  }
+}
+
+/* ---- the 3.5" layout shows three entries per list ---- */
+.row:nth-child(n + 4) {
+  display: none;
+}
+@container card (min-height: 560px) or ((min-width: 500px) and (min-height: 360px)) or (min-width: 800px) {
+  .row:nth-child(n + 4) {
+    display: flex;
+  }
+}
+
+/* ---- more height: a larger graph, the lists keep the rest ---- */
+@container card (orientation: portrait) and (min-height: 560px) {
+  /* The extra height goes into rows and the graph, not into padding. */
+  .status {
+    --x: min(var(--extra, 0px), 60px);
+  }
+  .plot {
+    height: calc(30px + var(--extra, 0px) * 0.25);
+  }
+}
+@container card (orientation: landscape) and (min-width: 500px) and (min-height: 360px) {
+  .plot {
+    height: calc(28px + (100cqh - 304px) * 0.5);
+  }
+}
+
+/* ---- very long (bar displays): the lists below each other, the graph takes what is left ---- */
+@container card (orientation: portrait) and (min-height: 1150px) {
+  .graph {
+    flex: 1;
+    min-height: 0;
+  }
+  .plot {
+    flex: 1;
+    height: auto;
+  }
+  .lists {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .list[data-list="clients"] {
+    grid-column: auto;
+  }
+  .rows {
+    flex: none;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .row {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  /* Without a history there is no graph to take the room: the lists do. */
+  .status:has(.plot[hidden]) .graph {
+    flex: none;
+  }
+  .status:has(.plot[hidden]) .lists {
+    flex: 1;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+  .status:has(.plot[hidden]) .rows {
+    flex: 1;
+    justify-content: space-evenly;
+  }
+}
+
+/* ---- very wide (bar displays): the graph beside the lists, over the full height ---- */
+@container card (orientation: landscape) and (min-width: 1000px) {
+  .status {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .top,
+  .tiles {
+    grid-column: 1 / span 2;
+  }
+  .graph {
+    min-height: 0;
+  }
+  .plot {
+    flex: 1;
+    height: auto;
+  }
+  .status:has(.plot[hidden]) .graph {
+    grid-column: 1 / span 2;
+  }
+  .status:has(.plot[hidden]) {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  .status:has(.plot[hidden]) .lists {
+    grid-column: 1 / span 2;
   }
 }

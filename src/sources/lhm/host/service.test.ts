@@ -852,7 +852,7 @@ describe("LhmService: logs", () => {
 });
 
 describe("LhmService: load history", () => {
-  it("adds a point per poll while the CPU card has a graph, and none to a layout of more than two cards", async () => {
+  it("adds a point per poll while the CPU card has a graph, also in a larger layout", async () => {
     const s = setup();
     s.service.start(ORIGIN, DARK, ["cpu"], true);
     await settle();
@@ -870,15 +870,18 @@ describe("LhmService: load history", () => {
     expect(s.cards).toHaveLength(3);
     expect(status(s.last()).history.cpu?.load).toEqual([40, 55, 55]);
 
-    // Two cards still have their graph (the CPU's, here).
-    s.service.setLayout(["cpu", "ram"]);
-    expect(status(s.last()).history.cpu?.load).toEqual([40, 55, 55]);
-    // Three cards: no history on the card, but it goes on in the background of this run.
+    // Every card of the layout carries its history: the page decides where there is room.
     s.service.setLayout(["cpu", "ram", "drives"]);
+    expect(status(s.last()).history.cpu?.load).toEqual([40, 55, 55]);
+    expect(status(s.last()).history.ram).not.toBeNull();
+    expect(status(s.last()).history.gpu).toBeNull();
+    // Without a card that draws one there is no history, but the log goes on in this run.
+    s.service.setLayout(["drives"]);
     expect(status(s.last()).history).toEqual({ cpu: null, gpu: null, ram: null, network: null });
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     s.service.setLayout(["cpu"]);
-    expect(status(s.last()).history.cpu?.load).toEqual([40, 55, 55, 55]);
+    // That poll is an unknown point for the card that was not on the screen.
+    expect(status(s.last()).history.cpu?.load).toEqual([40, 55, 55, null]);
     s.service.stop();
   });
 

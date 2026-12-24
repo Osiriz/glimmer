@@ -16,7 +16,8 @@
  *    after LOST_AFTER_MS without an answer the waiting card returns.
  *  - A rejected login stops the polling: the user has to fix it, start() runs again after saving.
  *  - No memo across stop()/start() (D25): the server is local and has no rate limit. The load history
- *    (graphs of the CPU, GPU, RAM and Network card, for a layout of at most two cards) starts empty with every start, too.
+ *    (graphs of the CPU, GPU, RAM and Network card, drawn where the page finds room) starts empty with every
+ *    start, too.
  *  - The history is optional (off by default): while it is off nothing is recorded and the card carries
  *    no history; turning it off drops what was recorded, turning it on starts an empty history.
  *
