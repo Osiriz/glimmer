@@ -333,3 +333,35 @@ describe("a webpage that cannot be loaded", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("the setup of the webpage", () => {
+  it("gets the webpage while it is on the display", async () => {
+    const { content, map, sources } = setup({ screenMode: "website" });
+    const remote = {};
+    Object.assign(sources.website, { remote });
+    expect(content.websiteRemote).toBeNull();
+    await content.start(map);
+    expect(content.websiteRemote).toBe(remote);
+    await content.show("clock");
+    expect(content.websiteRemote).toBeNull();
+    await content.stop();
+  });
+
+  it("keeps the rotation from going on until it ends, also after a change of the settings", async () => {
+    const { content, map } = setup({
+      screenMode: "website",
+      switcherEnabled: true,
+      switcherIntervalMin: 1,
+      switcherOrder: ["website", "clock"],
+    });
+    await content.start(map);
+    content.holdRotation(true);
+    content.restartSwitcher();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(content.current).toBe("website");
+    content.holdRotation(false);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(content.current).toBe("clock");
+    await content.stop();
+  });
+});

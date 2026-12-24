@@ -171,6 +171,46 @@ describe("setRetention", () => {
   });
 });
 
+describe("the setup of the webpage", () => {
+  it("opens one and gives its id", async () => {
+    const { send, sent } = answer(200, { ok: true, id: "s1" });
+    expect(await createApi(send).openSetup()).toEqual({ ok: true, value: "s1" });
+    expect(sent[0]?.url).toBe("api/website-setup");
+    expect(sent[0]?.init?.body).toBe('{"action":"open"}');
+  });
+
+  it("reads the picture, or that there is none", async () => {
+    const { send, sent } = answer(200, { ok: true, picture: "AQID" });
+    expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: true, value: "AQID" });
+    expect(sent[0]?.init?.body).toBe('{"action":"look","id":"s1"}');
+    const none = answer(200, { ok: true, picture: null });
+    expect(await createApi(none.send).lookAtSetup("s1")).toEqual({ ok: true, value: null });
+  });
+
+  it("does not take anything else for a picture", async () => {
+    const { send } = answer(200, { ok: true, picture: "https://example.com/" });
+    expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("sends the input and the end", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    const api = createApi(send);
+    expect(await api.enterInSetup("s1", { type: "key", key: "Tab" })).toEqual({ ok: true, value: null });
+    expect(await api.closeSetup("s1")).toEqual({ ok: true, value: null });
+    expect(sent.map(({ init }) => init?.body)).toEqual([
+      '{"action":"input","id":"s1","input":{"type":"key","key":"Tab"}}',
+      '{"action":"close","id":"s1"}',
+    ]);
+  });
+
+  it.each(["setupBusy", "setupEnded", "websiteNotShown"])("says why there is none (%s)", async (error) => {
+    const { send } = answer(409, { ok: false, error });
+    expect(await createApi(send).openSetup()).toEqual({ ok: false, problem: { kind: error } });
+    expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: false, problem: { kind: error } });
+    expect(await createApi(OFFLINE).openSetup()).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
 describe("report", () => {
   it("reads the text of the problem report", async () => {
     const send = vi.fn(async () => new Response("the report"));

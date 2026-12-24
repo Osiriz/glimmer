@@ -17,6 +17,8 @@ import type { ServerDeps } from "../serverDeps";
 import { ContentController } from "../sources/contentController";
 import type { ContentRuntime } from "../sources/contentRuntime";
 import type { InProcessIpc } from "../sources/inProcessIpc";
+import { checkWebsiteAddress } from "../sources/websiteAddress";
+import { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
 import { createApiRoutes } from "./apiRoutes";
 import type { EventHub } from "./eventHub";
@@ -31,6 +33,7 @@ export interface ServerApiOptions {
     ServerDeps,
     | "listen"
     | "logger"
+    | "randomBytes"
     | "recentLog"
     | "runForOutput"
     | "statfs"
@@ -76,6 +79,19 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     restartColorCycle: () => content.restartColorCycle(),
     log: deps.logger,
   });
+  const websiteSetup = new WebsiteSetup({
+    remote: () => content.websiteRemote,
+    holdRotation: (held) => content.holdRotation(held),
+    // Saved like a change of the page: naming the source loads the webpage of the settings again.
+    leave: (scroll) =>
+      routes.updateSettings({
+        screenMode: "website",
+        ...(scroll === null
+          ? {}
+          : { websiteScroll: { ...scroll, url: checkWebsiteAddress(settings().websiteUrl) } }),
+      }),
+    newId: () => deps.randomBytes(16).toString("hex"),
+  });
   const routes = createApiRoutes({
     store,
     controller,
@@ -84,6 +100,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     sourcesReady: () => content.running && !stopping(),
     stopping,
     updates: options.updates,
+    websiteSetup,
     publish: (event) => events.publish(event),
     log: deps.logger,
     state: () =>

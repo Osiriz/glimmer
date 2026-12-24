@@ -74,6 +74,12 @@ export function problemText(problem: Problem): Say {
       return { key: "web.error.writeFailed" };
     case "sourcesNotRunning":
       return { key: "web.error.sourcesNotRunning" };
+    case "setupBusy":
+      return { key: "web.setup.busy" };
+    case "websiteNotShown":
+      return { key: "website.setupFailed" };
+    case "setupEnded":
+      return { key: "web.setup.ended" };
     case "module":
       return { key: "web.error.module", params: { reason: problem.message } };
     case "other":

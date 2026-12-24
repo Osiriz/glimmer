@@ -303,6 +303,18 @@ export const en = {
   "web.device.subtitle": "The display this server drives",
   "web.device.target": "Display",
   "web.groupThisServer": "This server",
+  "web.setup.info":
+    "To sign in or close a cookie banner, click **Set up page**: the address is loaded, and a live picture of the webpage opens that takes your clicks and keys. Close it when you're done, and the display shows the page as you left it, at the same scroll position. Pages that need a pop-up window (for example to sign in) aren't supported.",
+  "web.setup.warning":
+    "This page has no login: anyone who can reach it can open this view too and use the webpage you are signed in to. Without https, everything you enter here, passwords included, travels through your network unencrypted.",
+  "web.setup.help":
+    "Click, scroll and type in the picture as on the webpage itself. Esc or Close ends the setup.",
+  "web.setup.screen": "Webpage on the display",
+  "web.setup.text": "Enter text (sending an empty field presses Enter)",
+  "web.setup.send": "Send",
+  "web.setup.busy": "Someone else is setting up the webpage right now. Please try again later.",
+  "web.setup.ended":
+    "The setup has ended: nothing was entered for a while, or something else was loaded. Open it again to go on.",
   "web.reportTitle": "Report a problem (copies a report to the clipboard or saves it as a file)",
   "web.reportSaved": "Report saved as a file",
   "web.updateInfo":

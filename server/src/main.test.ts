@@ -478,6 +478,8 @@ describe("the display and the clock", () => {
             scrollTo: async () => undefined,
             screenshot: async () => encodePng({ width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) }),
             reachedBlockedAddress: () => false,
+            scrollPosition: async () => null,
+            input: async () => undefined,
             close: async () => undefined,
           }),
           close: async () => undefined,

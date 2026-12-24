@@ -10,6 +10,8 @@ import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import type { DisplayEngine } from "../engine/displayEngine";
 import type { ApplyOutcome, ContentController } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
+import { SetupInputSchema } from "../sources/websiteSetup";
+import type { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
 import { callChannel } from "./apiRegistrar";
 import type { ApiResult } from "./apiRegistrar";
@@ -25,6 +27,7 @@ export interface ApiRoutesDeps {
   };
   readonly display: Pick<DisplayEngine, "startRetention" | "stopRetention">;
   readonly updates: Pick<UpdateCheck, "setAutomatic" | "check">;
+  readonly websiteSetup: Pick<WebsiteSetup, "open" | "look" | "input" | "close">;
   /** Call a channel of the source modules. */
   readonly invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
   /** Whether the sources run (they do not when the browser could not start, nor while the server stops). */
@@ -46,6 +49,8 @@ export interface ApiRoutes {
   readonly setRetention: (body: unknown) => ApiResult;
   /** Turn the automatic update check on or off (`{ automatic }`), or check now (`{ check: true }`). */
   readonly update: (body: unknown) => Promise<ApiResult>;
+  /** Set up the webpage on the display: `{ action }`, with the `id` of the setup for all but `open`. */
+  readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
 }
 
@@ -54,6 +59,15 @@ const RetentionSchema = z.strictObject({ running: z.boolean() });
 const UpdateSchema = z.union([
   z.strictObject({ automatic: z.boolean() }),
   z.strictObject({ check: z.literal(true) }),
+]);
+
+const SetupIdSchema = z.string().max(64);
+
+const WebsiteSetupSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("open") }),
+  z.strictObject({ action: z.literal("look"), id: SetupIdSchema }),
+  z.strictObject({ action: z.literal("input"), id: SetupIdSchema, input: SetupInputSchema }),
+  z.strictObject({ action: z.literal("close"), id: SetupIdSchema }),
 ]);
 
 /**
@@ -118,6 +132,29 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       }
       deps.publish("state");
       return { status: 200, body: { ok: true } };
+    },
+    websiteSetup: async (body) => {
+      if (deps.stopping()) return notRunning;
+      const wanted = WebsiteSetupSchema.safeParse(body);
+      if (!wanted.success) return { status: 400, body: { ok: false, error: "invalidArguments" } };
+      const { data } = wanted;
+      const setup = deps.websiteSetup;
+      const ended: ApiResult = { status: 409, body: { ok: false, error: "setupEnded" } };
+      if (data.action === "open") {
+        const opened = setup.open();
+        if (typeof opened === "object") return { status: 200, body: { ok: true, id: opened.id } };
+        return { status: 409, body: { ok: false, error: opened === "busy" ? "setupBusy" : "websiteNotShown" } };
+      }
+      if (data.action === "look") {
+        const picture = await setup.look(data.id);
+        if (picture === "ended") return ended;
+        // Base64 in the answer of a POST: a picture with an address of its own could be opened without the id.
+        const encoded = picture === null ? null : Buffer.from(picture).toString("base64");
+        return { status: 200, body: { ok: true, picture: encoded } };
+      }
+      const done =
+        data.action === "input" ? await setup.input(data.id, data.input) : await setup.close(data.id);
+      return done ? { status: 200, body: { ok: true } } : ended;
     },
     call: async (channel, body) => {
       if (!deps.sourcesReady()) return notRunning;

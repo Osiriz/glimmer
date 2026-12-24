@@ -8,6 +8,7 @@
 
 import * as z from "zod";
 import { type UpdateCheckResult, UpdateCheckResultSchema } from "../../src/shared/app/update";
+import type { SetupInput } from "../src/sources/websiteSetup";
 import { type PageState, StateSchema } from "./state";
 
 /** The `fetch` the calls use. */
@@ -27,6 +28,12 @@ export type Problem =
   | { readonly kind: "writeFailed" }
   /** The sources do not run (the browser of the server could not start). */
   | { readonly kind: "sourcesNotRunning" }
+  /** Somebody else sets the webpage up right now. */
+  | { readonly kind: "setupBusy" }
+  /** The webpage is not on the display, so it cannot be set up. */
+  | { readonly kind: "websiteNotShown" }
+  /** The setup of the webpage is over. */
+  | { readonly kind: "setupEnded" }
   /** A module said no; `message` is its text (paths masked by the server). */
   | { readonly kind: "module"; readonly message: string }
   /** Anything else, including an answer the page cannot read. */
@@ -56,6 +63,14 @@ export interface Api {
   setRetention(running: boolean): Promise<Result<null>>;
   /** Turn the automatic update check on or off. */
   setUpdateCheck(automatic: boolean): Promise<Result<null>>;
+  /** Begin to set up the webpage on the display; the value is the id of the setup. */
+  openSetup(): Promise<Result<string>>;
+  /** The webpage as PNG in base64; null while there is no picture. */
+  lookAtSetup(id: string): Promise<Result<string | null>>;
+  /** Enter something into the webpage. */
+  enterInSetup(id: string, input: SetupInput): Promise<Result<null>>;
+  /** End the setup. */
+  closeSetup(id: string): Promise<Result<null>>;
   /** Read the problem report; null when it could not be read. */
   report(): Promise<string | null>;
   /** Look for a newer version now; a call without an answer counts as failed. */
@@ -82,6 +97,10 @@ const CallSchema = z.object({
 });
 
 const CheckedSchema = z.object({ ok: z.literal(true), result: UpdateCheckResultSchema });
+
+const SetupOpenedSchema = z.object({ ok: z.literal(true), id: z.string() });
+
+const SetupPictureSchema = z.object({ ok: z.literal(true), picture: z.base64().nullable() });
 
 const FailureSchema = z.object({
   ok: z.literal(false),
@@ -132,6 +151,7 @@ function problemOf(status: number, body: unknown): Problem {
   if (error === "invalidSettings") return { kind: "invalid", names: invalid ?? [] };
   if (error === "writeFailed") return { kind: "writeFailed" };
   if (error === "sourcesNotRunning") return { kind: "sourcesNotRunning" };
+  if (error === "setupBusy" || error === "setupEnded" || error === "websiteNotShown") return { kind: error };
   // 422: a module refused; the others are the server's own codes (unknownChannel, invalidArguments, ...).
   return status === 422 ? { kind: "module", message: error } : { kind: "other" };
 }
@@ -152,6 +172,22 @@ export function createApi(send: FetchFn): Api {
    */
   const post = (url: string, payload: unknown): ReturnType<typeof exchange> =>
     exchange(send, url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(payload) });
+
+  /**
+   * POST a request whose answer has a value.
+   * @param url the relative address
+   * @param payload the body
+   * @param schema what a good answer looks like
+   * @returns the answer
+   */
+  const ask = async <T>(url: string, payload: unknown, schema: z.ZodType<T>): Promise<Result<T>> => {
+    const answer = await post(url, payload);
+    if (answer === null) return { ok: false, problem: { kind: "network" } };
+    const read = schema.safeParse(answer.body);
+    return answer.status === 200 && read.success
+      ? { ok: true, value: read.data }
+      : { ok: false, problem: problemOf(answer.status, answer.body) };
+  };
 
   /**
    * POST a change that is answered with nothing but its success.
@@ -187,6 +223,16 @@ export function createApi(send: FetchFn): Api {
     },
     setRetention: (running) => change("api/retention", { running }),
     setUpdateCheck: (automatic) => change("api/update", { automatic }),
+    async openSetup() {
+      const answer = await ask("api/website-setup", { action: "open" }, SetupOpenedSchema);
+      return answer.ok ? { ok: true, value: answer.value.id } : answer;
+    },
+    async lookAtSetup(id) {
+      const answer = await ask("api/website-setup", { action: "look", id }, SetupPictureSchema);
+      return answer.ok ? { ok: true, value: answer.value.picture } : answer;
+    },
+    enterInSetup: (id, input) => change("api/website-setup", { action: "input", id, input }),
+    closeSetup: (id) => change("api/website-setup", { action: "close", id }),
     async report() {
       try {
         const response = await send("api/report");

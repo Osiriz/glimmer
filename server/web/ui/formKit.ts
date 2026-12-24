@@ -27,6 +27,8 @@ export interface SourceForm {
   readonly nodes: readonly HTMLElement[];
   /** Check what was entered and work out what to send. */
   readonly check: () => FormCheck;
+  /** A button that loads the form like the first one, and then does something with what is on the display. */
+  readonly afterLoad?: { readonly label: MessageKey; readonly run: () => Promise<void> };
 }
 
 /** Builds the form of a source. */

@@ -43,6 +43,9 @@ describe("problemText", () => {
     { kind: "invalid", names: [] },
     { kind: "writeFailed" },
     { kind: "sourcesNotRunning" },
+    { kind: "setupBusy" },
+    { kind: "websiteNotShown" },
+    { kind: "setupEnded" },
     { kind: "module", message: "no key" },
     { kind: "other" },
   ];

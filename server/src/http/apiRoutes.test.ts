@@ -24,6 +24,12 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
   };
   const display = { startRetention: vi.fn(() => true), stopRetention: vi.fn() };
   const updates = { setAutomatic: vi.fn(), check: vi.fn(async () => "current" as const) };
+  const websiteSetup = {
+    open: vi.fn((): ReturnType<ApiRoutesDeps["websiteSetup"]["open"]> => ({ id: "s1" })),
+    look: vi.fn(async (): Promise<Uint8Array | null | "ended"> => new Uint8Array([1, 2, 3])),
+    input: vi.fn(async () => true),
+    close: vi.fn(async () => true),
+  };
   const log = { warn: vi.fn() };
   const invoke = vi.fn(async () => ({ hasKey: true, encryptionAvailable: true }));
   const publish = vi.fn();
@@ -33,6 +39,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     controller,
     display,
     updates,
+    websiteSetup,
     log,
     invoke,
     sourcesReady: () => true,
@@ -41,7 +48,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     publish,
     ...overrides,
   } as unknown as ApiRoutesDeps;
-  return { routes: createApiRoutes(deps), store, controller, display, updates, log, invoke, publish, state };
+  return { routes: createApiRoutes(deps), store, controller, display, updates, websiteSetup, log, invoke, publish, state };
 }
 
 describe("the routes of the page", () => {
@@ -281,6 +288,70 @@ describe("the update check", () => {
     const { routes, updates } = setup({ stopping: () => true });
     expect((await routes.update({ check: true })).status).toBe(503);
     expect(updates.check).not.toHaveBeenCalled();
+  });
+});
+
+describe("the setup of the webpage", () => {
+  const ENDED = { status: 409, body: { ok: false, error: "setupEnded" } };
+
+  it("opens one, or says why there is none", async () => {
+    const { routes, websiteSetup } = setup();
+    expect(await routes.websiteSetup({ action: "open" })).toEqual({
+      status: 200,
+      body: { ok: true, id: "s1" },
+    });
+    websiteSetup.open.mockReturnValueOnce("busy").mockReturnValueOnce("notShown");
+    expect(await routes.websiteSetup({ action: "open" })).toEqual({
+      status: 409,
+      body: { ok: false, error: "setupBusy" },
+    });
+    expect(await routes.websiteSetup({ action: "open" })).toEqual({
+      status: 409,
+      body: { ok: false, error: "websiteNotShown" },
+    });
+  });
+
+  it("answers with the picture as text", async () => {
+    const { routes, websiteSetup } = setup();
+    const look = () => routes.websiteSetup({ action: "look", id: "s1" });
+    expect(await look()).toEqual({ status: 200, body: { ok: true, picture: "AQID" } });
+    expect(websiteSetup.look).toHaveBeenCalledWith("s1");
+    websiteSetup.look.mockResolvedValueOnce(null).mockResolvedValueOnce("ended");
+    expect(await look()).toEqual({ status: 200, body: { ok: true, picture: null } });
+    expect(await look()).toEqual(ENDED);
+  });
+
+  it("passes the input on and closes", async () => {
+    const { routes, websiteSetup } = setup();
+    const input = { type: "click", x: 3, y: 4 };
+    expect((await routes.websiteSetup({ action: "input", id: "s1", input })).status).toBe(200);
+    expect(websiteSetup.input).toHaveBeenCalledWith("s1", input);
+    expect(websiteSetup.close).not.toHaveBeenCalled();
+    expect((await routes.websiteSetup({ action: "close", id: "s1" })).status).toBe(200);
+    expect(websiteSetup.close).toHaveBeenCalledWith("s1");
+    websiteSetup.input.mockResolvedValue(false);
+    expect(await routes.websiteSetup({ action: "input", id: "s1", input })).toEqual(ENDED);
+  });
+
+  it.each([
+    null,
+    { action: "reset" },
+    { action: "look" },
+    { action: "input", id: "s1" },
+    { action: "input", id: "s1", input: { type: "key", key: "F12" } },
+    { action: "input", id: "s1", input: { type: "text", text: "a\nb" } },
+    { action: "input", id: "s1", input: { type: "text", text: "" } },
+    { action: "input", id: "s1", input: { type: "click", x: -1, y: 0 } },
+  ])("refuses %j", async (body) => {
+    const { routes, websiteSetup } = setup();
+    expect((await routes.websiteSetup(body)).status).toBe(400);
+    for (const call of Object.values(websiteSetup)) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while the server stops", async () => {
+    const { routes, websiteSetup } = setup({ stopping: () => true });
+    expect((await routes.websiteSetup({ action: "open" })).status).toBe(503);
+    expect(websiteSetup.open).not.toHaveBeenCalled();
   });
 });
 

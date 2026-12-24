@@ -7,17 +7,19 @@
  * website is on the display. A page or a browser that ends on its own is started again (`reloadBackoff.ts`).
  *
  * The browser itself is behind {@link WebsiteBrowser} (Playwright in `chromiumBrowser.ts`), so this runs in the unit
- * tests without Chromium. What the exe's setup window does (logging in, closing a cookie banner) is not possible here:
- * the scroll position of the settings is the only setup.
+ * tests without Chromium. What the setup window of the Windows app does (logging in, closing a cookie banner) goes
+ * through `remote` of the source: the page on the display itself is set up (`websiteSetup.ts`).
  */
 
 import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
+import { WebsiteScrollSchema } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { decodePng } from "../render/pngFrame";
 import { ReloadBackoff } from "../render/reloadBackoff";
 import type { ManagedSource } from "./sourceManager";
 import { checkWebsiteAddress } from "./websiteAddress";
+import type { SetupInput } from "./websiteSetup";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
 /** One page of the website browser. */
@@ -26,6 +28,10 @@ export interface WebsitePage {
   goto(url: string): Promise<number | undefined>;
   /** Scroll to a position; the page tries again for a few seconds while its content is still growing. */
   scrollTo(x: number, y: number): Promise<void>;
+  /** Where the page is scrolled to, as the page says it (not checked). */
+  scrollPosition(): Promise<unknown>;
+  /** Click, scroll or type, as a visitor of the page does. */
+  input(input: SetupInput): Promise<void>;
   /** The page as PNG, at the size of the viewport. */
   screenshot(): Promise<Uint8Array>;
   /**
@@ -306,6 +312,16 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
   };
 
   return {
+    remote: {
+      picture: async () => (page === null || page.reachedBlockedAddress() ? null : page.screenshot()),
+      input: async (input) => {
+        if (page !== null && !page.reachedBlockedAddress()) await page.input(input);
+      },
+      scrollPosition: async () => {
+        const position = WebsiteScrollSchema.safeParse(await page?.scrollPosition());
+        return position.success ? position.data : null;
+      },
+    },
     show: async (settings: AppSettings) => {
       const url = checkWebsiteAddress(settings.websiteUrl);
       // The saved position belongs to the address it was saved for.
