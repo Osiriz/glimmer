@@ -109,6 +109,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D100. Rev B is refused, and the panel is asked for its size (2026-12-24)](#d100-rev-b-is-refused-and-the-panel-is-asked-for-its-size-2026-12-24)
 - [D101. Drivers behind one interface, and every display that can be reached without a vendor driver (2026-12-24)](#d101-drivers-behind-one-interface-and-every-display-that-can-be-reached-without-a-vendor-driver-2026-12-24)
 - [D102. Large displays show more, not only bigger (2026-12-24)](#d102-large-displays-show-more-not-only-bigger-2026-12-24)
+- [D103. The older gaps of the Docker variant are closed (2026-12-24)](#d103-the-older-gaps-of-the-docker-variant-are-closed-2026-12-24)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1140,12 +1141,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 ## D84. The app looks for a new version, on by default (2026-12-22)
 
 - **Goal:** people hear about a new version without following the repository.
-- **Decision:** `src/main/updateCheck.ts` asks GitHub's API for the newest published release 30 s after the start and once a day (after an hour when there was no answer). A newer version appears in the top bar, in the settings and in the tray menu; a click opens the release page.
+- **Decision:** `src/core/updateCheck.ts` (moved from `src/main/` by D103) asks GitHub's API for the newest published release 30 s after the start and once a day (after an hour when there was no answer). A newer version appears in the top bar, in the settings and in the tray menu; a click opens the release page.
 - **An exception to a rule:** otherwise the app only contacts services the user set up as a source. It is on by default all the same, because a check that has to be found and turned on first would reach almost nobody. README and [privacy.md](privacy.md#the-update-check) name the exception, and a switch in the settings turns it off.
 - **No automatic installation:** it would need another runtime dependency, the files are unsigned, so a planted update could not be told apart, and the portable exe cannot replace itself.
 - **What is trusted:** only a tag of the form `vX.Y.Z` is read from the answer. The address of the page is built in the app, so an answer cannot lead anywhere else. Redirects are refused, the answer is limited to 1 MiB and 10 s.
 - **The choice** is in `startup.json` (`updateCheck`), because the main process runs the check and knows no settings of the page.
-- **Limits:** renaming the repository or the account ends the check in installed apps (redirects are refused). A development build only checks on request. The Docker variant has none.
+- **Limits:** renaming the repository or the account ends the check in installed apps (redirects are refused). A development build only checks on request. The Docker variant has the check since D103.
 
 ## D85. The connection of the app is a state machine (2026-12-22)
 
@@ -1278,7 +1279,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Decision:** the Windows app (Electron) and the Docker variant (Linux) are one app. Every new feature, option and fix is built for both in the same change. The only exception is a technical reason: it needs Windows or Electron, or makes no sense on a home server (the Media Player: nothing is played there). An exception is named before the work starts, not afterwards.
 - **Shared code first:** the logic goes to `src/shared/`, `src/core/`, `src/sourcekit/` or the folder of the source; each variant adds only its own wiring.
 - **Checked by a test:** `server/web/variants.test.ts` compares the controls of both pages. A control that only the app has fails it, unless it is listed there with its reason. It sees only what is in the two HTML files; a feature without a control there still needs the look at the other variant.
-- **Older gaps, open:** the update check and the list of the last transfers exist only in the app.
+- **Older gaps:** closed by D103.
 
 ## D100. Rev B is refused, and the panel is asked for its size (2026-12-24)
 
@@ -1329,3 +1330,16 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Consequence:** with the history turned on, a layout of three or four cards changes with every poll, also on a display that shows no graph. The page is captured then, but an equal picture is not sent.
 - **Limits:** a source with little data (one friend, one feed entry) leaves room on a very long display, and so does a RAM card alone without history. When sensors are missing, cards side by side can end at different heights.
 - **Not checked:** a real large display, and an Unraid server with several pools. The card takes every cache device that reports a size as one pool.
+
+## D103. The older gaps of the Docker variant are closed (2026-12-24)
+
+- **Why:** D99 asks for the same features in both variants; some older ones existed only in the app.
+- **Added to the server:** a webpage that cannot be loaded is tried again, the chart of the last transfers with the changed regions, speed and connection, the update check, the problem report, and setting up the webpage.
+- **Update check:** the class and the start-up file moved to `src/core/`. On by default, as in the app (D84). A check on request asks GitHub at most once a minute, because the page has no login. A server without a version (`dev`) starts no check by itself.
+- **Problem report:** the server keeps the last 500 log lines (`notice` and above) in memory, because it writes no log file. Paths and device names are masked. `GET /api/report` has the same guards as the diagnostics.
+- **Setting up the webpage:** a container has no screen for a window. The page asks for pictures of the webpage and sends clicks, scrolling, text and a fixed list of keys back (`websiteSetup.ts`). It acts on the page that is on the display, so its profile and its address rules hold without a second browser. The Content Source Switcher waits meanwhile.
+- **Safeguards:** one setup at a time; it ends 5 minutes after the last input or 30 s after the last request for a picture; nothing that is entered is logged, not even the error of an input.
+- **Accepted risk:** the page has no login, so whoever reaches it can use the login saved in the webpage. The dialog, [docker.md](docker.md#security) and SECURITY.md say so.
+- **Only in the app, on purpose:** the folder dialog of the gallery (the path is typed), the Disconnect button (stopping the container turns the display off), and what needs Windows. `variants.test.ts` lists each with its reason.
+- **Limits:** no popups, and the opened list of a selection field is not visible (it works with the arrow keys).
+- **Not checked:** the Docker image, a real panel and touch devices.

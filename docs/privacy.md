@@ -27,11 +27,11 @@ What the Windows app protects, what each source sends and where. Security of the
 
 ## The update check
 
-The Windows app contacts only the services you set up as a content source, with **one exception that is on by default**: it asks GitHub whether there is a newer version.
+The Windows app and the Docker variant contact only the services you set up as a content source, with **one exception that is on by default**: they ask GitHub whether there is a newer version.
 
 - **When:** about 30 seconds after the start, then once a day; after a check without an answer again after an hour. **Check now** in the settings asks at once.
 - **What is sent:** `GET https://api.github.com/repos/Osiriz/glimmer/releases/latest`. GitHub sees your IP address and the app's name (`Glimmer`), not your version, your settings or an identifier.
 - **What comes back:** only the version number is used. Nothing is downloaded or installed; the hint opens the release page in your browser when you click it.
 - **Turn it off:** settings (gear icon) › **Check for updates automatically**. Then the app only asks when you click **Check now**.
 
-The Docker variant has no update check.
+The Docker variant does the same from the container. As its page has no login, **Check now** asks GitHub at most once a minute, whoever presses it.
