@@ -13,13 +13,16 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "connection.failed": "Échec de la connexion",
   "connection.reconnecting": "Reconnexion en cours…",
   "connection.failure.portUnavailable": "Port indisponible. Nouvelle tentative…",
+  "connection.failure.usbUnavailable": "Écran USB indisponible. Nouvelle tentative…",
   "connection.failure.notResponding": "L'écran ne répond pas. Nouvelle tentative…",
   "connection.failure.unsupported": "Cet écran n'est pas pris en charge.",
   "connection.failure.other": "Échec de la connexion. Nouvelle tentative…",
   "connection.hint.portUnavailable":
     "Fermez les autres programmes qui utilisent l'écran ou débranchez-le brièvement.",
+  "connection.hint.usbUnavailable":
+    "Sous Windows, l'écran a besoin du pilote WinUSB (voir le README). Fermez aussi les autres programmes qui l'utilisent.",
   "connection.hint.notResponding": "Débranchez brièvement l'écran.",
-  "connection.hint.unsupported": "C'est un modèle Rev. B, qui utilise un autre protocole.",
+  "connection.hint.unsupported": "L'écran de ce modèle est trop petit pour le contenu.",
   "connection.connect": "Connecter",
   "connection.disconnect": "Déconnecter",
   "connection.live": "EN DIRECT",
@@ -186,11 +189,18 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "switcher.empty": "Déposez des sources ici",
   "switcher.remove": "Retirer {name} de l'alternance",
   "settings.orientation": "Orientation",
+  "settings.displayModel": "Modèle",
+  "settings.displayModelAuto": "Détecter automatiquement",
+  "settings.displayModelInfoLabel": "À propos du modèle",
+  "settings.displayModelInfo":
+    "Utile seulement si l'image est incorrecte ou absente. Glimmer ignore un modèle qui ne correspond pas à l'écran connecté.",
   "settings.brightness": "Luminosité",
   "settings.brightnessReadout": "{level}\u00A0% (max. {max}\u00A0%)",
   "settings.brightnessInfoLabel": "À propos de la luminosité",
   "settings.brightnessInfo":
     "60\u00A0% maximum – une luminosité plus élevée pourrait faire surchauffer l'écran.",
+  "settings.brightnessFixed":
+    "Cet écran ne permet pas de régler la luminosité\u00A0: il est éteint ou à pleine luminosité.",
   "settings.retentionStart": "Réduire la rémanence (1 minute)",
   "settings.retentionStop": "Arrêter (encore {n}\u00A0s)",
   "settings.retentionInfoLabel": "À propos de la rémanence",

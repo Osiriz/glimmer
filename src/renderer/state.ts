@@ -8,6 +8,8 @@
 
 import type { DisplaySize, PanelCapabilities, PanelDriver } from "../shared/display/panelDriver";
 import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import type { DisplayModel } from "../shared/display/displayModels";
+import type { DisplayPort } from "./displayPorts";
 import type { DarkModeSetting } from "../shared/display/darkMode";
 import { DARK_MODE_DEFAULT } from "../shared/display/darkMode";
 import type { PixelDiff } from "../shared/display/pixelDiff";
@@ -33,9 +35,9 @@ export interface GalleryPicture {
 
 export interface RendererState {
   lcd: PanelDriver | null;
-  serialPort: SerialPort | null;
-  // The ports of the dropdown, in its order: the granted Turing ports, then (development builds) the simulated ones.
-  availableTuringPorts: SerialPort[];
+  serialPort: DisplayPort | null;
+  // The ports of the dropdown, in its order: the connected displays, then (development builds) the simulated ones.
+  availablePorts: DisplayPort[];
   // Development builds only (D50): list the simulated displays in the port dropdown.
   simulatedDisplaysEnabled: boolean;
   portPollTimer: ReturnType<typeof setInterval> | null;
@@ -83,6 +85,10 @@ export interface RendererState {
   // never build up backlog while a slow (full-frame) transfer is running.
   sendLoop: SendLoop | null;
   currentOrientation: Orientation;
+  // The model the user picked, for a display that cannot be recognised for sure (persisted).
+  displayModel: DisplayModel;
+  // The size a sleeping Rev C panel named: awake it does not name it any more (displayPorts.ts).
+  wokenSize: DisplaySize | null;
   // The size of the display in portrait, as lcd.initSize() reported it (the 3.5" until a panel says otherwise).
   displaySize: DisplaySize;
   // What the connected panel can do; the last one's while there is no connection.
@@ -149,7 +155,7 @@ export interface RendererState {
 export const state: RendererState = {
   lcd: null,
   serialPort: null,
-  availableTuringPorts: [],
+  availablePorts: [],
   simulatedDisplaysEnabled: false,
   portPollTimer: null,
   isRefreshingPorts: false,
@@ -180,6 +186,8 @@ export const state: RendererState = {
   galleryCover: false,
   sendLoop: null,
   currentOrientation: Orientation.PORTRAIT,
+  displayModel: "auto",
+  wokenSize: null,
   displaySize: TURING_3_5_SIZE,
   capabilities: DEFAULT_CAPABILITIES,
   writerRef: null,

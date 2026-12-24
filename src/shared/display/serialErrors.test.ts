@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifySerialError,
   UnsupportedDisplayError,
+  UsbOpenError,
   connectFailureOf,
   PortOpenError,
   TransientWriteError,
@@ -79,6 +80,7 @@ describe("connectFailureOf", () => {
     );
     expect(connectFailureOf(new FatalSerialError("timed out"))).toBe("notResponding");
     expect(connectFailureOf(new UnsupportedDisplayError())).toBe("unsupported");
+    expect(connectFailureOf(new UsbOpenError(new Error("denied")))).toBe("usbUnavailable");
     expect(connectFailureOf(new Error("boom"))).toBe("other");
   });
 });

@@ -461,6 +461,31 @@
           data-i18n="settings.sectionDisplay"
         ></h3>
         <div class="settings-row">
+          <div class="label-row">
+            <label for="display-model" data-i18n="settings.displayModel"></label>
+            <button
+              type="button"
+              class="info-btn"
+              aria-expanded="false"
+              aria-controls="info-display-model"
+              data-i18n-attrs="aria-label=settings.displayModelInfoLabel"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-display-model" class="info-panel" role="note" popover>
+            <p data-i18n="settings.displayModelInfo"></p>
+          </div>
+          <select id="display-model" aria-describedby="info-display-model">
+            <option value="auto" data-i18n="settings.displayModelAuto"></option>
+            <option value="turing-3.5">Turing 3.5" (Rev. A), UsbPCMonitor</option>
+            <option value="xuanfang-3.5">XuanFang 3.5" (Rev. B)</option>
+            <option value="turing-2.1">Turing 2.1" / 2.8"</option>
+            <option value="turing-5">Turing 5"</option>
+            <option value="turing-8.8">Turing 8.8"</option>
+          </select>
+        </div>
+        <div class="settings-row">
           <label for="orientation" data-i18n="settings.orientation"></label>
           <select id="orientation">
             <option value="portrait" data-i18n="orientation.portrait"></option>
@@ -497,10 +522,11 @@
               max="60"
               value="15"
               step="1"
-              aria-describedby="brightness-readout info-brightness"
+              aria-describedby="brightness-readout info-brightness brightness-fixed"
             />
             <span class="mono slider-labels">60%</span>
           </div>
+          <p id="brightness-fixed" class="settings-note" data-i18n="settings.brightnessFixed" hidden></p>
         </div>
         <div class="settings-row">
           <div class="label-row">

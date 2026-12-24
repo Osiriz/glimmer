@@ -20,6 +20,7 @@ import { describeRefresh } from "../shared/content/refreshRate";
 import {
   brightnessRange,
   brightnessReadout,
+  displayModelSelect,
   gallery,
   galleryCoverCheckbox,
   galleryDurationSelect,
@@ -110,6 +111,7 @@ export function saveSettings(): void {
     darkModeEnabled: state.darkMode.enabled,
     darkModeFrom: state.darkMode.from,
     darkModeTo: state.darkMode.to,
+    displayModel: state.displayModel,
   };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -187,6 +189,9 @@ export async function applySettings(): Promise<void> {
   if ([...orientationSelect.options].some((o) => o.value === saved.orientation)) {
     orientationSelect.value = saved.orientation;
   }
+
+  state.displayModel = saved.displayModel;
+  displayModelSelect.value = saved.displayModel;
 
   screenModeSelect.value = saved.screenMode;
   websiteUrlInput.value = saved.websiteUrl;

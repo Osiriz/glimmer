@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TURING_PID, TURING_VID } from "./deviceMatcher";
+import { TURING_IDS } from "./panelModels";
 import { TURING_3_5_SIZE } from "./panelDriver";
 import {
   SIMULATED_DISPLAYS,
@@ -16,8 +16,7 @@ import {
 function portWithSerial(serialNumber?: string) {
   return {
     getInfo: () => ({
-      usbVendorId: TURING_VID,
-      usbProductId: TURING_PID,
+      ...TURING_IDS,
       ...(serialNumber === undefined ? {} : { serialNumber }),
     }),
   };
@@ -27,12 +26,14 @@ describe("SIMULATED_DISPLAYS", () => {
   it("offers the 3.5 inch panel as it is, and bigger ones in portrait", () => {
     expect(SIMULATED_DISPLAYS[0]?.size).toEqual(TURING_3_5_SIZE);
     for (const display of SIMULATED_DISPLAYS) {
-      expect(display.size.width).toBeLessThan(display.size.height);
+      expect(display.size.width).toBeLessThanOrEqual(display.size.height);
     }
   });
 
-  it("offers the 3.5, 5 and 7 inch panels, named by their diagonal", () => {
-    expect(SIMULATED_DISPLAYS.map((display) => display.inches)).toEqual(["3.5", "5", "7"]);
+  it("offers the three sizes of the Rev A panels first, and every diagonal once", () => {
+    const inches = SIMULATED_DISPLAYS.map((display) => display.inches);
+    expect(inches.slice(0, 3)).toEqual(["3.5", "5", "7"]);
+    expect(new Set(inches).size).toBe(inches.length);
   });
 
   it("starts every serial number with SIMULATED- and the diagonal", () => {

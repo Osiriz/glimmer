@@ -189,6 +189,7 @@ function setup(
     onSignal: () => undefined,
     exit: vi.fn(),
     portFactory: () => new PanelPort(panel, options.fiveInch ? 2 : 1),
+    usbDevices: async () => [],
     runProgram: async () => 0,
     sysfs: { readText: () => null, list: () => [], exists: () => false, realpath: () => null },
     statfs: () => null,

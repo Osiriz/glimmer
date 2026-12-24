@@ -10,11 +10,14 @@
  * sleep 5 s → openSerial).
  */
 
+import { backlightLevel, type PanelCapabilities } from "./panelDriver";
+
 /** Time the panel needs to reboot after Cmd.RESET (Python original: 5 s). */
 export const RESET_REBOOT_MS = 5000;
 
 /** Minimal LCD surface the init sequence drives. */
 export interface InitLcd {
+  readonly capabilities: Pick<PanelCapabilities, "dimming">;
   reset(): Promise<void>;
   screenOn(): Promise<void>;
   setBrightness(level: number): Promise<void>;
@@ -36,7 +39,7 @@ export interface InitSequenceDeps<L extends InitLcd> {
 
 /** Options for one init run. */
 export interface InitSequenceOptions {
-  /** Send a hardware RESET first (auto-reconnect after an unplanned loss). */
+  /** Send a hardware RESET first (auto-reconnect after an unplanned loss of a panel that has one). */
   resetFirst: boolean;
   /** Backlight level to apply (already clamped by the caller). */
   brightness: number;
@@ -67,7 +70,7 @@ export async function runInitSequence<L extends InitLcd>(
   }
   await active.screenOn();
   await deps.sleep(150);
-  await active.setBrightness(options.brightness);
+  await active.setBrightness(backlightLevel(active.capabilities, options.brightness));
   await deps.sleep(150);
   // Send orientation twice: some panels need it again after the power-on ramp.
   await deps.applyOrientation();

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./elements", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("./scene", () => ({ transferFrame: vi.fn(), setDisplaySize: vi.fn() }));
+vi.mock("./scene", () => ({ transferFrame: vi.fn(), setDisplaySize: vi.fn(), setCapabilities: vi.fn() }));
 vi.mock("./settings", () => ({ updateMeta: vi.fn() }));
 
 import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
@@ -12,8 +12,15 @@ import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "../shared/display/sim
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";
 import { logger } from "./elements";
-import { setDisplaySize, transferFrame } from "./scene";
-import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
+import { setCapabilities, setDisplaySize, transferFrame } from "./scene";
+import {
+  FatalSerialError,
+  PortOpenError,
+  UnsupportedDisplayError,
+  UsbOpenError,
+} from "../shared/display/serialErrors";
+import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
+import { UsbPort } from "./displayPorts";
 import {
   SERIAL_WRITE_TIMEOUT_MS,
   attachDisconnectListener,
@@ -176,7 +183,7 @@ describe("openSession", () => {
     expect(state.writerRef).not.toBeNull();
     expect(state.readerRef).not.toBeNull();
     expect(state.sendLoop).not.toBeNull();
-    expect(lcd.getDrainWrites()).toBe(true);
+    expect(lcd.getDrainWrites?.()).toBe(true);
   });
 
   it("hands the size the panel reported to the scene", async () => {
@@ -642,5 +649,67 @@ describe("a stalled panel", () => {
     await closing;
     expect(onError.mock.calls.map((call) => call[0])).toEqual(["Closing port"]);
     expect(state.serialPort).toBeNull();
+  });
+});
+
+describe("openSession with other displays", () => {
+  it("asks a XuanFang panel in its own protocol and hands on that it cannot be dimmed", async () => {
+    const { port, written, send } = fakePort({ serialNumber: "2017-2-25", answer: null });
+    const opening = openSession(port, vi.fn());
+    await vi.waitFor(() => expect(written).not.toHaveLength(0));
+    // HELLO comes back with the variant (A01) behind it.
+    send(Uint8Array.of(...written[0]!.subarray(0, 6), 0x0a, 0x01, 0, 0xca));
+    const lcd = await opening;
+    expect(lcd.capabilities.dimming).toBe(false);
+    expect(setCapabilities).toHaveBeenCalledWith(lcd.capabilities);
+    expect(setDisplaySize).toHaveBeenCalledWith(TURING_3_5_SIZE);
+  });
+
+  it("refuses a port that is no display before it opens it", async () => {
+    const { port, mocks } = fakePort();
+    mocks.getInfo = () => ({ usbVendorId: 1, usbProductId: 2 });
+    await expect(openSession(port, vi.fn())).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
+  it("refuses a serial port with the IDs of a USB display, and the other way round", async () => {
+    const { port, mocks } = fakePort();
+    mocks.getInfo = () => ({ usbVendorId: 0x1cbe, usbProductId: 0x0088 });
+    await expect(openSession(port, vi.fn())).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    const device = new FakeUsbDevice({ productId: 0x5722 });
+    Object.defineProperty(device, "vendorId", { value: 0x1a86 });
+    await expect(openSession(new UsbPort(device), vi.fn())).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    expect(device.opened).toBe(false);
+  });
+
+  it("opens a USB display, sends to it and closes it again", async () => {
+    const device = new FakeUsbDevice({ productId: 0x0088, answer: () => Uint8Array.of(10) });
+    const port = new UsbPort(device);
+    const lcd = await openSession(port, vi.fn());
+    expect(state).toMatchObject({ lcd, serialPort: port });
+    expect(setDisplaySize).toHaveBeenCalledWith({ width: 480, height: 1920 });
+    expect(device.sent).toHaveLength(1);
+    await closeSession(vi.fn());
+    expect(device.opened).toBe(false);
+    expect(state.serialPort).toBeNull();
+  });
+
+  it("tells a USB display that cannot be opened from one that does not answer", async () => {
+    const device = new FakeUsbDevice();
+    device.open = async () => {
+      throw new DOMException("Access denied.", "SecurityError");
+    };
+    await expect(openSession(new UsbPort(device), vi.fn())).rejects.toBeInstanceOf(UsbOpenError);
+    vi.useFakeTimers();
+    try {
+      device.open = () => new Promise(() => undefined);
+      const opening = expect(openSession(new UsbPort(device), vi.fn())).rejects.toBeInstanceOf(
+        FatalSerialError,
+      );
+      await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
+      await opening;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

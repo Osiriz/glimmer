@@ -14,6 +14,7 @@ const { FakeControlClass } = vi.hoisted(() => {
 });
 
 vi.mock("./elements", () => ({
+  brightnessFixedNote: new FakeControlClass(),
   brightnessRange: new FakeControlClass(),
   btnConnect: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
@@ -61,7 +62,14 @@ vi.mock("./templateSources", () => ({
   },
 }));
 
-import { applyOrientation, connect, disconnect, refreshPorts, startPortPolling } from "./connection";
+import {
+  applyOrientation,
+  connect,
+  disconnect,
+  reconnectWithModel,
+  refreshPorts,
+  startPortPolling,
+} from "./connection";
 import { connection, ConnectionMachine } from "./connectionMachine";
 import { outage } from "./connectionOutage";
 import { buildPortOptions } from "../shared/display/connectionLogic";
@@ -75,12 +83,13 @@ import { attachDisconnectListener, closeSession, openSession } from "./serialSes
 import { state } from "./state";
 import { TEMPLATE_SOURCES } from "./templateSources";
 import { captureWebsiteFrame, loadWebsiteUrl, parseWebsiteUrl } from "./website";
-import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { setDisplaySize } from "./sceneCore";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
 import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import { BRIGHTNESS_MAX } from "../shared/settings";
-import { describePort, TURING_PID, REV_B_SERIAL, TURING_VID } from "../shared/display/deviceMatcher";
+import { describePort } from "../shared/display/deviceMatcher";
+import { matchPanel, TURING_IDS } from "../shared/display/panelModels";
 import { SIMULATED_DISPLAYS } from "../shared/display/simulatedDisplay";
 import { simulatedPorts } from "./simulatedPort";
 
@@ -97,7 +106,7 @@ const el = elements as unknown as Record<string, InstanceType<typeof FakeControl
  * @returns the fake port
  */
 function turingPort() {
-  return { getInfo: () => ({ usbVendorId: TURING_VID, usbProductId: TURING_PID }) } as unknown as SerialPort;
+  return { getInfo: () => TURING_IDS } as unknown as SerialPort;
 }
 
 /**
@@ -107,7 +116,7 @@ function turingPort() {
  */
 function portWithSerial(serialNumber: string) {
   return {
-    getInfo: () => ({ usbVendorId: TURING_VID, usbProductId: TURING_PID, serialNumber }),
+    getInfo: () => ({ ...TURING_IDS, serialNumber }),
   } as unknown as SerialPort;
 }
 
@@ -129,6 +138,11 @@ function stubSerial(granted: SerialPort[], chosen?: SerialPort | Error) {
   return serial;
 }
 
+/** The WeAct 0.96", which is too small. */
+const WEACT_SMALL = {
+  getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0xfe0c, serialNumber: "AD0123" }),
+} as unknown as SerialPort;
+
 /** What the mocked session teardown does to the state, like the real closeSession does. */
 function fakeCloseSession(): void {
   vi.mocked(closeSession).mockImplementation(() => {
@@ -141,7 +155,7 @@ function fakeCloseSession(): void {
 /** What the mocked session setup publishes, like the real openSession does. */
 function fakeSession(): void {
   vi.mocked(openSession).mockImplementation((port) => {
-    const lcd = { fake: "lcd" } as never;
+    const lcd = { fake: "lcd", capabilities: state.capabilities } as never;
     state.serialPort = port;
     state.lcd = lcd;
     return Promise.resolve(lcd);
@@ -167,9 +181,11 @@ function resetState(): void {
     screenMode: "test",
     websiteLoaded: false,
     sendLoop: null,
-    availableTuringPorts: [],
+    availablePorts: [],
     simulatedDisplaysEnabled: false,
     displaySize: TURING_3_5_SIZE,
+    capabilities: DEFAULT_CAPABILITIES,
+    displayModel: "auto",
     currentOrientation: Orientation.PORTRAIT,
     viewFrameDrawn: false,
   });
@@ -307,8 +323,8 @@ describe("connect", () => {
     expect(openSession).toHaveBeenCalledWith(port, expect.any(Function));
   });
 
-  it("refuses a rev B panel without trying again, and keeps looking for a supported one", async () => {
-    stubSerial([], portWithSerial(REV_B_SERIAL));
+  it("refuses a display it does not support without trying again, and keeps looking for a supported one", async () => {
+    stubSerial([], WEACT_SMALL);
     await connect({ viaUserGesture: true });
     expect(openSession).not.toHaveBeenCalled();
     expect(connection.wanted).toBe(false);
@@ -868,7 +884,7 @@ describe("refreshPorts and port polling", () => {
     await refreshPorts();
     expect(el["portSelect"]!.replaceChildren).toHaveBeenCalledTimes(1);
     expect(el["portSelect"]!.value).toBe("0");
-    expect(state.availableTuringPorts).toEqual(ports);
+    expect(state.availablePorts).toEqual(ports);
     expect(state.isRefreshingPorts).toBe(false);
   });
 
@@ -883,7 +899,7 @@ describe("refreshPorts and port polling", () => {
   it("keeps the user's selection when its port is still there, even at a new position", async () => {
     const a = portWithSerial("A");
     const b = portWithSerial("B");
-    state.availableTuringPorts = [a, b];
+    state.availablePorts = [a, b];
     el["portSelect"]!.value = "1";
     stubSerial([b, a]);
     await refreshPorts();
@@ -933,7 +949,7 @@ describe("refreshPorts and port polling", () => {
     const ports = [portWithSerial("A"), portWithSerial("B")];
     stubSerial(ports);
     state.settingsApplied = true;
-    state.availableTuringPorts = ports;
+    state.availablePorts = ports;
     el["portSelect"]!.value = "1";
     await refreshPorts();
     await vi.advanceTimersByTimeAsync(0);
@@ -1008,9 +1024,9 @@ describe("simulated displays (development builds)", () => {
     const granted = portWithSerial("A");
     stubSerial([granted]);
     await refreshPorts();
-    expect(state.availableTuringPorts).toEqual([granted, ...simulatedPorts()]);
+    expect(state.availablePorts).toEqual([granted, ...simulatedPorts()]);
     const children = el["portSelect"]!.replaceChildren.mock.calls[0] as { value?: string }[];
-    expect(children.map((child) => child.value)).toEqual(["0", "1", "2", "3"]);
+    expect(children.map((child) => child.value)).toEqual(state.availablePorts.map((_port, i) => String(i)));
     expect(el["portSelect"]!.value).toBe("0");
   });
 
@@ -1018,13 +1034,16 @@ describe("simulated displays (development builds)", () => {
     stubSerial([]);
     await refreshPorts();
     const children = el["portSelect"]!.replaceChildren.mock.calls[0] as { value?: string }[];
-    expect(children.map((child) => child.value)).toEqual(["", "0", "1", "2"]);
+    expect(children.map((child) => child.value)).toEqual([
+      "",
+      ...simulatedPorts().map((_port, i) => String(i)),
+    ]);
     expect(el["portSelect"]!.value).toBe("");
   });
 
   it("keeps the user's pick of a simulated display while the port poll runs", async () => {
     const granted = portWithSerial("A");
-    state.availableTuringPorts = [granted, ...simulatedPorts()];
+    state.availablePorts = [granted, ...simulatedPorts()];
     el["portSelect"]!.value = "2";
     stubSerial([granted]);
     await refreshPorts();
@@ -1032,7 +1051,7 @@ describe("simulated displays (development builds)", () => {
   });
 
   it("keeps the pick of the first simulated display when no panel is granted and the list is rebuilt", async () => {
-    state.availableTuringPorts = [...simulatedPorts()];
+    state.availablePorts = [...simulatedPorts()];
     el["portSelect"]!.value = "0";
     // A real dropdown falls back to its first entry (the hint) when its options are replaced.
     el["portSelect"]!.replaceChildren.mockImplementation(() => {
@@ -1050,7 +1069,7 @@ describe("simulated displays (development builds)", () => {
     const granted = portWithSerial("A");
     stubSerial([granted]);
     await refreshPorts();
-    expect(state.availableTuringPorts).toEqual([granted]);
+    expect(state.availablePorts).toEqual([granted]);
   });
 
   it("never connects by itself when only simulated displays exist", async () => {
@@ -1486,8 +1505,8 @@ describe("connection state details", () => {
       const turing = portWithSerial("A");
       stubSerial([foreignPort(), turing]);
       await refreshPorts();
-      expect(state.availableTuringPorts.length).toBe(1);
-      expect(state.availableTuringPorts[0]).toBe(turing);
+      expect(state.availablePorts.length).toBe(1);
+      expect(state.availablePorts[0]).toBe(turing);
     });
 
     it("builds one option element per port", async () => {
@@ -1503,7 +1522,7 @@ describe("connection state details", () => {
 
     it("selects the first port when the old selection is empty, whatever the old list was", async () => {
       const [a, b, c] = [portWithSerial("A"), portWithSerial("B"), portWithSerial("C")] as const;
-      state.availableTuringPorts = [a, b, c];
+      state.availablePorts = [a, b, c];
       el["portSelect"]!.value = "";
       stubSerial([c, a, b]);
       await refreshPorts();
@@ -1513,7 +1532,7 @@ describe("connection state details", () => {
     it("keeps the selection when it was the first entry of the old list", async () => {
       const a = portWithSerial("A");
       const b = portWithSerial("B");
-      state.availableTuringPorts = [a, b];
+      state.availablePorts = [a, b];
       el["portSelect"]!.value = "0";
       stubSerial([b, a]);
       await refreshPorts();
@@ -1549,7 +1568,7 @@ describe("connection state details", () => {
       const ports = [portWithSerial("A"), portWithSerial("B")];
       stubSerial(ports);
       state.settingsApplied = true;
-      state.availableTuringPorts = ports;
+      state.availablePorts = ports;
       el["portSelect"]!.value = "1";
       await refreshPorts();
       const first = vi.mocked(elements.logger.info).mock.calls[0]?.[0] ?? "";
@@ -1572,12 +1591,14 @@ describe("connection state details", () => {
       expect(openSession).not.toHaveBeenCalled();
     });
 
-    it("asks the chooser for the Turing panel only", async () => {
+    it("lets the chooser only offer devices that can be a display", async () => {
       const serial = stubSerial([]);
       await connect({ viaUserGesture: true });
-      expect(serial.requestPort).toHaveBeenCalledWith({
-        filters: [{ usbVendorId: TURING_VID, usbProductId: TURING_PID }],
-      });
+      const [{ filters }] = serial.requestPort.mock.calls[0] as unknown as [{ filters: SerialPortFilter[] }];
+      expect(filters).toContainEqual(TURING_IDS);
+      for (const ids of filters) {
+        expect(matchPanel({ getInfo: () => ids as { usbVendorId: number } })).not.toBeNull();
+      }
     });
 
     it("looks only at Turing ports when the panel re-enumerates after the RESET", async () => {
@@ -1590,6 +1611,71 @@ describe("connection state details", () => {
       });
       await connect();
       expect(vi.mocked(openSession).mock.calls[1]?.[0]).toBe(after);
+    });
+  });
+
+  describe("displays with other abilities", () => {
+    it("sends no RESET to a display that has none, and does not count one either", async () => {
+      stubSerial([turingPort()]);
+      state.capabilities = { ...DEFAULT_CAPABILITIES, reset: false };
+      failedRetries(1);
+      vi.mocked(runInitSequence).mockRejectedValue(new Error("link dropped"));
+      await connect();
+      expect(vi.mocked(runInitSequence).mock.calls[0]?.[1]).toMatchObject({ resetFirst: false });
+      expect(nextRetryResets()).toBe(true);
+    });
+
+    it("locks the brightness and says why only while the display cannot be dimmed", async () => {
+      stubSerial([turingPort()]);
+      state.capabilities = { ...DEFAULT_CAPABILITIES, dimming: false };
+      await connect();
+      expect(el["brightnessRange"]).toMatchObject({ disabled: true });
+      expect(el["brightnessFixedNote"]).toMatchObject({ hidden: false });
+      state.capabilities = DEFAULT_CAPABILITIES;
+      await reconnectWithModel();
+      expect(el["brightnessRange"]).toMatchObject({ disabled: false });
+      expect(el["brightnessFixedNote"]).toMatchObject({ hidden: true });
+    });
+
+    it("connects again with another model, but not without a connection", async () => {
+      stubSerial([turingPort()]);
+      await reconnectWithModel();
+      expect(openSession).not.toHaveBeenCalled();
+      await connect();
+      await reconnectWithModel();
+      expect(openAttempts()).toBe(2);
+      expect(connection.phase.kind).toBe("connected");
+      expect(vi.mocked(runInitSequence).mock.calls[1]?.[1]).toMatchObject({ resetFirst: false });
+    });
+
+    it("opens a sleeping display where it wakes up", async () => {
+      vi.useFakeTimers();
+      const awake = { getInfo: () => ({ usbVendorId: 0x1d6b, usbProductId: 0x0106 }) } as never;
+      const sleeping = {
+        getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0xca21 }),
+        open: async () => undefined,
+        close: async () => undefined,
+      } as never;
+      stubSerial([sleeping, awake]);
+      el["portSelect"]!.value = "0";
+      const connecting = connect();
+      await vi.advanceTimersByTimeAsync(5000);
+      await connecting;
+      expect(vi.mocked(openSession).mock.calls.map(([opened]) => opened)).toEqual([awake]);
+    });
+
+    it("opens nothing when a disconnect came while the display woke up", async () => {
+      vi.useFakeTimers();
+      const sleeping = {
+        getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0xca21 }),
+        open: () => connection.ended(),
+      } as never;
+      const awake = { getInfo: () => ({ usbVendorId: 0x1d6b, usbProductId: 0x0106 }) } as never;
+      stubSerial([sleeping, awake]);
+      const connecting = connect();
+      await vi.advanceTimersByTimeAsync(5000);
+      await connecting;
+      expect(openSession).not.toHaveBeenCalled();
     });
   });
 

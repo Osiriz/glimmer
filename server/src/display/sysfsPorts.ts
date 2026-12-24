@@ -9,8 +9,8 @@
  * strings on purpose: this only ever runs on Linux, the tests feed a fake reader.
  */
 
-import { isRevBPort, isTuringPort } from "../../../src/shared/display/deviceMatcher";
 import type { PortLike } from "../../../src/shared/display/deviceMatcher";
+import { matchPanel } from "../../../src/shared/display/panelModels";
 
 /** The file access the scan needs (sync: sysfs answers from memory). */
 export interface SysfsReader {
@@ -101,13 +101,13 @@ export function scanSerialPorts(sys: SysfsReader): SerialPortEntry[] {
 }
 
 /**
- * A device the way `deviceMatcher` reads it.
+ * A device the way the model registry (`panelModels.ts`) reads it.
  * @param entry the device
- * @returns the port, or null when sysfs has no USB identity of it
+ * @returns the port; without IDs when sysfs has no USB identity of it
  */
-function portOf(entry: SerialPortEntry): PortLike | null {
+export function portOf(entry: SerialPortEntry): PortLike {
   const { vendorId, productId, serialNumber } = entry;
-  if (vendorId === null || productId === null) return null;
+  if (vendorId === null || productId === null) return { getInfo: () => ({}) };
   return {
     getInfo: () => ({
       usbVendorId: vendorId,
@@ -118,13 +118,12 @@ function portOf(entry: SerialPortEntry): PortLike | null {
 }
 
 /**
- * Whether a device is a panel with the rev A protocol (`deviceMatcher`: serial number first, then VID/PID).
+ * Whether a device is a display the server supports.
  * @param entry the device
- * @returns true for the panel
+ * @returns true for a display
  */
-export function isTuringEntry(entry: SerialPortEntry): boolean {
-  const port = portOf(entry);
-  return port !== null && isTuringPort(port);
+export function isPanelEntry(entry: SerialPortEntry): boolean {
+  return matchPanel(portOf(entry)) !== null;
 }
 
 /**
@@ -149,28 +148,17 @@ export function isTtyPresent(sys: SysfsReader, tty: string): boolean {
   return sys.exists(`${TTY_CLASS}/${tty}`);
 }
 
-/**
- * Find the panel for `DISPLAY_PATH=auto`: the first Turing device whose node exists here.
- * @param sys the sysfs access
- * @returns its device node, or null when there is none
- */
-export function findTuringPath(sys: SysfsReader): string | null {
-  return scanSerialPorts(sys).find((entry) => entry.nodeExists && isTuringEntry(entry))?.path ?? null;
-}
-
 /** What the identity check found for the configured path. */
 export type IdentityFinding =
-  /** The path is the panel. */
-  | { readonly kind: "panel" }
   /** sysfs does not know the path (no tty, or the panel is unplugged): nothing to say yet. */
   | { readonly kind: "unknown" }
-  /** The path is a rev B panel, which speaks another protocol. */
-  | { readonly kind: "revB" }
-  /** The path is another device; `panel` is where the panel is, when it is visible. */
-  | { readonly kind: "otherDevice"; readonly panel: SerialPortEntry | null };
+  /** The path is this display. */
+  | { readonly kind: "panel"; readonly entry: SerialPortEntry }
+  /** The path is this other device; `panel` is where a display is, when one is visible. */
+  | { readonly kind: "otherDevice"; readonly entry: SerialPortEntry; readonly panel: SerialPortEntry | null };
 
 /**
- * Check that the configured path is the panel.
+ * Check that the configured path is a display.
  * @param sys the sysfs access
  * @param devicePath the configured path
  * @returns the finding
@@ -178,10 +166,8 @@ export type IdentityFinding =
 export function checkIdentity(sys: SysfsReader, devicePath: string): IdentityFinding {
   const tty = ttyOfPath(sys, devicePath);
   const entries = scanSerialPorts(sys);
-  const mapped = tty === null ? undefined : entries.find((entry) => entry.tty === tty);
-  if (mapped === undefined) return { kind: "unknown" };
-  if (isTuringEntry(mapped)) return { kind: "panel" };
-  const port = portOf(mapped);
-  if (port !== null && isRevBPort(port)) return { kind: "revB" };
-  return { kind: "otherDevice", panel: entries.find((entry) => isTuringEntry(entry)) ?? null };
+  const entry = tty === null ? undefined : entries.find((candidate) => candidate.tty === tty);
+  if (entry === undefined) return { kind: "unknown" };
+  if (isPanelEntry(entry)) return { kind: "panel", entry };
+  return { kind: "otherDevice", entry, panel: entries.find(isPanelEntry) ?? null };
 }

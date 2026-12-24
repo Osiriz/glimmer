@@ -18,6 +18,7 @@ function deps(answers: Record<string, unknown> = {}): StateDeps {
     display: {
       state: "connected",
       frameSize: () => ({ width: 320, height: 480 }),
+      dimming: false,
       retentionRemainingMs: 1500,
     },
     settings: () => DEFAULT_SETTINGS,
@@ -45,6 +46,7 @@ describe("buildState", () => {
         target: "/dev/ttyACM0",
         width: 320,
         height: 480,
+        dimming: false,
         retentionRemainingMs: 1500,
       },
       mode: "clock",

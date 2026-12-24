@@ -6,7 +6,7 @@
 
 import * as z from "zod";
 import { FALLBACK_LANGUAGE, resolveLanguage } from "../../../src/shared/i18n/languages";
-import { parseDisplayTarget } from "./displayTarget";
+import { parseDisplayTarget, SIMULATED_INCHES } from "./displayTarget";
 
 /** A yes/no variable: `true`/`false` or `1`/`0`, case ignored. */
 const FlagSchema = z
@@ -91,7 +91,7 @@ export const SERVER_ENV_EXPECTED: Readonly<Record<keyof ServerConfig, string>> =
   DATA_DIR: "a folder",
   LANG: "a language such as de_DE.UTF-8",
   TZ: "a time zone such as Europe/Berlin",
-  DISPLAY_PATH: "a device path such as /dev/ttyACM0, auto, or simulated:3.5, simulated:5 or simulated:7",
+  DISPLAY_PATH: `a device path such as /dev/ttyACM0, auto, or simulated: with one of ${SIMULATED_INCHES.join(", ")}`,
   RESET_ON_STARTUP: "true or false",
   SERIAL_RTSCTS: "auto, on or off",
   HOST_NETWORK: "true or false",

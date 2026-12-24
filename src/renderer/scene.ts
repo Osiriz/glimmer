@@ -11,6 +11,7 @@ import { announceLayoutSize, announceWindowFit } from "./viewBridge";
 import { contentWidthFor, previewDivisor } from "../shared/display/previewLayout";
 export {
   frameSize,
+  setCapabilities,
   setDisplaySize,
   resetScene,
   resetPixelDiff,

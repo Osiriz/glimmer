@@ -82,3 +82,14 @@ export function portraitSizeOf(model: TuringUsbModel): DisplaySize {
     height: Math.max(native.width, native.height),
   };
 }
+
+/**
+ * Find a display by its USB IDs.
+ * @param usbVendorId the vendor ID
+ * @param usbProductId the product ID
+ * @returns the model, undefined for any other device
+ */
+export function turingUsbModelOf(usbVendorId?: number, usbProductId?: number): TuringUsbModel | undefined {
+  if (usbVendorId !== TURING_USB_VID || usbProductId === undefined) return undefined;
+  return TURING_USB_MODELS.get(usbProductId);
+}

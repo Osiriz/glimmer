@@ -34,6 +34,7 @@ export const refreshLabel = mustGet("refresh-label", HTMLSpanElement);
 export const refreshValue = mustGet("refresh-value", HTMLSpanElement);
 export const galleryCoverCheckbox = mustGet("gallery-cover", HTMLInputElement);
 export const brightnessRange = mustGet("brightness", HTMLInputElement);
+export const brightnessFixedNote = mustGet("brightness-fixed", HTMLParagraphElement);
 export const brightnessReadout = mustGet("brightness-readout", HTMLSpanElement);
 export const screenViewport = mustGet("screen-viewport", HTMLDivElement);
 export const telemetryRes = mustGet("telemetry-res", HTMLElement);
@@ -65,6 +66,7 @@ export const previewTitle = mustGet("preview-title", HTMLSpanElement);
 export const previewTime = mustGet("preview-time", HTMLSpanElement);
 export const previewUrlLabel = mustGet("preview-url-label", HTMLSpanElement);
 export const refreshPreviewBtn = mustGet("refresh-preview-btn", HTMLButtonElement);
+export const displayModelSelect = mustGet("display-model", HTMLSelectElement);
 export const orientationSelect = mustGet("orientation", HTMLSelectElement);
 export const btnOrient = mustGet("btn-orient", HTMLButtonElement);
 /** Starts and ends the white and black pictures against image retention; shows the countdown. */

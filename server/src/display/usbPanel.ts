@@ -1,0 +1,103 @@
+/**
+ * The displays that are plain USB devices, through the `usb` package (it speaks WebUSB, like the browser of the app, and
+ * needs no driver on Linux). The package is injected, so the native binding is loaded only by the process entry.
+ *
+ * A container gets no events of the USB bus, so the link looks itself whether the display is still there: without that a
+ * picture that does not change would hide an unplug.
+ */
+
+import type { PortLike } from "../../../src/shared/display/deviceMatcher";
+import { createUsbDriver } from "../../../src/shared/display/panelDrivers";
+import type { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import { turingUsbModelOf, type TuringUsbModel } from "../../../src/shared/display/usb/turingUsbModels";
+import { UsbBulkLink, type UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
+import type { DisplayLink } from "../engine/connectionLifecycle";
+import { DeviceMissingError, mapNodeSerialError } from "./serialErrorMap";
+
+/** Lists the USB devices (`usb.getDevices()` in the process entry). */
+export type UsbDeviceLister = () => Promise<readonly UsbDeviceLike[]>;
+
+/** How often the link looks whether the display is still there. */
+export const USB_PRESENCE_INTERVAL_MS = 3000;
+
+/** A USB display as the model registry reads it. */
+export interface UsbPortEntry extends PortLike {
+  readonly device: UsbDeviceLike;
+  readonly model: TuringUsbModel;
+}
+
+/**
+ * Read the serial number of a device.
+ * @param device the device
+ * @returns the number; null or undefined when it has none or the container may not read it
+ */
+function serialOf(device: UsbDeviceLike): string | null | undefined {
+  try {
+    return device.serialNumber;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * List the USB displays with their identity. A display with a serial port is on the USB bus too; it is left out here, its
+ * port is found in sysfs.
+ * @param list the devices of the package
+ * @returns the displays; none when the host gives the container no USB
+ */
+export async function scanUsbDevices(list: UsbDeviceLister): Promise<UsbPortEntry[]> {
+  const devices = await list().catch((): readonly UsbDeviceLike[] => []);
+  return devices.flatMap((device) => {
+    const { vendorId: usbVendorId, productId: usbProductId } = device;
+    const model = turingUsbModelOf(usbVendorId, usbProductId);
+    return model ? [{ device, model, getInfo: () => ({ usbVendorId, usbProductId }) }] : [];
+  });
+}
+
+/**
+ * Open a USB display.
+ * @param options the display and what is done when it is gone
+ * @param options.device the device
+ * @param options.model which display it is
+ * @param options.list lists the devices, to see whether it is still there
+ * @param options.onLost called once when the display was unplugged
+ * @returns the open display
+ * @throws FatalSerialError (or one of its kinds) when it cannot be opened
+ */
+export async function openUsbPanel(options: {
+  readonly device: UsbDeviceLike;
+  readonly model: TuringUsbModel;
+  readonly list: UsbDeviceLister;
+  readonly onLost: (error: FatalSerialError) => void;
+}): Promise<DisplayLink> {
+  const { device, model, list, onLost } = options;
+  let link: UsbBulkLink;
+  try {
+    link = await UsbBulkLink.open(device);
+  } catch (error) {
+    throw mapNodeSerialError(error);
+  }
+  const serial = serialOf(device);
+  const isSame = (other: UsbDeviceLike): boolean =>
+    other.vendorId === device.vendorId &&
+    other.productId === device.productId &&
+    serialOf(other) === serial;
+  let closed = false;
+  const watch = setInterval(async () => {
+    // A list that cannot be read says nothing about the display.
+    const devices = await list().catch(() => [device]);
+    if (closed || devices.some(isSame)) return;
+    closed = true;
+    clearInterval(watch);
+    onLost(new DeviceMissingError(new Error("The USB display was unplugged.")));
+  }, USB_PRESENCE_INTERVAL_MS);
+  return {
+    createDriver: () => createUsbDriver(model, link),
+    close: async () => {
+      closed = true;
+      clearInterval(watch);
+      // The device may be gone already.
+      await link.close().catch(() => undefined);
+    },
+  };
+}

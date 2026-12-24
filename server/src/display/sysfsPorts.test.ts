@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   checkIdentity,
-  findTuringPath,
+  portOf,
   isTtyPresent,
-  isTuringEntry,
+  isPanelEntry,
   scanSerialPorts,
   ttyOfPath,
 } from "./sysfsPorts";
@@ -128,16 +128,28 @@ describe("scanSerialPorts boundaries", () => {
   });
 });
 
-describe("a rev B panel", () => {
-  const sys = fakeSysfs({ files: { "/sys/class/tty/ttyACM0/device/../serial": "2017-2-25" } });
+describe("portOf", () => {
+  const entry = scanSerialPorts(fakeSysfs())[0]!;
 
-  it("is recognised under its path and never found as the panel", () => {
-    expect(checkIdentity(sys, "/dev/ttyACM0")).toEqual({ kind: "revB" });
-    expect(findTuringPath(sys)).toBeNull();
+  it("hands over the identity, without a serial number when there is none", () => {
+    expect(portOf(entry).getInfo()).toEqual({
+      usbVendorId: 0x1a86,
+      usbProductId: 0x5722,
+      serialNumber: "USB35INCHIPSV2",
+    });
+    expect(portOf({ ...entry, serialNumber: null }).getInfo()).toEqual({
+      usbVendorId: 0x1a86,
+      usbProductId: 0x5722,
+    });
+  });
+
+  it("knows nothing of a device without USB IDs", () => {
+    expect(portOf({ ...entry, vendorId: null }).getInfo()).toEqual({});
+    expect(portOf({ ...entry, productId: null }).getInfo()).toEqual({});
   });
 });
 
-describe("isTuringEntry", () => {
+describe("isPanelEntry", () => {
   const panel: SerialPortEntry = {
     tty: "ttyACM0",
     path: "/dev/ttyACM0",
@@ -148,18 +160,18 @@ describe("isTuringEntry", () => {
   };
 
   it("knows the panel by its serial number and by VID/PID without one", () => {
-    expect(isTuringEntry(panel)).toBe(true);
-    expect(isTuringEntry({ ...panel, serialNumber: null })).toBe(true);
+    expect(isPanelEntry(panel)).toBe(true);
+    expect(isPanelEntry({ ...panel, serialNumber: null })).toBe(true);
   });
 
   it("knows the panel by its serial number alone, whatever the VID/PID say", () => {
-    expect(isTuringEntry({ ...panel, vendorId: 0x0403, productId: 0x6001 })).toBe(true);
+    expect(isPanelEntry({ ...panel, vendorId: 0x0403, productId: 0x6001 })).toBe(true);
   });
 
   it("does not take another device or one without an identity for the panel", () => {
-    expect(isTuringEntry({ ...panel, vendorId: 0x0403, productId: 0x6001, serialNumber: null })).toBe(false);
-    expect(isTuringEntry({ ...panel, vendorId: null })).toBe(false);
-    expect(isTuringEntry({ ...panel, productId: null })).toBe(false);
+    expect(isPanelEntry({ ...panel, vendorId: 0x0403, productId: 0x6001, serialNumber: null })).toBe(false);
+    expect(isPanelEntry({ ...panel, vendorId: null })).toBe(false);
+    expect(isPanelEntry({ ...panel, productId: null })).toBe(false);
   });
 });
 
@@ -183,21 +195,16 @@ describe("ttyOfPath", () => {
   });
 });
 
-describe("isTtyPresent and findTuringPath", () => {
+describe("isTtyPresent", () => {
   it("sees whether the tty is on the bus", () => {
     expect(isTtyPresent(fakeSysfs(), "ttyACM0")).toBe(true);
     expect(isTtyPresent(fakeSysfs(), "ttyACM1")).toBe(false);
-  });
-
-  it("finds the panel whose node exists here", () => {
-    expect(findTuringPath(fakeSysfs())).toBe("/dev/ttyACM0");
-    expect(findTuringPath(fakeSysfs({ nodes: [] }))).toBeNull();
   });
 });
 
 describe("checkIdentity", () => {
   it("confirms the panel", () => {
-    expect(checkIdentity(fakeSysfs(), "/dev/ttyACM0")).toEqual({ kind: "panel" });
+    expect(checkIdentity(fakeSysfs(), "/dev/ttyACM0")).toMatchObject({ kind: "panel", entry: { path: "/dev/ttyACM0" } });
   });
 
   it("says nothing about a path sysfs does not know (unplugged, or no tty)", () => {
@@ -217,6 +224,6 @@ describe("checkIdentity", () => {
         "/sys/class/tty/ttyACM0/device/../serial": null,
       },
     });
-    expect(checkIdentity(sys, "/dev/ttyUSB0")).toEqual({ kind: "otherDevice", panel: null });
+    expect(checkIdentity(sys, "/dev/ttyUSB0")).toMatchObject({ kind: "otherDevice", panel: null });
   });
 });

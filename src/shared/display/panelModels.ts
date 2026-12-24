@@ -1,0 +1,154 @@
+/**
+ * Which display is behind a USB device, and which protocol it speaks. Both variants of the app ask here, so a new model is
+ * added in one place. The identities are the ones of the Python project (`auto_detect_com_port` of its drivers,
+ * https://github.com/mathoudebine/turing-smart-screen-python); the serial number counts more than vendor and product ID,
+ * because several models share the ID of the same USB chip.
+ *
+ * The identity does not always tell the model: the user can then pick it in the settings (`displayModel`). A choice that
+ * does not fit the connected device is ignored, so it can never send commands of one family to a panel of another.
+ */
+
+import type { PortInfoLike, PortLike } from "./deviceMatcher";
+import type { DisplayModel, NamedDisplayModel } from "./displayModels";
+import { REV_C_SIZES } from "./drivers/lcdRevC";
+import { simulatedDisplayOf } from "./simulatedDisplay";
+import type { DisplaySize } from "./panelDriver";
+import { TURING_USB_VID, turingUsbModelOf, type TuringUsbModel } from "./usb/turingUsbModels";
+
+/** The protocols of the serial displays. */
+export type SerialProtocol = "revA" | "revB" | "revC" | "revD" | "weAct";
+
+/** What is known of a connected display before it is opened. */
+export type PanelMatch =
+  | {
+      readonly protocol: SerialProtocol;
+      /** The size, when the identity or the choice of the user tells it. */
+      readonly size?: DisplaySize;
+      /** The panel sleeps: it has to be woken up and then comes back as another device (Rev C). */
+      readonly asleep?: true;
+      /** The identity is one that other devices use too: such a device comes after every sure match. */
+      readonly unsure?: true;
+    }
+  | { readonly protocol: "turingUsb"; readonly model: TuringUsbModel; readonly unsure?: never };
+
+/** What a choice stands for: it only applies to devices of the same family. */
+const CHOICES: Readonly<Record<NamedDisplayModel, PanelMatch & { protocol: SerialProtocol }>> = {
+  "turing-3.5": { protocol: "revA" },
+  "xuanfang-3.5": { protocol: "revB" },
+  "turing-2.1": { protocol: "revC", size: REV_C_SIZES.round },
+  "turing-5": { protocol: "revC", size: REV_C_SIZES.fiveInch },
+  "turing-8.8": { protocol: "revC", size: REV_C_SIZES.bar },
+};
+
+/** The protocols whose panels cannot be told apart for sure. */
+const FAMILIES: readonly (readonly SerialProtocol[])[] = [["revA", "revB"], ["revC"]];
+
+/** Serial numbers that name a model, whatever the USB IDs are. */
+const BY_SERIAL_NUMBER: ReadonlyMap<string, PanelMatch> = new Map<string, PanelMatch>([
+  ["USB35INCHIPSV2", { protocol: "revA" }],
+  ["2017-2-25", { protocol: "revB" }],
+  ["USB7INCH", { protocol: "revC", asleep: true }],
+  ["CT21INCH", { protocol: "revC", asleep: true, size: REV_C_SIZES.round }],
+  ["CT88INCH", { protocol: "revC", asleep: true, size: REV_C_SIZES.bar }],
+  ["20080411", { protocol: "revC" }],
+]);
+
+/** One pair of USB IDs of a serial display. */
+interface UsbIds {
+  readonly usbVendorId: number;
+  readonly usbProductId: number;
+}
+
+/** The IDs of the CH340 chip in the 3.5" displays of Turing and XuanFang and in the UsbPCMonitor. */
+export const TURING_IDS: UsbIds = { usbVendorId: 0x1a86, usbProductId: 0x5722 };
+const WEACT_IDS: UsbIds = { usbVendorId: 0x1a86, usbProductId: 0xfe0c };
+
+/** The displays by their USB IDs, where the serial number says nothing. */
+const BY_USB_IDS: readonly (readonly [UsbIds, PanelMatch])[] = [
+  [TURING_IDS, { protocol: "revA" }],
+  [WEACT_IDS, { protocol: "weAct" }],
+  [{ usbVendorId: 0x454d, usbProductId: 0x4e41 }, { protocol: "revD" }],
+  [
+    { usbVendorId: 0x1a86, usbProductId: 0xca21 },
+    { protocol: "revC", asleep: true },
+  ],
+  // These three belong to the USB gadget driver of Linux: any small Linux board may have them.
+  [
+    { usbVendorId: 0x0525, usbProductId: 0xa4a7 },
+    { protocol: "revC", unsure: true },
+  ],
+  [
+    { usbVendorId: 0x1d6b, usbProductId: 0x0121 },
+    { protocol: "revC", unsure: true },
+  ],
+  [
+    { usbVendorId: 0x1d6b, usbProductId: 0x0106 },
+    { protocol: "revC", unsure: true },
+  ],
+];
+
+/** The USB IDs a serial display can have, for the chooser of the browser. */
+export const SERIAL_PANEL_IDS: readonly UsbIds[] = BY_USB_IDS.map(([ids]) => ids);
+
+/**
+ * Compare the USB IDs of a device.
+ * @param info what the device says about itself
+ * @param ids the IDs to look for
+ * @returns whether both are the same
+ */
+function hasIds(info: PortInfoLike, ids: UsbIds): boolean {
+  return info.usbVendorId === ids.usbVendorId && info.usbProductId === ids.usbProductId;
+}
+
+/**
+ * Whether a device is a display the app knows and does not support: the WeAct 0.96" (160×80) and the USB displays that are
+ * too small or too flat for a card.
+ * @param info what the device says about itself
+ * @returns true for such a display
+ */
+export function isUnsupportedPanel(info: PortInfoLike): boolean {
+  if (hasIds(info, WEACT_IDS)) return info.serialNumber?.startsWith("AD") ?? false;
+  return info.usbVendorId === TURING_USB_VID && !turingUsbModelOf(info.usbVendorId, info.usbProductId);
+}
+
+/**
+ * Recognise a display by its identity alone.
+ * @param port the device
+ * @returns what is known of it, null when it is no display the app supports
+ */
+function identify(port: PortLike): PanelMatch | null {
+  const simulated = simulatedDisplayOf(port);
+  if (simulated) return { protocol: "revA", size: simulated.size };
+  const info = port.getInfo();
+  if (isUnsupportedPanel(info)) return null;
+  const model = turingUsbModelOf(info.usbVendorId, info.usbProductId);
+  if (model) return { protocol: "turingUsb", model };
+  const named = info.serialNumber === undefined ? undefined : BY_SERIAL_NUMBER.get(info.serialNumber);
+  return named ?? BY_USB_IDS.find(([ids]) => hasIds(info, ids))?.[1] ?? null;
+}
+
+/**
+ * Recognise a display and apply the choice of the user.
+ * @param port the device
+ * @param choice the setting `displayModel`
+ * @returns what is known of it, null when it is no display the app supports
+ */
+export function matchPanel(port: PortLike, choice: DisplayModel = "auto"): PanelMatch | null {
+  const found = identify(port);
+  if (choice === "auto" || !found || found.protocol === "turingUsb" || simulatedDisplayOf(port)) return found;
+  const { protocol } = found;
+  const chosen = CHOICES[choice];
+  const family = FAMILIES.find((protocols) => protocols.includes(protocol));
+  return family?.includes(chosen.protocol) ? { ...found, ...chosen } : found;
+}
+
+/**
+ * The displays among some devices, the sure matches first.
+ * @param ports the devices
+ * @returns the devices the app can show a picture on
+ */
+export function supportedPanels<P extends PortLike>(ports: readonly P[]): P[] {
+  const known = ports.filter((port) => !simulatedDisplayOf(port) && identify(port));
+  const isSure = (port: P) => !identify(port)?.unsure;
+  return [...known.filter(isSure), ...known.filter((port) => !isSure(port))];
+}

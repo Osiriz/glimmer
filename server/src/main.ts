@@ -160,6 +160,8 @@ function createDisplay(
     portFactory: deps.portFactory,
     runProgram: deps.runProgram,
     sysfs: deps.sysfs,
+    usbDevices: deps.usbDevices,
+    model: () => settings().displayModel,
     pngFs: deps.fs,
     simulatedFile: path.join(layout.root, "simulated.png"),
     log: deps.logger,

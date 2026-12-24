@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { PortInfoLike } from "./deviceMatcher";
+import { DISPLAY_MODELS } from "./displayModels";
+import { isUnsupportedPanel, matchPanel, SERIAL_PANEL_IDS, supportedPanels, TURING_IDS } from "./panelModels";
+import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "./simulatedDisplay";
+import { TURING_USB_MODELS } from "./usb/turingUsbModels";
+
+const port = (info: PortInfoLike) => ({ getInfo: () => info });
+const device = (usbVendorId: number, usbProductId: number, serialNumber?: string) =>
+  port({ usbVendorId, usbProductId, ...(serialNumber === undefined ? {} : { serialNumber }) });
+
+const ROUND = { width: 480, height: 480 };
+const FIVE_INCH = { width: 480, height: 800 };
+const BAR = { width: 480, height: 1920 };
+
+const revA = device(0x1a86, 0x5722, "USB35INCHIPSV2");
+const revB = device(0x1a86, 0x5722, "2017-2-25");
+const revC = device(0x1d6b, 0x0106, "20080411");
+const asleep = device(0x1a86, 0xca21, "CT88INCH");
+const revD = device(0x454d, 0x4e41);
+const weAct = device(0x1a86, 0xfe0c, "AB0123");
+const usb = device(0x1cbe, 0x0088, "whatever");
+
+describe("matchPanel", () => {
+  it.each([
+    ["Turing 3.5", revA, { protocol: "revA" }],
+    [
+      "the serial number of the Turing 3.5 on other USB IDs",
+      device(1, 2, "USB35INCHIPSV2"),
+      { protocol: "revA" },
+    ],
+    ["UsbPCMonitor, whose serial number is not known", device(0x1a86, 0x5722, "X"), { protocol: "revA" }],
+    ["XuanFang 3.5", revB, { protocol: "revB" }],
+    ["Turing 5 asleep", device(0x1a86, 0xca21, "USB7INCH"), { protocol: "revC", asleep: true }],
+    // It has the IDs of the 3.5": only the serial number tells.
+    [
+      "Turing 2.1 asleep",
+      device(0x1a86, 0x5722, "CT21INCH"),
+      { protocol: "revC", asleep: true, size: ROUND },
+    ],
+    ["Turing 8.8 asleep", asleep, { protocol: "revC", asleep: true, size: BAR }],
+    ["Turing 5 awake", revC, { protocol: "revC" }],
+    ["a Linux gadget", device(0x0525, 0xa4a7), { protocol: "revC", unsure: true }],
+    ["Kipye", revD, { protocol: "revD" }],
+    ["WeAct 3.5", weAct, { protocol: "weAct" }],
+    ["Turing 8.8 on USB", usb, { protocol: "turingUsb", model: TURING_USB_MODELS.get(0x0088) }],
+  ])("recognises %s", (_name, found, expected) => {
+    expect(matchPanel(found)).toEqual(expected);
+  });
+
+  it.each([
+    ["another chip of the same vendor", device(0x1a86, 0x7523)],
+    ["half of the USB IDs", device(TURING_IDS.usbVendorId + 1, TURING_IDS.usbProductId)],
+    ["a port without USB", port({})],
+    ["the WeAct 0.96, which is too small", device(0x1a86, 0xfe0c, "AD0123")],
+    ["a USB display that is too small", device(0x1cbe, 0x0005)],
+  ])("does not take %s for a display", (_name, other) => {
+    expect(matchPanel(other)).toBeNull();
+  });
+
+  it("lets the user correct a model that its identity does not tell", () => {
+    expect(matchPanel(revA, "xuanfang-3.5")).toEqual({ protocol: "revB" });
+    expect(matchPanel(revB, "turing-3.5")).toEqual({ protocol: "revA" });
+    expect(matchPanel(revC, "turing-2.1")).toEqual({ protocol: "revC", size: ROUND });
+    expect(matchPanel(revC, "turing-5")).toEqual({ protocol: "revC", size: FIVE_INCH });
+    // It still has to be woken up.
+    expect(matchPanel(asleep, "turing-2.1")).toEqual({ protocol: "revC", asleep: true, size: ROUND });
+  });
+
+  it("ignores a model of another family, whose commands the display would not understand", () => {
+    const simulated = device(0, 0, simulatedSerialNumber(SIMULATED_DISPLAYS[1]!));
+    for (const other of [revA, revD, weAct, usb, simulated]) {
+      expect(matchPanel(other, "turing-8.8")).toEqual(matchPanel(other));
+    }
+    expect(matchPanel(revC, "xuanfang-3.5")).toEqual(matchPanel(revC));
+  });
+
+  it("gives a simulated display its own size", () => {
+    for (const display of SIMULATED_DISPLAYS) {
+      expect(matchPanel(device(0, 0, simulatedSerialNumber(display)))).toEqual({
+        protocol: "revA",
+        size: display.size,
+      });
+    }
+  });
+
+  it("recognises a display with every pair of IDs the chooser offers", () => {
+    for (const ids of SERIAL_PANEL_IDS) expect(matchPanel(port(ids))).not.toBeNull();
+  });
+});
+
+describe("supportedPanels", () => {
+  it("lists only displays, and the ones that may be something else last", () => {
+    const gadget = device(0x1d6b, 0x0121);
+    const simulated = device(0, 0, simulatedSerialNumber(SIMULATED_DISPLAYS[0]!));
+    expect(supportedPanels([gadget, device(1, 2), revB, simulated, usb])).toEqual([revB, usb, gadget]);
+  });
+});
+
+describe("isUnsupportedPanel", () => {
+  it("knows the displays that are too small, and nothing else", () => {
+    expect(isUnsupportedPanel(device(0x1a86, 0xfe0c, "AD0123").getInfo())).toBe(true);
+    expect(isUnsupportedPanel(device(0x1cbe, 0x0126).getInfo())).toBe(true);
+    expect(isUnsupportedPanel({ usbVendorId: 0x1cbe })).toBe(true);
+    for (const other of [weAct, usb, revA, device(0x1a86, 0xfe0c), device(1, 2, "AD0123")]) {
+      expect(isUnsupportedPanel(other.getInfo())).toBe(false);
+    }
+  });
+});
+
+describe("the dropdown of the models", () => {
+  it.each(["../../renderer/index.html", "../../../server/web/index.html"])(
+    "lists every model in %s",
+    (page) => {
+      const html = readFileSync(new URL(page, import.meta.url), "utf8");
+      const select = /<select id="display-model".*?<\/select>/s.exec(html)?.[0] ?? "";
+      expect(Array.from(select.matchAll(/value="([^"]+)"/g), (option) => option[1])).toEqual([
+        ...DISPLAY_MODELS,
+      ]);
+    },
+  );
+});

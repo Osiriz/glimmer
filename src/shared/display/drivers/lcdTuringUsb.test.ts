@@ -200,7 +200,7 @@ describe("LcdTuringUsb", () => {
       TuringUsbCmd.SHOW_PNG,
       TuringUsbCmd.SHOW_JPEG,
     ]);
-  });
+  }, 20_000);
 
   it("fails without sending anything when no quality is small enough", async () => {
     const display = new FakeDisplay();

@@ -43,6 +43,8 @@ export interface StateReport {
     readonly height: number;
     /** The time a run against image retention still takes, null while there is none. */
     readonly retentionRemainingMs: number | null;
+    /** Whether the brightness can be set; some panels only know off and full. */
+    readonly dimming: boolean;
   };
   /** The source on the display, null while none is. */
   readonly mode: ServerScreenMode | null;
@@ -63,7 +65,7 @@ export interface StateDeps {
   readonly version: string;
   readonly language: Language;
   readonly target: string;
-  readonly display: Pick<DisplayEngine, "state" | "frameSize" | "retentionRemainingMs">;
+  readonly display: Pick<DisplayEngine, "state" | "frameSize" | "retentionRemainingMs" | "dimming">;
   readonly settings: () => AppSettings;
   readonly current: () => ServerScreenMode | null;
   readonly usableModes: () => Promise<readonly ServerScreenMode[]>;
@@ -105,6 +107,7 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
       target: deps.target,
       ...deps.display.frameSize(),
       retentionRemainingMs: deps.display.retentionRemainingMs,
+      dimming: deps.display.dimming,
     },
     mode: deps.current(),
     modes: availableModes().map((mode) => ({ mode, usable: usable.has(mode) })),

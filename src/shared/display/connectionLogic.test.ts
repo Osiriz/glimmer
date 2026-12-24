@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Orientation } from "./panelDriver";
-import { TURING_VID, TURING_PID } from "./deviceMatcher";
+import { TURING_IDS } from "./panelModels";
 import { SIMULATED_DISPLAYS, describeSimulatedDisplay, simulatedSerialNumber } from "./simulatedDisplay";
 import {
   orientationFromString,
@@ -13,7 +13,7 @@ import {
 function port(serial?: string): {
   getInfo: () => { usbVendorId: number; usbProductId: number; serialNumber?: string };
 } {
-  const info = { usbVendorId: TURING_VID, usbProductId: TURING_PID };
+  const info = TURING_IDS;
   return {
     getInfo: () => (serial === undefined ? info : { ...info, serialNumber: serial }),
   };
@@ -56,7 +56,8 @@ describe("buildPortOptions with simulated displays", () => {
 
   it("lists them after the granted ports and continues the numbering", () => {
     const options = buildPortOptions([port("SN-A"), port("SN-B")], simulated);
-    expect(options.map((option) => option.value)).toEqual(["0", "1", "2", "3", "4"]);
+    expect(options.map((option) => option.value)).toEqual(options.map((_option, i) => String(i)));
+    expect(options).toHaveLength(2 + SIMULATED_DISPLAYS.length);
     expect(options[1]!.text).toContain("SN-B");
     expect(options[2]!.text).toContain(describeSimulatedDisplay(SIMULATED_DISPLAYS[0]!));
   });
@@ -64,7 +65,7 @@ describe("buildPortOptions with simulated displays", () => {
   it("keeps the hint in front when no port is granted, so Connect still opens the chooser", () => {
     const options = buildPortOptions([], simulated);
     expect(options[0]!.value).toBe("");
-    expect(options.slice(1).map((option) => option.value)).toEqual(["0", "1", "2"]);
+    expect(options.slice(1).map((option) => option.value)).toEqual(simulated.map((_port, i) => String(i)));
   });
 });
 

@@ -113,6 +113,15 @@ describe("runHwTestStep", () => {
     endHwTest();
   });
 
+  it("runs with a driver that has no choice about draining", async () => {
+    await beginHwTest();
+    const { displayPilImage } = lcd;
+    state.lcd = { displayPilImage } as never;
+    const step = buildHwTestSteps(320, 480)[0]!;
+    await expect(runHwTestStep(step.id)).resolves.toMatchObject({ id: step.id });
+    endHwTest();
+  });
+
   it("refuses an unknown step", async () => {
     await beginHwTest();
     await expect(runHwTestStep("no-such-step")).rejects.toThrow("no-such-step");

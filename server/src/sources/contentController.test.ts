@@ -30,7 +30,7 @@ function setup(
     usableModes: async () => [],
     show,
   } as SourceControl;
-  const display = { applyBrightness: vi.fn(async () => undefined), applyOrientation: vi.fn() };
+  const display = { applyBrightness: vi.fn(async () => undefined), applyOrientation: vi.fn(), applyModel: vi.fn() };
   const stopSwitcher = vi.fn();
   const restartSwitcher = vi.fn();
   const restartColorCycle = vi.fn();
@@ -75,6 +75,16 @@ describe("ContentController.applyChange", () => {
     expect(display.applyOrientation).toHaveBeenCalledTimes(1);
     expect(display.applyBrightness).not.toHaveBeenCalled();
     expect(show).toHaveBeenCalledWith("clock");
+  });
+
+  it("connects again for another display model, once also when the orientation changed with it", async () => {
+    const { controller, display, show } = setup();
+    expect(await controller.applyChange(["displayModel", "brightness"])).toEqual({ shown: null });
+    expect(display.applyModel).toHaveBeenCalledTimes(1);
+    expect(show).not.toHaveBeenCalled();
+    await controller.applyChange(["displayModel", "orientation"]);
+    expect(display.applyModel).toHaveBeenCalledTimes(1);
+    expect(display.applyOrientation).toHaveBeenCalledTimes(1);
   });
 
   it("restarts the rotation when a switcher setting changed", async () => {

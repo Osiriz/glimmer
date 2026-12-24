@@ -44,16 +44,24 @@ export class PortOpenError extends Error {
   }
 }
 
-/** The display speaks a protocol the app does not know (rev B): nothing may be sent to it, and trying again is useless. */
+/** A USB display cannot be opened: on Windows it has no WinUSB driver, on Linux no access, or another program holds it. */
+export class UsbOpenError extends Error {
+  constructor(cause: unknown) {
+    super(`the USB display could not be opened: ${describeCause(cause)}`, { cause });
+    this.name = "UsbOpenError";
+  }
+}
+
+/** A display the app knows and does not support (too small for its content): trying again is useless. */
 export class UnsupportedDisplayError extends Error {
   constructor() {
-    super("the display is a Rev. B panel, which uses another protocol and is not supported");
+    super("this model is not supported: its display is too small");
     this.name = "UnsupportedDisplayError";
   }
 }
 
 /** What the user is told about a failed connect. */
-export type ConnectFailure = "portUnavailable" | "notResponding" | "unsupported" | "other";
+export type ConnectFailure = "portUnavailable" | "usbUnavailable" | "notResponding" | "unsupported" | "other";
 
 /**
  * Sort a failed connect by what the user can do about it. While connecting, a FatalSerialError is a step that did not
@@ -63,6 +71,7 @@ export type ConnectFailure = "portUnavailable" | "notResponding" | "unsupported"
  */
 export function connectFailureOf(error: unknown): ConnectFailure {
   if (error instanceof PortOpenError) return "portUnavailable";
+  if (error instanceof UsbOpenError) return "usbUnavailable";
   if (error instanceof UnsupportedDisplayError) return "unsupported";
   return error instanceof FatalSerialError ? "notResponding" : "other";
 }

@@ -14,14 +14,18 @@ vi.mock("../elements", () => ({
   brightnessRange: new FakeControlClass(),
   brightnessReadout: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
+  displayModelSelect: new FakeControlClass(),
   settingsStatus: new FakeControlClass(),
   logger: { info: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../settings", () => ({ saveSettings: vi.fn(), updateMeta: vi.fn() }));
-vi.mock("../connection", () => ({ applyOrientation: vi.fn() }));
+vi.mock("../connection", () => ({
+  applyOrientation: vi.fn(),
+  reconnectWithModel: vi.fn(async () => undefined),
+}));
 
 import { t } from "../../shared/i18n/translate";
-import { applyOrientation } from "../connection";
+import { applyOrientation, reconnectWithModel } from "../connection";
 import * as elements from "../elements";
 import { saveSettings, updateMeta } from "../settings";
 import { state } from "../state";
@@ -36,6 +40,17 @@ describe("display controls", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.lcd = null;
+  });
+
+  it("a picked model is saved and used at once, an unknown one is automatic", () => {
+    el["displayModelSelect"]!.value = "xuanfang-3.5";
+    el["displayModelSelect"]!.dispatchEvent(new Event("change"));
+    expect(state.displayModel).toBe("xuanfang-3.5");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(reconnectWithModel).toHaveBeenCalledTimes(1);
+    el["displayModelSelect"]!.value = "other";
+    el["displayModelSelect"]!.dispatchEvent(new Event("change"));
+    expect(state.displayModel).toBe("auto");
   });
 
   it("brightness input updates the readout and meta line without persisting", () => {

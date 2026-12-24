@@ -459,6 +459,12 @@ main {
 .form-status:empty {
   display: none;
 }
+/* Why a setting cannot be changed right now. */
+.settings-note {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+  color: var(--on-surface-variant);
+}
 .form-status-error {
   color: var(--error);
 }

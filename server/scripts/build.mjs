@@ -2,8 +2,8 @@
 //
 // - Everything the server imports from the Electron package (src/shared and src/core) is bundled, zod included: there is one zod, the Electron package's, resolved from
 //   ../node_modules.
-// - serialport, playwright-core and pngjs stay external: the runtime stage of the image installs them from
-//   server/package.json (serialport loads a native binary, playwright-core finds its browser at run time).
+// - serialport, usb, playwright-core and pngjs stay external: the runtime stage of the image installs them from
+//   server/package.json (serialport and usb load a native binary, playwright-core finds its browser at run time).
 // - The boundary plugin fails the build when the bundle reaches Electron, the renderer, the main process
 //   or a preload. It never touches the Electron dist/, which `npm run clean` there deletes.
 //
@@ -80,7 +80,7 @@ const common = {
   minify: production,
   legalComments: "none",
   logLevel: "info",
-  external: ["serialport", "playwright-core", "pngjs"],
+  external: ["serialport", "usb", "playwright-core", "pngjs"],
   plugins: [boundaryPlugin({ electronRoot })],
   // Bundled CommonJS code may call require() for Node built-ins; an ES module has no require of its own.
   banner: {
