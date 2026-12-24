@@ -133,7 +133,9 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: calc(16px + var(--extra, 0px) * 0.1) 16px;
+  /* On a long display the bars at the top and bottom stay near the edges: the stage gets the room. */
+  --pad-extra: min(var(--extra, 0px), 160px);
+  padding: calc(16px + var(--pad-extra) * 0.1) 16px;
 }
 
 /* The blurred cover, tinted so the text stays readable. */
@@ -327,7 +329,7 @@ body {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(8px + var(--extra, 0px) * 0.05);
+  gap: calc(8px + var(--pad-extra) * 0.05);
 }
 .bar {
   position: relative;
@@ -366,8 +368,11 @@ body {
   color: rgba(255, 255, 255, 0.45);
 }
 
-/* ---------- Landscape (480x320 and wider): cover and text side by side ---------- */
-@media (orientation: landscape) {
+/* ---------- Landscape (480x320 and wider): cover and text side by side ----------
+   A large display that is nearly square (1024x768, 1240x1080) keeps the cover above the text (media queries see
+   device px). */
+@media (orientation: landscape) and (min-aspect-ratio: 7/5),
+  (orientation: landscape) and (max-height: 599px) {
   .player {
     padding: 20px;
   }
@@ -385,6 +390,24 @@ body {
   }
   .title {
     font-size: 22px;
+  }
+}
+
+/* On a display larger than the 3.5" the text lies above the shadow of the cover, which would dim it. */
+@media (min-width: 481px), (min-height: 481px) {
+  .info {
+    position: relative;
+  }
+}
+
+/* The nearly square displays: the cover leaves room for the text below it. */
+@media (orientation: landscape) and (max-aspect-ratio: 7/5) and (min-height: 600px) {
+  .cover {
+    width: 186px;
+    height: 186px;
+  }
+  .stage {
+    gap: 12px;
   }
 }
 
@@ -412,8 +435,9 @@ body {
     -webkit-box-orient: vertical;
     white-space: normal;
     overflow-wrap: anywhere;
-    /* The tight letter spacing would cut the last dot of the ellipsis. */
     padding: 0 2px;
+    /* The tight letter spacing would cut the last dot of the ellipsis. */
+    letter-spacing: normal;
   }
   .title {
     -webkit-line-clamp: 2;
@@ -426,6 +450,10 @@ body {
   .album {
     font-size: 15px;
   }
+}
+
+/* The small texts and the bar of the large displays, portrait or landscape. */
+@container player (min-height: 540px) or (min-width: 600px) {
   .badge-text,
   .app-pill {
     font-size: 12px;
@@ -455,14 +483,14 @@ body {
   }
 }
 
-/* Very long displays: the free room is shared evenly around the cover and the text. */
+/* Very long displays: larger text, and cover and text stay one group in the middle. */
 @container player (min-height: 700px) {
   .stage {
-    justify-content: space-evenly;
+    gap: 6cqh;
   }
   .cover {
-    width: min(100cqw, 100cqh - 320px);
-    height: min(100cqw, 100cqh - 320px);
+    width: min(100cqw, 100cqh - 370px);
+    height: min(100cqw, 100cqh - 370px);
   }
   .info {
     gap: 14px;
@@ -480,9 +508,9 @@ body {
   }
 }
 
-/* Wide landscape displays (from 600 layout px): the cover as high as the stage, cover and text centred. */
-@media (orientation: landscape) {
-  @container player (min-width: 600px) {
+/* Landscape displays wider than the 3.5" (from 800x480 on): the cover as high as the stage, cover and text centred. */
+@media (orientation: landscape) and (min-aspect-ratio: 7/5) {
+  @container player (min-width: 480px) {
     .stage {
       container-type: size;
       gap: 32px;
@@ -502,6 +530,7 @@ body {
       white-space: normal;
       overflow-wrap: anywhere;
       padding-right: 2px;
+      letter-spacing: normal;
     }
     .title {
       -webkit-line-clamp: 2;

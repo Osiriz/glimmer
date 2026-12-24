@@ -70,8 +70,11 @@ function friendRow(friend: FriendEntry): HTMLLIElement {
   return li;
 }
 
-/** From this layout height on the page is a long display: bigger friend rows. */
-const TALL_HEIGHT = 600;
+/** The sizes of the friend rows, biggest first; the style sheet names the biggest one of a layout (--largest). */
+const ROW_SIZES = ["xl", "l", "m"];
+
+/** The biggest rows get a second column only from this list width on (layout px): else most names would be cut. */
+const XL_COLUMNS_WIDTH = 350;
 
 /** Friends that fit every layout without looking. */
 const ALWAYS_FITTING = 8;
@@ -84,39 +87,43 @@ function hideOverflow(): boolean {
   const list = el("friends");
   const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
   for (const row of rows) row.hidden = false;
+  list.dataset["full"] = "false";
   let overflow = false;
   for (const row of rows) {
     // Once one row does not fit, the following ones are hidden too (no gaps in the list).
     overflow ||= row.offsetTop + row.offsetHeight > list.clientHeight;
     row.hidden = overflow;
   }
+  list.dataset["full"] = String(overflow);
   return !overflow;
 }
 
 /**
- * Fit the friends into their list: two columns for more than a few. A long display takes bigger rows,
- * in one column while all friends fit that way, as long as no friend is lost by it.
+ * Fit the friends into their list: two columns for more than a few. A display larger than the 3.5" takes the
+ * biggest rows that show all friends, in one column if they fit that way.
  */
 function fitFriends(): void {
   const list = el("friends");
   const many = list.children.length > FRIENDS_SINGLE_COLUMN_MAX ? "2" : "1";
-  const tall = window.innerHeight / (Number(document.documentElement.style.zoom) || 1) >= TALL_HEIGHT;
+  const largest = ROW_SIZES.indexOf(getComputedStyle(list).getPropertyValue("--largest").trim());
   // So few always fit. Not measuring them also leaves the rasterising of their pictures as it was.
-  if (!tall && list.children.length <= ALWAYS_FITTING) {
-    list.dataset["large"] = "false";
+  if (largest < 0 && list.children.length <= ALWAYS_FITTING) {
+    list.dataset["size"] = "s";
     list.dataset["columns"] = many;
     for (const row of list.children) if (row instanceof HTMLElement) row.hidden = false;
     return;
   }
-  const tries: [large: string, columns: string][] = tall
-    ? [
-        ["true", "1"],
-        ["true", "2"],
-        ["false", "2"],
-      ]
-    : [["false", many]];
-  for (const [large, columns] of tries) {
-    list.dataset["large"] = large;
+  const bigger = largest < 0 ? [] : ROW_SIZES.slice(largest);
+  const tries: [size: string, columns: string][] = [
+    ...bigger.flatMap((size): [string, string][] => [
+      [size, "1"],
+      [size, "2"],
+    ]),
+    ["s", many],
+  ];
+  for (const [size, columns] of tries) {
+    if (size === "xl" && columns === "2" && list.clientWidth < XL_COLUMNS_WIDTH) continue;
+    list.dataset["size"] = size;
     list.dataset["columns"] = columns;
     if (hideOverflow()) return;
   }

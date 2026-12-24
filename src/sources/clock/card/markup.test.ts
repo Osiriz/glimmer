@@ -37,7 +37,7 @@ describe("the colours of the Clock template page", () => {
 
 describe("the layouts of the Clock template page", () => {
   it("has a landscape variant that rearranges the page and moves the glows", () => {
-    const landscape = /@media \(orientation: landscape\)\s*{([\s\S]*)$/.exec(styles)?.[1] ?? "";
+    const landscape = /@media \(orientation: landscape\) and[^{]*{([\s\S]*)$/.exec(styles)?.[1] ?? "";
     expect(landscape).toContain("grid-template-columns");
     expect(landscape).toMatch(/radial-gradient\([^)]*var\(--primary-ambient\)/);
     expect(landscape).toMatch(/radial-gradient\([^)]*var\(--secondary-ambient\)/);

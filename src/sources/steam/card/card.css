@@ -2,8 +2,8 @@
    480x320 (landscape). On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is
    a px of the 3.5" layout; in portrait --extra is the extra height of the page and is shared by the head (12 %),
    the stats (10 %), the gaps between the cards (15 %), the favorite card (25 %); the friends list keeps what is
-   left (38 %; of at most 100 px of it). Long displays (600 layout px and more) get bigger rows and the whole cover
-   picture, very wide ones three columns. --hair is the width of a 1 px line. Static page: no animations, so it costs no CPU between
+   left (38 %; of at most 100 px of it). Larger displays get bigger friend rows and the whole cover picture,
+   very wide ones three columns. --hair is the width of a 1 px line. Static page: no animations, so it costs no CPU between
    card updates. */
 :root {
   --bg-0: #070b14;
@@ -42,7 +42,7 @@ body {
 .card {
   /* A very long display gets more content, not wider paddings. */
   --pad-extra: min(var(--extra, 0px), 100px);
-  container-type: size;
+  container: card / size;
   width: 100%;
   height: 100%;
   padding: 8px;
@@ -378,6 +378,69 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- friend rows: card.ts takes the biggest size up to --largest that shows all friends ---- */
+.friend-list[data-size="m"] {
+  row-gap: 6px;
+}
+.friend-list[data-size="m"] .friend-avatar {
+  width: 30px;
+  height: 30px;
+}
+.friend-list[data-size="m"] .friend-name {
+  font-size: 13px;
+}
+.friend-list[data-size="m"] .friend-sub {
+  font-size: 11px;
+}
+.friend-list[data-size="l"] {
+  row-gap: 6px;
+}
+.friend-list[data-size="l"] .friend-avatar {
+  width: 36px;
+  height: 36px;
+}
+.friend-list[data-size="l"] .friend-name {
+  font-size: 15px;
+}
+.friend-list[data-size="l"] .friend-sub {
+  font-size: 12px;
+}
+.friend-list[data-size="xl"] {
+  row-gap: 14px;
+}
+.friend-list[data-size="xl"] .friend {
+  gap: 10px;
+}
+.friend-list[data-size="xl"] .friend-avatar {
+  width: 48px;
+  height: 48px;
+}
+.friend-list[data-size="xl"] .friend-name {
+  font-size: 18px;
+}
+.friend-list[data-size="xl"] .friend-sub {
+  font-size: 14px;
+}
+/* Every layout larger than the 3.5" (and the 480x480, which has its room). */
+@container card (min-width: 500px) or (min-height: 500px) or ((orientation: landscape) and (min-height: 370px)) {
+  .friend-list {
+    --largest: l;
+  }
+  /* More friends than fit: the rows end at the bottom of the list. */
+  .friend-list[data-full="true"] {
+    justify-content: space-between;
+    align-content: space-between;
+  }
+  .friends-empty {
+    margin: auto;
+  }
+}
+@container card (min-width: 1000px) or (min-height: 1000px) {
+  .friend-list {
+    --largest: xl;
+  }
+}
+
 /* ---- long displays: bigger head, figures and friend rows, the whole cover picture ---- */
 @container (min-height: 600px) {
   .avatar-frame {
@@ -407,19 +470,6 @@ body {
   /* Higher than on the 3.5", where only a narrow strip of the header picture shows. */
   .cover {
     height: 30cqw;
-  }
-  .friend-list[data-large="true"] {
-    row-gap: 10px;
-  }
-  .friend-list[data-large="true"] .friend-avatar {
-    width: 36px;
-    height: 36px;
-  }
-  .friend-list[data-large="true"] .friend-name {
-    font-size: 15px;
-  }
-  .friend-list[data-large="true"] .friend-sub {
-    font-size: 12px;
   }
 }
 
@@ -456,18 +506,24 @@ body {
     margin-top: 14px;
     text-align: left;
   }
-  .friend-list[data-large="true"] {
-    row-gap: 14px;
-  }
-  .friend-list[data-large="true"] .friend-avatar {
+  .level-ring {
     width: 48px;
     height: 48px;
   }
-  .friend-list[data-large="true"] .friend-name {
-    font-size: 18px;
+  .level-label {
+    font-size: 8px;
   }
-  .friend-list[data-large="true"] .friend-sub {
-    font-size: 14px;
+  .level-value {
+    font-size: 20px;
+  }
+}
+
+/* Without a most played game its row goes, and with it the gap above the lower edge. */
+@container (min-height: 500px) {
+  @media (orientation: portrait) {
+    .profile:has(.favorite[hidden]) {
+      grid-template-rows: auto auto 1fr;
+    }
   }
 }
 
@@ -537,10 +593,67 @@ body {
   }
 }
 
+/* ---- landscape, larger than the 3.5" and 5": the whole header picture, the figures take the height that is left ---- */
+@container card (orientation: landscape) and (min-height: 370px) {
+  .profile {
+    grid-template-rows: auto minmax(78px, 1fr) minmax(0, auto);
+  }
+  .state,
+  .panel-title {
+    font-size: 13px;
+  }
+  .stat {
+    justify-content: center;
+  }
+  .stat-value {
+    font-size: 28px;
+  }
+  .stat-note {
+    display: inline;
+  }
+  .cover {
+    flex: 0 1 auto;
+    aspect-ratio: 460 / 215;
+  }
+}
+/* The bigger head needs this width for the name. */
+@container card (orientation: landscape) and (min-height: 370px) and (min-width: 500px) {
+  .avatar-frame {
+    width: 72px;
+    height: 72px;
+  }
+  .name {
+    font-size: 20px;
+  }
+}
+/* Without a most played game the figures take its room. */
+@container card (orientation: landscape) and ((min-width: 500px) or (min-height: 370px)) {
+  .profile:has(.favorite[hidden]) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .profile:has(.favorite[hidden]) .friends {
+    grid-row: 1 / span 2;
+  }
+  .profile:has(.favorite[hidden]) .stats {
+    grid-template-columns: 1fr;
+    grid-auto-rows: 1fr;
+  }
+  .profile:has(.favorite[hidden]) .stat {
+    justify-content: center;
+  }
+  .profile:has(.favorite[hidden]) .stat-value {
+    font-size: 32px;
+  }
+  .profile:has(.favorite[hidden]) .stat-note {
+    display: inline;
+  }
+}
+
 /* ---- very wide (1920x480, 2560x720): head and figures, the cover, the friends side by side ---- */
 @media (min-aspect-ratio: 13/5) {
   .profile {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.25fr);
+    /* The head needs its width for the name. */
+    grid-template-columns: minmax(270px, 1fr) minmax(0, 1.5fr) minmax(0, 1.25fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
   .stats {
@@ -566,20 +679,29 @@ body {
   .favorite {
     grid-column: 2;
     grid-row: 1 / span 2;
+    /* As in the friends card beside it. */
+    padding: 8px 10px;
   }
   .friends {
     grid-column: 3;
     grid-row: 1 / span 2;
   }
-  /* The whole header picture, not a cut-out of it blown up over the column. */
-  .cover img {
-    object-fit: contain;
+  /* The whole header picture with its caption right below, in the middle of the column. */
+  .cover {
+    flex: 0 1 auto;
+    aspect-ratio: 460 / 215;
+    margin-top: auto;
   }
-  .cover:has(img[src]) {
-    background: none;
+  .favorite-meta {
+    margin-bottom: auto;
   }
   /* Without a most played game the friends take its column. */
   .profile:has(.favorite[hidden]) .friends {
     grid-column: 2 / span 2;
+  }
+  @container (min-width: 800px) {
+    .friend-list[data-columns="2"] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
 }

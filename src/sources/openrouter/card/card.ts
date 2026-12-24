@@ -22,6 +22,8 @@ const TICK_MS = 600_000;
  */
 function showChart(view: UsageView): void {
   el("chart-peak").textContent = view.peakText;
+  // The peak is only named when something was spent.
+  el("bars").toggleAttribute("data-empty", view.peakText === "");
   for (const [index, bar] of view.bars.entries()) {
     const element = el(`bar-${index}`);
     element.style.height = `${bar.heightPercent}%`;
@@ -83,11 +85,13 @@ function fitModels(): void {
   const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
   for (const row of rows) row.hidden = false;
   // Added up from the heights: the list spreads its rows, so their positions say nothing.
-  const limit = list.clientHeight - (Number.parseFloat(getComputedStyle(list).paddingTop) || 0);
+  const style = getComputedStyle(list);
+  const limit = (Number.parseFloat(style.height) || 0) - (Number.parseFloat(style.paddingTop) || 0);
   let used = 0;
   for (const row of rows) {
-    used += row.offsetHeight;
-    row.hidden = used > limit;
+    used += Number.parseFloat(getComputedStyle(row).height) || 0;
+    // Fractions of a pixel do not hide a row.
+    row.hidden = used > limit + 0.5;
   }
 }
 

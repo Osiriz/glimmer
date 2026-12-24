@@ -16,7 +16,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Changed
 
-- The cards use the room of large displays (from 7" on) for more content: history graphs with three or four sensor cards, more days and hours in the weather, longer lists for RSS, Discord, Steam, Pi-hole and OpenRouter, and the temperature of every disk for Unraid. The 3.5" looks as before.
+- The cards use the room of large displays (from 7" on) for more content: history graphs with three or four sensor cards, more days and hours in the weather, longer lists for RSS, Discord, Steam, Pi-hole and OpenRouter, and the temperature of every disk for Unraid. Cards side by side line up: titles, figures, bars and graphs start at the same height. The 3.5" looks as before.
 - The connection area asks for the display instead of a COM port.
 
 ### Fixed

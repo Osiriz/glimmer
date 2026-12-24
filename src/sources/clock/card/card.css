@@ -321,8 +321,12 @@ body {
     radial-gradient(circle at 20% 80%, var(--secondary-ambient), transparent 55%);
 }
 
-/* ---------- Landscape (480x320): the time left, the facts stacked right ---------- */
-@media (orientation: landscape) {
+/* ---------- Landscape (480x320): the time left, the facts stacked right ----------
+   A large display that is nearly square (1024x768, 1240x1080) keeps the portrait layout: there the time gets the
+   whole width. It needs 400 layout px of height, which displays from 600 device px on have (D102; media queries
+   see device px). */
+@media (orientation: landscape) and (min-aspect-ratio: 7/5),
+  (orientation: landscape) and (max-height: 599px) {
   .card {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 176px;
@@ -356,6 +360,18 @@ body {
 
 /* ---------- Large and long displays ---------- */
 
+/* On a display larger than the 3.5" the seconds bar is exactly as wide as the time above it. */
+@media (min-width: 481px), (min-height: 481px) {
+  .hero {
+    display: grid;
+    grid-template-columns: max-content;
+    place-content: center;
+  }
+  .seconds {
+    max-width: none;
+  }
+}
+
 /* A wide page with room to spare (the minimal clock from 1280x800 on): the digits may grow beyond 130px. */
 @media (orientation: landscape) {
   @container (min-width: 560px) {
@@ -383,8 +399,12 @@ body {
   .sec {
     font-size: min(10cqw, 22cqh);
   }
-  .seconds {
-    max-width: min(100cqw, 130cqh);
+  /* Centred on the whole page, the digits must stay clear of the date line. */
+  .minimal .hm {
+    font-size: min(24cqw, 46cqh);
+  }
+  .minimal .sec {
+    font-size: min(10cqw, 18cqh);
   }
   .facts {
     align-self: stretch;
@@ -420,6 +440,7 @@ body {
   }
   .hero {
     container-type: size;
+    grid-template-columns: 100%;
     gap: 32px;
   }
   .time-row {
@@ -446,13 +467,50 @@ body {
     margin-top: 16px;
     font-size: 18px;
   }
-  .seconds {
-    max-width: 100%;
-  }
   .date {
     font-size: 19px;
   }
   .week {
     font-size: 16px;
+  }
+}
+
+/* The longest of them (720x2560, 480x1920): the digits are limited by the width, so the facts take the room,
+   one below the other and larger. */
+@media (max-aspect-ratio: 1/3) {
+  .facts,
+  .tiles {
+    gap: 14px;
+  }
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+  .tile,
+  .strip {
+    padding: 16px;
+  }
+  .tile {
+    gap: 12px;
+  }
+  .tile-label,
+  .strip-label {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .tile-value,
+  .strip {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .tile .track,
+  .seconds .track {
+    height: 10px;
+  }
+  .strip {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .strip-item {
+    justify-content: space-between;
   }
 }

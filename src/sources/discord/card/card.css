@@ -119,7 +119,7 @@ body {
 /* ---------- Live card ---------- */
 
 .server {
-  container-type: size;
+  container: server / size;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -527,7 +527,125 @@ body {
   color: var(--on-surface-low);
 }
 
-/* ---------- Long displays: a longer message, bigger voice avatars and, when all rows still fit, bigger rows ---------- */
+/* ---------- Bigger rows: card.ts takes the biggest size up to --largest that shows all members ---------- */
+
+.people[data-size="m"] .person {
+  gap: 10px;
+  padding: 7px 10px;
+}
+
+.people[data-size="m"] .avatar-wrap,
+.people[data-size="m"] .person-avatar {
+  width: 34px;
+  height: 34px;
+}
+
+.people[data-size="m"] .person-name {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.people[data-size="m"] .person-sub,
+.people[data-size="m"] .person-elapsed {
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.people[data-size="l"],
+.people[data-size="xl"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+}
+
+.people[data-size="l"] .person {
+  gap: 12px;
+  padding: 10px;
+}
+
+.people[data-size="l"] .avatar-wrap,
+.people[data-size="l"] .person-avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.people[data-size="l"] .person-name {
+  font-size: 16px;
+  line-height: 21px;
+}
+
+.people[data-size="l"] .person-sub,
+.people[data-size="l"] .person-elapsed {
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.people[data-size="xl"] .person {
+  gap: 14px;
+  padding: 14px;
+}
+
+.people[data-size="xl"] .avatar-wrap,
+.people[data-size="xl"] .person-avatar {
+  width: 56px;
+  height: 56px;
+}
+
+.people[data-size="xl"] .person-status {
+  width: 14px;
+  height: 14px;
+}
+
+.people[data-size="xl"] .person-name {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.people[data-size="xl"] .person-sub,
+.people[data-size="xl"] .person-elapsed {
+  font-size: 14px;
+  line-height: 19px;
+}
+
+/* Every layout larger than the 3.5" (and the 480x480, which has its room). */
+@container server (min-width: 500px) or (min-height: 500px) or ((orientation: landscape) and (min-height: 370px)) {
+  .people {
+    --largest: l;
+  }
+
+  /* More members than fit: the rows end at the bottom of the list. */
+  .people[data-full="true"] {
+    align-content: space-between;
+  }
+
+  /* The empty list would double the gap above the note. */
+  .voice:empty {
+    display: none;
+  }
+}
+
+@container server (min-height: 1000px) or ((min-width: 1000px) and (min-height: 370px)) {
+  .people {
+    --largest: xl;
+  }
+}
+
+/* A bigger head above the bigger rows. */
+@container server (min-height: 600px) or ((min-width: 1000px) and (min-height: 370px)) {
+  .icon-frame {
+    width: 34px;
+    height: 34px;
+  }
+
+  .name {
+    font-size: 18px;
+    line-height: 23px;
+  }
+
+  .badge {
+    font-size: 13px;
+  }
+}
+
+/* ---------- Long displays: a longer message and bigger voice avatars ---------- */
 
 @container (min-height: 600px) {
   .channel-line {
@@ -542,27 +660,18 @@ body {
     height: 32px;
   }
 
-  /* card.ts sets data-large while every row fits at this size. */
-  .people[data-large="true"] .person {
-    gap: 12px;
-    padding: 10px;
+  .label {
+    font-size: 11px;
   }
 
-  .people[data-large="true"] .avatar-wrap,
-  .people[data-large="true"] .person-avatar {
-    width: 44px;
-    height: 44px;
-  }
-
-  .people[data-large="true"] .person-name {
-    font-size: 16px;
-    line-height: 21px;
-  }
-
-  .people[data-large="true"] .person-sub,
-  .people[data-large="true"] .person-elapsed {
+  .empty {
     font-size: 13px;
     line-height: 17px;
+  }
+
+  .vc-name,
+  .channel-name {
+    font-size: 14px;
   }
 }
 
@@ -594,5 +703,17 @@ body {
 
   .channel-line {
     -webkit-line-clamp: 4;
+  }
+
+  /* card.ts sets data-large where the display has the room and the column fits that way. */
+  .col-activity[data-large="true"] .channel-line {
+    font-size: 13px;
+    line-height: 17px;
+  }
+
+  .col-activity[data-large="true"] .vm,
+  .col-activity[data-large="true"] .vm-avatar {
+    width: 32px;
+    height: 32px;
   }
 }

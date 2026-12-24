@@ -29,15 +29,15 @@ describe("the LibreHardwareMonitor template page", () => {
     expect(styles).toMatch(/\.graph-temp \{\s*stroke: var\(--icon-2\)/);
   });
 
-  it("gives the graph priority: the thread strip and the GPU and RAM tiles give way when the card is short", () => {
+  it("gives the graph priority: the thread strip and the GPU and RAM tiles give way when the card is short (3.5 inch)", () => {
     expect(styles).toMatch(
-      /@container \(max-height: \d+px\) \{\s*\.meter\[data-graph\] \.threads \{\s*display: none;/,
+      /@container \(max-height: \d+px\) \{\s*\.status:not\(\[data-large\]\) \.meter\[data-graph\] \.threads \{\s*display: none;/,
     );
     expect(styles).toMatch(
-      /@container \(max-height: \d+px\) \{\s*\.meter\[data-graph\]\[data-card="gpu"\] \.stats,\s*\.meter\[data-graph\]\[data-card="ram"\] \.stats \{\s*display: none;/,
+      /@container \(max-height: \d+px\) \{\s*\.status:not\(\[data-large\]\) \.meter\[data-graph\]\[data-card="gpu"\] \.stats,\s*\.status:not\(\[data-large\]\) \.meter\[data-graph\]\[data-card="ram"\] \.stats \{\s*display: none;/,
     );
     expect(styles).toMatch(
-      /@container \(max-height: \d+px\) \{\s*\.meter\[data-graph\] \.stat:nth-child\(n \+ 4\) \{\s*display: none;/,
+      /@container \(max-height: \d+px\) \{\s*\.status:not\(\[data-large\]\) \.meter\[data-graph\] \.stat:nth-child\(n \+ 4\) \{\s*display: none;/,
     );
   });
 

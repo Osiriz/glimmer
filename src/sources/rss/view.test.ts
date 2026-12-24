@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   nextPage,
+  pageColumns,
   pageCount,
   pageEntries,
+  pageGrid,
   pageLayout,
   PageRotation,
+  rowHeights,
   RSS_MAX_PER_PAGE,
   textLines,
 } from "./view";
@@ -41,18 +44,48 @@ describe("pages", () => {
   });
 
   it.each([
-    { name: 'the 3.5" list', width: 296, height: 394, count: 30, columns: 1, rows: 3 },
-    { name: "a low landscape list", width: 456, height: 230, count: 30, columns: 1, rows: 3 },
-    { name: "a tall list", width: 376, height: 1280, count: 30, columns: 1, rows: 10 },
-    { name: "a wide list", width: 616, height: 310, count: 30, columns: 2, rows: 3 },
-    { name: "a very wide list", width: 1398, height: 310, count: 30, columns: 3, rows: 3 },
-    { name: "a wide and high list", width: 1000, height: 900, count: 30, columns: 3, rows: 3 },
-    { name: "a wide list with few entries", width: 1398, height: 310, count: 3, columns: 1, rows: 3 },
-    { name: "a tall list with few entries", width: 376, height: 1280, count: 1, columns: 1, rows: 7 },
-    { name: "a tall list with one page", width: 376, height: 1280, count: 9, columns: 1, rows: 9 },
-    { name: "a list without room yet", width: 0, height: 0, count: 0, columns: 1, rows: 3 },
-  ])("divides $name", ({ width, height, count, columns, rows }) => {
-    expect(pageLayout(width, height, 6, count)).toEqual({ columns, rows, perPage: columns * rows });
+    { name: "a narrow list", width: 296, count: 30, columns: 1 },
+    { name: "a wide list", width: 616, count: 30, columns: 2 },
+    { name: "a very wide list", width: 1398, count: 30, columns: 3 },
+    { name: "a wide list with few entries", width: 616, count: 3, columns: 1 },
+    { name: "a very wide list with few entries", width: 1398, count: 2, columns: 2 },
+    { name: "a very wide list with one entry", width: 1398, count: 1, columns: 1 },
+    { name: "a list without room yet", width: 0, count: 0, columns: 1 },
+  ])("opens the columns of $name", ({ width, count, columns }) => {
+    expect(pageColumns(width, 6, count)).toBe(columns);
+  });
+
+  it.each([
+    { name: "a low list", height: 230, count: 30, columns: 1, need: 180, rows: 3 },
+    { name: "a tall list", height: 1280, count: 30, columns: 1, need: 180, rows: 10 },
+    { name: "a list of long entries", height: 550, count: 30, columns: 1, need: 180, rows: 4 },
+    { name: "a list of short entries", height: 550, count: 30, columns: 1, need: 74, rows: 6 },
+    { name: "three columns", height: 900, count: 30, columns: 3, need: 74, rows: 3 },
+    { name: "a list with few entries", height: 1280, count: 2, columns: 1, need: 180, rows: 2 },
+    { name: "a list just over one page", height: 1280, count: 11, columns: 1, need: 180, rows: 6 },
+    { name: "two columns just over one page", height: 310, count: 7, columns: 2, need: 180, rows: 2 },
+    { name: "a list without room yet", height: 0, count: 0, columns: 1, need: 0, rows: 1 },
+  ])("divides $name into rows", ({ height, count, columns, need, rows }) => {
+    expect(pageLayout(height, 6, count, columns, need)).toEqual({ columns, rows, perPage: columns * rows });
+  });
+
+  it("lets the newest entry cover the columns that would stay empty", () => {
+    expect(pageGrid(6, 2)).toEqual({ rows: 3, span: 1 });
+    expect(pageGrid(5, 2)).toEqual({ rows: 3, span: 2 });
+    expect(pageGrid(7, 3)).toEqual({ rows: 3, span: 3 });
+    expect(pageGrid(1, 3)).toEqual({ rows: 1, span: 3 });
+    expect(pageGrid(4, 1)).toEqual({ rows: 4, span: 1 });
+    expect(pageGrid(0, 1)).toEqual({ rows: 1, span: 1 });
+  });
+
+  it("shares spare height equally, but does not blow a row up", () => {
+    expect(rowHeights([100, 60], 186, 6)).toEqual([110, 70]);
+    expect(rowHeights([100, 50], 1000, 6)).toEqual([140, 70]);
+  });
+
+  it("takes missing height from the highest rows and keeps their order", () => {
+    expect(rowHeights([200, 50, 180], 262, 6)).toEqual([100, 50, 100]);
+    expect(rowHeights([90, 90], 0, 6)).toEqual([0, 0]);
   });
 
   it("turns to the next page and starts over after the last", () => {

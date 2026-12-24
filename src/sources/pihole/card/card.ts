@@ -89,16 +89,17 @@ function fitList(id: string): number {
   const list = el(id);
   const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
   for (const row of rows) row.hidden = false;
-  const limit = list.clientHeight;
+  const limit = Number.parseFloat(getComputedStyle(list).height) || 0;
   // Added up from the heights: the list spreads its rows, so their positions say nothing.
   const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
   let used = -gap;
   let shown = 0;
   for (const row of rows) {
-    const height = row.offsetHeight;
+    const height = Number.parseFloat(getComputedStyle(row).height) || 0;
     if (height === 0) continue;
     used += gap + height;
-    row.hidden = used > limit;
+    // Fractions of a pixel do not hide a row.
+    row.hidden = used > limit + 0.5;
     if (!row.hidden) shown++;
   }
   return shown;
@@ -106,12 +107,19 @@ function fitList(id: string): number {
 
 /** Fit the three top lists and let the domain lists name how many entries they show. */
 function fitLists(): void {
+  const lists = document.querySelector<HTMLElement>(".lists");
+  lists?.style.removeProperty("--pitch");
   for (const name of ["blocked", "permitted"]) {
     const shown = fitList(`list-${name}`);
     const empty = el(`list-${name}`).querySelector("[data-empty]") !== null;
     el(`unit-${name}`).textContent = empty ? "" : `Top ${shown}`;
   }
   fitList("list-clients");
+  // A list with many rows has lower ones: the others follow it, so that the rows stay on common lines.
+  const heights = [...document.querySelectorAll<HTMLElement>(".row:not([hidden])")]
+    .map((row) => Number.parseFloat(getComputedStyle(row).height))
+    .filter((height) => height > 0);
+  if (heights.length > 0) lists?.style.setProperty("--pitch", `${Math.min(...heights)}px`);
 }
 
 /**

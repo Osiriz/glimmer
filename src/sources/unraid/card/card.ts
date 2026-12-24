@@ -57,9 +57,8 @@ function part(root: HTMLElement, selector: string): HTMLElement {
  * @param temps the temperature text of every data disk
  */
 function showMore(pools: readonly PoolView[], temps: readonly string[]): void {
-  const box = el("storage-more");
-  box.hidden = pools.length === 0 && temps.length === 0;
-  box.replaceChildren(
+  el("storage-more").hidden = pools.length === 0 && temps.length === 0;
+  el("more-pools").replaceChildren(
     ...pools.map((view) => {
       const block = fromTemplate("more-pool");
       part(block, ".pool-label").textContent = view.labelText;
@@ -69,6 +68,8 @@ function showMore(pools: readonly PoolView[], temps: readonly string[]): void {
       fill.dataset["level"] = view.level;
       return block;
     }),
+  );
+  el("disks").replaceChildren(
     ...temps.map((temp) => {
       const disk = fromTemplate("disk");
       part(disk, ".disk-temp").textContent = temp;
@@ -77,11 +78,35 @@ function showMore(pools: readonly PoolView[], temps: readonly string[]): void {
   );
 }
 
-/** Hide the further pools and disks that end below their box (all are shown first). */
+/**
+ * The number of columns for the disks: all in one row if they fit, else the full number of columns or one less,
+ * whichever leaves fewer empty places in the last row.
+ * @param count the number of disks (at least 1)
+ * @param most how many columns fit
+ * @returns the number of columns
+ */
+function diskColumns(count: number, most: number): number {
+  if (count <= most) return count;
+  const fewer = Math.max(1, most - 1);
+  const empty = (columns: number): number => (columns - (count % columns)) % columns;
+  return empty(fewer) < empty(most) ? fewer : most;
+}
+
+/** Arrange the disks and hide the further pools and disks that end below their box (all are shown first). */
 function fitMore(): void {
   const box = el("storage-more");
-  const items = [...box.children].filter((item): item is HTMLElement => item instanceof HTMLElement);
+  const disks = el("disks");
+  const items = [...el("more-pools").children, ...disks.children].filter(
+    (item): item is HTMLElement => item instanceof HTMLElement,
+  );
   for (const item of items) item.hidden = false;
+  if (disks.childElementCount > 0) {
+    const style = getComputedStyle(disks);
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    const least = Number.parseFloat(style.getPropertyValue("--disk-min")) || 1;
+    const most = Math.max(1, Math.floor((disks.clientWidth + gap) / (least + gap)));
+    disks.style.setProperty("--columns", String(diskColumns(disks.childElementCount, most)));
+  }
   const limit = box.clientHeight;
   const hide = items.filter((item) => item.offsetTop + item.offsetHeight > limit);
   for (const item of hide) item.hidden = true;

@@ -22,6 +22,12 @@ const TICK_MS = 20_000;
 /** Voice channels that are shown whenever they fit, however little room is left for the online list. */
 const BASE_VOICE_CHANNELS = 3;
 
+/** The sizes of the rows, biggest first; the style sheet names the biggest one of a layout (--largest). */
+const ROW_SIZES = ["xl", "l", "m"];
+
+/** From so many visible rows on, a list with more members than fit is spread down to its bottom. */
+const MIN_SPREAD_ROWS = 5;
+
 /** Images whose source was set during the current render (decoded before the frame is captured). */
 let imagesToDecode: HTMLImageElement[] = [];
 
@@ -158,27 +164,46 @@ function fitChannels(): void {
 function hideOverflow(rows: readonly HTMLElement[]): boolean {
   const people = el("people");
   for (const row of rows) row.hidden = false;
+  people.dataset["full"] = "false";
   let overflow = false;
   for (const row of rows) {
     // Once one row does not fit, the following ones are hidden too (no gaps in the list).
     overflow ||= row.offsetTop + row.offsetHeight > people.clientHeight;
     row.hidden = overflow;
   }
+  // Only a few rows would be spread far apart.
+  people.dataset["full"] = String(overflow && rows.filter((row) => !row.hidden).length >= MIN_SPREAD_ROWS);
   return !overflow;
 }
 
-/**
- * Fit the voice channels and the online list into the screen. The list takes bigger rows on a long
- * display while all of its rows fit that way.
- */
-function fitRows(): void {
+/** Fit the avatars and the voice channels into the voice column. */
+function fitVoice(): void {
   for (const members of el("voice").querySelectorAll<HTMLElement>(".vc-members")) fitMembers(members);
   fitChannels();
+}
+
+/**
+ * Fit the voice channels and the online list into the screen. A display larger than the 3.5" takes the
+ * biggest rows that show all members, and in landscape a bigger voice column while nothing is lost by it.
+ */
+function fitRows(): void {
   const people = el("people");
+  const largest = ROW_SIZES.indexOf(getComputedStyle(people).getPropertyValue("--largest").trim());
+  const activity = el("voice").closest<HTMLElement>(".col");
+  if (activity) {
+    activity.dataset["large"] = String(largest >= 0);
+    fitVoice();
+    if (largest >= 0 && el("voice").querySelector(".vc[hidden], .vm[hidden]")) {
+      activity.dataset["large"] = "false";
+      fitVoice();
+    }
+  }
   const rows = [...people.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
-  people.dataset["large"] = "true";
-  if (hideOverflow(rows)) return;
-  people.dataset["large"] = "false";
+  for (const size of largest < 0 ? [] : ROW_SIZES.slice(largest)) {
+    people.dataset["size"] = size;
+    if (hideOverflow(rows)) return;
+  }
+  people.dataset["size"] = "s";
   hideOverflow(rows);
 }
 

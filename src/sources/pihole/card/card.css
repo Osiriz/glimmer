@@ -4,7 +4,7 @@
    pixel costs serial bandwidth). Fonts fall back to system fonts because the template view has no
    network access. On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px
    of the 3.5" layout; in portrait --extra is the extra height of the page and is shared by the gaps, the key
-   figures, the graph and the top bar (the lists take what is left). Layouts with more room (the container
+   figures, the graph and the top bar. Layouts with more room (the container
    queries at the end, in layout px) show more rows and a larger graph. */
 :root {
   --bg: #22252a;
@@ -513,9 +513,49 @@ body {
 .row:nth-child(n + 4) {
   display: none;
 }
-@container card (min-height: 560px) or ((min-width: 500px) and (min-height: 360px)) or (min-width: 800px) {
+/* Every larger display. The rows start at the top: up to --row high, lower (at least 16.5px) when there are many;
+   card.ts gives the three lists the same height of a row (--pitch) and hides what does not fit. The lists are as
+   high as their rows need, the graph takes the rest. */
+@container card (min-height: 490px) or (min-width: 490px) or ((min-height: 360px) and (max-height: 440px)) {
+  .status {
+    --row: 22px;
+  }
   .row:nth-child(n + 4) {
     display: flex;
+  }
+  .rows {
+    justify-content: flex-start;
+    gap: 0;
+  }
+  .row {
+    flex: 0 1 var(--row);
+    min-height: 16.5px;
+    max-height: var(--pitch, none);
+  }
+  .lists {
+    flex: 0 1 auto;
+  }
+  .graph {
+    flex: 1 0 auto;
+  }
+  .plot {
+    flex: 1 0 auto;
+  }
+  /* Without a history the lists have more room. */
+  .status:has(.plot[hidden]) {
+    --row: 36px;
+  }
+  .status:has(.plot[hidden]) .graph {
+    flex: none;
+  }
+  /* The same height without the "Top n" of an empty list. */
+  .list-head {
+    min-height: calc(18px + var(--hair, 1px));
+  }
+  .tile-foot > :first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -529,56 +569,62 @@ body {
     height: calc(30px + var(--extra, 0px) * 0.25);
   }
 }
-@container card (orientation: landscape) and (min-width: 500px) and (min-height: 360px) {
+@container card (orientation: landscape) and (min-height: 360px) and (max-height: 440px) {
   .plot {
     height: calc(28px + (100cqh - 304px) * 0.5);
   }
 }
 
-/* ---- very long (bar displays): the lists below each other, the graph takes what is left ---- */
+/* ---- very long (bar displays): larger text, the lists below each other ---- */
 @container card (orientation: portrait) and (min-height: 1150px) {
-  .graph {
-    flex: 1;
-    min-height: 0;
+  .status {
+    --row: 24px;
   }
   .plot {
-    flex: 1;
-    height: auto;
+    height: 120px;
   }
   .lists {
-    flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
   }
   .list[data-list="clients"] {
     grid-column: auto;
   }
-  .rows {
-    flex: none;
-    justify-content: flex-start;
-    gap: 4px;
+  .tile-label,
+  .panel-title,
+  .list-title {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .tile-value {
+    font-size: 21px;
+    line-height: 27px;
+  }
+  .tile-foot,
+  .peak,
+  .legend,
+  .axis,
+  .list-unit {
+    font-size: 11px;
+    line-height: 15px;
+  }
+  .list-head {
+    min-height: calc(21px + var(--hair, 1px));
   }
   .row {
+    font-size: 14px;
+    line-height: 19px;
+    min-height: 19px;
+  }
+  .row-count {
     font-size: 13px;
-    line-height: 18px;
-  }
-  /* Without a history there is no graph to take the room: the lists do. */
-  .status:has(.plot[hidden]) .graph {
-    flex: none;
-  }
-  .status:has(.plot[hidden]) .lists {
-    flex: 1;
-    grid-template-rows: repeat(3, minmax(0, 1fr));
-  }
-  .status:has(.plot[hidden]) .rows {
-    flex: 1;
-    justify-content: space-evenly;
   }
 }
 
-/* ---- very wide (bar displays): the graph beside the lists, over the full height ---- */
-@container card (orientation: landscape) and (min-width: 1000px) {
+/* ---- wide (bar displays): the graph beside the lists, over the full height ---- */
+@container card (orientation: landscape) and (min-width: 800px) {
   .status {
+    --row: 26px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -602,5 +648,7 @@ body {
   }
   .status:has(.plot[hidden]) .lists {
     grid-column: 1 / span 2;
+    align-self: start;
+    max-height: 100%;
   }
 }

@@ -453,21 +453,39 @@ body {
 }
 @container storage (min-height: 230px) {
   .storage > .more:not([hidden]) {
-    /* card.ts hides what ends below this box. */
-    position: relative;
-    flex: 1 1 0;
-    min-height: 0;
-    overflow: hidden;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-    grid-auto-rows: minmax(min-content, 76px);
-    align-content: start;
-    gap: 8px;
+    display: flex;
   }
-  .more > .pool {
-    grid-column: 1 / -1;
-    justify-content: center;
-  }
+}
+.more {
+  /* card.ts hides what ends below this box. */
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+  gap: 8px;
+}
+/* The bars of a row share a line also when a long name wraps. */
+.pools {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  align-items: end;
+  gap: 8px 16px;
+}
+.pools:empty,
+.disks:empty {
+  display: none;
+}
+/* card.ts chooses the number of columns (at least --disk-min wide), so that the last row is filled as well as possible. */
+.disks {
+  --disk-min: 74px;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(min-content, 76px);
+  gap: 8px;
 }
 /* A long pool name goes on its own line rather than being cut where the card is narrow. */
 .more .pool-head {
@@ -496,9 +514,21 @@ body {
   font-weight: 600;
 }
 
-/* A large display in portrait (640 layout px and more): bigger figures and bars. */
+/* A large display in portrait (640 layout px and more): bigger figures and bars. The panels share the room that is
+   left, so that a server with little storage does not leave one large empty panel. */
 @container page (min-height: 600px) {
   @media (orientation: portrait) {
+    .storage {
+      container-type: normal;
+      flex: 1 1 auto;
+    }
+    .storage > .more:not([hidden]) {
+      display: flex;
+    }
+    .duo,
+    .trio {
+      flex: 1 0 auto;
+    }
     .hostname {
       font-size: 18px;
       line-height: 22px;
@@ -519,9 +549,7 @@ body {
       font-size: 38px;
       line-height: 44px;
     }
-    .meter .bar {
-      height: 14px;
-    }
+    .meter .bar,
     .pool .bar {
       height: 14px;
     }
@@ -533,8 +561,24 @@ body {
       font-size: 18px;
       line-height: 24px;
     }
-    .storage > .more:not([hidden]) {
+    .disks {
       grid-auto-rows: minmax(min-content, 110px);
+    }
+  }
+}
+/* The same on a narrow bar display (320 layout px): half the width has no room for the biggest figures. */
+@container page (min-height: 600px) and (max-width: 340px) {
+  @media (orientation: portrait) {
+    .pct {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .reading > .small {
+      font-size: 12px;
+    }
+    .value {
+      font-size: 16px;
+      line-height: 22px;
     }
   }
 }
@@ -554,7 +598,8 @@ body {
     .pool .bar {
       height: 20px;
     }
-    .small {
+    .small,
+    .reading > .small {
       font-size: 15px;
       line-height: 20px;
     }
@@ -568,9 +613,10 @@ body {
       grid-template-areas:
         "title value"
         "title sub";
+      align-content: center;
       align-items: center;
       column-gap: 12px;
-      padding: 16px 14px;
+      padding: 16px 12px;
     }
     .tile .title {
       grid-area: title;
@@ -587,8 +633,8 @@ body {
       justify-self: end;
     }
     /* Few disks get big boxes; many make their rows as low as needed. */
-    .storage > .more:not([hidden]) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+    .disks {
+      --disk-min: 84px;
       grid-auto-rows: minmax(min-content, 120px);
     }
     .disk-label {
@@ -605,8 +651,8 @@ body {
 @container page (min-height: 370px) {
   @media (orientation: landscape) {
     .pct {
-      font-size: 34px;
-      line-height: 40px;
+      font-size: 40px;
+      line-height: 46px;
     }
     .meter .bar,
     .pool .bar {
@@ -621,19 +667,12 @@ body {
 /* A very wide display has a wide storage panel: the further pools and disks fit in a lower one too. */
 @container storage (min-width: 500px) and (min-height: 150px) {
   .storage > .more:not([hidden]) {
-    position: relative;
-    flex: 1 1 0;
-    min-height: 0;
-    overflow: hidden;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
-    grid-auto-rows: minmax(min-content, 76px);
-    align-content: start;
+    display: flex;
     gap: 6px;
   }
-  .more > .pool {
-    grid-column: span 4;
-    justify-content: center;
+  .disks {
+    --disk-min: 82px;
+    gap: 6px;
   }
   .disk {
     flex-direction: row;
