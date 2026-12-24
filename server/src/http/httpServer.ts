@@ -7,7 +7,7 @@
  * - The reads of `/api/` answer GET only (a HEAD would build the whole answer, or hold a place of the event stream)
  *   and refuse a foreign page by its `Sec-Fetch-Site`.
  * - `POST /api/settings`: change settings; `POST /api/retention`: start or end a run against image retention;
- *   `POST /api/update`: the update check;
+ *   `POST /api/update`: the update check; `POST /api/website-setup`: set up the webpage on the display;
  *   `POST /api/<channel>`: call a channel of the source modules
  *   (`apiRegistrar.ts`). A GET to one of these is refused, so no link or image can change anything.
  *
@@ -69,6 +69,8 @@ export interface HttpRoutes {
   readonly setRetention: (body: unknown) => ApiResult;
   /** Set the update check, or check now. */
   readonly update: (body: unknown) => Promise<ApiResult>;
+  /** Set up the webpage on the display. */
+  readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
   /** Call a channel of the source modules. */
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
   /** The server-sent events. */
@@ -142,6 +144,7 @@ const CHANGE_ROUTES = {
   "/api/settings": "updateSettings",
   "/api/retention": "setRetention",
   "/api/update": "update",
+  "/api/website-setup": "websiteSetup",
 } as const satisfies Readonly<Record<string, keyof HttpRoutes>>;
 
 /**

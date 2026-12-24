@@ -18,6 +18,8 @@ export interface Context {
    * @param failed whether it tells about a failure
    */
   readonly notify: (mode: FormMode, text: string, failed: boolean) => void;
+  /** Set up the webpage on the display (a cookie banner, a login). */
+  readonly setUpWebsite: () => Promise<void>;
   /** Read the state again and redraw what depends on it. */
   readonly refresh: () => Promise<void>;
 }

@@ -17,7 +17,7 @@ const APP_ONLY: Readonly<Record<string, string>> = {
   "website-status": "the page says it in website-retry",
   "website-url": "the page builds the form in web/sources/website/form.ts",
   "website-load": "the page builds the form in web/sources/website/form.ts",
-  "website-setup": "opens a window of the app; the container has no screen",
+  "website-setup": "the page builds the form in web/sources/website/form.ts",
   "gallery-pick": "a folder dialog of Windows; the page takes the path as text",
   "gallery-row": "the page builds the form in web/sources/gallery/form.ts",
   "gallery-folder": "belongs to gallery-pick",

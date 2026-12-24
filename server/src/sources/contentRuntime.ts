@@ -16,6 +16,7 @@ import type { ServerScreenMode } from "./sourceTable";
 import { startSwitcher } from "./switcher";
 import type { RunningSwitcher, SwitcherOptions } from "./switcher";
 import { WebsiteRetry } from "./websiteRetry";
+import type { WebsiteRemote } from "./websiteSetup";
 
 /** What the content needs from the server. */
 export interface ContentRuntimeOptions {
@@ -37,6 +38,8 @@ export class ContentRuntime implements SourceControl {
   private switcher: RunningSwitcher | null = null;
   private colorCycle: RunningColorCycle | null = null;
   private readonly websiteRetry: WebsiteRetry;
+  /** Set while the webpage is set up: the rotation must not take it off the display. */
+  private rotationHeld = false;
   /** Set for good by {@link stop}: nothing is started any more. */
   private stopped = false;
 
@@ -69,6 +72,20 @@ export class ContentRuntime implements SourceControl {
   /** @returns whether the webpage of the settings could not be loaded and is tried again */
   get websiteRetrying(): boolean {
     return this.websiteRetry.active;
+  }
+
+  /** @returns the webpage on the display for its setup, null while something else is shown */
+  get websiteRemote(): WebsiteRemote | null {
+    return this.manager?.remote ?? null;
+  }
+
+  /**
+   * Keep the rotation from starting, or start it again.
+   * @param held whether it waits
+   */
+  holdRotation(held: boolean): void {
+    this.rotationHeld = held;
+    this.restartSwitcher();
   }
 
   /**
@@ -135,12 +152,12 @@ export class ContentRuntime implements SourceControl {
     this.switcher?.stop();
   }
 
-  /** Start the rotation again with the settings now (the old one stops); without sources there is none. */
+  /** Start the rotation again with the settings now (the old one stops); without sources, or while it is held, there is none. */
   restartSwitcher(): void {
     const { settings, display, log, onSwitched } = this.options;
     this.stopSwitcher();
     this.switcher =
-      this.manager && !this.stopped
+      this.manager && !this.stopped && !this.rotationHeld
         ? startSwitcher({
             sources: this.manager,
             settings,

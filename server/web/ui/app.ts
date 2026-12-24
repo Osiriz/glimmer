@@ -28,6 +28,7 @@ import { SOURCE_FORMS } from "./sourceForms";
 import { showAppColors } from "./theme";
 import { mountTransfers } from "./transfers";
 import { mountUpdateCheck } from "./updateCheck";
+import { mountWebsiteSetup } from "./websiteSetup";
 
 /** The time until the page tries to reach the server again. */
 const RETRY_MS = 3000;
@@ -136,6 +137,7 @@ function build(
       notice = { text, failed };
       drawnFrom = null;
     },
+    setUpWebsite: () => websiteSetup.open(),
     refresh: async () => {
       const read = ++newestRead;
       const next = await load();
@@ -165,6 +167,15 @@ function build(
     offline.hidden = answer.ok;
     if (answer.ok) await ctx.refresh();
   };
+
+  const websiteSetup = mountWebsiteSetup(
+    api,
+    (text) => {
+      ctx.notify("website", text, true);
+      update();
+    },
+    () => void ctx.refresh(),
+  );
 
   const modes = (): FormMode[] =>
     state.modes.map((entry) => entry.mode).filter((mode): mode is FormMode => mode in SOURCE_FORMS);

@@ -312,6 +312,18 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "web.device.subtitle": "Das Display, das dieser Server ansteuert",
   "web.device.target": "Display",
   "web.groupThisServer": "Dieser Server",
+  "web.setup.info":
+    "Zum Anmelden oder Schließen eines Cookie-Banners auf **Seite einrichten** klicken: Die Adresse wird geladen, und ein Live-Bild davon öffnet sich, das Klicks und Tasten annimmt. Nach dem Schließen zeigt das Display die Seite so, wie du sie verlassen hast, an derselben Scrollposition. Seiten, die ein Pop-up-Fenster brauchen (z. B. zum Anmelden), werden nicht unterstützt.",
+  "web.setup.warning":
+    "Diese Seite hat keinen Login: Wer sie erreicht, kann diese Ansicht ebenfalls öffnen und die Webseite benutzen, bei der du angemeldet bist. Ohne https geht alles, was du hier eingibst, auch Passwörter, unverschlüsselt durch dein Netzwerk.",
+  "web.setup.help":
+    "Im Bild klicken, scrollen und tippen wie auf der Webseite selbst. Esc oder Schließen beendet das Einrichten.",
+  "web.setup.screen": "Webseite auf dem Display",
+  "web.setup.text": "Text eingeben (ein leeres Feld senden drückt die Eingabetaste)",
+  "web.setup.send": "Senden",
+  "web.setup.busy": "Gerade richtet jemand anderes die Webseite ein. Bitte später erneut versuchen.",
+  "web.setup.ended":
+    "Das Einrichten wurde beendet: Es wurde eine Weile nichts eingegeben oder etwas anderes geladen. Zum Fortfahren erneut öffnen.",
   "web.reportTitle":
     "Problem melden (kopiert einen Bericht in die Zwischenablage oder speichert ihn als Datei)",
   "web.reportSaved": "Bericht als Datei gespeichert",

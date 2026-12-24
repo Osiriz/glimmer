@@ -66,3 +66,47 @@ dialog {
 .info-card p {
   margin: 0;
 }
+
+/* The setup of the webpage: the picture as large as the window allows, whatever the shape of the display. */
+#website-setup-dialog {
+  width: fit-content;
+  max-width: min(90vw, 1000px);
+}
+#website-setup-screen {
+  width: fit-content;
+  margin: var(--gutter-md) auto;
+  border: var(--border);
+  background: #000;
+}
+#website-setup-screen:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+#website-setup-screen[inert] {
+  opacity: 0.4;
+}
+#website-setup-picture {
+  display: block;
+  min-width: 160px;
+  min-height: 120px;
+  max-width: 100%;
+  max-height: 55vh;
+  /* A finger scrolls the webpage, not the dialog. */
+  touch-action: none;
+}
+#website-setup-text {
+  flex: 1 1 auto;
+}
+#website-setup-form .button-row > button {
+  flex: none;
+}
+
+/* A narrow window (a phone): the buttons go below what stands next to them. */
+@media (max-width: 520px) {
+  .topbar-inner,
+  .topbar-actions,
+  .telemetry-bar,
+  .card-head-actions {
+    flex-wrap: wrap;
+  }
+}

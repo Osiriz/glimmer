@@ -800,6 +800,43 @@
         <button id="settings-close" class="btn-secondary" type="button" data-i18n="common.close"></button>
       </div>
     </dialog>
+    <dialog id="website-setup-dialog" aria-labelledby="website-setup-title">
+      <h2 id="website-setup-title" data-i18n="website.setupTitle"></h2>
+      <p class="banner banner-warning" data-i18n="web.setup.warning"></p>
+      <p id="website-setup-help" class="help" data-i18n="web.setup.help"></p>
+      <div
+        id="website-setup-screen"
+        role="application"
+        tabindex="0"
+        aria-describedby="website-setup-help"
+        data-i18n-attrs="aria-label=web.setup.screen"
+      >
+        <img id="website-setup-picture" alt="" draggable="false" />
+      </div>
+      <p id="website-setup-status" class="form-status form-status-error" role="status"></p>
+      <form id="website-setup-form" class="settings-row" novalidate>
+        <label for="website-setup-text" data-i18n="web.setup.text"></label>
+        <div class="button-row">
+          <input
+            type="text"
+            id="website-setup-text"
+            maxlength="1000"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <button class="btn-secondary" type="submit" data-i18n="web.setup.send"></button>
+        </div>
+      </form>
+      <div class="dialog-footer">
+        <button
+          id="website-setup-close"
+          class="btn-secondary"
+          type="button"
+          data-i18n="common.close"
+        ></button>
+      </div>
+    </dialog>
     <script src="web.js"></script>
   </body>
 </html>

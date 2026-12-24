@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import { SourceManager } from "./sourceManager";
 import type { ManagedSource } from "./sourceManager";
 import type { ServerScreenMode } from "./sourceTable";
+import type { WebsiteRemote } from "./websiteSetup";
 
 /**
  * A source that records what happens to it.
@@ -47,6 +48,21 @@ function manager(sources: Record<string, ManagedSource>) {
   });
   return { value, log };
 }
+
+describe("SourceManager.remote", () => {
+  it("is the page of the source on the display, if it has one", async () => {
+    const remote = {} as WebsiteRemote;
+    const { value } = manager({
+      clock: fakeSource([], "clock"),
+      website: { ...fakeSource([], "website"), remote },
+    });
+    expect(value.remote).toBeNull();
+    await value.show("clock");
+    expect(value.remote).toBeNull();
+    await value.show("website");
+    expect(value.remote).toBe(remote);
+  });
+});
 
 describe("SourceManager.redraw", () => {
   it("starts the source on the display again, also one that is just being put there", async () => {

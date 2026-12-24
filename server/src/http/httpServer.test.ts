@@ -18,6 +18,7 @@ let state: () => Promise<unknown> = async () => ({ version: "1.2.3" });
 const updateSettings = vi.fn(async (patch: unknown) => ({ status: 200, body: { ok: true, patch } }));
 const setRetention = vi.fn((body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const update = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
+const websiteSetup = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> => ({
   status: 200,
   body: { ok: true, channel, body },
@@ -39,6 +40,7 @@ function routes(): HttpRoutes {
     updateSettings,
     setRetention,
     update,
+    websiteSetup,
     call,
     events,
   };
@@ -57,6 +59,7 @@ afterEach(async () => {
   updateSettings.mockClear();
   setRetention.mockClear();
   update.mockClear();
+  websiteSetup.mockClear();
   call.mockClear();
 });
 
@@ -590,7 +593,14 @@ describe("changing", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it.each(["/api/settings", "/api/retention", "/api/update", "/api/steam:saveSecret", "/api/discord:guilds"])(
+  it("hands the setup of the webpage to its route", async () => {
+    const port = await start();
+    expect((await post(port, "/api/website-setup", '{"action":"open"}')).status).toBe(200);
+    expect(websiteSetup).toHaveBeenCalledWith({ action: "open" });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/settings", "/api/retention", "/api/update", "/api/website-setup", "/api/steam:saveSecret", "/api/discord:guilds"])(
     "refuses a GET to %s: no link or image can change anything",
     async (path) => {
       const port = await start();
@@ -600,6 +610,7 @@ describe("changing", () => {
       expect(updateSettings).not.toHaveBeenCalled();
       expect(setRetention).not.toHaveBeenCalled();
       expect(update).not.toHaveBeenCalled();
+      expect(websiteSetup).not.toHaveBeenCalled();
       expect(call).not.toHaveBeenCalled();
     },
   );

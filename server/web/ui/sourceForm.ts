@@ -10,7 +10,7 @@ import { sendForm } from "../formCheck";
 import type { FormMode } from "../formModes";
 import { problemText, savedText } from "../view";
 import type { Context } from "./context";
-import { el } from "./dom";
+import { button, el } from "./dom";
 import { FormKit } from "./formKit";
 import { SOURCE_FORMS } from "./sourceForms";
 
@@ -34,7 +34,7 @@ export function sourceForm(
   notice: { readonly text: string; readonly failed: boolean } | null = null,
 ): FormView {
   const kit = new FormKit(mode, ctx);
-  const { nodes, check } = SOURCE_FORMS[mode](kit);
+  const { nodes, check, afterLoad } = SOURCE_FORMS[mode](kit);
   const feedback = el("p", {
     class: notice?.failed === true ? "form-status form-status-error" : "form-status",
     text: notice?.text ?? "",
@@ -44,22 +44,28 @@ export function sourceForm(
     feedback.textContent = t(key, params);
     feedback.classList.toggle("form-status-error", failed);
   };
-  const apply = async (): Promise<void> => {
+  /** @returns whether the source is on the display now */
+  const apply = async (): Promise<boolean> => {
     feedback.textContent = "";
     const result = check();
     kit.showErrors(result.ok ? {} : result.errors);
-    if (!result.ok) return say("web.error.invalid");
+    if (!result.ok) {
+      say("web.error.invalid");
+      return false;
+    }
     const answer = await sendForm(ctx.api, result, mode);
     if (!answer.ok) {
       const problem = problemText(answer.problem);
       say(problem.key, problem.params);
-      return ctx.notify(mode, feedback.textContent ?? "", true);
+      ctx.notify(mode, feedback.textContent ?? "", true);
+      return false;
     }
     kit.changed = false;
     const text = savedText(answer.value.shown, answer.value.startError, screenModeTitle(mode));
     say(text.key, text.params, answer.value.startError !== null);
     ctx.notify(mode, feedback.textContent ?? "", answer.value.startError !== null);
     await ctx.refresh();
+    return answer.value.startError === null;
   };
   const root = el("form", { class: "form-row form-row--stack", attrs: { novalidate: "" } });
   root.append(...nodes);
@@ -68,6 +74,15 @@ export function sourceForm(
       "div",
       { class: "button-row" },
       el("button", { class: "btn-secondary", text: t("common.load"), attrs: { type: "submit" } }),
+      ...(afterLoad === undefined
+        ? []
+        : [
+            button(
+              t(afterLoad.label),
+              () => void apply().then((loaded) => (loaded ? afterLoad.run() : undefined)),
+              { class: "btn-secondary" },
+            ),
+          ]),
       ...kit.removers,
     ),
     feedback,
