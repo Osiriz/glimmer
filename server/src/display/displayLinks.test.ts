@@ -144,6 +144,7 @@ describe("a device path", () => {
     expect(ports[0]!.options).toMatchObject({ path: "/dev/ttyACM0", rtscts: true, lock: true });
     expect(options.log.warn).not.toHaveBeenCalled();
     await link.close();
+    expect(ports[0]!.isOpen).toBe(false);
     await links.close();
   });
 
@@ -365,6 +366,8 @@ describe("a panel that sleeps", () => {
     const link = await links.openLink(onLost, wait);
     expect(onLost).not.toHaveBeenCalled();
     expect(ports.map((port) => port.options.path)).toEqual(["/dev/ttyACM0", "/dev/ttyACM0", "/dev/ttyACM1"]);
+    // A sleeping panel is only knocked at, without flow control.
+    expect(ports.map((port) => port.options.rtscts)).toEqual([false, false, true]);
     // The ports it was woken through are closed again.
     expect(ports.map((port) => port.isOpen)).toEqual([false, false, true]);
     expect(link.createDriver().getPortraitSize()).toEqual({ width: 480, height: 1920 });

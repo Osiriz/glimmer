@@ -115,9 +115,12 @@ describe("image retention", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("sends nothing while there is no send loop", () => {
+  it("sends nothing while there is no send loop, and starts with white once there is one", () => {
     state.sendLoop = null;
     click();
     expect(loop.submit).not.toHaveBeenCalled();
+    Object.assign(state, { sendLoop: loop });
+    vi.advanceTimersByTime(RETENTION_TICK_MS);
+    expect(shades()).toEqual([0xff]);
   });
 });

@@ -33,20 +33,25 @@ describe("openUsbPanel", () => {
 
   it("reports an unplugged display once, and not one that is still there or a list that failed", async () => {
     const device = new FakeUsbDevice();
-    // Another display of the same model stays plugged in.
-    const twin = Object.assign(new FakeUsbDevice(), { serialNumber: "OTHER" });
+    // Another display of the same model stays plugged in, and other devices with the same serial number.
+    const others = [
+      Object.assign(new FakeUsbDevice(), { serialNumber: "OTHER" }),
+      new FakeUsbDevice({ productId: 0x0005 }),
+      Object.assign(new FakeUsbDevice(), { vendorId: 0x1a86 }),
+    ];
     const lists: (() => Promise<UsbDeviceLike[]>)[] = [
-      async () => [twin, device],
+      async () => [...others, device],
       async () => Promise.reject(new Error("busy")),
-      async () => [twin],
+      async () => others,
     ];
     const list = vi.fn(async () => (lists.shift() ?? (async () => []))());
     const onLost = vi.fn();
     const link = await openUsbPanel({ device, model: await modelOf(device), list, onLost });
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS * 2);
     expect(onLost).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS * 3);
+    await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS);
     expect(onLost).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
     expect(onLost.mock.calls[0]![0]).toBeInstanceOf(DeviceMissingError);
     // Closing a device that is gone fails; that is nothing to report.
     device.close = async () => Promise.reject(new Error("gone"));
@@ -61,11 +66,25 @@ describe("openUsbPanel", () => {
     const link = await openUsbPanel({ device, model: await modelOf(device), list, onLost });
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS);
     await link.close();
+    expect(vi.getTimerCount()).toBe(0);
     expect(waiting).toHaveLength(1);
     waiting[0]!([]);
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS);
     expect(onLost).not.toHaveBeenCalled();
     expect(device.opened).toBe(false);
+  });
+
+  it("reports a loss once although two slow looks find it", async () => {
+    const device = new FakeUsbDevice();
+    const waiting: ((devices: UsbDeviceLike[]) => void)[] = [];
+    const list = () => new Promise<UsbDeviceLike[]>((resolve) => waiting.push(resolve));
+    const onLost = vi.fn();
+    await openUsbPanel({ device, model: await modelOf(device), list, onLost });
+    await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS * 2);
+    expect(waiting).toHaveLength(2);
+    for (const answer of waiting) answer([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onLost).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a display whose serial number cannot be read", async () => {
