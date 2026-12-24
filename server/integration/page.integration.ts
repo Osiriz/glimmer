@@ -6,19 +6,21 @@
 
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import * as path from "node:path";
 import { chromium } from "playwright-core";
 import type { Browser, Locator, Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LANGUAGES } from "../../src/shared/i18n/languages";
 import type { MessageKey } from "../../src/shared/i18n/messages";
+import { DEFAULT_STARTUP_CONFIG, serializeStartupConfig } from "../../src/shared/app/startupConfig";
 import { setLanguage, t } from "../../src/shared/i18n/translate";
 import type { StateReport } from "../src/http/stateReport";
+import { isBlockedWebsiteHost } from "../src/sources/websiteAddress";
 import { eventually } from "../src/testUtils";
 import { SOURCE_GROUPS } from "../web/formModes";
 import type { FormMode } from "../web/formModes";
@@ -148,6 +150,41 @@ async function fakePihole(): Promise<{ url: string; bodies: string[]; close: () 
 }
 
 /**
+ * A webpage with a login, on an address of this machine that the website mode does not refuse (it refuses loopback and link-local ones).
+ * @returns its address, the names that logged in and how to end it
+ */
+async function loginPage(): Promise<{ url: string; users: string[]; close: () => void }> {
+  const address = Object.values(networkInterfaces())
+    .flatMap((entries) => entries ?? [])
+    .find((entry) => entry.family === "IPv4" && !isBlockedWebsiteHost(entry.address))?.address;
+  if (address === undefined) throw new Error("This machine has no address in a network.");
+  const users: string[] = [];
+  const http = createHttpServer((request, response) => {
+    const user = new URL(request.url ?? "/", "http://localhost").searchParams.get("user");
+    if (user !== null) {
+      users.push(user);
+      response.writeHead(302, { "set-cookie": "login=yes; Max-Age=600", location: "/" }).end();
+      return;
+    }
+    const known = request.headers.cookie?.includes("login=yes") === true;
+    const form =
+      '<form><input name="user" style="position:absolute;left:0;top:0;width:200px;height:40px"></form>';
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(
+      `<body style="margin:0;height:3000px;background:${known ? "#00ff00" : "#ff0000"}">${known ? "" : form}</body>`,
+    );
+  });
+  await new Promise<void>((resolve) => {
+    http.listen(0, address, resolve);
+  });
+  return {
+    url: `http://${address}:${(http.address() as AddressInfo).port}/`,
+    users,
+    close: () => void http.close(),
+  };
+}
+
+/**
  * The answer of the server with a list of Discord.
  * @param items the servers or channels
  * @returns the answer for `route.fulfill`
@@ -175,6 +212,11 @@ async function handled(page: Page): Promise<void> {
 beforeAll(async () => {
   setLanguage("en");
   dataDir = await mkdtemp(path.join(tmpdir(), "glimmer-page-"));
+  // No test asks GitHub.
+  await writeFile(
+    path.join(dataDir, "startup.json"),
+    serializeStartupConfig({ ...DEFAULT_STARTUP_CONFIG, updateCheck: false }),
+  );
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["dist/server.mjs"], {
@@ -628,5 +670,72 @@ describe("the configuration page", () => {
     const empty = await page.locator("[data-i18n]:empty").count();
     expect(empty).toBe(0);
     expect(problems).toEqual([]);
+  });
+});
+
+describe("the setup of the webpage", () => {
+  it("logs in with clicks and keys, and keeps the login and the scroll position", async () => {
+    const site = await loginPage();
+    try {
+      const { page, problems } = await openPage();
+      await choose(page, "website");
+      await page.getByLabel(t("website.url"), { exact: true }).fill(site.url);
+      await page.getByRole("button", { name: t("website.setup") }).click();
+      const picture = page.locator("#website-setup-picture");
+      await eventually(async () => expect((await picture.getAttribute("src")) ?? "").toMatch(/^data:/));
+      await picture.click({ position: { x: 50, y: 20 } });
+      await page.keyboard.type("anna@example");
+      await page.keyboard.press("Enter");
+      await eventually(() => expect(site.users).toEqual(["anna@example"]));
+      await picture.hover();
+      await page.mouse.wheel(0, 200);
+      await page.locator("#website-setup-text").fill("more");
+      await page.locator("#website-setup-form button").click();
+      await page.waitForTimeout(1500);
+      await page.locator("#website-setup-close").click();
+      await eventually(async () =>
+        expect((await stateOf()).settings.websiteScroll).toEqual({ x: 0, y: 200, url: site.url }),
+      );
+      await eventually(async () => expect((await stateOf()).mode).toBe("website"));
+      expect(output).not.toContain("anna");
+      expect(problems).toEqual([]);
+    } finally {
+      site.close();
+    }
+  });
+});
+
+describe("the update check and the problem report", () => {
+  it("offers a newer version and saves the choice of the automatic check", async () => {
+    const { page } = await openPage();
+    expect(await page.locator("#update-open").isHidden()).toBe(true);
+    await page.locator("#settings-open").click();
+    const automatic = page.locator("#update-automatic");
+    expect(await automatic.isChecked()).toBe(false);
+    await automatic.check();
+    await eventually(async () => expect((await stateOf()).updates.automatic).toBe(true));
+    await automatic.uncheck();
+    await eventually(async () => expect((await stateOf()).updates.automatic).toBe(false));
+    await page.route("**/api/state", async (route) => {
+      const state = (await (await route.fetch()).json()) as object;
+      await route.fulfill({ json: { ...state, updates: { automatic: false, available: "99.0.0" } } });
+    });
+    await page.route("**/api/update", (route) => route.fulfill({ json: { ok: true, result: "available" } }));
+    await page.locator("#update-check").click();
+    await eventually(async () =>
+      expect(await page.locator("#update-open-dialog").textContent()).toContain("99.0.0"),
+    );
+    expect(await page.locator("#update-open").textContent()).toContain("99.0.0");
+  });
+
+  it("saves the report as a file where the browser has no clipboard", async () => {
+    const { page } = await openPage();
+    await page.evaluate('Object.defineProperty(navigator, "clipboard", { value: undefined })');
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#report-open").click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.txt$/);
+    await eventually(async () => expect(await page.locator("#report-status").isVisible()).toBe(true));
   });
 });

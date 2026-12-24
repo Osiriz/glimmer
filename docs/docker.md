@@ -61,13 +61,20 @@ The page looks and works like the Windows app: the same style sheet, the same co
 files, see D72). Everything is set on the page; no file has to be edited. The language of the page is a choice of the browser (settings
 dialog, _Language_; default: the browser's language) and is not a setting of the container.
 
-- **Preview** of what the display shows, updated live, and the state of the connection.
+- **Preview** of what the display shows, updated live, the state and speed of the connection, and a chart of the last transfers. **Highlight
+  changed regions** marks what was sent.
 - **Content source:** one form per source (clock, webpage, image gallery, Steam, OpenRouter, Unraid, weather,
   LibreHardwareMonitor, RSS, Discord, Pi-hole). **Load** checks the entries, saves the settings, stores typed secrets and puts the
   source on the display. If the source cannot start, the page says why and keeps the settings, so you can fix and apply again. The
   Media Player is not offered: it needs the media sessions of Windows.
 - **Settings dialog** (the gear): language of the page, Content Source Switcher (rotate several sources), orientation, brightness (capped
   at 60 %) and the two colours of the app, which the sources follow unless they have their own.
+- **Update check** (in the settings dialog, on by default): the container asks GitHub once a day for the newest version
+  ([what is sent](privacy.md#the-update-check)). A newer one appears in the top bar with a link to the release page; nothing is installed
+  by itself. An image that was built without a version only checks on request.
+- **Problem report** (the flag in the top bar): copies a text with the version, the system, the state and the end of the log. Browsers
+  allow copying only over HTTPS and on `localhost`; otherwise the page saves the report as a file.
+- **Set up page** (webpage source): log in or close a cookie banner on the page that is on the display, see [sources.md](sources.md#webpage).
 
 Two browsers show the same state; a change in one reaches the other without a reload.
 
@@ -81,6 +88,7 @@ All state is in the volume mounted at `/data`:
 | `secret.key`                         | The key of the secret encryption (created at the first start, mode 0600).   |
 | one `*.bin` file per stored secret   | The secrets, encrypted with AES-256-GCM.                                    |
 | `browser/`                           | The browser profile of the webpage source (logins and cookies of the page). |
+| `startup.json`                       | Whether the server looks for updates.                                       |
 
 `settings.json` can still be edited by hand while the container is stopped. A field the server cannot use falls back to its default on
 its own; a file that cannot be read at all is replaced by the `.bak`, and then by the defaults. The server always starts.
@@ -245,7 +253,7 @@ What the server does on its own, without a login:
 - A request that changes anything must be JSON, must come from the page's own origin (or `PUBLIC_URL`) and must not be marked
   cross-site by the browser. No CORS headers are sent, so another web page cannot call the API.
 - The page is served with a strict Content-Security-Policy: its own script and styles only, no inline code.
-- The reads of the API (`/api/state`, `/api/events`, `/api/diagnostics`) answer GET only and refuse a request the browser marks as
+- The reads of the API (`/api/state`, `/api/events`, `/api/diagnostics`, `/api/report`) answer GET only and refuse a request the browser marks as
   coming from another site. Browsers send that mark only over HTTPS and to `localhost`; over plain HTTP, every answer still carries
   `Cross-Origin-Resource-Policy: same-origin`, which keeps another site from embedding it.
 - Secrets can be written and deleted, never read. They never appear in logs or error messages.
@@ -258,8 +266,16 @@ What the server does on its own, without a login:
 - The container runs as an unprivileged user with a read-only root file system, all capabilities dropped except `SYS_CHROOT` (Chromium's
   sandbox needs it), `no-new-privileges` and a seccomp profile that adds only what Chromium's sandbox needs.
 
+- Setting up the webpage: one browser at a time, only while the webpage is on the display, only clicks, scrolling, text and a fixed list of
+  keys. It ends 5 minutes after the last input and 30 seconds after the page was closed. What is entered is never logged.
+
+**The login of a webpage is not protected from other users of the page.** Whoever reaches the configuration page can use **Set up page**
+too and act on the webpage with the login that is saved there. Log in only with an account that may do no more than show the page. Over
+plain `http` a password you type there travels unencrypted from your browser to the server; use a reverse proxy with HTTPS for that.
+
 **What the page shows to everyone who reaches it.** `/api/state` returns the settings, including the addresses of the webpage source and
 the RSS feeds. Keep no token in such an address (`?token=...`) unless the page is closed to others. Secrets are not part of it.
+`/api/report` returns the end of the log, which holds no secrets, addresses or names.
 
 **Accepted risks.** The webpage source and the addresses of Unraid, Pi-hole and LibreHardwareMonitor make the server fetch any address a
 user of the page types, so anyone who can reach the page can make the server connect to your LAN; the answers of the feed check

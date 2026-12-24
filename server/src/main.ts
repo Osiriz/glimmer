@@ -18,6 +18,7 @@
 
 import * as path from "node:path";
 import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
+import { UpdateCheck } from "../../src/core/updateCheck";
 import { setLanguage } from "../../src/shared/i18n/translate";
 import { TURING_3_5_SIZE } from "../../src/shared/display/panelDriver";
 import type { Logger } from "../../src/shared/diagnostics/logger";
@@ -37,6 +38,7 @@ import { throttle } from "./http/throttle";
 import type { RunningCardBrowser } from "./render/chromiumBrowser";
 import { createHostSensors } from "./sensors/hostSensors";
 import { HOSTNET_DIR } from "./sensors/readers/network";
+import { DEV_VERSION } from "./serverDeps";
 import type { ServerDeps } from "./serverDeps";
 import { ContentRuntime } from "./sources/contentRuntime";
 import { createSources } from "./sources/createSources";
@@ -167,6 +169,8 @@ function createDisplay(
     log: deps.logger,
   });
   const history = new TransferHistory();
+  history.subscribeStart((start) => events.publish("regions", start));
+  history.subscribe(() => events.publish("transfer", history.list().at(-1)));
   const engine = new DisplayEngine({
     openLink: links.openLink,
     size: panelSize(target),
@@ -237,6 +241,9 @@ async function startContent(
     logger.error(`The sources could not be started: ${errorMessage(error)}`);
   }
 }
+
+/** The shortest time between two requests to GitHub: anybody who reaches the page can ask for a check. */
+const UPDATE_MIN_INTERVAL_MS = 60_000;
 
 /** How long the stop waits for the sources. */
 const SOURCES_STOP_MS = 5000;
@@ -321,6 +328,20 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   });
   // Created before the sources: the modules register their channels in it later, and the routes call it.
   const ipc = new InProcessIpc();
+  // A newer version is offered on the page; nothing is downloaded (D84).
+  const updates = new UpdateCheck({
+    file: layout.startupFile,
+    fs: deps.startupFs,
+    currentVersion: deps.version,
+    fetchFn: deps.fetchFn,
+    onAvailable: (version) => {
+      logger.info(`Version ${version} is available.`);
+      events.publish("state");
+    },
+    log: logger,
+    minIntervalMs: UPDATE_MIN_INTERVAL_MS,
+  });
+  let browser: RunningCardBrowser | null = null;
   // Set once the stop began: the API takes no more changes from then on.
   let stopping: Promise<void> | null = null;
 
@@ -336,6 +357,8 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     ipc,
     sensors,
     galleryRoots,
+    updates,
+    chromium: () => browser?.version ?? null,
     stopping: () => stopping !== null,
   });
   logger.warn(
@@ -344,10 +367,10 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   logger.info(`Listening on port ${http.port}. Sources: ${availableModes().join(", ")}.`);
   logger.info(`Display: ${links.description}.`);
 
-  let browser: RunningCardBrowser | null = null;
   const stop = (): Promise<void> => {
     if (stopping) return stopping;
     logger.info("Stopping.");
+    updates.stop();
     stopping = runStopSteps(
       [
         ["the sources", () => stopSources(content, logger)],
@@ -376,6 +399,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   deps.onSignal("SIGTERM", onStopSignal);
   deps.onSignal("SIGINT", onStopSignal);
 
+  if (deps.version !== DEV_VERSION) updates.start();
   links.start();
   engine.start();
   await startContent(

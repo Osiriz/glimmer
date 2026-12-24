@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { decodePng, encodePng } from "../render/pngFrame";
 import { createWebsiteSource } from "./websiteSource";
+import type { SetupInput } from "./websiteSetup";
 import type { WebsiteBrowser, WebsitePage } from "./websiteSource";
 
 vi.mock("../render/pngFrame", { spy: true });
@@ -51,6 +52,8 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
     blocked: boolean;
     onCrash: () => void;
     size: { width: number; height: number };
+    inputs: SetupInput[];
+    position: unknown;
   }[] = [];
   const browser = { closed: false };
   const value: WebsiteBrowser = {
@@ -65,6 +68,8 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
         blocked: false,
         onCrash: events.onCrash,
         size,
+        inputs: [] as SetupInput[],
+        position: { x: 0, y: 120 } as unknown,
       };
       pages.push(page);
       return {
@@ -83,6 +88,8 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
           return page.commented ? withComment(png) : png;
         },
         reachedBlockedAddress: () => page.blocked,
+        scrollPosition: async () => page.position,
+        input: async (input) => void page.inputs.push(input),
         close: async () => {
           page.closed = true;
           if (options.closeFails) throw new Error("already closed");
@@ -317,6 +324,8 @@ describe("createWebsiteSource", () => {
           scrollTo: async () => undefined,
           screenshot: async () => new Uint8Array([1, 2, 3]),
           reachedBlockedAddress: () => false,
+          scrollPosition: async () => null,
+          input: async () => undefined,
           close: async () => undefined,
         }),
         close: async () => undefined,
@@ -341,6 +350,8 @@ describe("createWebsiteSource", () => {
           scrollTo: async () => undefined,
           screenshot: () => Promise.reject("odd"),
           reachedBlockedAddress: () => false,
+          scrollPosition: async () => null,
+          input: async () => undefined,
           close: async () => undefined,
         }),
         close: async () => undefined,
@@ -373,6 +384,8 @@ describe("createWebsiteSource", () => {
               return encodePng({ width: 1, height: 1, data: new Uint8Array([5, 0, 0, 255]) });
             },
             reachedBlockedAddress: () => false,
+            scrollPosition: async () => null,
+            input: async () => undefined,
             close: async () => undefined,
           };
         },
@@ -406,6 +419,8 @@ describe("createWebsiteSource", () => {
             return encodePng({ width: 1, height: 1, data: new Uint8Array([5, 0, 0, 255]) });
           },
           reachedBlockedAddress: () => false,
+          scrollPosition: async () => null,
+          input: async () => undefined,
           close: async () => undefined,
         }),
         close: async () => undefined,
@@ -480,6 +495,8 @@ describe("createWebsiteSource", () => {
               screenshot: async () =>
                 encodePng({ width: 1, height: 1, data: new Uint8Array([1, 0, 0, 255]) }),
               reachedBlockedAddress: () => false,
+              scrollPosition: async () => null,
+              input: async () => undefined,
               close: async () => undefined,
             };
           },
@@ -575,6 +592,8 @@ describe("createWebsiteSource", () => {
               return encodePng({ width: 1, height: 1, data: new Uint8Array([5, 0, 0, 255]) });
             },
             reachedBlockedAddress: () => false,
+            scrollPosition: async () => null,
+            input: async () => undefined,
             close: async () => undefined,
           };
         },
@@ -663,6 +682,8 @@ describe("createWebsiteSource", () => {
               screenshot: async () =>
                 encodePng({ width: 1, height: 1, data: new Uint8Array([1, 0, 0, 255]) }),
               reachedBlockedAddress: () => false,
+              scrollPosition: async () => null,
+              input: async () => undefined,
               close: async () => undefined,
             };
           },
@@ -692,6 +713,8 @@ describe("createWebsiteSource", () => {
               screenshot: async () =>
                 encodePng({ width: 1, height: 1, data: new Uint8Array([page.shade, 0, 0, 255]) }),
               reachedBlockedAddress: () => false,
+              scrollPosition: async () => null,
+              input: async () => undefined,
               close: async () => {
                 page.closed = true;
                 // A page that cannot be closed any more is no reason to fail.
@@ -731,6 +754,8 @@ describe("createWebsiteSource", () => {
               screenshot: async () =>
                 encodePng({ width: 1, height: 1, data: new Uint8Array([1, 0, 0, 255]) }),
               reachedBlockedAddress: () => false,
+              scrollPosition: async () => null,
+              input: async () => undefined,
               close: async () => {
                 closed[index] = true;
               },
@@ -775,6 +800,8 @@ describe("createWebsiteSource", () => {
           scrollTo: () => Promise.reject(new Error("closed")),
           screenshot: async () => encodePng({ width: 1, height: 1, data: new Uint8Array([1, 0, 0, 255]) }),
           reachedBlockedAddress: () => false,
+          scrollPosition: async () => null,
+          input: async () => undefined,
           close: async () => undefined,
         }),
         close: async () => undefined,
@@ -809,6 +836,8 @@ function endable() {
           scrollTo: async () => undefined,
           screenshot: async () => encodePng({ width: 1, height: 1, data: new Uint8Array([1, 0, 0, 255]) }),
           reachedBlockedAddress: () => false,
+          scrollPosition: async () => null,
+          input: async () => undefined,
           close: async () => undefined,
         };
       },
@@ -917,5 +946,36 @@ describe("a page that answers with an error", () => {
     expect(log.warn).toHaveBeenCalledTimes(2);
     await load(undefined);
     expect(log.warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the remote of the website source", () => {
+  it("shows, scrolls and enters into the page on the display", async () => {
+    const { source, pages } = setup();
+    await source.show(SETTINGS);
+    expect(decodePng((await source.remote!.picture())!).data[0]).toBe(10);
+    await source.remote!.input({ type: "key", key: "Enter" });
+    expect(pages[0]!.inputs).toEqual([{ type: "key", key: "Enter" }]);
+    expect(await source.remote!.scrollPosition()).toEqual({ x: 0, y: 120 });
+    pages[0]!.position = { x: "far", y: -1 };
+    expect(await source.remote!.scrollPosition()).toBeNull();
+    await source.hide();
+  });
+
+  it("has nothing to show and takes no input without a page", async () => {
+    const { source } = setup();
+    expect(await source.remote!.picture()).toBeNull();
+    expect(await source.remote!.scrollPosition()).toBeNull();
+    await expect(source.remote!.input({ type: "text", text: "a" })).resolves.toBeUndefined();
+  });
+
+  it("neither shows nor enters into a page that reached a refused address", async () => {
+    const { source, pages } = setup();
+    await source.show(SETTINGS);
+    pages[0]!.blocked = true;
+    expect(await source.remote!.picture()).toBeNull();
+    await source.remote!.input({ type: "click", x: 1, y: 1 });
+    expect(pages[0]!.inputs).toEqual([]);
+    await source.hide();
   });
 });

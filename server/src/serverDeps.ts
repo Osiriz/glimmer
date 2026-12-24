@@ -1,6 +1,8 @@
 /** What the server needs from the process: `server.ts` gives the real things, the tests give fakes. */
 
 import type { GalleryFileSystem } from "../../src/core/gallery";
+import type { FetchLike } from "../../src/core/http";
+import type { StartupFs } from "../../src/core/startupConfig";
 import type { Logger } from "../../src/shared/diagnostics/logger";
 import type { DataDirFs } from "./config/dataDir";
 import type { RunProgram } from "./display/exclusiveLock";
@@ -18,17 +20,28 @@ import type { WebsiteBrowser } from "./sources/websiteSource";
 import type { SettingsFs } from "./store/settingsFile";
 import type { SettingsWriteFs } from "./store/settingsStore";
 
+/** The version of a server that was not built: it looks for updates only on request, like the app in development. */
+export const DEV_VERSION = "dev";
+
 /** What `startServer` needs from the process. */
 export interface ServerDeps {
   /** The environment (process.env). */
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The logger; its minimum level is set from LOG_LEVEL. */
   readonly logger: Logger;
+  /** The end of the log, for the problem report. */
+  readonly recentLog: () => string;
+  /** The operating system for the problem report, for example "linux 6.12.0 x64". */
+  readonly system: string;
   /** The file system: the data folder, the settings, the simulated display's PNG and the secrets. */
   readonly fs: DataDirFs & SettingsFs & SettingsWriteFs & PngFileFs & SeedFs & KeyFileFs;
+  /** The file system of the choice for the update check. */
+  readonly startupFs: StartupFs;
+  /** The network of the update check. */
+  readonly fetchFn: FetchLike;
   /** Random bytes (`crypto.randomBytes`), for the key and the IVs of the secret store. */
   readonly randomBytes: (size: number) => Buffer;
-  /** The version of the server, for the log and the health check. */
+  /** The version of the server, for the log and the health check; {@link DEV_VERSION} for one that was not built. */
   readonly version: string;
   /** Register a handler for a stop signal (process.once in production). */
   readonly onSignal: (signal: "SIGTERM" | "SIGINT", handler: () => void) => void;

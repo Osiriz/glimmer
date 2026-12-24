@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageService, registerLanguageIpc } from "./language";
-import type { StartupFs } from "./startupConfig";
+import type { StartupFs } from "../core/startupConfig";
 import { getLanguage, setLanguage } from "../shared/i18n/translate";
 
 afterEach(() => setLanguage("en"));

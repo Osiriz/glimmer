@@ -13,6 +13,7 @@ import type { ServerScreenMode } from "./sourceTable";
 import type { CatalogEntry, ServerTemplateMode } from "./sourceCatalog";
 import { createTemplateSource } from "./templateSource";
 import type { SourceOptions, TemplateSource } from "./templateSource";
+import type { WebsiteRemote } from "./websiteSetup";
 
 /** A source the manager can put on the display. */
 export interface ManagedSource {
@@ -26,6 +27,8 @@ export interface ManagedSource {
    * @param settings the settings the colours are taken from
    */
   restyle?(settings: AppSettings): void;
+  /** The page on the display for its setup (the website only). */
+  readonly remote?: WebsiteRemote;
   /** End it for good (the server stops). */
   shutdown(): Promise<void>;
   /**
@@ -105,6 +108,11 @@ export class SourceManager implements SourceControl {
   /** @returns the mode on the display, null while none is */
   get current(): ServerScreenMode | null {
     return this.shown;
+  }
+
+  /** @returns the webpage on the display for its setup, null while another source is shown */
+  get remote(): WebsiteRemote | null {
+    return this.shown === null ? null : (this.get(this.shown).remote ?? null);
   }
 
   /**

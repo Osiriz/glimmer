@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_CAPABILITIES } from "../../../src/shared/display/panelDriver";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import { SECRET_MODES } from "../../../src/sources/registry";
 import { availableModes } from "../sources/sourceTable";
@@ -18,12 +19,16 @@ function deps(answers: Record<string, unknown> = {}): StateDeps {
     display: {
       state: "connected",
       frameSize: () => ({ width: 320, height: 480 }),
-      dimming: false,
+      capabilities: { ...DEFAULT_CAPABILITIES, dimming: false },
+      usb: false,
       retentionRemainingMs: 1500,
     },
+    wallClock: () => 42,
     settings: () => DEFAULT_SETTINGS,
     current: () => "clock",
     usableModes: async () => ["clock", "weather"],
+    websiteRetrying: () => true,
+    updates: () => ({ automatic: true, available: "1.3.0" }),
     invoke: vi.fn(async (channel: string) => {
       const answer = answers[channel];
       if (answer instanceof Error) throw answer;
@@ -47,13 +52,19 @@ describe("buildState", () => {
         width: 320,
         height: 480,
         dimming: false,
+        partial: true,
+        fullFrameBytes: 320 * 480 * 2 + 6,
+        baud: 115200,
         retentionRemainingMs: 1500,
       },
       mode: "clock",
+      websiteRetrying: true,
+      updates: { automatic: true, available: "1.3.0" },
       settings: DEFAULT_SETTINGS,
       hostNetwork: false,
       galleryRoots: ["/data", "/media"],
       transfers: [],
+      now: 42,
     });
     expect(state.modes.map((entry) => entry.mode)).toEqual(availableModes());
     expect(state.modes.filter((entry) => entry.usable).map((entry) => entry.mode)).toEqual([
@@ -61,6 +72,12 @@ describe("buildState", () => {
       "weather",
     ]);
     expect(state.modes.some((entry) => entry.mode === "mediaplayer")).toBe(false);
+  });
+
+  it("names no speed for a display without a serial port", async () => {
+    const base = deps();
+    const state = await buildState({ ...base, display: { ...base.display, usb: true } });
+    expect(state.display.baud).toBeNull();
   });
 
   it("names the options the server does not offer", async () => {

@@ -3,6 +3,8 @@
  * diagnostics with the running parts of the server.
  */
 
+import type { UpdateCheck } from "../../../src/core/updateCheck";
+import { buildReport } from "../../../src/shared/diagnostics/report";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { TransferHistory } from "../../../src/shared/display/transferHistory";
@@ -15,6 +17,8 @@ import type { ServerDeps } from "../serverDeps";
 import { ContentController } from "../sources/contentController";
 import type { ContentRuntime } from "../sources/contentRuntime";
 import type { InProcessIpc } from "../sources/inProcessIpc";
+import { checkWebsiteAddress } from "../sources/websiteAddress";
+import { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
 import { createApiRoutes } from "./apiRoutes";
 import type { EventHub } from "./eventHub";
@@ -27,7 +31,17 @@ import { buildState } from "./stateReport";
 export interface ServerApiOptions {
   readonly deps: Pick<
     ServerDeps,
-    "listen" | "logger" | "runForOutput" | "statfs" | "sysfs" | "version" | "webAssets"
+    | "listen"
+    | "logger"
+    | "randomBytes"
+    | "recentLog"
+    | "runForOutput"
+    | "statfs"
+    | "sysfs"
+    | "system"
+    | "version"
+    | "wallClock"
+    | "webAssets"
   >;
   readonly config: ServerConfig;
   readonly store: SettingsStore;
@@ -40,6 +54,9 @@ export interface ServerApiOptions {
   readonly ipc: InProcessIpc;
   readonly sensors: HostSensors;
   readonly galleryRoots: readonly string[];
+  readonly updates: UpdateCheck;
+  /** The version of the running Chromium, null while there is none. */
+  readonly chromium: () => string | null;
   /** Whether the server is stopping: from then on the API takes no more changes. */
   readonly stopping: () => boolean;
 }
@@ -62,6 +79,19 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     restartColorCycle: () => content.restartColorCycle(),
     log: deps.logger,
   });
+  const websiteSetup = new WebsiteSetup({
+    remote: () => content.websiteRemote,
+    holdRotation: (held) => content.holdRotation(held),
+    // Saved like a change of the page: naming the source loads the webpage of the settings again.
+    leave: (scroll) =>
+      routes.updateSettings({
+        screenMode: "website",
+        ...(scroll === null
+          ? {}
+          : { websiteScroll: { ...scroll, url: checkWebsiteAddress(settings().websiteUrl) } }),
+      }),
+    newId: () => deps.randomBytes(16).toString("hex"),
+  });
   const routes = createApiRoutes({
     store,
     controller,
@@ -69,6 +99,8 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     invoke,
     sourcesReady: () => content.running && !stopping(),
     stopping,
+    updates: options.updates,
+    websiteSetup,
     publish: (event) => events.publish(event),
     log: deps.logger,
     state: () =>
@@ -80,10 +112,13 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
         settings,
         current: () => content.current,
         usableModes: () => content.usableModes(),
+        websiteRetrying: () => content.websiteRetrying,
         invoke,
         hostNetwork: config.HOST_NETWORK,
         galleryRoots: options.galleryRoots,
         transfers: () => options.history.list(),
+        wallClock: deps.wallClock,
+        updates: () => options.updates.status,
       }),
   });
   const handler = createRequestHandler({
@@ -106,6 +141,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
       assets: deps.webAssets,
       preview: createPreview(engine),
       diagnostics: () => diagnosticsText(options),
+      report: () => reportText(options),
     },
   });
   const listen = deps.listen ?? ((requests, port) => startHttpServer(requests, port, config.BIND_ADDRESS));
@@ -143,4 +179,23 @@ async function diagnosticsText(options: ServerApiOptions): Promise<string> {
     version: deps.version,
   });
   return `${JSON.stringify(report, null, 2)}\n`;
+}
+
+/**
+ * The problem report: versions, the system, what is on the display and the end of the log.
+ * @param options the parts of the server
+ * @returns the text
+ */
+function reportText(options: ServerApiOptions): string {
+  const { deps } = options;
+  return buildReport({
+    version: deps.version,
+    variant: "Docker",
+    runtime: `Chromium ${options.chromium() ?? "not running"}, Node ${process.versions.node}`,
+    system: deps.system,
+    context: { mode: options.content.current, connected: options.engine.state === "connected" },
+    log: deps.recentLog(),
+    logError: null,
+    createdAt: new Date(deps.wallClock()),
+  });
 }

@@ -16,6 +16,7 @@ import { chromium } from "playwright-core";
 import type { BrowserContext, Page } from "playwright-core";
 import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import { isAllowedWebsiteRequest, isBlockedPageAddress } from "../sources/websiteAddress";
+import type { SetupInput } from "../sources/websiteSetup";
 import type { WebsiteBrowser } from "../sources/websiteSource";
 import type { CardBrowser, CardPage, CardPageEvents } from "./chromiumCardHost";
 
@@ -176,6 +177,29 @@ export interface WebsiteBrowserOptions {
 }
 
 /**
+ * Enter something into a page.
+ * @param page the page
+ * @param input what to enter
+ */
+async function enter(page: Page, input: SetupInput): Promise<void> {
+  switch (input.type) {
+    case "click":
+      await page.mouse.click(input.x, input.y);
+      break;
+    case "wheel":
+      await page.mouse.move(input.x, input.y);
+      await page.mouse.wheel(input.dx, input.dy);
+      break;
+    case "text":
+      await page.keyboard.type(input.text);
+      break;
+    case "key":
+      await page.keyboard.press(input.key);
+      break;
+  }
+}
+
+/**
  * Start the browser of the website mode: a persistent storage of its own, apart from the card pages' browser, no
  * permissions, no service workers, and every request checked against the address rules. Closing it keeps the storage
  * on disk.
@@ -242,6 +266,11 @@ export async function launchWebsiteBrowser(
             go();
           })()`);
         },
+        scrollPosition: () =>
+          page.evaluate(
+            "({ x: Math.max(0, Math.round(window.scrollX)), y: Math.max(0, Math.round(window.scrollY)) })",
+          ),
+        input: (input) => enter(page, input),
         screenshot,
         reachedBlockedAddress: () =>
           blocked || page.frames().some((frame) => isBlockedPageAddress(frame.url())),

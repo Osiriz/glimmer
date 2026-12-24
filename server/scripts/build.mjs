@@ -30,12 +30,13 @@ const electronRoot = path.resolve(root, "..");
 const production = process.argv.includes("--production");
 const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 
-// The renderer modules of the Electron app that the page uses: translation of the markup, the dialogs and the badge
-// lists. None of them touches the window or a bridge (the boundary plugin checks what they import).
+// The renderer modules of the Electron app that the page uses: translation of the markup, the dialogs, the badge
+// lists and the transfer chart. None of them touches the window or a bridge (the boundary plugin checks what they import).
 const WEB_RENDERER_FILES = [
   "src/renderer/i18n.ts",
   "src/renderer/controls/modalDialog.ts",
   "src/renderer/controls/badgeList.ts",
+  "src/renderer/controls/transferChartView.ts",
 ];
 
 // The oldest Node the server supports (`engines` in package.json), the same as NODE_TARGET of the Electron build. The image has Node 26.

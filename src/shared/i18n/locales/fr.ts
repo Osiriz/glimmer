@@ -320,6 +320,23 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "web.device.subtitle": "L'écran que ce serveur pilote",
   "web.device.target": "Écran",
   "web.groupThisServer": "Ce serveur",
+  "web.setup.info":
+    "Pour vous connecter ou fermer une bannière de cookies, cliquez sur **Configurer la page**\u00A0: l'adresse est chargée et une image en direct de la page s'ouvre, qui accepte vos clics et vos touches. Fermez-la quand vous avez terminé\u00A0: l'écran affiche la page telle que vous l'avez laissée, à la même position de défilement. Les pages qui nécessitent une fenêtre pop-up (par exemple pour se connecter) ne sont pas prises en charge.",
+  "web.setup.warning":
+    "Cette page n'a pas d'authentification\u00A0: toute personne qui peut y accéder peut aussi ouvrir cette vue et utiliser la page web à laquelle vous êtes connecté. Sans https, tout ce que vous saisissez ici, mots de passe compris, circule en clair sur votre réseau.",
+  "web.setup.help":
+    "Cliquez, faites défiler et tapez dans l'image comme sur la page web elle-même. Échap ou Fermer termine la configuration.",
+  "web.setup.screen": "Page web sur l'écran",
+  "web.setup.text": "Saisir du texte (envoyer un champ vide appuie sur Entrée)",
+  "web.setup.send": "Envoyer",
+  "web.setup.busy": "Une autre personne configure la page web en ce moment. Veuillez réessayer plus tard.",
+  "web.setup.ended":
+    "La configuration est terminée\u00A0: rien n'a été saisi pendant un moment, ou un autre contenu a été chargé. Rouvrez-la pour continuer.",
+  "web.reportTitle":
+    "Signaler un problème (copie un rapport dans le presse-papiers ou l'enregistre dans un fichier)",
+  "web.reportSaved": "Rapport enregistré dans un fichier",
+  "web.updateInfo":
+    "Peu après le démarrage, puis une fois par jour, le serveur demande à GitHub quelle est la dernière version. GitHub voit l'adresse IP de votre réseau et le nom de l'application, rien d'autre n'est envoyé. Rien n'est téléchargé ni installé\u00A0: l'indication ouvre la page de la version dans votre navigateur.",
   "web.languageInfo":
     "La langue de cette page, dans ce navigateur uniquement. «\u00A0Langue du système\u00A0» suit la langue du navigateur\u00A0; s'il n'existe pas de traduction pour celle-ci, l'anglais est utilisé. Les messages d'erreur du serveur suivent sa propre langue (le réglage `LANG` du conteneur).",
   "web.appColorsInfo":

@@ -20,7 +20,7 @@ import type { ServerDeps } from "./serverDeps";
 import type { RunningCardBrowser } from "./render/chromiumBrowser";
 import { decodePng, encodePng } from "./render/pngFrame";
 import { imageToRgb565LE } from "../../src/shared/display/rgb565";
-import { eventually } from "./testUtils";
+import { eventually, offlineUpdates } from "./testUtils";
 
 const DATA = path.resolve("glimmer-api-data");
 const STEAM_KEY = "0123456789ABCDEF0123456789ABCDEF";
@@ -183,7 +183,10 @@ function setup(
       ...options.env,
     },
     logger,
+    recentLog: () => "[t] [WARN] something broke",
+    system: "linux 6.12.0 x64",
     fs: fs as unknown as ServerDeps["fs"],
+    ...offlineUpdates(),
     randomBytes,
     version: "9.9.9",
     onSignal: () => undefined,
@@ -700,5 +703,88 @@ describe("events", () => {
     (pages.at(-1) as { onRendered: () => void }).onRendered();
     await eventually(() => expect(received.join("")).toContain("event: frame"));
     outgoing.destroy();
+  });
+});
+
+describe("the setup of the webpage", () => {
+  it("enters into the webpage on the display, and loads it again where it was left", async () => {
+    const { value, records } = setup();
+    const inputs: unknown[] = [];
+    const scrolls: [number, number][] = [];
+    const load = vi.fn(async () => undefined);
+    const picture = encodePng({ width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) });
+    running = await startServer({
+      ...value,
+      launchWebsite: async () => ({
+        newPage: async () => ({
+          goto: load,
+          scrollTo: async (x, y) => void scrolls.push([x, y]),
+          scrollPosition: async () => ({ x: 0, y: 250 }),
+          input: async (input) => void inputs.push(input),
+          screenshot: async () => picture,
+          reachedBlockedAddress: () => false,
+          close: async () => undefined,
+        }),
+        close: async () => undefined,
+      }),
+    });
+    const server = running;
+    const act = (body: object) => api(server, "POST", "/api/website-setup", body);
+    expect((await act({ action: "open" })).json).toEqual({ ok: false, error: "websiteNotShown" });
+    await eventually(async () =>
+      expect((await api(server, "GET", "/api/state")).json).toMatchObject({ mode: "clock" }),
+    );
+    const websiteUrl = "https://example.com/login";
+    await api(server, "POST", "/api/settings", { websiteUrl, screenMode: "website" });
+    const holdRotation = vi.spyOn(ContentRuntime.prototype, "holdRotation");
+    const { id } = (await act({ action: "open" })).json;
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect((await act({ action: "open" })).json).toEqual({ ok: false, error: "setupBusy" });
+    expect((await act({ action: "look", id })).json.picture).toBe(Buffer.from(picture).toString("base64"));
+    await act({ action: "input", id, input: { type: "text", text: "pass phrase" } });
+    expect(inputs).toEqual([{ type: "text", text: "pass phrase" }]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect((await act({ action: "close", id })).json).toEqual({ ok: true });
+    expect(holdRotation.mock.calls).toEqual([[true], [false]]);
+    holdRotation.mockRestore();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(scrolls).toEqual([[0, 250]]);
+    expect((await api(server, "GET", "/api/state")).json).toMatchObject({
+      mode: "website",
+      websiteRetrying: false,
+      settings: { websiteScroll: { x: 0, y: 250, url: websiteUrl } },
+    });
+    expect(JSON.stringify(records)).not.toContain("pass phrase");
+  });
+
+  it("loads the webpage again without a position when the page does not tell one", async () => {
+    const { value } = setup();
+    const load = vi.fn(async () => undefined);
+    running = await startServer({
+      ...value,
+      launchWebsite: async () => ({
+        newPage: async () => ({
+          goto: load,
+          scrollTo: async () => undefined,
+          scrollPosition: () => Promise.reject(new Error("closed")),
+          input: async () => undefined,
+          screenshot: () => Promise.reject(new Error("closed")),
+          reachedBlockedAddress: () => false,
+          close: async () => undefined,
+        }),
+        close: async () => undefined,
+      }),
+    });
+    const server = running;
+    await eventually(async () =>
+      expect((await api(server, "GET", "/api/state")).json).toMatchObject({ mode: "clock" }),
+    );
+    await api(server, "POST", "/api/settings", { websiteUrl: "https://example.com/", screenMode: "website" });
+    const { id } = (await api(server, "POST", "/api/website-setup", { action: "open" })).json;
+    await api(server, "POST", "/api/website-setup", { action: "close", id });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect((await api(server, "GET", "/api/state")).json).toMatchObject({
+      settings: { websiteScroll: null },
+    });
   });
 });

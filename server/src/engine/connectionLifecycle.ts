@@ -31,6 +31,8 @@ import { describeDuration } from "../../../src/shared/diagnostics/duration";
 
 /** An open display (a serial port, a USB device or the simulated display). */
 export interface DisplayLink {
+  /** Whether it is a USB device without a serial port (the page says how the display is connected). */
+  readonly usb?: true;
   /** Build the driver that speaks its protocol. */
   createDriver(): PanelDriver;
   close(): Promise<void>;

@@ -4,10 +4,10 @@
  */
 
 import { execFile } from "node:child_process";
-import { readFileSync, statfsSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import * as fs from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { hostname } from "node:os";
+import { hostname, release } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SerialPort } from "serialport";
@@ -15,9 +15,11 @@ import { usb } from "usb";
 import { Logger } from "../../src/shared/diagnostics/logger";
 import { programRunner } from "./display/exclusiveLock";
 import { nodeSysfs } from "./display/nodeSysfs";
+import { createRecentLog } from "./log/recentLog";
 import { createLineSink } from "./log/stdoutSink";
 import type { WebAssets } from "./http/httpServer";
 import { startServer } from "./main";
+import { DEV_VERSION } from "./serverDeps";
 import { launchCardBrowser, launchWebsiteBrowser } from "./render/chromiumBrowser";
 import { outputRunner } from "./sensors/readers/nvidiaSmi";
 import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
@@ -32,7 +34,7 @@ declare const GLIMMER_SERVER_VERSION: string | undefined;
  * @returns the files as text
  */
 function readWebAssets(dir: string): WebAssets {
-  const read = (name: string): string => readFileSync(path.join(dir, name), "utf8");
+  const read = (name: string): string => nodeFs.readFileSync(path.join(dir, name), "utf8");
   return { html: read("index.html"), script: read("web.js"), styles: read("web.css") };
 }
 
@@ -41,6 +43,8 @@ process.umask(0o077);
 
 const logger = new Logger();
 logger.addSink(createLineSink((line) => process.stdout.write(line)));
+const recentLog = createRecentLog();
+logger.addSink(recentLog.sink);
 
 process.on("unhandledRejection", (reason) => {
   logger.error(
@@ -55,9 +59,13 @@ process.on("uncaughtException", (error) => {
 startServer({
   env: process.env,
   logger,
+  recentLog: () => recentLog.text(),
+  system: `${process.platform} ${release()} ${process.arch}`,
   fs,
+  startupFs: nodeFs,
+  fetchFn: (url, init) => fetch(url, init),
   randomBytes,
-  version: typeof GLIMMER_SERVER_VERSION === "string" ? GLIMMER_SERVER_VERSION : "dev",
+  version: typeof GLIMMER_SERVER_VERSION === "string" ? GLIMMER_SERVER_VERSION : DEV_VERSION,
   onSignal: (signal, handler) => process.once(signal, handler),
   exit: (code) => process.exit(code),
   portFactory: (options) => new SerialPort(options),
@@ -67,7 +75,7 @@ startServer({
   sysfs: nodeSysfs,
   statfs: (file) => {
     try {
-      return statfsSync(file);
+      return nodeFs.statfsSync(file);
     } catch {
       return null;
     }

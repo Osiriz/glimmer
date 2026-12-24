@@ -43,10 +43,8 @@ export function registerReportIpc(isMainRenderer: IsMainRenderer): void {
     clipboard.writeText(
       buildReport({
         version: app.getVersion(),
-        packaged: app.isPackaged,
-        electron: process.versions.electron,
-        chrome: process.versions.chrome,
-        node: process.versions.node,
+        variant: app.isPackaged ? "installed" : "development build",
+        runtime: `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}, Node ${process.versions.node}`,
         system: `${process.platform} ${os.release()} ${process.arch}`,
         context,
         log: texts.length === 0 ? null : texts.join("\n"),

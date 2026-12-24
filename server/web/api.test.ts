@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import { createApi, type FetchFn } from "./api";
 
@@ -13,14 +13,21 @@ const STATE = {
     height: 480,
     retentionRemainingMs: null,
     dimming: true,
+    partial: true,
+    fullFrameBytes: 307206,
+    baud: 115200,
   },
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],
+  websiteRetrying: false,
+  updates: { automatic: true, available: null },
   secrets: { steam: { hasKey: false, encryptionAvailable: true } },
   settings: DEFAULT_SETTINGS,
   unavailable: { mediaplayerPriority: "windowsMediaSessions" },
   hostNetwork: false,
   galleryRoots: ["/media"],
+  transfers: [],
+  now: 0,
 };
 
 /** What a call sent. */
@@ -161,6 +168,83 @@ describe("setRetention", () => {
     const { send } = answer(409, { ok: false, error: "displayNotConnected" });
     expect(await createApi(send).setRetention(true)).toEqual({ ok: false, problem: { kind: "other" } });
     expect(await createApi(OFFLINE).setRetention(false)).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
+describe("the setup of the webpage", () => {
+  it("opens one and gives its id", async () => {
+    const { send, sent } = answer(200, { ok: true, id: "s1" });
+    expect(await createApi(send).openSetup()).toEqual({ ok: true, value: "s1" });
+    expect(sent[0]?.url).toBe("api/website-setup");
+    expect(sent[0]?.init?.body).toBe('{"action":"open"}');
+  });
+
+  it("reads the picture, or that there is none", async () => {
+    const { send, sent } = answer(200, { ok: true, picture: "AQID" });
+    expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: true, value: "AQID" });
+    expect(sent[0]?.url).toBe("api/website-setup");
+    expect(sent[0]?.init?.body).toBe('{"action":"look","id":"s1"}');
+    const none = answer(200, { ok: true, picture: null });
+    expect(await createApi(none.send).lookAtSetup("s1")).toEqual({ ok: true, value: null });
+  });
+
+  it("does not take anything else for a picture", async () => {
+    const { send } = answer(200, { ok: true, picture: "https://example.com/" });
+    expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
+  it("sends the input and the end", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    const api = createApi(send);
+    expect(await api.enterInSetup("s1", { type: "key", key: "Tab" })).toEqual({ ok: true, value: null });
+    expect(await api.closeSetup("s1")).toEqual({ ok: true, value: null });
+    expect(sent.map(({ url }) => url)).toEqual(["api/website-setup", "api/website-setup"]);
+    expect(sent.map(({ init }) => init?.body)).toEqual([
+      '{"action":"input","id":"s1","input":{"type":"key","key":"Tab"}}',
+      '{"action":"close","id":"s1"}',
+    ]);
+  });
+
+  it.each(["setupBusy", "setupEnded", "websiteNotShown"])("says why there is none (%s)", async (error) => {
+    const { send } = answer(409, { ok: false, error });
+    expect(await createApi(send).openSetup()).toEqual({ ok: false, problem: { kind: error } });
+    expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: false, problem: { kind: error } });
+    expect(await createApi(OFFLINE).openSetup()).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
+describe("report", () => {
+  it("reads the text of the problem report", async () => {
+    const send = vi.fn(async () => new Response("the report"));
+    expect(await createApi(send).report()).toBe("the report");
+    expect(send).toHaveBeenCalledWith("api/report");
+  });
+
+  it("gives null for a refusal and an unreachable server", async () => {
+    expect(await createApi(async () => new Response("no", { status: 403 })).report()).toBeNull();
+    expect(await createApi(OFFLINE).report()).toBeNull();
+  });
+});
+
+describe("the update check", () => {
+  it("sends the choice of the automatic check", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    expect(await createApi(send).setUpdateCheck(false)).toEqual({ ok: true, value: null });
+    expect(sent[0]?.url).toBe("api/update");
+    expect(sent[0]?.init?.body).toBe('{"automatic":false}');
+  });
+
+  it("asks for a check and returns how it ended", async () => {
+    const { send, sent } = answer(200, { ok: true, result: "available" });
+    expect(await createApi(send).checkForUpdate()).toBe("available");
+    expect(sent[0]?.url).toBe("api/update");
+    expect(sent[0]?.init?.body).toBe('{"check":true}');
+  });
+
+  it("counts anything but a result as failed", async () => {
+    const { send } = answer(503, { ok: false, error: "sourcesNotRunning" });
+    expect(await createApi(send).checkForUpdate()).toBe("failed");
+    expect(await createApi(OFFLINE).checkForUpdate()).toBe("failed");
   });
 });
 

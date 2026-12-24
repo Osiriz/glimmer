@@ -88,8 +88,8 @@ const m = vi.hoisted(() => {
 });
 
 vi.mock("electron", () => ({ app: m.app, dialog: m.dialog, ipcMain: { handle: vi.fn() }, shell: m.shell }));
-vi.mock("./main/updateCheck", () => ({
-  registerUpdateIpc: m.fns.registerUpdateIpc,
+vi.mock("./main/updateIpc", () => ({ registerUpdateIpc: m.fns.registerUpdateIpc }));
+vi.mock("./core/updateCheck", () => ({
   UpdateCheck: class {
     start = m.updates.start;
     constructor(options: unknown) {
@@ -113,7 +113,7 @@ vi.mock("./main/language", () => ({
 }));
 vi.mock("./main/quitDisplay", () => ({ registerQuitDisplay: m.fns.registerQuitDisplay }));
 vi.mock("./main/renderingIpc", () => ({ registerRenderingIpc: m.fns.registerRenderingIpc }));
-vi.mock("./main/startupConfig", () => ({ readStartupConfig: m.fns.readStartupConfig }));
+vi.mock("./core/startupConfig", () => ({ readStartupConfig: m.fns.readStartupConfig }));
 vi.mock("./main/autostart", () => ({
   isAutostartLaunch: m.fns.isAutostartLaunch,
   runAutostartFlow: m.fns.runAutostartFlow,

@@ -57,7 +57,7 @@ with the tests, texts and docs of both. It is not done while one variant lacks i
   (Zod-validated, per-field fallbacks); secrets only in the main process (`KeyStore`, OS encryption).
 - **No routing, no auth system, no database.** "Authorization" means IPC sender checks and permission handlers
   ([src/core/security.ts](src/core/security.ts)).
-- The update check (`src/main/updateCheck.ts`, D84) is the only request without a source of the user: `GET https://api.github.com/repos/Osiriz/glimmer/releases/latest`, on by default, can be turned off, documented in [docs/privacy.md](docs/privacy.md); no other request of this kind without asking.
+- The update check (`src/core/updateCheck.ts`, both variants, D84, D103) is the only request without a source of the user: `GET https://api.github.com/repos/Osiriz/glimmer/releases/latest`, on by default, can be turned off, documented in [docs/privacy.md](docs/privacy.md); no other request of this kind without asking.
 - External services: Steam Web API (official, user's own key; the avatars and game covers named in its answers come from Steam's static CDN, `https://*.steamstatic.com` only, fetched in the main process without redirects, at most 2 MiB each, handed to the card as data URLs),
   the user's own Unraid server (official GraphQL API, `POST <origin>/graphql`, user's own VIEWER API key; LAN-first, no self-signed-certificate bypass, redirects refused),
   Open-Meteo forecast API (`GET https://api.open-meteo.com/v1/forecast`, free, no API key, only the rounded coordinates are sent; non-commercial use, see D23) and Open-Meteo geocoding API

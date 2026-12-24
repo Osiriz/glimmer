@@ -22,11 +22,20 @@ export interface PreviewCard {
   readonly reload: () => void;
 }
 
+/** The time of day over the preview is looked at this often. */
+const TIME_CHECK_MS = 1000;
+
+/** Show the time of day over the preview. */
+function showTime(): void {
+  byId("preview-time").textContent = new Date().toTimeString().slice(0, 5);
+}
+
 /**
  * Wire the preview card of the shell.
+ * @param onPicture called when a new picture is on the page
  * @returns the card
  */
-export function mountPreview(): PreviewCard {
+export function mountPreview(onPicture: () => void): PreviewCard {
   const image = byId<HTMLImageElement>("preview");
   const wrapper = byId("preview-wrapper");
   const viewport = byId("screen-viewport");
@@ -50,7 +59,10 @@ export function mountPreview(): PreviewCard {
   window.addEventListener("resize", layout);
   // Before the first picture the server answers 404: show the black screen, not a broken image.
   image.addEventListener("error", () => loaded("hidden"));
-  image.addEventListener("load", () => loaded("visible"));
+  image.addEventListener("load", () => {
+    loaded("visible");
+    onPicture();
+  });
 
   // One picture at a time: on a slow connection the next one would cancel the one on its way, and none would arrive.
   let loading = false;
@@ -71,6 +83,9 @@ export function mountPreview(): PreviewCard {
     reload();
   };
 
+  showTime();
+  setInterval(showTime, TIME_CHECK_MS);
+
   return {
     show: (state) => {
       const changed = size.width !== state.display.width || size.height !== state.display.height;
@@ -81,6 +96,8 @@ export function mountPreview(): PreviewCard {
       byId("live-badge").textContent = t(live ? "connection.live" : "connection.off");
       byId("connected-badge").hidden = !live;
       byId("telemetry-res").textContent = `${size.width}×${size.height}`;
+      const { baud } = state.display;
+      byId("telemetry-link").textContent = baud === null ? t("telemetry.usb") : t("telemetry.baud", { baud });
       byId("preview-title").textContent = state.mode === null ? "" : screenModeTitle(state.mode as FormMode);
       byId("preview-url-label").textContent = state.display.target;
       image.alt = t("web.preview");

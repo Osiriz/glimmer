@@ -12,7 +12,7 @@ Only the newest version gets fixes.
 
 ## Known and intended
 
-- **The configuration page of the Docker variant has no login.** Everyone who reaches its port can change the settings. It is meant for a network you trust ([docs/docker.md](docs/docker.md#security)). A way for someone to read a stored secret, to send it to another address, or to reach the page from another website is a vulnerability.
+- **The configuration page of the Docker variant has no login.** Everyone who reaches its port can change the settings, read the problem report and use the webpage source with the login that is saved in it. It is meant for a network you trust ([docs/docker.md](docs/docker.md#security)). A way for someone to read a stored secret, to send it to another address, or to reach the page from another website is a vulnerability.
 - **Plain `http://` addresses** of your own devices (Pi-hole, Unraid, LibreHardwareMonitor) are allowed; the login then travels unencrypted over your network.
 - **The Windows packages are not signed.**
 

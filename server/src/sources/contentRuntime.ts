@@ -15,6 +15,8 @@ import { availableModes } from "./sourceTable";
 import type { ServerScreenMode } from "./sourceTable";
 import { startSwitcher } from "./switcher";
 import type { RunningSwitcher, SwitcherOptions } from "./switcher";
+import { WebsiteRetry } from "./websiteRetry";
+import type { RemoteState } from "./websiteSetup";
 
 /** What the content needs from the server. */
 export interface ContentRuntimeOptions {
@@ -24,23 +26,37 @@ export interface ContentRuntimeOptions {
   readonly display: SwitcherOptions["display"];
   /** The time now, in milliseconds since 1970, for the colour cycle. */
   readonly wallClock: () => number;
-  /** Called when the source on the display changed without a request: after the start and by the rotation. */
+  /** Called when the source on the display changed without a request: after the start, by the rotation and by a webpage that loads after all. */
   readonly onSwitched: () => void;
-  readonly log: Record<"info" | "warn" | "error", (message: string) => void>;
+  readonly log: Record<"info" | "notice" | "warn" | "error", (message: string) => void>;
 }
 
-/** The sources and the two timers that change what they show. */
+/** The sources and the timers that change what they show. */
 export class ContentRuntime implements SourceControl {
   private readonly options: ContentRuntimeOptions;
   private manager: SourceManager | null = null;
   private switcher: RunningSwitcher | null = null;
   private colorCycle: RunningColorCycle | null = null;
+  private readonly websiteRetry: WebsiteRetry;
+  /** Set while the webpage is set up: the rotation must not take it off the display. */
+  private rotationHeld = false;
   /** Set for good by {@link stop}: nothing is started any more. */
   private stopped = false;
 
   /** @param options the settings, the display, the clock and the log */
   constructor(options: ContentRuntimeOptions) {
     this.options = options;
+    const { settings, wallClock, log } = options;
+    this.websiteRetry = new WebsiteRetry({
+      load: async () => this.manager?.show("website"),
+      wanted: () => settings().screenMode === "website" && this.current !== "website",
+      onLoaded: () => {
+        this.restartSwitcher();
+        options.onSwitched();
+      },
+      wallClock,
+      log,
+    });
   }
 
   /** @returns whether the sources exist (they do not when the browser could not start) */
@@ -53,6 +69,26 @@ export class ContentRuntime implements SourceControl {
     return this.manager?.current ?? null;
   }
 
+  /** @returns whether the webpage of the settings could not be loaded and is tried again */
+  get websiteRetrying(): boolean {
+    return this.websiteRetry.active;
+  }
+
+  /** @returns what the setup of the webpage finds on the display */
+  get websiteRemote(): RemoteState {
+    if (this.manager === null) return null;
+    return this.current === null ? "loading" : this.manager.remote;
+  }
+
+  /**
+   * Keep the rotation from starting, or start it again.
+   * @param held whether it waits
+   */
+  holdRotation(held: boolean): void {
+    this.rotationHeld = held;
+    this.restartSwitcher();
+  }
+
   /**
    * Which sources are set up.
    * @returns the modes; none while the sources do not run
@@ -62,13 +98,20 @@ export class ContentRuntime implements SourceControl {
   }
 
   /**
-   * Put a source on the display.
+   * Put a source on the display. A webpage that cannot be loaded is tried again later.
    * @param mode the source
    * @throws Error when the sources do not run or this one cannot start
    */
   async show(mode: ServerScreenMode): Promise<void> {
     if (!this.manager) throw new Error(t("web.error.sourcesNotRunning"));
-    await this.manager.show(mode);
+    // The clock that stands in for the webpage may start again (another orientation) without ending the retry.
+    if (mode === "website" || this.options.settings().screenMode !== "website") this.websiteRetry.cancel();
+    try {
+      await this.manager.show(mode);
+    } catch (error) {
+      if (mode === "website") await this.retryWebsite(error);
+      throw error;
+    }
   }
 
   /**
@@ -96,6 +139,10 @@ export class ContentRuntime implements SourceControl {
     if (this.stopped) return;
     try {
       await this.manager?.redraw();
+      // Loading it at the new size failed (logged by the manager), and nothing is on the display now.
+      if (this.current === null && this.options.settings().screenMode === "website") {
+        await this.retryWebsite(new Error("not loaded again"));
+      }
     } catch (error) {
       this.options.log.warn(`The content could not be drawn again (${errorMessage(error)}).`);
     }
@@ -106,13 +153,23 @@ export class ContentRuntime implements SourceControl {
     this.switcher?.stop();
   }
 
-  /** Start the rotation again with the settings now (the old one stops); without sources there is none. */
+  /** Start the rotation again with the settings now (the old one stops); without sources, or while it is held, there is none. */
   restartSwitcher(): void {
     const { settings, display, log, onSwitched } = this.options;
     this.stopSwitcher();
     this.switcher =
-      this.manager && !this.stopped
-        ? startSwitcher({ sources: this.manager, settings, display, log, onSwitched })
+      this.manager && !this.stopped && !this.rotationHeld
+        ? startSwitcher({
+            sources: this.manager,
+            settings,
+            display,
+            log,
+            onSwitched: () => {
+              // The rotation comes back to the webpage by itself.
+              this.websiteRetry.cancel();
+              onSwitched();
+            },
+          })
         : null;
   }
 
@@ -135,6 +192,7 @@ export class ContentRuntime implements SourceControl {
   async stop(): Promise<void> {
     this.stopped = true;
     this.stopSwitcher();
+    this.websiteRetry.cancel();
     this.colorCycle?.stop();
     await this.manager?.stop();
   }
@@ -151,7 +209,7 @@ export class ContentRuntime implements SourceControl {
       log.info(`"${mode}" is not offered; the clock is shown instead.`);
     } else {
       try {
-        await manager.show(mode);
+        await this.show(mode);
         return;
       } catch (error) {
         log.error(
@@ -160,5 +218,14 @@ export class ContentRuntime implements SourceControl {
       }
     }
     if (!this.stopped) await manager.show("clock");
+  }
+
+  /**
+   * Try the webpage again later, unless its address is the problem: that does not get better by itself.
+   * @param error why it could not be shown
+   */
+  private async retryWebsite(error: unknown): Promise<void> {
+    if (!(await this.usableModes()).includes("website") || this.stopped) return;
+    this.websiteRetry.begin(error);
   }
 }

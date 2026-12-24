@@ -4,6 +4,7 @@ import * as nodeFs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UpdateCheck } from "../../src/core/updateCheck";
 import { Logger } from "../../src/shared/diagnostics/logger";
 import type { LogRecord } from "../../src/shared/diagnostics/logger";
 import { startHttpServer } from "./http/httpServer";
@@ -13,7 +14,7 @@ import type { ServerDeps } from "./serverDeps";
 import type { CardBrowserOptions, RunningCardBrowser } from "./render/chromiumBrowser";
 import type { CardPageEvents } from "./render/chromiumCardHost";
 import { encodePng } from "./render/pngFrame";
-import { eventually } from "./testUtils";
+import { eventually, offlineUpdates } from "./testUtils";
 
 const DATA = path.resolve("glimmer-data");
 let running: RunningServer | null = null;
@@ -116,7 +117,10 @@ function deps(
   const value: ServerDeps = {
     env: { DATA_DIR: DATA, TZ: "Europe/Berlin", DISPLAY_PATH: "simulated:3.5", ...env },
     logger,
+    recentLog: () => "[t] [WARN] something broke",
+    system: "linux 6.12.0 x64",
     fs,
+    ...offlineUpdates(),
     randomBytes,
     version: "9.9.9",
     onSignal: (signal, handler) => signals.set(signal, handler),
@@ -474,6 +478,8 @@ describe("the display and the clock", () => {
             scrollTo: async () => undefined,
             screenshot: async () => encodePng({ width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) }),
             reachedBlockedAddress: () => false,
+            scrollPosition: async () => null,
+            input: async () => undefined,
             close: async () => undefined,
           }),
           close: async () => undefined,
@@ -647,7 +653,15 @@ async function stateOf(port: number) {
     modes: { mode: string; usable: boolean }[];
     galleryRoots: string[];
     transfers: unknown[];
+    updates: unknown;
   };
+}
+
+// A black picture for the 3.5" display whose first pixel has some red.
+function picture(red: number) {
+  const data = new Uint8Array(320 * 480 * 4);
+  data[0] = red;
+  return { data, width: 320, height: 480 };
 }
 
 describe("what the server hands to its parts", () => {
@@ -669,6 +683,103 @@ describe("what the server hands to its parts", () => {
     while (!heard.includes("event: display")) heard += (await reader.read()).value ?? "";
     await reader.cancel();
     expect((await stateOf(port)).display.retentionRemainingMs).toBeGreaterThan(0);
+  });
+
+  it("tells every open page which regions are sent, and the transfer once it has ended", async () => {
+    const { value } = deps({});
+    running = await startServer(value);
+    const { port, engine } = running;
+    await eventually(() => expect(engine.state).toBe("connected"));
+    for (const shade of [0, 100]) {
+      engine.submit(picture(shade));
+      await eventually(() => expect(engine.busy).toBe(false));
+    }
+    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+    engine.submit(picture(255));
+    let heard = "";
+    while (!heard.includes('"kind":"region"')) heard += (await reader.read()).value ?? "";
+    await reader.cancel();
+    expect(heard).toContain('event: regions\ndata: {"areas":[{"x":0,"y":0,');
+    expect(heard.indexOf("event: regions")).toBeLessThan(heard.indexOf("event: transfer"));
+    expect(heard).toContain(JSON.stringify((await stateOf(port)).transfers.at(-1)));
+  });
+
+  it("offers a newer version on every open page and keeps the choice of the automatic check", async () => {
+    const { value, records } = deps({});
+    const fetchFn = vi.fn<ServerDeps["fetchFn"]>(
+      async () => new Response(JSON.stringify({ tag_name: "v10.0.0" })),
+    );
+    running = await startServer({ ...value, fetchFn });
+    const { port } = running;
+    const post = async (body: unknown) =>
+      (
+        await fetch(`http://127.0.0.1:${port}/api/update`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).json();
+    expect((await stateOf(port)).updates).toEqual({ automatic: true, available: null });
+    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect(await post({ check: true })).toEqual({ ok: true, result: "available" });
+    let heard = "";
+    while (!heard.includes("event: state")) heard += (await reader.read()).value ?? "";
+    await reader.cancel();
+    expect(messages(records, "info").some((message) => message.includes("10.0.0"))).toBe(true);
+    // Anybody who reaches the page can ask: GitHub is not asked again at once.
+    expect(await post({ check: true })).toEqual({ ok: true, result: "available" });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(await post({ automatic: false })).toEqual({ ok: true });
+    expect((await stateOf(port)).updates).toEqual({ automatic: false, available: "10.0.0" });
+  });
+
+  it.each([
+    ["9.9.9", 1],
+    ["dev", 0],
+  ])("looks for a newer version by itself, but not in development (%s)", async (version, starts) => {
+    const start = vi.spyOn(UpdateCheck.prototype, "start");
+    const stop = vi.spyOn(UpdateCheck.prototype, "stop");
+    running = await startServer({ ...deps({}).value, version });
+    expect(start).toHaveBeenCalledTimes(starts);
+    expect(stop).not.toHaveBeenCalled();
+    await running.stop();
+    expect(stop).toHaveBeenCalledTimes(1);
+    start.mockRestore();
+    stop.mockRestore();
+  });
+
+  it("makes a problem report of the versions, the display and the end of the log", async () => {
+    const { value } = deps({});
+    running = await startServer(value);
+    const { port, engine } = running;
+    await eventually(() => expect(engine.state).toBe("connected"));
+    await eventually(async () => expect(await shownMode(port)).toBe("clock"));
+    const report = async () => (await fetch(`http://127.0.0.1:${port}/api/report`)).text();
+    const text = await report();
+    for (const fact of [
+      "9.9.9",
+      "160.0",
+      process.versions.node,
+      "linux 6.12.0 x64",
+      ": clock",
+      "something broke",
+    ])
+      expect(text).toContain(fact);
+    expect(text).toContain("(Docker)");
+    expect(text).toContain("connected: yes");
+    await engine.stop();
+    expect(await report()).not.toBe(text);
+    expect((await report()).split("\n")[6]).not.toBe(text.split("\n")[6]);
+  });
+
+  it("makes a problem report without a browser too", async () => {
+    const { value } = deps({}, { launchBrowser: () => Promise.reject(new Error("no Chromium")) });
+    running = await startServer(value);
+    const text = await (await fetch(`http://127.0.0.1:${running.port}/api/report`)).text();
+    expect(text).not.toMatch(/null|undefined/);
+    expect(text).toMatch(/^Chromium [^,]+, Node/m);
   });
 
   it("takes the size of the simulated display from its name", async () => {

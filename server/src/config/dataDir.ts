@@ -5,6 +5,7 @@
 
 import * as path from "node:path";
 import { errorCode } from "../../../src/core/security";
+import { STARTUP_CONFIG_FILE } from "../../../src/shared/app/startupConfig";
 
 /** The file system calls the data folder needs (node:fs/promises in production, a fake in tests). */
 export interface DataDirFs {
@@ -21,6 +22,8 @@ export interface DataLayout {
   readonly settingsFile: string;
   /** The previous settings, kept by every write. */
   readonly settingsBackupFile: string;
+  /** Whether the server looks for a new version by itself (the start-up file of the Windows app; only that choice counts). */
+  readonly startupFile: string;
   /** The key of the secret store when `SECRET_KEY_FILE` is not set. */
   readonly secretKeyFile: string;
   /** The persistent browser storage of the website mode. */
@@ -43,6 +46,7 @@ export function dataLayout(root: string): DataLayout {
     root,
     settingsFile: path.join(root, "settings.json"),
     settingsBackupFile: path.join(root, "settings.json.bak"),
+    startupFile: path.join(root, STARTUP_CONFIG_FILE),
     secretKeyFile: path.join(root, "secret.key"),
     browserProfileDir: path.join(root, "browser"),
   };

@@ -16,8 +16,8 @@
 import { orientationFromString } from "../../../src/shared/display/connectionLogic";
 import { darkenedCopy, isDarkModeActive } from "../../../src/shared/display/darkMode";
 import { RetentionRun } from "../../../src/shared/display/imageRetention";
-import { Orientation } from "../../../src/shared/display/panelDriver";
-import type { DisplaySize } from "../../../src/shared/display/panelDriver";
+import { DEFAULT_CAPABILITIES, Orientation } from "../../../src/shared/display/panelDriver";
+import type { DisplaySize, PanelCapabilities } from "../../../src/shared/display/panelDriver";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import type { AppSettings } from "../../../src/shared/settings";
@@ -90,14 +90,19 @@ export class DisplayEngine {
   private sent: RgbaImage | null = null;
   private darkTimer: ReturnType<typeof setInterval> | null = null;
   private wrongSizeLogged = false;
-  private canDim = true;
+  private panel: PanelCapabilities = DEFAULT_CAPABILITIES;
+  private overUsb = false;
 
   /** @param options the transport, panel, settings and logger */
   constructor(options: DisplayEngineOptions) {
     this.options = options;
     this.size = options.size;
     this.lifecycle = new ConnectionLifecycle({
-      openLink: options.openLink,
+      openLink: async (onLost, wait) => {
+        const link = await options.openLink(onLost, wait);
+        this.overUsb = link.usb === true;
+        return link;
+      },
       settings: () => {
         const settings = options.settings();
         return {
@@ -108,7 +113,7 @@ export class DisplayEngine {
       resetOnStartup: options.resetOnStartup,
       ...(options.watchReset ? { watchReset: options.watchReset } : {}),
       onConnected: (lcd, frame) => {
-        this.canDim = lcd.capabilities.dimming;
+        this.panel = lcd.capabilities;
         this.takeSize(lcd.getPortraitSize());
         this.connected(lcd, frame);
       },
@@ -125,9 +130,14 @@ export class DisplayEngine {
     return this.lifecycle.current;
   }
 
-  /** @returns whether the brightness of the panel can be set (true until a connected one says otherwise) */
-  get dimming(): boolean {
-    return this.canDim;
+  /** @returns what the panel can do (the 3.5" panel until a connected one says otherwise) */
+  get capabilities(): PanelCapabilities {
+    return this.panel;
+  }
+
+  /** @returns whether the display is a USB device without a serial port */
+  get usb(): boolean {
+    return this.overUsb;
   }
 
   /** @returns the size frames must have (the orientation of the settings) */

@@ -17,6 +17,8 @@ let diagnostics: () => Promise<string> = async () => '{"kernel":"6.12"}\n';
 let state: () => Promise<unknown> = async () => ({ version: "1.2.3" });
 const updateSettings = vi.fn(async (patch: unknown) => ({ status: 200, body: { ok: true, patch } }));
 const setRetention = vi.fn((body: unknown) => ({ status: 200, body: { ok: true, body } }));
+const update = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
+const websiteSetup = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> => ({
   status: 200,
   body: { ok: true, channel, body },
@@ -33,9 +35,12 @@ function routes(): HttpRoutes {
     assets: ASSETS,
     preview: () => preview,
     diagnostics: () => diagnostics(),
+    report: () => "the report\n",
     state: () => state(),
     updateSettings,
     setRetention,
+    update,
+    websiteSetup,
     call,
     events,
   };
@@ -53,6 +58,8 @@ afterEach(async () => {
   log.error.mockClear();
   updateSettings.mockClear();
   setRetention.mockClear();
+  update.mockClear();
+  websiteSetup.mockClear();
   call.mockClear();
 });
 
@@ -572,18 +579,45 @@ describe("changing", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it.each(["/api/settings", "/api/retention", "/api/steam:saveSecret", "/api/discord:guilds"])(
-    "refuses a GET to %s: no link or image can change anything",
-    async (path) => {
-      const port = await start();
-      const answer = await send(port, "GET", path);
-      expect(answer.status).toBe(405);
-      expect(answer.headers.allow).toBe("POST");
-      expect(updateSettings).not.toHaveBeenCalled();
-      expect(setRetention).not.toHaveBeenCalled();
-      expect(call).not.toHaveBeenCalled();
-    },
-  );
+  it("answers the problem report as text", async () => {
+    const answer = await send(await start(), "GET", "/api/report");
+    expect(answer).toMatchObject({ status: 200, text: "the report\n" });
+    expect(answer.headers["content-type"]).toMatch(/^text\/plain/);
+    expect(answer.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("hands the update check to its route", async () => {
+    const port = await start();
+    expect((await post(port, "/api/update", '{"check":true}')).status).toBe(200);
+    expect(update).toHaveBeenCalledWith({ check: true });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("hands the setup of the webpage to its route", async () => {
+    const port = await start();
+    expect((await post(port, "/api/website-setup", '{"action":"open"}')).status).toBe(200);
+    expect(websiteSetup).toHaveBeenCalledWith({ action: "open" });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/api/settings",
+    "/api/retention",
+    "/api/update",
+    "/api/website-setup",
+    "/api/steam:saveSecret",
+    "/api/discord:guilds",
+  ])("refuses a GET to %s: no link or image can change anything", async (path) => {
+    const port = await start();
+    const answer = await send(port, "GET", path);
+    expect(answer.status).toBe(405);
+    expect(answer.headers.allow).toBe("POST");
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(setRetention).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(websiteSetup).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["/healthz", "GET, HEAD"],
@@ -592,6 +626,7 @@ describe("changing", () => {
     ["/api/state", "GET"],
     ["/api/events", "GET"],
     ["/api/diagnostics", "GET"],
+    ["/api/report", "GET"],
   ])("refuses a POST, PUT and DELETE to %s", async (path, allow) => {
     const port = await start();
     for (const method of ["POST", "PUT", "DELETE", "PATCH"]) {
@@ -601,7 +636,7 @@ describe("changing", () => {
     }
   });
 
-  it.each(["/api/state", "/api/events", "/api/diagnostics"])(
+  it.each(["/api/state", "/api/events", "/api/diagnostics", "/api/report"])(
     "answers %s to GET only: a HEAD would build the answer or hold a place of the event stream",
     async (path) => {
       const port = await start();

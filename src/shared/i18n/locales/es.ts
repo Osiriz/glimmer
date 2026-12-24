@@ -312,6 +312,23 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "web.device.subtitle": "La pantalla que controla este servidor",
   "web.device.target": "Pantalla",
   "web.groupThisServer": "Este servidor",
+  "web.setup.info":
+    "Para iniciar sesión o cerrar un aviso de cookies, haz clic en **Configurar página**: se carga la dirección y se abre una imagen en directo de la página que acepta tus clics y teclas. Ciérrala cuando termines y la pantalla mostrará la página tal como la dejaste, en la misma posición de desplazamiento. Las páginas que necesitan una ventana emergente (por ejemplo, para iniciar sesión) no son compatibles.",
+  "web.setup.warning":
+    "Esta página no tiene inicio de sesión: cualquiera que pueda acceder a ella puede abrir también esta vista y usar la página web en la que has iniciado sesión. Sin https, todo lo que escribas aquí, incluidas las contraseñas, viaja sin cifrar por tu red.",
+  "web.setup.help":
+    "Haz clic, desplázate y escribe en la imagen como en la propia página web. Esc o Cerrar termina la configuración.",
+  "web.setup.screen": "Página web en la pantalla",
+  "web.setup.text": "Introducir texto (enviar un campo vacío pulsa Intro)",
+  "web.setup.send": "Enviar",
+  "web.setup.busy":
+    "Otra persona está configurando la página web en este momento. Inténtalo de nuevo más tarde.",
+  "web.setup.ended":
+    "La configuración ha terminado: no se introdujo nada durante un rato o se cargó otro contenido. Ábrela de nuevo para continuar.",
+  "web.reportTitle": "Informar de un problema (copia un informe al portapapeles o lo guarda como archivo)",
+  "web.reportSaved": "Informe guardado como archivo",
+  "web.updateInfo":
+    "Poco después de iniciarse y una vez al día, el servidor pregunta a GitHub cuál es la versión más reciente. GitHub ve la dirección IP de tu red y el nombre de la aplicación; no se envía nada más. No se descarga ni se instala nada: el aviso abre la página de la versión en el navegador.",
   "web.languageInfo":
     "El idioma de esta página, solo en este navegador. «Idioma del sistema» sigue el idioma del navegador; si no hay traducción para él, se usa el inglés. Los mensajes de error del servidor siguen su propio idioma (el ajuste `LANG` del contenedor).",
   "web.appColorsInfo":

@@ -21,10 +21,14 @@ import type { Context } from "./context";
 import { byId, el } from "./dom";
 import { secureLinks, wireInfo } from "./info";
 import { mountPreview } from "./preview";
+import { mountReport } from "./report";
 import { mountSettingsDialog } from "./settingsDialog";
 import { type FormView, sourceForm } from "./sourceForm";
 import { SOURCE_FORMS } from "./sourceForms";
 import { showAppColors } from "./theme";
+import { mountTransfers } from "./transfers";
+import { mountUpdateCheck } from "./updateCheck";
+import { mountWebsiteSetup } from "./websiteSetup";
 
 /** The time until the page tries to reach the server again. */
 const RETRY_MS = 3000;
@@ -80,6 +84,7 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
   );
 
   const api = createApi(send);
+  mountReport(() => api.report());
   const offline = byId("offline");
   const load = async (): Promise<PageState | null> => {
     const answer = await api.state();
@@ -132,6 +137,7 @@ function build(
       notice = { text, failed };
       drawnFrom = null;
     },
+    setUpWebsite: () => websiteSetup.open(),
     refresh: async () => {
       const read = ++newestRead;
       const next = await load();
@@ -154,6 +160,7 @@ function build(
       offline.textContent = failure;
       // The controls go back to what is saved.
       settings.show(state);
+      updates.show(state);
     }
     // The banner is behind the open dialog, so the dialog says it too.
     byId("settings-error").textContent = failure;
@@ -161,16 +168,32 @@ function build(
     if (answer.ok) await ctx.refresh();
   };
 
+  const websiteSetup = mountWebsiteSetup(
+    api,
+    (text) => {
+      ctx.notify("website", text, true);
+      update();
+    },
+    () => void ctx.refresh(),
+  );
+
   const modes = (): FormMode[] =>
     state.modes.map((entry) => entry.mode).filter((mode): mode is FormMode => mode in SOURCE_FORMS);
 
-  const preview = mountPreview();
+  const transfers = mountTransfers(() => state);
+  const preview = mountPreview(transfers.pictureShown);
   const settings = mountSettingsDialog({
     save: (patch) => void finish(api.saveSettings(patch)),
     setRetention: (running) => void finish(api.setRetention(running)),
     rotatable: modes(),
     systemLanguage: pageLanguage("system", navigator.languages),
     onLanguage: () => window.location.reload(),
+  });
+
+  const updates = mountUpdateCheck({
+    setAutomatic: (automatic) => void finish(api.setUpdateCheck(automatic)),
+    check: () => api.checkForUpdate(),
+    refresh: () => ctx.refresh(),
   });
 
   const sourceSelect = byId<HTMLSelectElement>("screen-mode");
@@ -181,7 +204,8 @@ function build(
     selected =
       selected !== null && offered.includes(selected)
         ? selected
-        : (offered.find((m) => m === state.mode) ??
+        : (offered.find((m) => m === "website" && state.websiteRetrying) ??
+          offered.find((m) => m === state.mode) ??
           offered.find((m) => m === state.settings.screenMode) ??
           offered[0] ??
           null);
@@ -200,6 +224,10 @@ function build(
     );
   };
 
+  const drawRetry = (): void => {
+    byId("website-retry").hidden = selected !== "website" || !state.websiteRetrying;
+  };
+
   const drawRefresh = (): void => {
     if (selected === null) return;
     const info = describeRefresh(selected, state.settings.galleryDurationSec);
@@ -212,6 +240,7 @@ function build(
     drawnFrom = formSource(state);
     form = null;
     drawRefresh();
+    drawRetry();
     if (selected === null) return;
     form = sourceForm(selected, ctx, notice);
     formHost.append(form.root);
@@ -234,11 +263,23 @@ function build(
     status.classList.toggle("form-status-error", displayNeedsAttention(display));
   };
 
+  /** Whether the page last said that the webpage is tried again. */
+  let retrying = false;
+
   const update = (): void => {
+    if (retrying && !state.websiteRetrying && selected === "website") {
+      // It loads now, or was given up: what the last save said about it is out of date.
+      notice = null;
+      drawnFrom = null;
+    }
+    retrying = state.websiteRetrying;
+    drawRetry();
     drawConnection();
     showAppColors(state.settings);
     preview.show(state);
+    transfers.show(state);
     settings.show(state);
+    updates.show(state);
     if (form === null || (!form.dirty() && drawnFrom !== formSource(state))) {
       drawSource();
       drawForm();
@@ -264,6 +305,7 @@ function build(
     events.addEventListener("state", () => void ctx.refresh());
     events.addEventListener("display", () => void ctx.refresh());
     events.addEventListener("frame", showPicture);
+    transfers.listen(events);
     events.addEventListener("open", () => void ctx.refresh());
     events.addEventListener("error", () => {
       offline.textContent = t("web.offline");

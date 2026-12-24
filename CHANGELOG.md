@@ -12,6 +12,10 @@ version is the one in `package.json`. An entry is written together with the chan
 - Settings: the display model, for displays that cannot be told apart. By default it is detected.
 - The brightness setting is locked, with the reason, when the display cannot be dimmed.
 - The cards, the preview and the window fit square, tall and wide displays.
+- Docker variant: the page shows the last transfers to the display as a chart, can highlight the changed regions in the preview, and names the speed and the connection, like the Windows app.
+- Docker variant: the webpage can be set up from the configuration page (**Set up page**): log in, close a cookie banner and scroll, as in the Windows app. The page has no login, so everybody who reaches it can do that too; read [the security notes](docs/docker.md#security).
+- Docker variant: the update check of the Windows app. It is **on by default** and asks GitHub once a day; the settings turn it off.
+- Docker variant: a problem report, copied or saved as a file.
 - Docker variant: `DISPLAY_PATH=auto` also finds displays without a serial port and wakes up displays that sleep.
 
 ### Changed
@@ -23,6 +27,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - Docker variant: another orientation or display model no longer cuts off the picture that is being sent. The display could take the next commands for pixels.
 - A Rev. B display, which has the same USB IDs but another protocol, is no longer taken for a Rev. A display.
+- Docker variant: a webpage that cannot be loaded, for example because the network is not up yet when the container starts, is tried again by itself, and the page says so. Before, the clock stayed on the display until somebody pressed **Load**.
 
 ## [0.17.0] - 2026-12-24
 

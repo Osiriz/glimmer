@@ -13,7 +13,11 @@ export function websiteForm(kit: FormKit): SourceForm {
     value: kit.draft.websiteUrl,
     maxLength: 2048,
     placeholder: "https://example.com/",
-    info: { label: "website.urlInfoLabel", texts: ["website.urlInfo1"] },
+    info: { label: "website.urlInfoLabel", texts: ["website.urlInfo1", "web.setup.info"] },
   });
-  return { nodes: [url.root], check: () => checkWebsite(url.input.value) };
+  return {
+    nodes: [url.root],
+    check: () => checkWebsite(url.input.value),
+    afterLoad: { label: "website.setup", run: () => kit.ctx.setUpWebsite() },
+  };
 }

@@ -75,6 +75,23 @@ describe("FramePipeline", () => {
     expect(log.mock.calls[1]![0]).toContain("region");
   });
 
+  it("tells which regions are about to be sent, before they are, and nothing about a full frame", async () => {
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
+    const { pipeline, history } = setup(lcd);
+    const started = vi.fn(() => expect(lcd.displayPilImage).toHaveBeenCalledTimes(1));
+    history.subscribeStart(started);
+    pipeline.submit(frame(0));
+    await pipeline.flush();
+    expect(started).not.toHaveBeenCalled();
+    pipeline.submit(frame(0, 2));
+    await pipeline.flush();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(started).toHaveBeenCalledWith({
+      areas: [expect.objectContaining({ x: 0, y: 0 })],
+      frame: { w: W, h: H },
+    });
+  });
+
   it("sends nothing for an unchanged frame", async () => {
     const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
     const { pipeline, history } = setup(lcd);
