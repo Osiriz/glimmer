@@ -143,7 +143,10 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       if (data.action === "open") {
         const opened = setup.open();
         if (typeof opened === "object") return { status: 200, body: { ok: true, id: opened.id } };
-        return { status: 409, body: { ok: false, error: opened === "busy" ? "setupBusy" : "websiteNotShown" } };
+        return {
+          status: 409,
+          body: { ok: false, error: opened === "busy" ? "setupBusy" : "websiteNotShown" },
+        };
       }
       if (data.action === "look") {
         const picture = await setup.look(data.id);

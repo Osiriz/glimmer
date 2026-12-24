@@ -167,7 +167,8 @@ async function loginPage(): Promise<{ url: string; users: string[]; close: () =>
       return;
     }
     const known = request.headers.cookie?.includes("login=yes") === true;
-    const form = '<form><input name="user" style="position:absolute;left:0;top:0;width:200px;height:40px"></form>';
+    const form =
+      '<form><input name="user" style="position:absolute;left:0;top:0;width:200px;height:40px"></form>';
     response.writeHead(200, { "content-type": "text/html" });
     response.end(
       `<body style="margin:0;height:3000px;background:${known ? "#00ff00" : "#ff0000"}">${known ? "" : form}</body>`,

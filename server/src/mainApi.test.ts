@@ -779,6 +779,8 @@ describe("the setup of the webpage", () => {
     const { id } = (await api(server, "POST", "/api/website-setup", { action: "open" })).json;
     await api(server, "POST", "/api/website-setup", { action: "close", id });
     expect(load).toHaveBeenCalledTimes(2);
-    expect((await api(server, "GET", "/api/state")).json).toMatchObject({ settings: { websiteScroll: null } });
+    expect((await api(server, "GET", "/api/state")).json).toMatchObject({
+      settings: { websiteScroll: null },
+    });
   });
 });

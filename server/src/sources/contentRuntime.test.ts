@@ -342,7 +342,14 @@ describe("the setup of the webpage", () => {
     expect(content.websiteRemote).toBeNull();
     await content.start(map);
     expect(content.websiteRemote).toBe(remote);
-    await content.show("clock");
+    const loading = content.show("website");
+    await vi.advanceTimersByTimeAsync(0);
+    await loading;
+    expect(content.websiteRemote).toBe(remote);
+    const next = content.show("clock");
+    await Promise.resolve();
+    expect(content.websiteRemote).toBe("loading");
+    await next;
     expect(content.websiteRemote).toBeNull();
     await content.stop();
   });

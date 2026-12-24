@@ -73,6 +73,11 @@ describe("pagePoint", () => {
     expect(pagePoint({ x: 170, y: 260 }, box, size)).toEqual({ x: 319, y: 479 });
     expect(pagePoint({ x: 0, y: 0 }, box, size)).toEqual({ x: 0, y: 0 });
   });
+
+  it("is nowhere without a picture", () => {
+    expect(pagePoint({ x: 20, y: 30 }, box, { width: 0, height: 480 })).toBeNull();
+    expect(pagePoint({ x: 20, y: 30 }, box, { width: 320, height: 0 })).toBeNull();
+  });
 });
 
 /**
