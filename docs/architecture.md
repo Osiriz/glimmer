@@ -285,7 +285,7 @@ The sources are `ScreenModeSchema` without `test`; the badge label is the text `
 - `ipcMain.handle` handlers throw on unauthorized sender or invalid arguments; `ipcMain.on` handlers drop such messages silently.
 - Results flowing back to the renderer are typed `unknown` in the bridge and parsed there with Zod
   (`WebsiteCaptureResultSchema`, `GalleryFolderSchema`, `SteamStatusSchema`, `UnraidStatusSchema`, `LhmStatusSchema`).
-- Session policy: default session allows only `serial` for the main webContents; the website and template partitions deny everything.
+- Session policy: default session allows only `serial` and `usb` (devices of vendor `1cbe` only) for the main webContents; the website and template partitions deny everything.
   The template partition additionally cancels all http(s)/ws(s)/ftp requests.
 
 ## 5. Persistence

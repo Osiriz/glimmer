@@ -24,7 +24,7 @@ This page describes the Rev A panel, the only one that was tested. The other dis
 | --------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `lcdRevA.ts`                                        | Turing 3.5", UsbPCMonitor 3.5", 5", 7" | the protocol of section 3; the UsbPCMonitor names its size (D100)                                                 |
 | `lcdRevB.ts`                                        | XuanFang 3.5"                          | 10-byte commands, big-endian pixels, 50 ms pause per rectangle, no reset, reverse orientations turned by the host |
-| `lcdRevC.ts`                                        | Turing 2.1", 5", 8.8" V1.0             | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                     |
+| `lcdRevC.ts`                                        | Turing 2.1", 2.8", 5", 8.8" V1.0       | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                     |
 | `lcdRevD.ts`                                        | Kipye 3.5"                             | its own commands, no reset                                                                                        |
 | `lcdWeAct.ts`                                       | WeAct 3.5"                             | its own commands, no reset                                                                                        |
 | `lcdTuringUsb.ts`                                   | the displays with USB vendor `1cbe`    | no serial port: a DES-encrypted header and the whole picture as PNG or JPEG over a bulk endpoint                  |
@@ -69,7 +69,7 @@ only scales by an integer divisor, never by a fraction; `resizePreview` in `scen
 ## 3. Serial protocol (Rev A)
 
 A 1:1 port of `library/lcd/lcd_comm_rev_a.py` (D6). Every command starts with the same **6-byte header**, packed from the
-rectangle corners and a command code (`coordsHeader`):
+rectangle corners and a command code (`header`):
 
 ```
 byte 0   x  >> 2
@@ -111,7 +111,7 @@ command are the size of the panel for the portrait pair (320/480 for the 3.5") a
    mode** (on for every session, D26) every write, commands included, is drained before the next one, so each becomes its own USB
    transfer (section 5, "Drained writes").
 
-The queue (`enqueueTransaction`) is strictly serial: a brightness command can never end up in the middle of a bitmap, and the next
+The queue (`PanelTransactions.run`) is strictly serial: a brightness command can never end up in the middle of a bitmap, and the next
 transfer never starts before the previous one has been transmitted. A failed transaction does not poison the queue;
 the error goes to the caller only.
 
@@ -294,7 +294,7 @@ portrait), because resizing the canvas would clear it and an unchanged page is n
 ## 8. Session lifecycle
 
 **Open** (`openSession`): open at 115200 with a 1 MiB buffer and hardware flow control, take the writer, **drain the readable
-side** (the protocol is write-only, but an unread Web Serial stream can stall the port), create the `LcdCommRevA` and the `SendLoop`.
+side** (the protocol is write-only, but an unread Web Serial stream can stall the port), create the driver (`createSerialDriver`) and the `SendLoop`.
 
 **Init sequence** (`runInitSequence`, paced because cheap panels drop back-to-back commands):
 

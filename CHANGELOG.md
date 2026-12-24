@@ -8,7 +8,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
-- Many more displays, in the app and the Docker variant: UsbPCMonitor 5" and 7", XuanFang 3.5" (Rev. B), Turing 2.1", 5" and 8.8" with a serial port (Rev. C), Kipye 3.5" (Rev. D), WeAct 3.5" and the Turing/TURZX displays with a plain USB connection from 2.1" to 14.5". All of them are **experimental**: they were tested with simulated devices only. The README lists every model, the ones that are not supported, and when Windows needs its own WinUSB driver.
+- Many more displays, in the app and the Docker variant: UsbPCMonitor 5" and 7", XuanFang 3.5" (Rev. B), Turing 2.1", 2.8", 5" and 8.8" with a serial port (Rev. C), Kipye 3.5" (Rev. D), WeAct 3.5" and the Turing/TURZX displays with a plain USB connection from 2.1" to 14.5". All of them are **experimental**: they were tested with simulated devices only. The README lists every model, the ones that are not supported, and when Windows needs its own WinUSB driver.
 - Settings: the display model, for displays that cannot be told apart. By default it is detected.
 - The brightness setting is locked, with the reason, when the display cannot be dimmed.
 - The cards, the preview and the window fit square, tall and wide displays.
@@ -21,6 +21,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Fixed
 
+- Docker variant: another orientation or display model no longer cuts off the picture that is being sent. The display could take the next commands for pixels.
 - A Rev. B display, which has the same USB IDs but another protocol, is no longer taken for a Rev. A display.
 
 ## [0.17.0] - 2026-12-24

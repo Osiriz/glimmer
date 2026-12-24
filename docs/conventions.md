@@ -48,7 +48,7 @@ scripts/         build, asset copy, lint check, CDP scripts, benchmarks (exclude
 - Zod: `import * as z from "zod"`, not `import { z }`. With the named import esbuild cannot drop the translations of Zod (about 264 KB per bundle).
 - `import/no-cycle` is a warning (fails lint): do not introduce cycles. The direction of imports is
   `main/` and `server/` -> `sources/<name>/host/` -> `sourcekit/host/` -> `core/` -> `shared/`, and `renderer/`, `card/` and `options/` -> `sourcekit/` -> `shared/`. No source imports from another one (`src/sources/imports.test.ts`). `core/` and `shared/` import no platform package
-  (`electron`, `serialport`, `playwright-core`, ...), `shared/` no Node module either. `no-restricted-imports` in `.oxlintrc.json` enforces it (D77).
+  (`electron`, `serialport`, `usb`, `playwright-core`, ...), `shared/` no Node module either. `no-restricted-imports` in `.oxlintrc.json` enforces it (D77).
 - The sandboxed preloads may import only types from `shared/` (runtime imports would pull code, e.g. Zod, into the preload bundle).
   `bridges.ts` therefore uses type-only imports.
 - Node built-ins: both `node:fs/promises` (newer files) and `fs/promises` (`main.ts`) appear; prefer the `node:` prefix in new code.
