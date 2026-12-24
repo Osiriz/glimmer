@@ -177,8 +177,8 @@ describe("DisplayEngine", () => {
   });
 
   it.each([
-    { width: 320, height: 960 },
-    { width: 480, height: 480 },
+    { ...SIZE, height: 2 * SIZE.height },
+    { ...SIZE, width: 2 * SIZE.width },
   ])("takes over a size of which only one side is new: $width x $height", async (size) => {
     const onSize = vi.fn();
     const { engine, link } = setup({}, { onSize });
