@@ -41,6 +41,28 @@ describe("matchPanel", () => {
     ["UsbPCMonitor, whose serial number is not known", device(0x1a86, 0x5722, "X"), { protocol: "revA" }],
     ["XuanFang 3.5", revB, { protocol: "revB" }],
     ["Turing 5 asleep", device(0x1a86, 0xca21, "USB7INCH"), { protocol: "revC", asleep: true }],
+    [
+      "Turing 5 asleep by its serial number alone",
+      device(1, 2, "USB7INCH"),
+      { protocol: "revC", asleep: true },
+    ],
+    [
+      "Turing 5 asleep, newer, by its serial number alone",
+      device(1, 2, "CT50INCH"),
+      { protocol: "revC", asleep: true, size: FIVE_INCH },
+    ],
+    ["a sleeping Rev C by its USB IDs alone", device(0x1a86, 0xca21), { protocol: "revC", asleep: true }],
+    [
+      "Turing 5 asleep, newer, by its USB IDs alone",
+      device(0x1a86, 0xca50),
+      { protocol: "revC", asleep: true, size: FIVE_INCH },
+    ],
+    [
+      "a Linux gadget with the IDs of the 2.1",
+      device(0x1d6b, 0x0121),
+      { protocol: "revC", unsure: true, size: ROUND },
+    ],
+    ["a Linux gadget with the IDs of the 5", device(0x1d6b, 0x0106), { protocol: "revC", unsure: true }],
     // It has the IDs of the 3.5": only the serial number tells.
     [
       "a sleeping Rev C whose serial number the 2.1, 2.8 and 5 share",
@@ -83,6 +105,7 @@ describe("matchPanel", () => {
     expect(matchPanel(revB, "turing-3.5")).toEqual({ protocol: "revA" });
     expect(matchPanel(revC, "turing-2.1")).toEqual({ protocol: "revC", size: ROUND });
     expect(matchPanel(revC, "turing-5")).toEqual({ protocol: "revC", size: FIVE_INCH });
+    expect(matchPanel(revC, "turing-8.8")).toEqual({ protocol: "revC", size: BAR });
     // It still has to be woken up.
     expect(matchPanel(asleep, "turing-2.1")).toEqual({ protocol: "revC", asleep: true, size: ROUND });
   });

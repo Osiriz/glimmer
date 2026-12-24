@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeJpeg } from "../../../testContracts/jpegDecoder";
 import { Orientation } from "../panelDriver";
 import { TransientWriteError } from "../serialErrors";
+import { encodeJpeg } from "../usb/jpeg";
 import { TURING_USB_MODELS, type TuringUsbModel } from "../usb/turingUsbModels";
 import type { UsbLink } from "../usb/usbBulkLink";
 import {
@@ -82,7 +83,7 @@ function counted(pixels: number): Uint8Array {
   return out;
 }
 
-// Noise does not compress: the PNG of a big picture is over the limit.
+// Noise does not compress: its PNG is much bigger than its JPEG.
 function noise(pixels: number): Uint8Array {
   let seed = 3;
   return Uint8Array.from(
@@ -249,14 +250,19 @@ describe("LcdTuringUsb", () => {
 
   it("sends a JPEG when the PNG is too big, after it cleared the PNG that would cover it", async () => {
     const display = new FakeDisplay();
-    const native = { width: 720, height: 1280 };
-    const lcd = new LcdTuringUsb(display, { inches: "test", native });
+    const native = { width: 64, height: 48 };
     const picture = noise(native.width * native.height);
+    const limit = encodeJpeg(picture, native.width, native.height, 90).length;
+    const lcd = new LcdTuringUsb(display, { inches: "test", native }, Date.now, limit);
+    // The orientation in which the pixels are sent as they are.
+    await finish(lcd.setOrientation(Orientation.LANDSCAPE));
+    display.received.length = 0;
     await finish(lcd.displayPilImage(picture));
     await finish(lcd.displayPilImage(picture));
     expect(display.commands).toEqual([TuringUsbCmd.SHOW_PNG, TuringUsbCmd.SHOW_JPEG, TuringUsbCmd.SHOW_JPEG]);
-    for (const { payload } of display.received) expect(payload.length).toBeLessThanOrEqual(MAX_PICTURE_BYTES);
     expect(new Set(redOf(display.received[0]!.payload, native.width))).toEqual(new Set([0]));
+    // The best quality, although it is exactly as big as allowed.
+    expect(display.received[1]!.payload.length).toBe(limit);
 
     await finish(lcd.displayPilImage(new Uint8Array(picture.length)));
     await finish(lcd.displayPilImage(picture));
@@ -265,17 +271,32 @@ describe("LcdTuringUsb", () => {
       TuringUsbCmd.SHOW_PNG,
       TuringUsbCmd.SHOW_JPEG,
     ]);
-  }, 20_000);
+  });
 
-  it("fails without sending anything when no quality is small enough", async () => {
-    const display = new FakeDisplay();
-    const native = { width: 2400, height: 3200 };
-    const lcd = new LcdTuringUsb(display, { inches: "test", native, prefersJpeg: true });
-    await expect(finish(lcd.displayPilImage(noise(native.width * native.height)))).rejects.toBeInstanceOf(
-      TransientWriteError,
+  it("lowers the quality until the JPEG is small enough, and fails without sending anything when none is", async () => {
+    const native = { width: 64, height: 48 };
+    const picture = noise(native.width * native.height);
+    const show = async (limit: number) => {
+      const display = new FakeDisplay();
+      const lcd = new LcdTuringUsb(display, { inches: "test", native, prefersJpeg: true }, Date.now, limit);
+      await finish(lcd.setOrientation(Orientation.LANDSCAPE));
+      display.received.length = 0;
+      await finish(lcd.displayPilImage(picture)).catch((error: unknown) => {
+        expect(error).toBeInstanceOf(TransientWriteError);
+      });
+      return display.received.at(-1)?.payload.length;
+    };
+    const smallest = encodeJpeg(picture, native.width, native.height, 15).length;
+    expect(await show(encodeJpeg(picture, native.width, native.height, 75).length - 1)).toBe(
+      encodeJpeg(picture, native.width, native.height, 55).length,
     );
-    expect(display.received).toEqual([]);
-  }, 20_000);
+    expect(await show(smallest)).toBe(smallest);
+    expect(await show(smallest - 1)).toBeUndefined();
+  });
+
+  it("takes pictures up to the limit of the firmware", () => {
+    expect(MAX_PICTURE_BYTES).toBe(950_000);
+  });
 
   it("shows JPEG on a model that prefers it, and does not wait for an answer to the PNG it never gets", async () => {
     const display = new FakeDisplay();
@@ -291,6 +312,48 @@ describe("LcdTuringUsb", () => {
     expect(Math.abs(luma[0]! - 200)).toBeLessThan(2);
     // One read finds the unexpected reply to the PNG, the next one the reply to the JPEG.
     expect(read.mock.calls.length).toBe(2);
+  });
+
+  it("turns the picture of a square panel like that of one built in portrait", async () => {
+    const display = new FakeDisplay();
+    const lcd = new LcdTuringUsb(display, { inches: "test", native: { width: 2, height: 2 } });
+    await finish(lcd.displayPilImage(counted(4)));
+    expect(redOf(display.received[0]!.payload, 2)).toEqual([3, 2, 1, 0]);
+  });
+
+  it("sends a PNG that is exactly as big as allowed", async () => {
+    const free = new FakeDisplay();
+    await finish(new LcdTuringUsb(free, small).displayPilImage(counted(15)));
+    const limit = free.received[0]!.payload.length;
+    const display = new FakeDisplay();
+    await finish(new LcdTuringUsb(display, small, Date.now, limit).displayPilImage(counted(15)));
+    expect(display.commands).toEqual([TuringUsbCmd.SHOW_PNG]);
+  });
+
+  it("clears the PNG layer with a transparent picture and counts its bytes", async () => {
+    const display = new FakeDisplay();
+    const read = vi.spyOn(display, "read");
+    const native = { width: 32, height: 16 };
+    const lcd = new LcdTuringUsb(display, { inches: "test", native, prefersJpeg: true });
+    const sent = await finish(lcd.displayPilImage(new Uint8Array(32 * 16 * 4).fill(200)));
+    const [clear, jpeg] = display.received as [Received, Received];
+    expect(sent).toBe(2 * 512 + clear.payload.length + jpeg.payload.length);
+    const start = clear.payload.indexOf("IDAT") + 4;
+    const rows = inflateSync(clear.payload.subarray(start, start + clear.payload.readUInt32BE(start - 8)));
+    expect(rows.length).toBe((32 * 4 + 1) * 16);
+    // Behind the filter byte of each row every value is 0, the alpha too.
+    expect(rows.every((byte, i) => i % (32 * 4 + 1) === 0 || byte === 0)).toBe(true);
+    // Each of the two is answered.
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not wait forever for its answer behind others", async () => {
+    const read = vi.fn(async () => {
+      if (read.mock.calls.length > 100) throw new Error("It reads without end.");
+      return Uint8Array.of(0xee);
+    });
+    await new LcdTuringUsb({ write: async () => undefined, read }, small).setBrightness(10);
+    expect(read.mock.calls.length).toBeLessThan(10);
   });
 
   it("skips empty packets and answers to older commands", async () => {
@@ -313,5 +376,6 @@ describe("LcdTuringUsb", () => {
     expect(lcd.capabilities.partial).toBe(false);
     await expect(lcd.displayPilImage(counted(4), 0, 0, 2, 2)).rejects.toThrow(/whole/);
     await expect(lcd.displayPilImage(counted(6), 0, 0, 3, 2)).rejects.toThrow(/whole/);
+    await expect(lcd.displayPilImage(counted(10), 0, 0, 2, 5)).rejects.toThrow(/whole/);
   });
 });

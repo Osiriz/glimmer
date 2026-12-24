@@ -6,8 +6,8 @@ export interface DecodedJpeg {
   readonly height: number;
   /** One value from 0 to 255 per pixel. */
   readonly luma: Float64Array;
-  /** Cb and Cr of the first block, averaged (128 is grey). */
-  readonly firstColour: readonly [number, number];
+  /** Cb and Cr of every unit of 16x16 pixels, averaged (128 is grey). */
+  readonly colours: readonly (readonly [number, number])[];
 }
 
 interface Segment {
@@ -82,8 +82,11 @@ export function decodeJpeg(file: Uint8Array): DecodedJpeg {
   const width = (frame[3]! << 8) | frame[4]!;
   if (frame[7] !== 0x22 || frame[10] !== 0x11 || frame[13] !== 0x11) throw new Error("Not 4:2:0.");
   const tables = huffman(find(0xc4));
+  // Three components, the brightness with the first tables and both colours with the second ones, all coefficients.
+  if (find(0xda).join() !== "3,1,0,2,17,3,17,0,63,0") throw new Error("Not one baseline scan.");
   let bit = 0;
   const nextBit = () => {
+    if (bit >> 3 >= scan.length) throw new Error("The picture ends too early.");
     const value = (scan[bit >> 3]! >> (7 - (bit & 7))) & 1;
     bit++;
     return value;
@@ -130,7 +133,7 @@ export function decodeJpeg(file: Uint8Array): DecodedJpeg {
     return out;
   };
   const luma = new Float64Array(width * height);
-  let firstColour: [number, number] | null = null;
+  const colours: [number, number][] = [];
   for (let top = 0; top < height; top += 16) {
     for (let left = 0; left < width; left += 16) {
       for (const [dx, dy] of [
@@ -144,9 +147,13 @@ export function decodeJpeg(file: Uint8Array): DecodedJpeg {
           if (x < width && y < height) luma[y * width + x] = value;
         });
       }
-      const colour: [number, number] = [mean(block(1)), mean(block(2))];
-      firstColour ??= colour;
+      colours.push([mean(block(1)), mean(block(2))]);
     }
   }
-  return { width, height, luma, firstColour: firstColour! };
+  // The last byte is filled up with ones.
+  const rest = scan.length * 8 - bit;
+  if (rest >= 8) throw new Error("There is something behind the picture.");
+  while (bit < scan.length * 8)
+    if (nextBit() !== 1) throw new Error("The last byte is not filled with ones.");
+  return { width, height, luma, colours };
 }

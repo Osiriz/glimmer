@@ -83,6 +83,9 @@ describe("UsbBulkLink", () => {
       throw new Error("gone");
     };
     await expect(UsbBulkLink.open(device)).rejects.toThrow(/endpoints/);
+    const silent = new FakeUsbDevice({ endpoints: [{ endpointNumber: 1, direction: "in" }] });
+    await expect(UsbBulkLink.open(silent)).rejects.toThrow(/endpoints/);
+    expect(silent.opened).toBe(false);
   });
 
   it("refuses a device that has no interfaces even after it was configured", async () => {
@@ -104,10 +107,14 @@ describe("UsbBulkLink", () => {
     const link = await UsbBulkLink.open(device);
     device.transferOut = async () => ({ status: "ok", bytesWritten: 1 });
     await expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(TransientWriteError);
+    // Nothing is blocked after that.
+    expect(device.freed).toEqual([]);
     device.transferOut = async () => ({ status: "stall", bytesWritten: 4 });
     await expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(TransientWriteError);
     device.transferOut = async () => ({});
     await expect(link.write(new Uint8Array(4))).resolves.toBeUndefined();
+    // No time limit goes on after its write.
+    expect(vi.getTimerCount()).toBe(0);
     device.transferOut = async () => {
       throw new Error("The device was disconnected.");
     };

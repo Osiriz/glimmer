@@ -143,13 +143,74 @@ describe("LcdCommRevC", () => {
   });
 
   it("trusts a given size more than the name, which is wrong on some panels", async () => {
-    const lcd = new LcdCommRevC(new FakePort(() => ascii("chs_5inch.dev1_rom1.88\0")), REV_C_SIZES.round);
+    const lcd = new LcdCommRevC(new FakePort(() => ascii("chs_88inch.dev1_rom1.90")), REV_C_SIZES.round);
     expect(await finish(lcd.initSize())).toEqual(REV_C_SIZES.round);
   });
 
   it("accepts a name that is shorter than usual once nothing more comes", async () => {
-    const lcd = new LcdCommRevC(new FakePort(() => ascii("chs_88inch")));
-    expect(await finish(lcd.initSize())).toEqual(REV_C_SIZES.bar);
+    const port = new FakePort(() => ascii("chs_88inch"));
+    expect(await finish(new LcdCommRevC(port).initSize())).toEqual(REV_C_SIZES.bar);
+    expect(port.writes).toHaveLength(1);
+  });
+
+  it("puts a name together that comes in parts", async () => {
+    const port = new FakePort();
+    const lcd = new LcdCommRevC(port);
+    const size = lcd.initSize();
+    await vi.advanceTimersByTimeAsync(10);
+    port.say(ascii("\0\0chs_"));
+    port.say(ascii("88inch.dev1_rom1.90"));
+    expect(await finish(size)).toEqual(REV_C_SIZES.bar);
+    expect(port.writes).toHaveLength(1);
+  });
+
+  it.each([
+    ["a strip over the whole width", [0, 40, 480, 3]],
+    ["a strip over the whole height", [24, 0, 2, 480]],
+    // 5 rows of 5 + 15 * 3 bytes are exactly one block, which gets no zeros.
+    ["rows that fill exactly one block", [8, 8, 15, 5]],
+  ] satisfies [string, [number, number, number, number]][])("updates only %s", async (_name, rect) => {
+    const memory = new Memory(REV_C_SIZES.round, "chs_21inch.dev1_rom1.87\0", 3);
+    const lcd = new LcdCommRevC(memory, REV_C_SIZES.round);
+    await finish(lcd.initSize());
+    await finish(lcd.setOrientation(Orientation.LANDSCAPE));
+    const frame = picture(REV_C_SIZES.round, 5);
+    await finish(lcd.displayPilImage(part(frame, 480, ...rect), ...rect));
+    memory.run();
+    const inside = (i: number) => {
+      const [x, y] = [i % 480, Math.floor(i / 480)];
+      return x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3];
+    };
+    const wrong = memory.pixels.findIndex((colour, i) => {
+      const at = i * 4;
+      return colour !== (inside(i) ? (frame[at]! << 16) | (frame[at + 1]! << 8) | frame[at + 2]! : 0);
+    });
+    expect(wrong).toBe(-1);
+  });
+
+  it("asks for the status only after the panel has answered to a whole picture, all 1024 bytes of it", async () => {
+    const port = new FakePort();
+    const lcd = new LcdCommRevC(port, REV_C_SIZES.round);
+    const shown = lcd.displayPilImage(new Uint8Array(480 * 480 * 4));
+    const asked = () => port.writes.at(-1)![0] === 0xcf;
+    await vi.advanceTimersByTimeAsync(10);
+    port.say(new Uint8Array(1000));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(asked()).toBe(false);
+    port.say(new Uint8Array(24));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked()).toBe(true);
+    port.say(new Uint8Array(1024));
+    await shown;
+    expect(port.listening).toBe(0);
+  });
+
+  it("does not wait for an answer to an update, only for the one to the question after it", async () => {
+    const port = new FakePort();
+    const shown = new LcdCommRevC(port, REV_C_SIZES.round).displayPilImage(new Uint8Array(16), 0, 0, 2, 2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(port.writes.at(-1)![0]).toBe(0xcf);
+    await finish(shown);
   });
 
   it("fails when something answers that is no such panel", async () => {
@@ -173,16 +234,21 @@ describe("LcdCommRevC", () => {
 });
 
 describe("LcdCommRevC over several connections", () => {
-  it.each(["chs_5inch.dev1_rom1.79", "chs_5inch.dev1_rom1.101", "chs_5inch"])(
-    "sends three bytes per pixel when the firmware %s is unknown",
-    async (id) => {
+  it.each([
+    ["chs_5inch.dev1_rom1.79", 3],
+    ["chs_5inch.dev1_rom1.101", 3],
+    ["chs_5inch", 3],
+    ["chs_5inch.dev1_rom1.100", 4],
+  ])(
+    "chooses the bytes per pixel by the firmware, the old three when it is unknown: %s",
+    async (id, bytesPerPixel) => {
       const port = new FakePort((data) => (data[0] === 0x01 ? ascii(id) : new Uint8Array(1024)));
       const lcd = new LcdCommRevC(port);
       await finish(lcd.initSize());
       port.take();
       await finish(lcd.displayPilImage(new Uint8Array(16), 0, 0, 2, 2));
-      // Two rows of 5 + 2 * 3 bytes and the end mark.
-      expect([...updateHeader(port).subarray(4, 7)]).toEqual([0, 0, 24]);
+      // Two rows with 5 bytes in front of their 2 pixels, and the end mark.
+      expect([...updateHeader(port).subarray(4, 7)]).toEqual([0, 0, 2 * (5 + 2 * bytesPerPixel) + 2]);
     },
   );
 

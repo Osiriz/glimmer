@@ -16,6 +16,11 @@ export class FakePort implements SerialWriter {
     this.answer = answer;
   }
 
+  /** @returns how many listen to the panel */
+  get listening(): number {
+    return this.listeners.size;
+  }
+
   async write(data: Uint8Array): Promise<void> {
     this.writes.push(data.slice());
     const reply = this.answer?.(data);
