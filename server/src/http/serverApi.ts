@@ -80,6 +80,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
         settings,
         current: () => content.current,
         usableModes: () => content.usableModes(),
+        websiteRetrying: () => content.websiteRetrying,
         invoke,
         hostNetwork: config.HOST_NETWORK,
         galleryRoots: options.galleryRoots,

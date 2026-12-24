@@ -16,6 +16,7 @@ const STATE = {
   },
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],
+  websiteRetrying: false,
   secrets: { steam: { hasKey: false, encryptionAvailable: true } },
   settings: DEFAULT_SETTINGS,
   unavailable: { mediaplayerPriority: "windowsMediaSessions" },

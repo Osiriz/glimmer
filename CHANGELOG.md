@@ -23,6 +23,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - Docker variant: another orientation or display model no longer cuts off the picture that is being sent. The display could take the next commands for pixels.
 - A Rev. B display, which has the same USB IDs but another protocol, is no longer taken for a Rev. A display.
+- Docker variant: a webpage that cannot be loaded, for example because the network is not up yet when the container starts, is tried again by itself, and the page says so. Before, the clock stayed on the display until somebody pressed **Load**.
 
 ## [0.17.0] - 2026-12-24
 
