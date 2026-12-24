@@ -465,10 +465,13 @@ export async function connect(options: { viaUserGesture?: boolean } = {}): Promi
   const attempt = connection.beginConnect();
   if (!attempt) return;
   enterConnectingState();
+  const model = state.displayModel;
   try {
     const port = await choosePort(options.viaUserGesture ?? false);
     if (!port) return waitForDevice();
     enterConnectedState(await establishSession(port, attempt), attempt);
+    // Another model was picked before the display was open: this connection still speaks the old one.
+    if (state.displayModel !== model) return await reconnectWithModel();
     await startSavedContent();
     // Media may be playing already: the Media Player priority waits for a display.
     applyMediaplayerPriority();
@@ -547,10 +550,11 @@ async function tearDownSession(): Promise<void> {
   logger.info("Disconnected.");
 }
 
-/** Connect again with the model of the settings; without a connection the next one uses it anyway. */
+/** Connect again with the model of the settings, at once when a retry is waiting: another model is picked just when the
+ *  connection fails. An attempt that is running looks for a new model itself, and nothing connects against the wish of the user. */
 export async function reconnectWithModel(): Promise<void> {
-  if (!state.lcd) return;
-  await disconnect();
+  if (state.lcd) await disconnect();
+  else if (!connection.shouldReconnect) return;
   await connect();
 }
 

@@ -319,6 +319,42 @@ describe("reconfiguring", () => {
   });
 });
 
+describe("another display model", () => {
+  it("connects again when it was picked while the display was being connected", async () => {
+    const links = [new FakeLink(), new FakeLink()];
+    links[0]!.holdCommand = Cmd.SET_BRIGHTNESS;
+    const { lifecycle, deps } = setup(links, { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => links[0]!.held);
+    lifecycle.changeModel();
+    links[0]!.release();
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 2);
+    expect(links[0]!.close).toHaveBeenCalled();
+    expect(deps.log.warn).not.toHaveBeenCalled();
+    await lifecycle.stop();
+    expect(deps.openLink).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries it at once instead of waiting for the next retry", async () => {
+    let fail = true;
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([], {
+      resetOnStartup: false,
+      sleep: (ms) => (ms > 300 ? new Promise(() => undefined) : Promise.resolve()),
+      openLink: vi.fn(async () => {
+        if (fail) throw new FatalSerialError(new Error("The display did not answer to HELLO."));
+        return link;
+      }),
+    });
+    lifecycle.start();
+    await until(() => vi.mocked(deps.openLink).mock.calls.length === 1 && lifecycle.current !== "connecting");
+    fail = false;
+    await new Promise((resolve) => setTimeout(resolve));
+    lifecycle.changeModel();
+    await until(() => lifecycle.current === "connected");
+  });
+});
+
 describe("connecting", () => {
   it("resets at start, waits for the panel, reopens and runs the init sequence on the new link", async () => {
     const first = new FakeLink();

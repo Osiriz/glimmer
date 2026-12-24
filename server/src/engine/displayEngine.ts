@@ -173,7 +173,7 @@ export class DisplayEngine {
 
   /** Apply a changed display model: the connection is opened again, and the panel may turn out to have another size. */
   applyModel(): void {
-    this.lifecycle.reconfigure();
+    this.lifecycle.changeModel();
   }
 
   /** Forget the pictures: they have the wrong size now. */

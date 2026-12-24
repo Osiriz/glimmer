@@ -134,6 +134,10 @@ export class ConnectionLifecycle {
   private outage: { readonly since: number; readonly causes: Set<string> } | null = null;
   /** The connection is closed on purpose to apply new settings: no reset, no warning (see {@link reconfigure}). */
   private reconfiguring = false;
+  /** Another model was picked since the display was opened (see {@link changeModel}). */
+  private modelChanged = false;
+  /** The run waits for its next try. */
+  private waiting = false;
 
   /** @param deps the transport, panel, settings and callbacks */
   constructor(deps: LifecycleDeps) {
@@ -180,6 +184,17 @@ export class ConnectionLifecycle {
     this.reconfiguring = true;
     this.loss(new FatalSerialError(new Error("The settings changed.")));
     return true;
+  }
+
+  /**
+   * Connect again with another display model. Unlike the other settings it cannot be sent to an open display: a
+   * connection that is just being made is made again, and a wait for the next try ends, because another model is picked
+   * just when the connection fails.
+   */
+  changeModel(): void {
+    if (this.reconfigure()) return;
+    this.modelChanged = true;
+    if (this.waiting) this.wakeUp?.();
   }
 
   /**
@@ -232,10 +247,12 @@ export class ConnectionLifecycle {
         await this.closeLink();
         this.lcd = null;
         this.setState(stateOfError(error), error);
-        // A stop during the wait ends it with `Stopped`; the loop condition then ends the run.
+        // A stop during the wait ends it with `Stopped`; the loop condition then ends the run. Another model ends it, too.
+        this.waiting = true;
         await this.interruptibleSleep(nextReconnectDelayMs(this.reconnectAttempts, this.deps.random)).catch(
           () => undefined,
         );
+        this.waiting = false;
       }
       this.reconnectAttempts++;
     }
@@ -304,6 +321,7 @@ export class ConnectionLifecycle {
    * @returns the driver
    */
   private async open(): Promise<PanelDriver> {
+    this.modelChanged = false;
     const link = await this.deps.openLink(
       (error) => {
         if (this.loss) this.loss(error);
@@ -346,6 +364,10 @@ export class ConnectionLifecycle {
     const pending = this.pendingLoss;
     this.pendingLoss = null;
     if (pending) return Promise.resolve(pending);
+    if (this.modelChanged) {
+      this.reconfiguring = true;
+      return Promise.resolve(new FatalSerialError(new Error("The settings changed.")));
+    }
     return new Promise((resolve) => {
       this.loss = (error) => {
         this.loss = null;
