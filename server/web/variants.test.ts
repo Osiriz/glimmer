@@ -33,8 +33,6 @@ const APP_ONLY: Readonly<Record<string, string>> = {
   "info-software-rendering": "belongs to software-rendering",
   "settings-performance-title": "the section of software-rendering",
   "settings-status": "the page says it in settings-error",
-  "report-open": "the log of the app; the container writes its log to the output of Docker",
-  "report-status": "belongs to report-open",
 };
 
 /**

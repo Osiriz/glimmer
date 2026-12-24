@@ -74,6 +74,19 @@ describe("app:copyReport", () => {
 });
 
 describe("app:copyReport sources", () => {
+  it("tells a packaged build from a development build", async () => {
+    await call(context);
+    electron.app.isPackaged = false;
+    await call(context);
+    electron.app.isPackaged = true;
+    const [packaged, development] = electron.clipboard.writeText.mock.calls.map(
+      ([text]) => /\(([^)]+)\)/.exec(String(text))?.[1],
+    );
+    expect(packaged).toBeTruthy();
+    expect(development).toBeTruthy();
+    expect(development).not.toBe(packaged);
+  });
+
   it("reads the log as utf8 from the logs folder and names the system", async () => {
     await call(context);
     expect(electron.app.getPath).toHaveBeenCalledWith("logs");

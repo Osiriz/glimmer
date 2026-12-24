@@ -21,6 +21,7 @@ import type { Context } from "./context";
 import { byId, el } from "./dom";
 import { secureLinks, wireInfo } from "./info";
 import { mountPreview } from "./preview";
+import { mountReport } from "./report";
 import { mountSettingsDialog } from "./settingsDialog";
 import { type FormView, sourceForm } from "./sourceForm";
 import { SOURCE_FORMS } from "./sourceForms";
@@ -82,6 +83,7 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
   );
 
   const api = createApi(send);
+  mountReport(() => api.report());
   const offline = byId("offline");
   const load = async (): Promise<PageState | null> => {
     const answer = await api.state();

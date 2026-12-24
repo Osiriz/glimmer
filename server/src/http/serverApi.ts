@@ -4,6 +4,7 @@
  */
 
 import type { UpdateCheck } from "../../../src/core/updateCheck";
+import { buildReport } from "../../../src/shared/diagnostics/report";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { TransferHistory } from "../../../src/shared/display/transferHistory";
@@ -28,7 +29,16 @@ import { buildState } from "./stateReport";
 export interface ServerApiOptions {
   readonly deps: Pick<
     ServerDeps,
-    "listen" | "logger" | "runForOutput" | "statfs" | "sysfs" | "version" | "wallClock" | "webAssets"
+    | "listen"
+    | "logger"
+    | "recentLog"
+    | "runForOutput"
+    | "statfs"
+    | "sysfs"
+    | "system"
+    | "version"
+    | "wallClock"
+    | "webAssets"
   >;
   readonly config: ServerConfig;
   readonly store: SettingsStore;
@@ -42,6 +52,8 @@ export interface ServerApiOptions {
   readonly sensors: HostSensors;
   readonly galleryRoots: readonly string[];
   readonly updates: UpdateCheck;
+  /** The version of the running Chromium, null while there is none. */
+  readonly chromium: () => string | null;
   /** Whether the server is stopping: from then on the API takes no more changes. */
   readonly stopping: () => boolean;
 }
@@ -112,6 +124,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
       assets: deps.webAssets,
       preview: createPreview(engine),
       diagnostics: () => diagnosticsText(options),
+      report: () => reportText(options),
     },
   });
   const listen = deps.listen ?? ((requests, port) => startHttpServer(requests, port, config.BIND_ADDRESS));
@@ -149,4 +162,23 @@ async function diagnosticsText(options: ServerApiOptions): Promise<string> {
     version: deps.version,
   });
   return `${JSON.stringify(report, null, 2)}\n`;
+}
+
+/**
+ * The problem report: versions, the system, what is on the display and the end of the log.
+ * @param options the parts of the server
+ * @returns the text
+ */
+function reportText(options: ServerApiOptions): string {
+  const { deps } = options;
+  return buildReport({
+    version: deps.version,
+    variant: "Docker",
+    runtime: `Chromium ${options.chromium() ?? "not running"}, Node ${process.versions.node}`,
+    system: deps.system,
+    context: { mode: options.content.current, connected: options.engine.state === "connected" },
+    log: deps.recentLog(),
+    logError: null,
+    createdAt: new Date(deps.wallClock()),
+  });
 }

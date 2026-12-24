@@ -117,6 +117,8 @@ function deps(
   const value: ServerDeps = {
     env: { DATA_DIR: DATA, TZ: "Europe/Berlin", DISPLAY_PATH: "simulated:3.5", ...env },
     logger,
+    recentLog: () => "[t] [WARN] something broke",
+    system: "linux 6.12.0 x64",
     fs,
     ...offlineUpdates(),
     randomBytes,
@@ -741,6 +743,35 @@ describe("what the server hands to its parts", () => {
     expect(stop).toHaveBeenCalledTimes(1);
     start.mockRestore();
     stop.mockRestore();
+  });
+
+  it("makes a problem report of the versions, the display and the end of the log", async () => {
+    const { value } = deps({});
+    running = await startServer(value);
+    const { port, engine } = running;
+    await eventually(() => expect(engine.state).toBe("connected"));
+    await eventually(async () => expect(await shownMode(port)).toBe("clock"));
+    const report = async () => (await fetch(`http://127.0.0.1:${port}/api/report`)).text();
+    const text = await report();
+    for (const fact of [
+      "9.9.9",
+      "160.0",
+      process.versions.node,
+      "linux 6.12.0 x64",
+      ": clock",
+      "something broke",
+    ])
+      expect(text).toContain(fact);
+    await engine.stop();
+    expect(await report()).not.toBe(text);
+    expect((await report()).split("\n")[6]).not.toBe(text.split("\n")[6]);
+  });
+
+  it("makes a problem report without a browser too", async () => {
+    const { value } = deps({}, { launchBrowser: () => Promise.reject(new Error("no Chromium")) });
+    running = await startServer(value);
+    const text = await (await fetch(`http://127.0.0.1:${running.port}/api/report`)).text();
+    expect(text).not.toMatch(/null|undefined/);
   });
 
   it("takes the size of the simulated display from its name", async () => {

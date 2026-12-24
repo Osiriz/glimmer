@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import { createApi, type FetchFn } from "./api";
 
@@ -168,6 +168,19 @@ describe("setRetention", () => {
     const { send } = answer(409, { ok: false, error: "displayNotConnected" });
     expect(await createApi(send).setRetention(true)).toEqual({ ok: false, problem: { kind: "other" } });
     expect(await createApi(OFFLINE).setRetention(false)).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
+describe("report", () => {
+  it("reads the text of the problem report", async () => {
+    const send = vi.fn(async () => new Response("the report"));
+    expect(await createApi(send).report()).toBe("the report");
+    expect(send).toHaveBeenCalledWith("api/report");
+  });
+
+  it("gives null for a refusal and an unreachable server", async () => {
+    expect(await createApi(async () => new Response("no", { status: 403 })).report()).toBeNull();
+    expect(await createApi(OFFLINE).report()).toBeNull();
   });
 });
 

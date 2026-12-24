@@ -56,6 +56,8 @@ export interface Api {
   setRetention(running: boolean): Promise<Result<null>>;
   /** Turn the automatic update check on or off. */
   setUpdateCheck(automatic: boolean): Promise<Result<null>>;
+  /** Read the problem report; null when it could not be read. */
+  report(): Promise<string | null>;
   /** Look for a newer version now; a call without an answer counts as failed. */
   checkForUpdate(): Promise<UpdateCheckResult>;
   /**
@@ -185,6 +187,14 @@ export function createApi(send: FetchFn): Api {
     },
     setRetention: (running) => change("api/retention", { running }),
     setUpdateCheck: (automatic) => change("api/update", { automatic }),
+    async report() {
+      try {
+        const response = await send("api/report");
+        return response.ok ? await response.text() : null;
+      } catch {
+        return null;
+      }
+    },
     async checkForUpdate() {
       const checked = CheckedSchema.safeParse((await post("api/update", { check: true }))?.body);
       return checked.success ? checked.data.result : "failed";

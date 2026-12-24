@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import * as nodeFs from "node:fs";
 import * as fs from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { hostname } from "node:os";
+import { hostname, release } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SerialPort } from "serialport";
@@ -15,6 +15,7 @@ import { usb } from "usb";
 import { Logger } from "../../src/shared/diagnostics/logger";
 import { programRunner } from "./display/exclusiveLock";
 import { nodeSysfs } from "./display/nodeSysfs";
+import { createRecentLog } from "./log/recentLog";
 import { createLineSink } from "./log/stdoutSink";
 import type { WebAssets } from "./http/httpServer";
 import { startServer } from "./main";
@@ -42,6 +43,8 @@ process.umask(0o077);
 
 const logger = new Logger();
 logger.addSink(createLineSink((line) => process.stdout.write(line)));
+const recentLog = createRecentLog();
+logger.addSink(recentLog.sink);
 
 process.on("unhandledRejection", (reason) => {
   logger.error(
@@ -56,6 +59,8 @@ process.on("uncaughtException", (error) => {
 startServer({
   env: process.env,
   logger,
+  recentLog: () => recentLog.text(),
+  system: `${process.platform} ${release()} ${process.arch}`,
   fs,
   startupFs: nodeFs,
   fetchFn: (url, init) => fetch(url, init),
