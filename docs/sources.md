@@ -126,7 +126,7 @@ Nothing is installed, no driver is needed by the app, and no administrator right
 
 **Setup:**
 
-1. Install and start LibreHardwareMonitor, then turn on **Options › Remote Web Server › Run** (default port 8085). For an automatic start, also let LHM start with Windows.
+1. Install and start LibreHardwareMonitor, then turn on **Options › Remote Web Server › Run** (default port 8085). LHM has to run whenever the card is shown, so best turn on **Options › Run On Windows Startup** as well.
 2. Optional: under **Options › Remote Web Server › Authentication** turn on a user name and password.
 3. In the app pick **LibreHardwareMonitor**, keep **Host / IP** `localhost` and **Port** `8085` (or enter the PC that runs LHM), enter the login if you set one, and click **Load**.
 
