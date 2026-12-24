@@ -8,6 +8,9 @@ import type { SerialWriter } from "../panelDriver";
 /** The line rate the pause after a small command is taken from. */
 const BAUD_RATE = 115200;
 
+/** How much of what a panel sends is kept: more than any answer. A device that is no display may send without end. */
+const INBOX_BYTES = 4096;
+
 /** A question to the panel. */
 export interface PanelRequest<T> {
   readonly data: Uint8Array;
@@ -34,8 +37,8 @@ class Inbox<T> {
     const joined = new Uint8Array(this.received.length + data.length);
     joined.set(this.received);
     joined.set(data, this.received.length);
-    this.received = joined;
-    if (this.parse(joined, false) !== null) this.wake?.();
+    this.received = joined.slice(-INBOX_BYTES);
+    if (this.parse(this.received, false) !== null) this.wake?.();
   }
 
   /**

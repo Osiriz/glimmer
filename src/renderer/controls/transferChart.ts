@@ -230,8 +230,11 @@ function draw(): void {
   transferCountRegion.textContent = String(summary.regions);
   transferCountFull.textContent = String(summary.full);
   transferCountFailed.textContent = String(summary.failed);
+  // A display that only takes whole pictures saves nothing; its files are just compressed.
   transferSaved.textContent =
-    summary.savedPercent === null ? "—" : t("transfer.saved", { percent: summary.savedPercent });
+    summary.savedPercent === null || !state.capabilities.partial
+      ? "—"
+      : t("transfer.saved", { percent: summary.savedPercent });
 
   telemetryRate.textContent = describeThroughput(hoveredRecord ?? lastSuccessful(records));
 }

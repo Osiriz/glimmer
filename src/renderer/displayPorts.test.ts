@@ -5,7 +5,15 @@ vi.mock("./elements", () => ({ logger: { info: vi.fn() } }));
 import type { PortInfoLike } from "../shared/display/deviceMatcher";
 import { FatalSerialError, UnsupportedDisplayError } from "../shared/display/serialErrors";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
-import { awakePort, grantedPanels, panelOf, requestPanel, UsbPort } from "./displayPorts";
+import {
+  awakePort,
+  grantedPanels,
+  panelOf,
+  requestPanel,
+  SERIAL_WRITE_TIMEOUT_MS,
+  UsbPort,
+} from "./displayPorts";
+import { WAKE_ATTEMPTS } from "../shared/display/panelWakeUp";
 import { state } from "./state";
 
 const TURING = { usbVendorId: 0x1a86, usbProductId: 0x5722 };
@@ -152,6 +160,28 @@ describe("awakePort", () => {
     expect(panelOf(other)).toEqual({ protocol: "revA" });
     state.displayModel = "turing-5";
     expect(panelOf(awake)).toEqual({ protocol: "revC", size: { width: 480, height: 800 } });
+  });
+
+  it("does not take another device that looks like an awake display for the one it wakes", async () => {
+    const [sleeping, board, awake] = [serialPort(SLEEPING), serialPort(AWAKE), serialPort(AWAKE)];
+    const present = [sleeping, board];
+    stubDevices(present);
+    let knocks = 0;
+    vi.mocked(sleeping.close).mockImplementation(async () => {
+      if (++knocks === 3) present[0] = awake;
+    });
+    expect(await awakePort(sleeping, sleep)).toBe(awake);
+  });
+
+  it("does not wait for a port that never opens", async () => {
+    vi.useFakeTimers();
+    const sleeping = serialPort(SLEEPING);
+    vi.mocked(sleeping.open).mockReturnValue(new Promise(() => undefined));
+    stubDevices([sleeping]);
+    const waking = expect(awakePort(sleeping, sleep)).rejects.toBeInstanceOf(FatalSerialError);
+    await vi.advanceTimersByTimeAsync(WAKE_ATTEMPTS * SERIAL_WRITE_TIMEOUT_MS);
+    await waking;
+    vi.useRealTimers();
   });
 
   it("gives up on a display that stays asleep", async () => {

@@ -103,8 +103,9 @@ export class ContentController {
       const { sources, display } = this.options;
       const orientation = changed.includes("orientation");
       if (orientation) display.applyOrientation();
-      else if (changed.includes("displayModel")) display.applyModel();
-      else if (changed.includes("brightness")) await display.applyBrightness();
+      // Also with a new orientation: that alone does not reach a connection that is just being made.
+      if (changed.includes("displayModel")) display.applyModel();
+      else if (!orientation && changed.includes("brightness")) await display.applyBrightness();
       if (changed.includes("appColorCycleSince")) this.options.restartColorCycle();
       const current = sources.current;
       let target: ServerScreenMode | null = null;

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { portraitSizeOf, TURING_USB_MODELS } from "./turingUsbModels";
 
+const ids = (flag: "prefersJpeg" | "silentPng") =>
+  [...TURING_USB_MODELS].filter(([, model]) => model[flag]).map(([id]) => id);
+
+describe("the flags of the models", () => {
+  it("name the models that want JPEG and the one that never answers to a PNG", () => {
+    expect(ids("prefersJpeg")).toEqual([0x0021, 0x0070, 0x0123]);
+    expect(ids("silentPng")).toEqual([0x0123]);
+  });
+});
+
 describe("the Turing USB displays", () => {
   it("counts a panel that is built in landscape in portrait, like every other", () => {
     expect(portraitSizeOf(TURING_USB_MODELS.get(0x0145)!)).toEqual({ width: 720, height: 2560 });

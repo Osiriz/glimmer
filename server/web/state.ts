@@ -13,6 +13,7 @@ export const DISPLAY_STATES = [
   "connecting",
   "connected",
   "notResponding",
+  "unsupported",
   "missing",
   "locked",
   "notASerialPort",

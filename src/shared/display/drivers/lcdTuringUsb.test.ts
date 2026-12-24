@@ -6,7 +6,13 @@ import { Orientation } from "../panelDriver";
 import { TransientWriteError } from "../serialErrors";
 import { TURING_USB_MODELS, type TuringUsbModel } from "../usb/turingUsbModels";
 import type { UsbLink } from "../usb/usbBulkLink";
-import { LcdTuringUsb, MAX_PICTURE_BYTES, TuringUsbCmd } from "./lcdTuringUsb";
+import {
+  LcdTuringUsb,
+  MAX_PICTURE_BYTES,
+  PICTURE_REPLY_WAIT_MS,
+  REPLY_WAIT_MS,
+  TuringUsbCmd,
+} from "./lcdTuringUsb";
 
 // A command as the firmware sees it.
 interface Received {
@@ -43,7 +49,7 @@ class FakeDisplay implements UsbLink {
     if (this.answers) this.replies.push(Uint8Array.of(command.command));
   }
 
-  async read(): Promise<Uint8Array | null> {
+  async read(_timeoutMs: number): Promise<Uint8Array | null> {
     return this.replies.shift() ?? null;
   }
 
@@ -105,6 +111,58 @@ async function finish<T>(promise: Promise<T>): Promise<T> {
 }
 
 describe("LcdTuringUsb", () => {
+  it("uses the command numbers of the manufacturer (docs/win207-protocol.md)", () => {
+    expect(TuringUsbCmd).toEqual({
+      GET_VERSION: 10,
+      SET_ORIENTATION: 13,
+      SET_BRIGHTNESS: 14,
+      STOP_CLOCK: 52,
+      SHOW_JPEG: 101,
+      SHOW_PNG: 102,
+      STOP_LOCAL_VIDEO: 111,
+      STOP_SLIDE_SHOW: 114,
+      STOP_STREAM: 123,
+    });
+  });
+
+  it("waits longer for the answer to a picture than to a command", async () => {
+    const display = new FakeDisplay();
+    const read = vi.spyOn(display, "read");
+    const lcd = new LcdTuringUsb(display, small);
+    await lcd.setBrightness(50);
+    expect(read).toHaveBeenLastCalledWith(REPLY_WAIT_MS);
+    await finish(lcd.displayPilImage(counted(15)));
+    expect(read).toHaveBeenLastCalledWith(PICTURE_REPLY_WAIT_MS);
+    expect(PICTURE_REPLY_WAIT_MS).toBeGreaterThan(REPLY_WAIT_MS);
+  });
+
+  it("gives the firmware 50 ms after the orientation", async () => {
+    const display = new FakeDisplay();
+    const lcd = new LcdTuringUsb(display, small);
+    void lcd.setOrientation(Orientation.PORTRAIT);
+    void lcd.setBrightness(50);
+    await vi.advanceTimersByTimeAsync(49);
+    expect(display.received).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(display.received).toHaveLength(2);
+  });
+
+  it("waits 100 ms after a PNG that is never answered", async () => {
+    const write = vi.fn(async () => undefined);
+    const lcd = new LcdTuringUsb(
+      { write, read: async () => Uint8Array.of(TuringUsbCmd.SHOW_JPEG) },
+      { inches: "test", native: { width: 16, height: 16 }, prefersJpeg: true, silentPng: true },
+    );
+    const shown = lcd.displayPilImage(new Uint8Array(16 * 16 * 4));
+    // The compression stream works outside of the fake timers.
+    while (write.mock.calls.length === 0) await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(99);
+    expect(write).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await shown;
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
   it("knows its size from the model and stops what the display plays on its own", async () => {
     const display = new FakeDisplay();
     const lcd = new LcdTuringUsb(display, TURING_USB_MODELS.get(0x0045)!);
@@ -149,25 +207,32 @@ describe("LcdTuringUsb", () => {
     const display = new FakeDisplay();
     const lcd = new LcdTuringUsb(display, model);
     const seen: number[][] = [];
-    for (const orientation of [Orientation.LANDSCAPE, Orientation.REVERSE_LANDSCAPE, Orientation.PORTRAIT]) {
+    for (const orientation of [
+      Orientation.LANDSCAPE,
+      Orientation.REVERSE_LANDSCAPE,
+      Orientation.PORTRAIT,
+      Orientation.REVERSE_PORTRAIT,
+    ]) {
       await finish(lcd.setOrientation(orientation));
       await finish(lcd.displayPilImage(counted(6)));
       seen.push(redOf(display.received.at(-1)!.payload, model.native.width));
     }
     // The firmware is always told not to turn anything itself.
     const turns = display.received.filter(({ command }) => command === TuringUsbCmd.SET_ORIENTATION);
-    expect(turns.map(({ header }) => header[8])).toEqual([0, 0, 0]);
+    expect(turns.map(({ header }) => header[8])).toEqual([0, 0, 0, 0]);
     expect(seen).toEqual(
       landscape
         ? [
             [0, 1, 2, 3, 4, 5],
             [5, 4, 3, 2, 1, 0],
             [1, 3, 5, 0, 2, 4],
+            [4, 2, 0, 5, 3, 1],
           ]
         : [
             [3, 0, 4, 1, 5, 2],
             [2, 5, 1, 4, 0, 3],
             [5, 4, 3, 2, 1, 0],
+            [0, 1, 2, 3, 4, 5],
           ],
     );
   });

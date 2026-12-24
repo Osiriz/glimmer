@@ -171,3 +171,45 @@ describe("LcdCommRevC", () => {
     expect(writes.map((write) => write[0])).toEqual([0x79, 0x96]);
   });
 });
+
+describe("LcdCommRevC over several connections", () => {
+  it.each(["chs_5inch.dev1_rom1.79", "chs_5inch.dev1_rom1.101", "chs_5inch"])(
+    "sends three bytes per pixel when the firmware %s is unknown",
+    async (id) => {
+      const port = new FakePort((data) => (data[0] === 0x01 ? ascii(id) : new Uint8Array(1024)));
+      const lcd = new LcdCommRevC(port);
+      await finish(lcd.initSize());
+      port.take();
+      await finish(lcd.displayPilImage(new Uint8Array(16), 0, 0, 2, 2));
+      // Two rows of 5 + 2 * 3 bytes and the end mark.
+      expect([...updateHeader(port).subarray(4, 7)]).toEqual([0, 0, 24]);
+    },
+  );
+
+  it("goes on counting the updates after a new connection", async () => {
+    const counts: number[] = [];
+    for (let connection = 0; connection < 2; connection++) {
+      const port = new FakePort(() => new Uint8Array(1024));
+      await finish(new LcdCommRevC(port).displayPilImage(new Uint8Array(16), 0, 0, 2, 2));
+      counts.push(Buffer.from(updateHeader(port)).readUInt32BE(10));
+    }
+    expect(counts[1]).toBe(counts[0]! + 1);
+  });
+
+  it("finds the name of the panel after any amount of other bytes", async () => {
+    const port = new FakePort((data) => (data[0] === 0x01 ? new Uint8Array(200_000) : null));
+    const lcd = new LcdCommRevC(port);
+    const size = lcd.initSize();
+    await vi.advanceTimersByTimeAsync(10);
+    port.say(ascii("chs_88inch.dev1_rom1.90"));
+    expect(await finish(size)).toEqual(REV_C_SIZES.bar);
+  });
+});
+
+// The block with the update command among everything that was written.
+function updateHeader(port: FakePort): Uint8Array {
+  const data = port.take();
+  let at = 0;
+  while (data[at] !== 0xcc) at += 250;
+  return data.subarray(at, at + 250);
+}

@@ -77,7 +77,7 @@ export async function sendFrame(options: SendFrameOptions): Promise<TransferReco
       if (command.type === "full") kind = "full";
       for (const rect of command.type === "full" ? [command.rectangle] : command.rects) {
         rects++;
-        pending = rect.pixels.byteLength + lcd.capabilities.rectOverheadBytes;
+        pending = rect.pixels.byteLength;
         bytes += await lcd.displayPilImage(rect.pixels, rect.x, rect.y, rect.w, rect.h);
         pending = 0;
       }

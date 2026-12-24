@@ -4,7 +4,7 @@
  * use it instead of a serial port.
  *
  * The stream is a sequence of 6-byte headers (x, y, end x, end y packed into five bytes, then the command; see
- * `coordsHeader` in lcdRevA.ts). SET_ORIENTATION is 16 bytes; DISPLAY_BITMAP is followed by the rectangle's pixels
+ * `header` in lcdRevA.ts). SET_ORIENTATION is 16 bytes; DISPLAY_BITMAP is followed by the rectangle's pixels
  * in RGB565 little-endian. Writes may split or join these freely; the decoder works on bytes.
  */
 
@@ -37,7 +37,7 @@ interface Header {
 }
 
 /**
- * Unpack a 6-byte header (the inverse of `coordsHeader`).
+ * Unpack a 6-byte header (the inverse of `header`).
  * @param bytes the six bytes
  * @returns the coordinates and the command
  */

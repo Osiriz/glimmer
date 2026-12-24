@@ -10,6 +10,7 @@ import { LcdCommRevB } from "./lcdRevB";
 import { LcdCommRevC } from "./lcdRevC";
 import { LcdCommRevD } from "./lcdRevD";
 import { LcdCommWeAct } from "./lcdWeAct";
+import { createSerialDriver } from "../panelDrivers";
 
 // The fixture written by scripts/gen-panel-golden.py from the Python drivers.
 const GoldenSchema = z.object({
@@ -41,7 +42,7 @@ type Case = (typeof cases)[number];
 function driverOf({ panel, width, height }: Case, port: SerialWriter): PanelDriver {
   if (panel === "revA") return new LcdCommRevA(port, width, height);
   if (panel.startsWith("revB")) return new LcdCommRevB(port);
-  if (panel.startsWith("revC")) return new LcdCommRevC(port, { width, height });
+  if (panel.startsWith("revC")) return new LcdCommRevC(port, { width, height }, { next: 0 });
   return panel === "revD" ? new LcdCommRevD(port) : new LcdCommWeAct(port);
 }
 
@@ -77,6 +78,19 @@ async function make(lcd: PanelDriver, call: Case["calls"][number]): Promise<void
     }
   }
 }
+
+// The fixture only knows the joined bytes; how they are split decides about the USB transfers (D26).
+it.each([
+  ["revB", 320 * 8],
+  ["revD", 64 * 64],
+  ["weAct", 320 * 4],
+] as const)("%s writes a picture in pieces of its own size, each drained", async (protocol, piece) => {
+  const port = new FakePort();
+  const lcd = createSerialDriver({ protocol }, port);
+  await lcd.displayPilImage(new Uint8Array(320 * 480 * 2));
+  expect(Math.max(...port.writes.map((write) => write.length))).toBe(piece);
+  expect(port.drains).toBe(port.writes.length);
+});
 
 describe("the serial drivers send the same bytes as the Python originals", () => {
   it.each(cases)("$panel", { timeout: 20_000 }, async (panel) => {

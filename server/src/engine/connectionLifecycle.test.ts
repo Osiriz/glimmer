@@ -3,7 +3,11 @@ import { Orientation, type PanelDriver } from "../../../src/shared/display/panel
 import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
 import { Cmd, LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
 import { FakePort } from "../../../src/testContracts/fakePort";
-import { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import {
+  FatalSerialError,
+  NoAnswerError,
+  UnsupportedDisplayError,
+} from "../../../src/shared/display/serialErrors";
 import {
   DeviceMissingError,
   NoPermissionError,
@@ -73,7 +77,7 @@ function setup(outcomes: Outcome[], overrides: Overrides = {}) {
     resetOnStartup: true,
     watchReset: vi.fn(async () => true),
     onConnected: vi.fn(),
-    onDisconnected: vi.fn(),
+    onDisconnected: vi.fn(async () => undefined),
     onState: (state) => states.push(state),
     log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     // Yields to the timers once per wait, so a retry loop cannot starve the test.
@@ -535,6 +539,45 @@ describe("losing the connection", () => {
     await lifecycle.stop();
   });
 
+  it("lets the running transfer finish before it closes the link for new settings", async () => {
+    const links = [new FakeLink(), new FakeLink()];
+    const { lifecycle, deps } = setup(links, { resetOnStartup: false });
+    let finish: () => void = vi.fn();
+    vi.mocked(deps.onDisconnected).mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    lifecycle.reconfigure();
+    await until(() => vi.mocked(deps.onDisconnected).mock.calls.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(links[0]!.close).not.toHaveBeenCalled();
+    finish();
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 2);
+    await lifecycle.stop();
+  });
+
+  it("can be stopped while it waits for the running transfer", async () => {
+    const link = new FakeLink();
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    vi.mocked(deps.onDisconnected).mockReturnValueOnce(forever());
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    lifecycle.reconfigure();
+    await until(() => vi.mocked(deps.onDisconnected).mock.calls.length === 1);
+    await lifecycle.stop();
+    expect(link.close).toHaveBeenCalledTimes(1);
+    expect(deps.openLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that a panel does not answer, with the cause in the log, and tries again", async () => {
+    const { lifecycle, deps } = setup([new NoAnswerError(), new FakeLink()], { resetOnStartup: false });
+    const seen = vi.fn();
+    lifecycle.start();
+    await until(() => (seen(lifecycle.current), lifecycle.current === "connected"));
+    expect(seen).toHaveBeenCalledWith("notResponding");
+    expect(logged(deps.log.warn)[0]).toContain("HELLO");
+    await lifecycle.stop();
+  });
+
   it("turns a failing init into a retry", async () => {
     const failing = new FakeLink();
     failing.failWrites = true;
@@ -678,6 +721,8 @@ describe("stateOfError", () => {
     expect(stateOfError(new DeviceMissingError("x"))).toBe("missing");
     expect(stateOfError(new PortLockedError("x"))).toBe("locked");
     expect(stateOfError(new NotASerialPortError("x"))).toBe("notASerialPort");
+    expect(stateOfError(new UnsupportedDisplayError())).toBe("unsupported");
+    expect(stateOfError(new NoAnswerError())).toBe("notResponding");
     expect(stateOfError("x")).toBe("error");
   });
 });

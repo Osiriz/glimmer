@@ -374,6 +374,19 @@ describe("a panel that sleeps", () => {
     expect(again.createDriver().getPortraitSize()).toEqual({ width: 480, height: 1920 });
   });
 
+  it("is not mixed up with another device that looks like an awake panel", async () => {
+    const board: Device = { ...AWAKE, tty: "ttyACM5" };
+    const devices = [ASLEEP, board];
+    let waits = 0;
+    const wait = async (): Promise<void> => {
+      if (++waits === 3) devices[0] = AWAKE;
+    };
+    const { links, ports } = setup(devices, { target: { kind: "auto" } });
+    await links.openLink(() => undefined, wait);
+    expect(ports.at(-1)!.options.path).toBe("/dev/ttyACM1");
+    expect(ports.map((port) => port.options.path)).not.toContain("/dev/ttyACM5");
+  });
+
   it("is reported when it does not wake up, with what the container needs", async () => {
     const { links, ports } = setup([ASLEEP]);
     const opening = links.openLink(() => undefined);

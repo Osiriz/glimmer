@@ -5,11 +5,12 @@
  * the connection is, and what may happen in it, is decided in connectionMachine.ts.
  */
 
-import type { Orientation } from "../shared/display/panelDriver";
+import type { Orientation, PanelDriver } from "../shared/display/panelDriver";
 import { t } from "../shared/i18n/translate";
 import { describePort, portKey } from "../shared/display/deviceMatcher";
 import { nextReconnectDelayMs } from "../shared/display/reconnectPolicy";
 import { connectFailureOf, FatalSerialError, isPortChooserDismissed } from "../shared/display/serialErrors";
+import type { PanelMatch } from "../shared/display/panelModels";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import {
   orientationFromString,
@@ -19,7 +20,7 @@ import {
 } from "../shared/display/connectionLogic";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
-import { awakePort, grantedPanels, requestPanel, UsbPort, type DisplayPort } from "./displayPorts";
+import { awakePort, grantedPanels, panelOf, requestPanel, UsbPort, type DisplayPort } from "./displayPorts";
 import { BAUDRATE } from "./constants";
 import { presentConnection, type ConnectionView } from "./connectionView";
 import { runInitSequence } from "../shared/display/initSequence";
@@ -244,14 +245,19 @@ async function teardownSerial(): Promise<void> {
 }
 
 /** Wait until the panel's port is present again after a RESET (the USB device
- *  re-enumerates, the SerialPort object may change).
+ *  re-enumerates, the SerialPort object may change). Another display that is connected too is not taken for it.
  *  @param previousKey the portKey of the port used before the RESET
+ *  @param protocol the protocol of that panel
  *  @returns the reappeared port
  *  @throws FatalSerialError when the panel does not reappear within the timeout */
-async function waitForReappearedPort(previousKey: string): Promise<DisplayPort> {
+async function waitForReappearedPort(
+  previousKey: string,
+  protocol: PanelMatch["protocol"],
+): Promise<DisplayPort> {
   const deadline = performance.now() + REAPPEAR_TIMEOUT_MS;
   for (;;) {
-    const port = pickReappearedPort(await grantedPanels(), previousKey);
+    const sameKind = (await grantedPanels()).filter((port) => panelOf(port).protocol === protocol);
+    const port = pickReappearedPort(sameKind, previousKey);
     if (port) return port;
     if (performance.now() >= deadline) {
       throw new FatalSerialError(
@@ -316,10 +322,23 @@ function waitForDevice(): void {
  *  @returns the port the session finally runs on
  *  @throws Error when the init fails or the session ended meanwhile */
 async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt): Promise<DisplayPort> {
-  let port = await awakePort(chosenPort, sleep);
-  // Waking takes seconds: a disconnect may have ended this attempt meanwhile.
-  if (!connection.owns(attempt)) throw new Error("The connection was closed while the display woke up.");
-  const firstLcd = await openSession(port, handleConnectionLoss);
+  // Waking takes seconds: a disconnect or a suspend may end this attempt meanwhile, which stops it at the next wait.
+  const sleepWhileOwned = async (ms: number): Promise<void> => {
+    await sleep(ms);
+    if (!connection.owns(attempt)) throw new Error("The connection was closed while the display woke up.");
+  };
+  let port = await awakePort(chosenPort, sleepWhileOwned);
+  const openOwned = async (): Promise<PanelDriver> => {
+    try {
+      return await openSession(port, handleConnectionLoss);
+    } finally {
+      // The port may have opened only after a disconnect had closed everything: nobody else would close it.
+      if (!connection.owns(attempt) && connection.phase.kind !== "connected")
+        await closeSession(noteCloseFailure);
+    }
+  };
+  const firstLcd = await openOwned();
+  if (!connection.owns(attempt)) throw new Error("The connection was closed while the display was opened.");
   // A simulated display has nothing to reset (and no real port that could reappear), some panels have no such command.
   const resetFirst = attempt.resetFirst && simulatedDisplayOf(port) === null && firstLcd.capabilities.reset;
   if (resetFirst) {
@@ -327,16 +346,17 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
     outage.resetSent();
   }
   const previousKey = portKey(port);
+  const { protocol } = panelOf(port);
   const lcd = await runInitSequence(
     firstLcd,
     { resetFirst, brightness: Math.min(Number(brightnessRange.value), BRIGHTNESS_MAX) },
     {
       closeSession: () => closeSession(noteCloseFailure),
       reopenSession: async () => {
-        port = await waitForReappearedPort(previousKey);
+        port = await waitForReappearedPort(previousKey, protocol);
         // A disconnect ended this attempt meanwhile: it must not open the port again.
         if (!connection.owns(attempt)) throw new Error("The connection was closed during the reset.");
-        return openSession(port, handleConnectionLoss);
+        return openOwned();
       },
       applyOrientation: () => applyOrientation(false),
       sleep,
@@ -489,7 +509,8 @@ export async function connect(options: { viaUserGesture?: boolean } = {}): Promi
  *  @param options.keepWantConnected keep the reconnect intent alive (suspend)
  *  @returns a promise that resolves once the session is closed */
 export async function disconnect(options: { keepWantConnected?: boolean } = {}): Promise<void> {
-  if (!teardown && !lossTeardown && !state.lcd && !state.serialPort) return;
+  // An attempt that is still waking the display or waits for its reset has no session yet, but has to end, too.
+  if (!teardown && !lossTeardown && !state.lcd && !state.serialPort && !connection.isConnecting) return;
   if (!options.keepWantConnected) {
     connection.stopWanting();
     outage.clear();

@@ -70,7 +70,7 @@ describe("display controls", () => {
   });
 
   it("brightness change with a device sends the clamped level and persists", async () => {
-    state.lcd = { setBrightness } as never;
+    state.lcd = { setBrightness, capabilities: { dimming: true } } as never;
     setBrightness.mockResolvedValue(undefined);
     el["brightnessRange"]!.value = "95";
     el["brightnessRange"]!.dispatchEvent(new Event("change"));
@@ -78,8 +78,17 @@ describe("display controls", () => {
     expect(setBrightness).toHaveBeenCalledWith(60);
   });
 
+  it("does not turn a display off that cannot be dimmed", async () => {
+    state.lcd = { setBrightness, capabilities: { dimming: false } } as never;
+    setBrightness.mockResolvedValue(undefined);
+    el["brightnessRange"]!.value = "0";
+    el["brightnessRange"]!.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(setBrightness).toHaveBeenCalledTimes(1));
+    expect(setBrightness.mock.calls[0]![0]).toBeGreaterThan(0);
+  });
+
   it("a failed brightness send is not persisted", async () => {
-    state.lcd = { setBrightness } as never;
+    state.lcd = { setBrightness, capabilities: { dimming: true } } as never;
     setBrightness.mockRejectedValue(new Error("usb gone"));
     el["brightnessRange"]!.dispatchEvent(new Event("change"));
     await vi.waitFor(() => expect(elements.logger.error).toHaveBeenCalledWith(expect.stringMatching(/\S/)));
@@ -98,7 +107,7 @@ describe("display controls", () => {
   });
 
   it("says in the dialog that a change did not reach the display, until one does", async () => {
-    state.lcd = { setBrightness } as never;
+    state.lcd = { setBrightness, capabilities: { dimming: true } } as never;
     setBrightness.mockRejectedValueOnce(new Error("usb gone")).mockResolvedValue(undefined);
     el["brightnessRange"]!.dispatchEvent(new Event("change"));
     await vi.waitFor(() => expect(el["settingsStatus"]!.textContent).toBe(t("settings.sendFailed")));
@@ -120,7 +129,7 @@ describe("display controls", () => {
   });
 
   it("does not flag a level below the maximum as limited", async () => {
-    state.lcd = { setBrightness } as never;
+    state.lcd = { setBrightness, capabilities: { dimming: true } } as never;
     setBrightness.mockResolvedValue(undefined);
     const info = vi.mocked(elements.logger.info);
     const send = async (value: string, calls: number): Promise<string> => {

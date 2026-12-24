@@ -25,6 +25,10 @@ export class FakeUsbDevice implements UsbDeviceLike {
   readonly sent: { readonly endpoint: number; readonly data: Uint8Array }[] = [];
   /** How many reads were started. */
   reads = 0;
+  /** The endpoints that were read. */
+  readonly readEndpoints: number[] = [];
+  /** The endpoints that were freed after a stall. */
+  readonly freed: (readonly ["in" | "out", number])[] = [];
   private readonly options: FakeUsbOptions;
   private readonly waiting: ((data: Uint8Array) => void)[] = [];
   private readonly answers: Uint8Array[] = [];
@@ -60,6 +64,10 @@ export class FakeUsbDevice implements UsbDeviceLike {
     this.claimed.push(interfaceNumber);
   }
 
+  async clearHalt(direction: "in" | "out", endpoint: number): Promise<void> {
+    this.freed.push([direction, endpoint]);
+  }
+
   async transferOut(
     endpoint: number,
     data: Uint8Array<ArrayBuffer>,
@@ -70,8 +78,9 @@ export class FakeUsbDevice implements UsbDeviceLike {
     return { status: "ok", bytesWritten: data.length };
   }
 
-  async transferIn(_endpoint: number, _length: number): Promise<{ data?: DataView }> {
+  async transferIn(endpoint: number, _length: number): Promise<{ data?: DataView }> {
     this.reads++;
+    this.readEndpoints.push(endpoint);
     const data =
       this.answers.shift() ?? (await new Promise<Uint8Array>((resolve) => this.waiting.push(resolve)));
     return { data: new DataView(data.buffer, data.byteOffset, data.byteLength) };

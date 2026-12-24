@@ -81,13 +81,14 @@ describe("ContentController.applyChange", () => {
     expect(show).toHaveBeenCalledWith("clock");
   });
 
-  it("connects again for another display model, once also when the orientation changed with it", async () => {
+  it("connects again for another display model, also when the orientation changed with it", async () => {
     const { controller, display, show } = setup();
     expect(await controller.applyChange(["displayModel", "brightness"])).toEqual({ shown: null });
     expect(display.applyModel).toHaveBeenCalledTimes(1);
     expect(show).not.toHaveBeenCalled();
+    // The orientation alone would not reach a connection that is just being made.
     await controller.applyChange(["displayModel", "orientation"]);
-    expect(display.applyModel).toHaveBeenCalledTimes(1);
+    expect(display.applyModel).toHaveBeenCalledTimes(2);
     expect(display.applyOrientation).toHaveBeenCalledTimes(1);
   });
 

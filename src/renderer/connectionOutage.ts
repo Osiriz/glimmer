@@ -57,7 +57,7 @@ export class ConnectionOutage {
   /** An automatic attempt found no device. */
   noDevice(): void {
     this.begin();
-    this.once("warn", "No granted Turing port available — waiting for the device.");
+    this.once("warn", "No granted display available — waiting for the device.");
   }
 
   /** The panel is being reset. */

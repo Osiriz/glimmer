@@ -568,12 +568,17 @@ describe("power events", () => {
   it.each([
     ["a display", { lcd: {} }],
     ["an open port", { serialPort: {} }],
-  ])("closes the connection on suspend with %s but keeps wanting it", async (_name, change) => {
-    const handlers = await startWithSystemBridge();
-    Object.assign(h.state, change);
-    handlers.suspend?.();
-    expect(h.disconnect).toHaveBeenCalledWith({ keepWantConnected: true });
-  });
+    ["an attempt that has not opened a port yet", {}, true],
+  ])(
+    "closes the connection on suspend with %s but keeps wanting it",
+    async (_name, change, connecting = false) => {
+      const handlers = await startWithSystemBridge();
+      Object.assign(h.state, change);
+      h.connection.isConnecting = connecting;
+      handlers.suspend?.();
+      expect(h.disconnect).toHaveBeenCalledWith({ keepWantConnected: true });
+    },
+  );
 
   it("reconnects on resume when a connection was wanted", async () => {
     const handlers = await startWithSystemBridge();

@@ -31,6 +31,7 @@ export interface UsbDeviceLike {
   close(): Promise<void>;
   selectConfiguration(configurationValue: number): Promise<void>;
   claimInterface(interfaceNumber: number): Promise<void>;
+  clearHalt(direction: "in" | "out", endpointNumber: number): Promise<void>;
   transferOut(
     endpointNumber: number,
     data: Uint8Array<ArrayBuffer>,
@@ -52,6 +53,37 @@ export interface UsbLink extends SerialWriter {
 export const USB_WRITE_TIMEOUT_MS = 10_000;
 /** The longest answer. */
 const REPLY_BYTES = 512;
+/** The longest wait for a blocked endpoint to be freed. */
+const CLEAR_HALT_TIMEOUT_MS = 1000;
+
+/** What the manufacturer documents for all models (docs/win207-protocol.md): interface 0, OUT 0x01, IN 0x81. */
+const DOCUMENTED: UsbDeviceLike["configuration"] = {
+  interfaces: [
+    {
+      interfaceNumber: 0,
+      alternate: {
+        endpoints: [
+          { endpointNumber: 1, direction: "out" },
+          { endpointNumber: 1, direction: "in" },
+        ],
+      },
+    },
+  ],
+};
+
+/**
+ * Read the active configuration. The `usb` package of the server throws where a browser returns null, and also when the
+ * panel does not name its configuration or an interface, which nobody needs.
+ * @param device the open device
+ * @returns the configuration, the documented one when it cannot be read, null when none is active
+ */
+function configurationOf(device: UsbDeviceLike): UsbDeviceLike["configuration"] {
+  try {
+    return device.configuration;
+  } catch (error) {
+    return String(error).includes("not configured") ? null : DOCUMENTED;
+  }
+}
 
 /**
  * Give up on a USB operation that does not finish in time.
@@ -101,8 +133,12 @@ export class UsbBulkLink implements UsbLink {
   static async open(device: UsbDeviceLike): Promise<UsbBulkLink> {
     if (!device.opened) await device.open();
     try {
-      if (!device.configuration) await device.selectConfiguration(1);
-      const [usbInterface] = device.configuration?.interfaces ?? [];
+      let configuration = configurationOf(device);
+      if (!configuration) {
+        await device.selectConfiguration(1);
+        configuration = configurationOf(device);
+      }
+      const [usbInterface] = configuration?.interfaces ?? [];
       const endpoints = usbInterface?.alternate.endpoints ?? [];
       const numberOf = (direction: "in" | "out") =>
         endpoints.find((endpoint) => endpoint.direction === direction)?.endpointNumber;
@@ -125,17 +161,23 @@ export class UsbBulkLink implements UsbLink {
    */
   async write(data: Uint8Array): Promise<void> {
     let sent;
+    let timedOut = false;
     try {
       sent = await within(
         this.device.transferOut(this.outEndpoint, Uint8Array.from(data)),
         USB_WRITE_TIMEOUT_MS,
         () => {
+          timedOut = true;
           throw new Error(`USB write timed out after ${USB_WRITE_TIMEOUT_MS / 1000} s.`);
         },
       );
     } catch (error) {
+      // Not after a timeout: that transfer is still running.
+      if (!timedOut) await this.unblock();
       throw new FatalSerialError(error);
     }
+    // A browser reports a stall like this, the `usb` package throws.
+    if (sent.status === "stall") await this.unblock();
     if (
       (sent.status !== undefined && sent.status !== "ok") ||
       (sent.bytesWritten ?? data.length) !== data.length
@@ -144,6 +186,12 @@ export class UsbBulkLink implements UsbLink {
         new Error(`USB write ended early (${sent.status}, ${sent.bytesWritten} bytes).`),
       );
     }
+  }
+
+  /** Free the endpoint after a stall: it would refuse every later write, also the ones of the next connection. */
+  private async unblock(): Promise<void> {
+    const cleared = this.device.clearHalt("out", this.outEndpoint).catch(() => undefined);
+    await within(cleared, CLEAR_HALT_TIMEOUT_MS, () => undefined);
   }
 
   /**
