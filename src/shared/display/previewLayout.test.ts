@@ -56,6 +56,16 @@ describe("previewDivisor", () => {
     expect(previewDivisor(1024, 600, 500)).toBe(2);
   });
 
+  it("skips a divisor that leaves half pixels", () => {
+    // Halved, 1206 would fit the limit, but 603 has no half.
+    expect(previewDivisor(603, 1206, WIDE)).toBe(3);
+    expect(previewDivisor(502, 1004, WIDE)).toBe(2);
+  });
+
+  it("takes the first of several divisors when the screen is too small for all of them", () => {
+    expect(previewDivisor(1920, 480, 500)).toBe(Math.ceil(1920 / PREVIEW_MAX_SIDE));
+  });
+
   it("still scales a size down that shares no divisor with the limit", () => {
     // 1001 x 999 share no divisor but 1.
     expect(previewDivisor(1001, 999, WIDE)).toBe(2);

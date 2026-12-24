@@ -36,6 +36,13 @@ describe("SIMULATED_DISPLAYS", () => {
     expect(new Set(inches).size).toBe(inches.length);
   });
 
+  it("names the diagonal in inches", () => {
+    for (const { inches } of SIMULATED_DISPLAYS) {
+      expect(inches).toMatch(/^\d+(\.\d)?$/);
+      expect(Number(inches)).toBeGreaterThan(2);
+    }
+  });
+
   it("starts every serial number with SIMULATED- and the diagonal", () => {
     for (const display of SIMULATED_DISPLAYS) {
       expect(simulatedSerialNumber(display)).toBe(`SIMULATED-${display.inches}`);

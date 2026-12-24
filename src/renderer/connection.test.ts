@@ -1697,7 +1697,10 @@ describe("connection state details", () => {
       stubSerial(present);
       el["portSelect"]!.value = "0";
       const connecting = connect();
-      await vi.advanceTimersByTimeAsync(5000);
+      // Still the first attempt, not a retry that finds the display awake.
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(connection.isConnecting || connection.phase.kind === "connected").toBe(true);
+      await vi.advanceTimersByTimeAsync(3500);
       await connecting;
       expect(vi.mocked(openSession).mock.calls.map(([opened]) => opened)).toEqual([awake]);
     });

@@ -86,8 +86,10 @@ describe("UsbPort", () => {
     expect(lost).not.toHaveBeenCalled();
     usb.unplug(first);
     expect(lost).toHaveBeenCalledTimes(1);
+    const remove = vi.spyOn(usb, "removeEventListener");
     port.removeEventListener("disconnect", lost);
     port.removeEventListener("disconnect", lost);
+    expect(remove).toHaveBeenCalledTimes(1);
     usb.unplug(first);
     expect(lost).toHaveBeenCalledTimes(1);
   });
@@ -165,8 +167,12 @@ describe("awakePort", () => {
   it("takes the display that is awake already, although the sleeping device is still there", async () => {
     const [sleeping, awake] = [serialPort(SLEEPING), serialPort(AWAKE)];
     stubDevices([sleeping, awake]);
+    vi.useFakeTimers();
     expect(await awakePort(sleeping, sleep)).toBe(awake);
-    expect(sleeping.open).toHaveBeenCalledTimes(1);
+    expect(sleeping.open).toHaveBeenCalledExactlyOnceWith({ baudRate: 115200 });
+    // The time limits of opening and closing are over, too.
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
   it("does not wait for a port that never opens", async () => {

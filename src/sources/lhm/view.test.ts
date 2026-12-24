@@ -622,6 +622,11 @@ function step(height: number, width: number, history: boolean): string {
   return planLhmCards([{ ...RAM_BOX, height, width }], height, history, Infinity).step;
 }
 
+// How many tiles a card shows that is alone on the screen.
+function tiles(box: Parameters<typeof planLhmCards>[0][number], history: boolean): number | undefined {
+  return planLhmCards([box], box.height, history, Infinity).cards[0]?.tiles;
+}
+
 describe("planLhmCards", () => {
   it("takes the size of the head from the lowest card, not from each card", () => {
     const low = { ...RAM_BOX, height: 150 };
@@ -719,6 +724,27 @@ describe("planLhmCards", () => {
     expect(planLhmCards([box], 150, false, Infinity).cards[0]).toMatchObject({ tiles: 2, rows: 1 });
   });
 
+  it("shows no single row of tiles beside a graph, beside the thread strip or without the room for it", () => {
+    const narrow = { width: 192, height: 200 };
+    expect(tiles({ ...GPU_BOX, ...narrow }, true)).toBe(0);
+    expect(tiles({ ...CPU_BOX, ...narrow, height: 150 }, false)).toBe(0);
+    expect(tiles({ ...GPU_BOX, ...narrow, height: 130 }, false)).toBe(0);
+  });
+
+  it("chooses the head for the narrowest card", () => {
+    const boxes = [
+      { ...GPU_BOX, width: 590 },
+      { ...RAM_BOX, width: 240 },
+    ];
+    expect(planLhmCards(boxes, 326, false, Infinity).step).toBe("l");
+    expect(planLhmCards(boxes.slice(0, 1), 326, false, Infinity).step).toBe("xl");
+  });
+
+  it("keeps the tiles of a high card beside a low one that has no room for them", () => {
+    const { cards } = planLhmCards([{ ...GPU_BOX, height: 150 }, RAM_BOX], 150, true, Infinity);
+    expect(cards.map((card) => card.tiles)).toEqual([0, 2]);
+  });
+
   it("takes a card without any data", () => {
     const empty = { width: 266, height: 326, second: null, tiles: 0, extras: 0, others: 0 };
     expect(planLhmCards([empty], 326, false, Infinity).cards[0]).toMatchObject({ tiles: 0, second: false });
@@ -750,6 +776,23 @@ describe("planLhmDrives", () => {
     expect(zoom(590, true)).toBeGreaterThan(zoom(590, false));
     expect(zoom(590, false)).toBeGreaterThan(zoom(200, false));
     expect(zoom(150, false)).toBe(1);
+  });
+
+  it("never needs more room than there is, and fills it unless the gaps get too large", () => {
+    for (const width of [266, 590, 900]) {
+      for (const height of [100, 150, 326, 700]) {
+        for (const drives of [1, 2, 3, 5, 8, 12]) {
+          const plan = planLhmDrives(drives, { width, height }, "l", false);
+          const rows = Math.ceil(plan.shown / plan.columns);
+          const used = 18 + rows * (40 * plan.zoom + plan.gap);
+          expect(used).toBeLessThanOrEqual(height + 1e-6);
+          expect(plan.gap).toBeGreaterThanOrEqual(3 - 1e-6);
+          if (plan.gap < 36) expect(used).toBeCloseTo(height);
+          else expect(plan.gap).toBe(36);
+          expect(plan.columns * 190 * plan.zoom).toBeLessThanOrEqual(Math.max(width, plan.columns * 190));
+        }
+      }
+    }
   });
 
   it("takes an empty list and a card that is too low", () => {

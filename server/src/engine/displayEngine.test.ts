@@ -176,6 +176,21 @@ describe("DisplayEngine", () => {
     await engine.stop();
   });
 
+  it.each([
+    { width: 320, height: 960 },
+    { width: 480, height: 480 },
+  ])("takes over a size of which only one side is new: $width x $height", async (size) => {
+    const onSize = vi.fn();
+    const { engine, link } = setup({}, { onSize });
+    const createDriver = link.createDriver.bind(link);
+    link.createDriver = () => Object.assign(createDriver(), { getPortraitSize: () => size });
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(onSize).toHaveBeenCalledTimes(1);
+    expect(engine.frameSize()).toEqual(size);
+    await engine.stop();
+  });
+
   it("tells whoever listens that the preview changed", async () => {
     const onFrame = vi.fn();
     const { engine } = setup({}, { onFrame });
