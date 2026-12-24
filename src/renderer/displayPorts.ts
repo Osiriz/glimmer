@@ -10,7 +10,7 @@ import {
   matchPanel,
   SERIAL_PANEL_IDS,
   supportedPanels,
-  withWokenSize,
+  withKnownSize,
   type PanelMatch,
 } from "../shared/display/panelModels";
 import { wakePanel } from "../shared/display/panelWakeUp";
@@ -160,7 +160,7 @@ export async function requestPanel(): Promise<SerialPort> {
 export function panelOf(port: DisplayPort): PanelMatch {
   const panel = matchPanel(port, state.displayModel);
   if (!panel) throw new UnsupportedDisplayError();
-  return withWokenSize(panel, state.wokenSize);
+  return withKnownSize(panel, state.wokenSize);
 }
 
 /**
@@ -178,8 +178,7 @@ export async function awakePort(
   if (panel.protocol === "turingUsb" || !panel.asleep || port instanceof UsbPort) return port;
   logger.info("The display sleeps, waking it up.");
   state.wokenSize = panel.size ?? null;
-  // Another device that looks like an awake panel is not the one that is being woken up.
-  const before = new Set((await grantedPanels()).filter((other) => isAwakeRevC(panelOf(other))));
+  // The device that sleeps can stay visible while the panel is awake: one that is there already is the right one.
   const awake = await wakePanel<DisplayPort>({
     // With a time limit: a driver that never answers must not leave the app connecting forever.
     knock: async () => {
@@ -188,7 +187,7 @@ export async function awakePort(
     },
     findAwake: async () => {
       const others = await grantedPanels();
-      return others.find((other) => isAwakeRevC(panelOf(other)) && !before.has(other)) ?? null;
+      return others.find((other) => isAwakeRevC(panelOf(other))) ?? null;
     },
     sleep,
   });

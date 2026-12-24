@@ -9,7 +9,7 @@ import {
   SERIAL_PANEL_IDS,
   supportedPanels,
   TURING_IDS,
-  withWokenSize,
+  withKnownSize,
 } from "./panelModels";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "./simulatedDisplay";
 import { TURING_USB_MODELS } from "./usb/turingUsbModels";
@@ -43,10 +43,21 @@ describe("matchPanel", () => {
     ["Turing 5 asleep", device(0x1a86, 0xca21, "USB7INCH"), { protocol: "revC", asleep: true }],
     // It has the IDs of the 3.5": only the serial number tells.
     [
-      "Turing 2.1 asleep",
+      "a sleeping Rev C whose serial number the 2.1, 2.8 and 5 share",
       device(0x1a86, 0x5722, "CT21INCH"),
-      { protocol: "revC", asleep: true, size: ROUND },
+      { protocol: "revC", asleep: true },
     ],
+    [
+      "Turing 5 asleep, newer",
+      device(0x1a86, 0xca50, "CT50INCH"),
+      { protocol: "revC", asleep: true, size: FIVE_INCH },
+    ],
+    [
+      "Turing 8.8 asleep on its own USB IDs",
+      device(0x1a86, 0xca88),
+      { protocol: "revC", asleep: true, size: BAR },
+    ],
+    ["Turing 2.1 awake", device(0x1d6b, 0x0121, "20080411"), { protocol: "revC", size: ROUND }],
     ["Turing 8.8 asleep", asleep, { protocol: "revC", asleep: true, size: BAR }],
     ["Turing 5 awake", revC, { protocol: "revC" }],
     ["a Linux gadget", device(0x0525, 0xa4a7), { protocol: "revC", unsure: true }],
@@ -139,11 +150,11 @@ describe("a Rev C panel that was woken up", () => {
   });
 
   it("gets the size it named while it slept, unless it names one itself", () => {
-    expect(withWokenSize({ protocol: "revC" }, BAR)).toMatchObject({ size: BAR });
-    expect(withWokenSize({ protocol: "revC", size: ROUND }, BAR)).toMatchObject({
+    expect(withKnownSize({ protocol: "revC" }, BAR)).toMatchObject({ size: BAR });
+    expect(withKnownSize({ protocol: "revC", size: ROUND }, BAR)).toMatchObject({
       size: ROUND,
     });
-    expect(withWokenSize({ protocol: "revC" }, null)).not.toHaveProperty("size");
-    expect(withWokenSize({ protocol: "revB" }, BAR)).toEqual({ protocol: "revB" });
+    expect(withKnownSize({ protocol: "revC" }, null)).not.toHaveProperty("size");
+    expect(withKnownSize({ protocol: "revB" }, BAR)).toEqual({ protocol: "revB" });
   });
 });

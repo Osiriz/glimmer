@@ -48,7 +48,9 @@ const BY_SERIAL_NUMBER: ReadonlyMap<string, PanelMatch> = new Map<string, PanelM
   ["USB35INCHIPSV2", { protocol: "revA" }],
   ["2017-2-25", { protocol: "revB" }],
   ["USB7INCH", { protocol: "revC", asleep: true }],
-  ["CT21INCH", { protocol: "revC", asleep: true, size: REV_C_SIZES.round }],
+  // Not a sign of the 2.1": owners of the 2.8" and of several 5" report the same serial number.
+  ["CT21INCH", { protocol: "revC", asleep: true }],
+  ["CT50INCH", { protocol: "revC", asleep: true, size: REV_C_SIZES.fiveInch }],
   ["CT88INCH", { protocol: "revC", asleep: true, size: REV_C_SIZES.bar }],
   ["20080411", { protocol: "revC" }],
 ]);
@@ -72,14 +74,23 @@ const BY_USB_IDS: readonly (readonly [UsbIds, PanelMatch])[] = [
     { usbVendorId: 0x1a86, usbProductId: 0xca21 },
     { protocol: "revC", asleep: true },
   ],
+  [
+    { usbVendorId: 0x1a86, usbProductId: 0xca50 },
+    { protocol: "revC", asleep: true, size: REV_C_SIZES.fiveInch },
+  ],
+  [
+    { usbVendorId: 0x1a86, usbProductId: 0xca88 },
+    { protocol: "revC", asleep: true, size: REV_C_SIZES.bar },
+  ],
   // These three belong to the USB gadget driver of Linux: any small Linux board may have them.
   [
     { usbVendorId: 0x0525, usbProductId: 0xa4a7 },
     { protocol: "revC", unsure: true },
   ],
+  // The one owner who reports 0121 has a 2.1", those who report 0106 have a 5".
   [
     { usbVendorId: 0x1d6b, usbProductId: 0x0121 },
-    { protocol: "revC", unsure: true },
+    { protocol: "revC", unsure: true, size: REV_C_SIZES.round },
   ],
   [
     { usbVendorId: 0x1d6b, usbProductId: 0x0106 },
@@ -124,7 +135,10 @@ function identify(port: PortLike): PanelMatch | null {
   const model = turingUsbModelOf(info.usbVendorId, info.usbProductId);
   if (model) return { protocol: "turingUsb", model };
   const named = info.serialNumber === undefined ? undefined : BY_SERIAL_NUMBER.get(info.serialNumber);
-  return named ?? BY_USB_IDS.find(([ids]) => hasIds(info, ids))?.[1] ?? null;
+  const byIds = BY_USB_IDS.find(([ids]) => hasIds(info, ids))?.[1];
+  // Awake, the serial number is the same for every Rev C panel; the USB IDs may still tell the size.
+  if (named && byIds?.protocol === "revC") return withKnownSize(named, byIds.size);
+  return named ?? byIds ?? null;
 }
 
 /**
@@ -152,12 +166,12 @@ export function isAwakeRevC(panel: PanelMatch | null): boolean {
 }
 
 /**
- * Add the size a Rev C panel named while it slept: awake it does not name it any more.
+ * Add the size of a Rev C panel that is known from elsewhere: some name it only while they sleep.
  * @param panel what is known of the panel
- * @param size the size it had, null or undefined when none was woken up
+ * @param size the size, null or undefined when it is not known
  * @returns the panel; its own size and every other family stay as they are
  */
-export function withWokenSize<P extends PanelMatch>(panel: P, size: DisplaySize | null | undefined): P {
+export function withKnownSize<P extends PanelMatch>(panel: P, size: DisplaySize | null | undefined): P {
   return panel.protocol === "revC" && !panel.size && size ? { ...panel, size } : panel;
 }
 
