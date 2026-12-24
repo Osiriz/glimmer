@@ -11,10 +11,8 @@ import {
 
 const input = (overrides: Partial<ReportInput> = {}): ReportInput => ({
   version: "1.2.3",
-  packaged: true,
-  electron: "45.0.0",
-  chrome: "156.0.0",
-  node: "24.0.0",
+  variant: "installed",
+  runtime: "Electron 45.0.0, Chromium 156.0.0, Node 24.0.0",
   system: "win32 10.0.1 x64",
   context: { mode: "clock", connected: true },
   log: "[t] [WARN] one\n[t] [ERROR] two\n",
@@ -54,8 +52,8 @@ describe("buildReport", () => {
     expect(report).toContain("[WARN] one\n[t] [ERROR] two");
   });
 
-  it("differs between a packaged and a development build and between connected and not", () => {
-    expect(buildReport(input({ packaged: false }))).not.toBe(buildReport(input({ packaged: true })));
+  it("names the variant and differs between connected and not", () => {
+    expect(buildReport(input({ variant: "Docker" }))).toContain("1.2.3 (Docker)");
     const off = buildReport(input({ context: { mode: "clock", connected: false } }));
     expect(off).not.toBe(buildReport(input()));
   });
@@ -105,16 +103,13 @@ describe("buildReport layout", () => {
   });
 
   it("fills every variable fact with some text, whatever the state", () => {
-    for (const packaged of [true, false]) {
-      for (const connected of [true, false]) {
-        for (const mode of ["clock", null] as const) {
-          const lines = buildReport(input({ packaged, context: { mode, connected }, log: null })).split("\n");
-          expect(lines[2]).toMatch(/\(\S[^)]*\)$/);
-          expect(lines[5]).toMatch(/: \S/);
-          expect(lines[6]).toMatch(/: \S/);
-          // an empty log is shown as a placeholder line
-          expect(lines[9]).not.toBe("");
-        }
+    for (const connected of [true, false]) {
+      for (const mode of ["clock", null] as const) {
+        const lines = buildReport(input({ context: { mode, connected }, log: null })).split("\n");
+        expect(lines[5]).toMatch(/: \S/);
+        expect(lines[6]).toMatch(/: \S/);
+        // an empty log is shown as a placeholder line
+        expect(lines[9]).not.toBe("");
       }
     }
   });

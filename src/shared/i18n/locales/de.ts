@@ -312,6 +312,9 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "web.device.subtitle": "Das Display, das dieser Server ansteuert",
   "web.device.target": "Display",
   "web.groupThisServer": "Dieser Server",
+  "web.reportTitle":
+    "Problem melden (kopiert einen Bericht in die Zwischenablage oder speichert ihn als Datei)",
+  "web.reportSaved": "Bericht als Datei gespeichert",
   "web.updateInfo":
     "Kurz nach dem Start und einmal am Tag fragt der Server bei GitHub nach der neuesten Version. GitHub sieht dabei die IP-Adresse deines Netzwerks und den Namen der App, sonst wird nichts gesendet. Es wird nichts heruntergeladen oder installiert: Der Hinweis öffnet die Release-Seite im Browser.",
   "web.languageInfo":

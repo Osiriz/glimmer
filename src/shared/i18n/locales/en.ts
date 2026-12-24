@@ -303,6 +303,8 @@ export const en = {
   "web.device.subtitle": "The display this server drives",
   "web.device.target": "Display",
   "web.groupThisServer": "This server",
+  "web.reportTitle": "Report a problem (copies a report to the clipboard or saves it as a file)",
+  "web.reportSaved": "Report saved as a file",
   "web.updateInfo":
     "Shortly after the start and once a day, the server asks GitHub for the newest version. GitHub sees the IP address of your network and the name of the app, nothing else is sent. Nothing is downloaded or installed: the hint opens the release page in your browser.",
   "web.languageInfo":

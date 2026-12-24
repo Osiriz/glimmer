@@ -10,7 +10,7 @@
  * - its `Origin`, when the browser sends one, is the page's own origin or `PUBLIC_URL`, and its `Sec-Fetch-Site` is
  *   `same-origin` or `none`. Tools such as curl send neither, and are let through: they are not a browser that an
  *   attacker's page can use.
- * - a read of the API (`/api/state`, `/api/events`, `/api/diagnostics`) whose `Sec-Fetch-Site` is there must be
+ * - a read of the API (`/api/state`, `/api/events`, `/api/diagnostics`, `/api/report`) whose `Sec-Fetch-Site` is there must be
  *   `same-origin` or `none` as well: a foreign page can read nothing of it anyway, but it could hold the few places of
  *   the event stream open.
  *

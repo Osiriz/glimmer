@@ -341,6 +341,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     log: logger,
     minIntervalMs: UPDATE_MIN_INTERVAL_MS,
   });
+  let browser: RunningCardBrowser | null = null;
   // Set once the stop began: the API takes no more changes from then on.
   let stopping: Promise<void> | null = null;
 
@@ -357,6 +358,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     sensors,
     galleryRoots,
     updates,
+    chromium: () => browser?.version ?? null,
     stopping: () => stopping !== null,
   });
   logger.warn(
@@ -365,7 +367,6 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   logger.info(`Listening on port ${http.port}. Sources: ${availableModes().join(", ")}.`);
   logger.info(`Display: ${links.description}.`);
 
-  let browser: RunningCardBrowser | null = null;
   const stop = (): Promise<void> => {
     if (stopping) return stopping;
     logger.info("Stopping.");

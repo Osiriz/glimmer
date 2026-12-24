@@ -2,7 +2,7 @@
  * The HTTP server of the configuration page. Every request passes the
  * host check first; a request that changes something must also pass the origin checks and carry JSON (`requestGuard.ts`).
  *
- * - `GET /healthz`, `/`, `/preview.png`, `/api/diagnostics`, `/api/state`: answers, nothing changes.
+ * - `GET /healthz`, `/`, `/preview.png`, `/api/diagnostics`, `/api/report`, `/api/state`: answers, nothing changes.
  * - `GET /api/events`: server-sent events (`eventHub.ts`).
  * - The reads of `/api/` answer GET only (a HEAD would build the whole answer, or hold a place of the event stream)
  *   and refuse a foreign page by its `Sec-Fetch-Site`.
@@ -59,6 +59,8 @@ export interface HttpRoutes {
   readonly preview: () => Uint8Array | null;
   /** The sensor diagnostics as JSON text. */
   readonly diagnostics: () => Promise<string>;
+  /** The problem report as text. */
+  readonly report: () => string;
   /** The state the page shows. */
   readonly state: () => Promise<unknown>;
   /** Change settings. */
@@ -127,12 +129,13 @@ const READ_PATHS = new Set([
   "/healthz",
   "/preview.png",
   "/api/diagnostics",
+  "/api/report",
   "/api/state",
   "/api/events",
 ]);
 
 /** The reads of the API: GET only, and a foreign page is refused (`RequestGuard.checkFetchSite`). */
-const API_READ_PATHS = new Set(["/api/diagnostics", "/api/state", "/api/events"]);
+const API_READ_PATHS = new Set(["/api/diagnostics", "/api/report", "/api/state", "/api/events"]);
 
 /** The changes with a path of their own, and the route of each. */
 const CHANGE_ROUTES = {
@@ -307,6 +310,8 @@ function answerRead(
         sendText(response, 500, "Diagnostics failed\n");
       },
     );
+  } else if (pathname === "/api/report") {
+    sendBody(request, response, "text/plain; charset=utf-8", routes.report());
   } else if (pathname === "/api/state") {
     routes.state().then(
       (state) => sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(state)}\n`),

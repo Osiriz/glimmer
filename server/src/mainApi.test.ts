@@ -183,6 +183,8 @@ function setup(
       ...options.env,
     },
     logger,
+    recentLog: () => "[t] [WARN] something broke",
+    system: "linux 6.12.0 x64",
     fs: fs as unknown as ServerDeps["fs"],
     ...offlineUpdates(),
     randomBytes,

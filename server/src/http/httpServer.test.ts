@@ -34,6 +34,7 @@ function routes(): HttpRoutes {
     assets: ASSETS,
     preview: () => preview,
     diagnostics: () => diagnostics(),
+    report: () => "the report\n",
     state: () => state(),
     updateSettings,
     setRetention,
@@ -575,6 +576,13 @@ describe("changing", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it("answers the problem report as text", async () => {
+    const answer = await send(await start(), "GET", "/api/report");
+    expect(answer).toMatchObject({ status: 200, text: "the report\n" });
+    expect(answer.headers["content-type"]).toMatch(/^text\/plain/);
+    expect(answer.headers["cache-control"]).toBe("no-store");
+  });
+
   it("hands the update check to its route", async () => {
     const port = await start();
     expect((await post(port, "/api/update", '{"check":true}')).status).toBe(200);
@@ -603,6 +611,7 @@ describe("changing", () => {
     ["/api/state", "GET"],
     ["/api/events", "GET"],
     ["/api/diagnostics", "GET"],
+    ["/api/report", "GET"],
   ])("refuses a POST, PUT and DELETE to %s", async (path, allow) => {
     const port = await start();
     for (const method of ["POST", "PUT", "DELETE", "PATCH"]) {
@@ -612,7 +621,7 @@ describe("changing", () => {
     }
   });
 
-  it.each(["/api/state", "/api/events", "/api/diagnostics"])(
+  it.each(["/api/state", "/api/events", "/api/diagnostics", "/api/report"])(
     "answers %s to GET only: a HEAD would build the answer or hold a place of the event stream",
     async (path) => {
       const port = await start();

@@ -29,6 +29,10 @@ export interface ServerDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The logger; its minimum level is set from LOG_LEVEL. */
   readonly logger: Logger;
+  /** The end of the log, for the problem report. */
+  readonly recentLog: () => string;
+  /** The operating system for the problem report, for example "linux 6.12.0 x64". */
+  readonly system: string;
   /** The file system: the data folder, the settings, the simulated display's PNG and the secrets. */
   readonly fs: DataDirFs & SettingsFs & SettingsWriteFs & PngFileFs & SeedFs & KeyFileFs;
   /** The file system of the choice for the update check. */

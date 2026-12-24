@@ -1,7 +1,7 @@
 /**
- * The problem report that the "Report a problem" button copies to the clipboard: the facts that a person who
- * helps needs (versions, system, what was active) and the end of the log file. The text is built from plain
- * values only; the main process collects them. The log holds no secrets, addresses or names (AGENTS.md).
+ * The problem report of the "Report a problem" button: the facts that a person who helps needs (versions, system, what
+ * was active) and the end of the log. The text is built from plain values only; the main process of the Windows app and
+ * the server collect them. The log holds no secrets, addresses or names (AGENTS.md).
  */
 
 import * as z from "zod";
@@ -23,14 +23,14 @@ export type ReportContext = z.infer<typeof ReportContextSchema>;
 /** Everything the report text is made of. */
 export interface ReportInput {
   readonly version: string;
-  readonly packaged: boolean;
-  readonly electron: string;
-  readonly chrome: string;
-  readonly node: string;
+  /** What kind of app it is, for example "installed" or "Docker". */
+  readonly variant: string;
+  /** What it runs on, with the versions, for example "Electron 45.0.0, Chromium 156.0.0, Node 24.0.0". */
+  readonly runtime: string;
   /** The operating system, for example "win32 10.0.26300 x64". */
   readonly system: string;
   readonly context: ReportContext;
-  /** The log file as text (the older one in front of it), or null when there is none. */
+  /** The log as text (the older one in front of it), or null when there is none. */
   readonly log: string | null;
   /** The error code when the log file exists but could not be read, else null. */
   readonly logError: string | null;
@@ -113,8 +113,8 @@ export function buildReport(input: ReportInput): string {
   return [
     "Glimmer problem report",
     `Created: ${input.createdAt.toISOString()}`,
-    `App: ${input.version} (${input.packaged ? "installed" : "development build"})`,
-    `Electron ${input.electron}, Chromium ${input.chrome}, Node ${input.node}`,
+    `App: ${input.version} (${input.variant})`,
+    input.runtime,
     `System: ${input.system}`,
     `Active content: ${context.mode ?? "unknown"}`,
     `Display connected: ${context.connected ? "yes" : "no"}`,
