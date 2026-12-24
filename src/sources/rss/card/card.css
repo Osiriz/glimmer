@@ -1,7 +1,7 @@
 /* RSS card, designed for the 320x480 smart screen; in landscape (480x320) the same list simply
    holds shorter entries. It shares the look of the LibreHardwareMonitor card (header, badge, panels, palette). The newest
-   entries of all feeds are shown in pages of equal rows (three on the 3.5", more and in columns on
-   bigger displays); card.ts divides the list, fits the texts into the rows and turns the pages.
+   entries of all feeds are shown in pages of equal rows (three on the 3.5"; bigger displays show more,
+   in columns or in rows as high as their text); card.ts divides the list, fits the texts into the rows and turns the pages.
    On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout;
    in portrait --extra is the extra height of the page: shares of it go to the paddings and gaps below (about 55 %,
    of at most 80 px, so a long display gets more rows and not wider gaps) and the list takes the rest. --hair is the width of a 1 px line.
@@ -218,7 +218,8 @@ body {
 /* ---- the entries ---- */
 .entries {
   /* The rest of the height, split into equal rows and columns (--rows and --columns are set by card.ts),
-     filled column by column: the newest entries are read down the first one. */
+     filled column by column: the newest entries are read down the first one. On a display larger than the 3.5"
+     card.ts sets the height of each row, and --entry-scale for larger text with few entries. */
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -244,8 +245,9 @@ body {
   gap: 8px;
   margin-bottom: 2px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 14px;
+  /* Grows less than the texts: the name of the feed and the date share one line. */
+  font-size: calc(11px * min(var(--entry-scale, 1), 1.5));
+  line-height: calc(14px * min(var(--entry-scale, 1), 1.5));
   font-weight: 500;
 }
 .entry-feed {
@@ -270,14 +272,14 @@ body {
   overflow-wrap: anywhere;
 }
 .entry-title {
-  font-size: 14px;
-  line-height: 18px;
+  font-size: calc(14px * var(--entry-scale, 1));
+  line-height: calc(18px * var(--entry-scale, 1));
   font-weight: 600;
 }
 .entry-text {
   margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px * var(--entry-scale, 1));
+  line-height: calc(16px * var(--entry-scale, 1));
   color: var(--subline-2);
 }
 .entry-text:empty {

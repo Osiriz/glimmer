@@ -12,10 +12,12 @@ export const RSS_MAX_PAGES = 3;
 const MAX_COLUMNS = 3;
 /** Narrowest column that still reads well, in layout pixels. */
 const MIN_COLUMN_WIDTH = 300;
-/** Lowest row for a page with more than RSS_PAGE_SIZE rows: title and a few lines of text. */
+/** A column wider than this is split while there are entries for it: a line of small text over a very wide display reads badly. */
+const MAX_COLUMN_WIDTH = 700;
+/** Lowest row on a list of normal entries: title and a few lines of text. Lists of short entries get lower rows. */
 const MIN_ROW_HEIGHT = 115;
-/** Highest row on a list with few entries: more would be mostly empty box. */
-const MAX_ROW_HEIGHT = 170;
+/** The most a row grows beyond its text, as a share of it: more would be mostly empty box. */
+const MAX_ROW_GROWTH = 0.4;
 
 /** How one page is divided. */
 export interface PageLayout {
@@ -25,27 +27,92 @@ export interface PageLayout {
   readonly perPage: number;
 }
 
+/** The page of the 3.5" panel, whatever the entries are. */
+export const SMALL_PAGE: PageLayout = { columns: 1, rows: RSS_PAGE_SIZE, perPage: RSS_PAGE_SIZE };
+
 /**
- * Divide the list area into rows and columns. More columns are opened only while there are entries for
- * them. A list that fits one page shares the height among its entries, up to a highest row, so the boxes
- * are not left mostly empty.
+ * How many boxes of a size fit a space.
+ * @param space the space in layout pixels
+ * @param size the size of a box
+ * @param gap the space between two boxes
+ * @returns whole boxes
+ */
+function fitting(space: number, size: number, gap: number): number {
+  return Math.floor((space + gap) / (size + gap)) || 0;
+}
+
+/**
+ * The columns of a list. More columns are opened only while there are entries for them.
  * @param width the width of the list in layout pixels
- * @param height its height in layout pixels
  * @param gap the space between two boxes
  * @param count the number of entries
+ * @returns 1 to 3 columns
+ */
+export function pageColumns(width: number, gap: number, count: number): number {
+  const wanted = Math.max(Math.ceil(count / RSS_PAGE_SIZE), Math.ceil(width / MAX_COLUMN_WIDTH));
+  return Math.max(1, Math.min(MAX_COLUMNS, wanted, count, fitting(width, MIN_COLUMN_WIDTH, gap)));
+}
+
+/**
+ * Divide the list area of a display larger than the 3.5" into rows. The entries are spread evenly over the
+ * pages, so that the last one is not left nearly empty.
+ * @param height the height of the list in layout pixels
+ * @param gap the space between two boxes
+ * @param count the number of entries
+ * @param columns the columns (pageColumns)
+ * @param need the average height the entries need for their whole text
  * @returns the columns, rows and entries of a page
  */
-export function pageLayout(width: number, height: number, gap: number, count: number): PageLayout {
-  const fitting = (space: number, size: number): number => Math.floor((space + gap) / (size + gap)) || 0;
-  const needed = Math.max(1, Math.ceil(count / RSS_PAGE_SIZE));
-  const columns = Math.max(1, Math.min(MAX_COLUMNS, needed, fitting(width, MIN_COLUMN_WIDTH)));
+export function pageLayout(
+  height: number,
+  gap: number,
+  count: number,
+  columns: number,
+  need: number,
+): PageLayout {
   const most = Math.max(
     RSS_PAGE_SIZE,
-    Math.min(Math.floor(RSS_MAX_PER_PAGE / columns), fitting(height, MIN_ROW_HEIGHT)),
+    Math.min(Math.floor(RSS_MAX_PER_PAGE / columns), fitting(height, Math.min(need, MIN_ROW_HEIGHT), gap)),
   );
-  const least = Math.max(Math.ceil(count / columns), fitting(height, MAX_ROW_HEIGHT));
-  const rows = Math.max(RSS_PAGE_SIZE, Math.min(most, least));
+  const pages = Math.max(1, pageCount(count, columns * most));
+  const rows = Math.max(1, Math.min(most, Math.ceil(count / (pages * columns))));
   return { columns, rows, perPage: columns * rows };
+}
+
+/**
+ * The rows of one page and how many columns its first (newest) entry covers: as many as would stay empty
+ * otherwise, so an incomplete page has no hole.
+ * @param count the entries on the page
+ * @param columns the columns of the page
+ * @returns the rows, and the columns of the first entry
+ */
+export function pageGrid(count: number, columns: number): { rows: number; span: number } {
+  const rows = Math.max(1, Math.ceil(count / columns));
+  return { rows, span: Math.min(columns, 1 + rows * columns - count) };
+}
+
+/**
+ * Share the height of a page among its rows. With room to spare every row grows by the same part, but not
+ * into a mostly empty box; without enough room the highest rows give way first.
+ * @param needs the height each row needs for its whole text
+ * @param height the height of the list
+ * @param gap the space between two rows
+ * @returns the height of each row
+ */
+export function rowHeights(needs: readonly number[], height: number, gap: number): number[] {
+  const space = height - gap * (needs.length - 1);
+  const spare = space - needs.reduce((sum, need) => sum + need, 0);
+  if (spare >= 0) return needs.map((need) => need + Math.min(spare / needs.length, need * MAX_ROW_GROWTH));
+  // From the lowest row up: a row takes what it needs, at most an equal part of what is left.
+  let left = space;
+  const heights = needs.map(() => 0);
+  const order = needs.map((need, index) => ({ need, index })).toSorted((a, b) => a.need - b.need);
+  order.forEach(({ need, index }, done) => {
+    const own = Math.max(0, Math.min(need, left / (needs.length - done)));
+    heights[index] = own;
+    left -= own;
+  });
+  return heights;
 }
 
 /**

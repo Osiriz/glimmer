@@ -5,10 +5,9 @@
  * value with textContent / style properties — never as HTML. The colours come
  * with every card (accent slider and theme) and are set as CSS custom
  * properties. The cards of the layout are moved into the two columns in their order.
- * What a card shows beyond its basic block depends on its height and is decided by
- * container queries in card.css; this script writes all of it. Every drive (and every
- * further GPU or network adapter) gets a row; the rows that do not fit are hidden after layout.
- * Whether a card has room for its history graph depends on the display, so it is decided here.
+ * What a card shows beyond its basic block depends on its height: on the 3.5" container queries in card.css
+ * decide it, on a larger display planLhmCards (view.ts) does, and this script applies the plan. Every drive (and
+ * every further GPU or network adapter) gets a row; the rows that do not fit are hidden or removed.
  */
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
@@ -17,11 +16,15 @@ import {
   LHM_GRAPH_MIDLINE,
   LHM_GRAPH_VIEWBOX,
   buildLhmStatusView,
-  lhmGraphFits,
-  lhmRoomyDisplay,
+  lhmPlotLimit,
+  lhmSmallDisplay,
+  planLhmCards,
+  planLhmDrives,
 } from "../view";
 import type {
   LhmBarView,
+  LhmCardBox,
+  LhmCardPlan,
   LhmAxisLabels,
   LhmGraphView,
   LhmMeterView,
@@ -148,29 +151,15 @@ function showAxis(axis: Element, labels: LhmAxisLabels): void {
 }
 
 /**
- * The height of a card's content box in layout pixels (the cards share the height, whatever they contain).
- * @param panel the card
- * @returns the height, 0 for a card that is not on the screen
- */
-function contentHeight(panel: Element): number {
-  const style = getComputedStyle(panel);
-  return panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-}
-
-/**
  * Write the graph of a card.
  * @param prefix the element id prefix of the card ("cpu", "gpu", "ram" or "network")
- * @param data the lines and texts, null hides the graph
- * @param cards how many cards are on the screen
+ * @param graph the lines and texts, null hides the graph
  */
-function showGraph(prefix: string, data: LhmGraphView | null, cards: number): void {
+function showGraph(prefix: string, graph: LhmGraphView | null): void {
   const block = el(`${prefix}-graph`);
-  const panel = block.closest(".panel");
-  const { zoom } = displayScale(window.innerWidth, window.innerHeight);
-  const graph = panel && lhmGraphFits(cards, zoom, contentHeight(panel)) ? data : null;
   block.hidden = graph === null;
   // The card makes room for its graph (card.css): the thread strip and the tiles give way to it.
-  panel?.toggleAttribute("data-graph", graph !== null);
+  block.closest(".panel")?.toggleAttribute("data-graph", graph !== null);
   if (graph === null) return;
   graphPart(block, ".graph-load").setAttribute("d", graph.primaryPath);
   graphPart(block, ".graph-temp").setAttribute("d", graph.secondaryPath);
@@ -220,7 +209,9 @@ function entryRow(view: LhmRowView): HTMLElement {
 /** The ids of the lists whose rows are hidden when they do not fit. */
 const ENTRY_LISTS = ["drive-list", "gpu-others", "network-others"] as const;
 
-/** Hide the rows that end below their list box (all rows are shown first). */
+/**
+ * Hide the rows that end below their list box (all rows are shown first).
+ */
 function fitEntries(): void {
   for (const id of ENTRY_LISTS) {
     const list = el(id);
@@ -266,6 +257,112 @@ function placeCards(layout: readonly LhmCardId[]): void {
 }
 
 /**
+ * The content box of a card in layout pixels (the layout sets it, whatever the card contains).
+ * @param panel the card
+ * @returns its width and height
+ */
+function contentBox(panel: HTMLElement): { readonly width: number; readonly height: number } {
+  const style = getComputedStyle(panel);
+  return {
+    width: panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    height: panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+  };
+}
+
+/**
+ * Give a card the blocks and sizes of its plan.
+ * @param id the card
+ * @param panel its element
+ * @param plan what it shows
+ */
+function applyPlan(id: LhmCardId, panel: HTMLElement, plan: LhmCardPlan): void {
+  panel.style.setProperty("--graph", `${plan.graphHeight}px`);
+  panel.style.setProperty("--columns", String(plan.columns));
+  panel.style.setProperty("--rows", String(plan.rows));
+  const second = panel.querySelector<HTMLElement>(".threads, .sub");
+  if (second && !plan.second) second.hidden = true;
+  const tiles = [...panel.querySelectorAll<HTMLElement>(".stat")];
+  tiles.forEach((tile, index) => (tile.hidden = index >= plan.tiles));
+  el(`${id}-stats`).hidden = plan.tiles === 0;
+  const others = panel.querySelector<HTMLElement>(".entry-list");
+  if (others) {
+    others.hidden = plan.others === 0;
+    [...others.children].slice(plan.others).forEach((row) => row.remove());
+  }
+  // The text beside the percentage only says what the blocks below do not show.
+  if (id !== "ram") el(`${id}-detail`).hidden = id === "gpu" ? plan.second : plan.tiles > 0;
+}
+
+/**
+ * Arrange the cards of a display larger than the 3.5": one size of the head for all of them, and in each card the
+ * blocks that fit (planLhmCards). The 3.5" has fixed layouts in card.css.
+ * @param view the view model
+ */
+function arrangeCards(view: LhmStatusView): void {
+  const { innerWidth, innerHeight } = window;
+  const small = lhmSmallDisplay(innerWidth, innerHeight);
+  const status = el("status");
+  status.toggleAttribute("data-large", !small);
+  const meters: { id: LhmCardId; panel: HTMLElement; box: LhmCardBox; graph: boolean }[] = [];
+  let lowest = Infinity;
+  for (const id of view.layout) {
+    const panel = panels.get(id);
+    if (!panel) continue;
+    if (id !== "drives") el(`${id}-detail`).hidden = false;
+    // Three or four cards on the 3.5" have no room for a graph.
+    if (small && id !== "drives" && view.layout.length > 2) showGraph(id, null);
+    if (small) continue;
+    const { width, height } = contentBox(panel);
+    lowest = Math.min(lowest, height);
+    if (id === "drives") continue;
+    const { sub, threads, stats, others, graph } = view[id];
+    meters.push({
+      id,
+      panel,
+      graph: graph !== null,
+      box: {
+        width,
+        height,
+        second: threads.length > 0 ? "threads" : sub ? "bar" : null,
+        tiles: stats.length,
+        extras: stats.filter((stat) => stat.extra).length,
+        others: others.length,
+      },
+    });
+  }
+  if (small) {
+    // A larger display may have hidden the lists before the page was resized.
+    for (const id of ENTRY_LISTS) el(id).hidden = false;
+    fitEntries();
+    return;
+  }
+  const { zoom } = displayScale(innerWidth, innerHeight);
+  const plan = planLhmCards(
+    meters.map(({ box }) => box),
+    lowest,
+    meters.some(({ graph }) => graph),
+    lhmPlotLimit(innerWidth, innerHeight, zoom),
+  );
+  status.dataset["step"] = plan.step;
+  status.toggleAttribute("data-head-only", plan.headOnly);
+  const drives = panels.get("drives");
+  if (drives && view.layout.includes("drives")) {
+    const rows = planLhmDrives(view.drives.length, contentBox(drives), plan.step, view.layout.length === 1);
+    const list = el("drive-list");
+    [...list.children].slice(rows.shown).forEach((row) => row.remove());
+    list.style.setProperty("--columns", String(rows.columns));
+    list.style.setProperty("--zoom", String(rows.zoom));
+    list.style.setProperty("--row-gap", `${rows.gap}px`);
+  }
+  plan.cards.forEach((card, index) => {
+    const meter = meters[index];
+    if (!meter) return;
+    if (card.graphHeight === 0) showGraph(meter.id, null);
+    applyPlan(meter.id, meter.panel, card);
+  });
+}
+
+/**
  * Write the whole live card.
  * @param view the view model
  */
@@ -275,29 +372,27 @@ function showStatus(view: LhmStatusView): void {
   el("badge").dataset["state"] = view.badge;
   el("badge-text").textContent = view.badgeText;
   placeCards(view.layout);
-  const cards = view.layout.length;
-  el("status").dataset["cards"] = String(cards);
-  el("status").toggleAttribute("data-roomy", lhmRoomyDisplay(window.innerWidth, window.innerHeight));
+  el("status").dataset["cards"] = String(view.layout.length);
   showMeter("cpu", view.cpu);
   showStats("cpu", view.cpu.stats);
   showThreads(view.cpu.threads);
-  showGraph("cpu", view.cpu.graph, cards);
+  showGraph("cpu", view.cpu.graph);
   showMeter("gpu", view.gpu);
   showSub("gpu", view.gpu.sub);
   showStats("gpu", view.gpu.stats);
-  showGraph("gpu", view.gpu.graph, cards);
+  showGraph("gpu", view.gpu.graph);
   el("gpu-others").replaceChildren(...view.gpu.others.map(entryRow));
   showMeter("ram", view.ram);
   showSub("ram", view.ram.sub);
   showStats("ram", view.ram.stats);
-  showGraph("ram", view.ram.graph, cards);
+  showGraph("ram", view.ram.graph);
   showMeter("network", view.network);
   showStats("network", view.network.stats);
-  showGraph("network", view.network.graph, cards);
+  showGraph("network", view.network.graph);
   el("network-others").replaceChildren(...view.network.others.map(entryRow));
   el("drives-count").textContent = view.drivesCountText;
   el("drive-list").replaceChildren(...view.drives.map(entryRow));
-  fitEntries();
+  arrangeCards(view);
 }
 
 /**

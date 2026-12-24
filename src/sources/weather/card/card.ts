@@ -129,6 +129,8 @@ function showRadar(view: WeatherView["radar"]): void {
   el("radar-max").textContent = view.maxText;
   const bars = el("bars");
   const empty = view.bars.length === 0;
+  // Without data a larger display makes this panel small (card.css).
+  el("forecast").dataset["radar"] = empty ? "none" : "known";
   el("graph").hidden = empty || view.dryUntilText !== null;
   el("radar-dry").hidden = !empty && view.dryUntilText === null;
   el("radar-dry-text").textContent =
