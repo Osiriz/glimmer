@@ -36,6 +36,15 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("EventHub", () => {
+  it("sends the numbers of a transfer along", () => {
+    const hub = new EventHub();
+    const page = stream();
+    hub.subscribe(page);
+    hub.publish("transfer", { bytes: 6 });
+    expect(page.written.at(-1)).toBe('event: transfer\ndata: {"bytes":6}\n\n');
+    hub.close();
+  });
+
   it("answers with the headers a proxy needs and a first line", () => {
     const hub = new EventHub();
     const page = stream();

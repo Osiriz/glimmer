@@ -90,6 +90,7 @@ export async function openUsbPanel(options: {
     onLost(new DeviceMissingError(new Error("The USB display was unplugged.")));
   }, USB_PRESENCE_INTERVAL_MS);
   return {
+    usb: true,
     createDriver: () => createUsbDriver(model, link),
     close: async () => {
       closed = true;

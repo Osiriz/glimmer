@@ -1,7 +1,8 @@
 /**
  * Server-sent events for the configuration page: the page opens one connection and
  * learns at once when the state changed, so that two browsers show the same thing. An event only says *what*
- * changed; the page asks for the details itself, so no secret and no settings travel through here.
+ * changed; the page asks for the details itself, so no secret and no settings travel through here. The exceptions are
+ * `regions` and `transfer`: they come with every picture, so they carry their few numbers (sizes, times, rectangles).
  *
  * Behind a reverse proxy the stream needs `Cache-Control: no-cache`, `X-Accel-Buffering: no` (Nginx would buffer it
  * otherwise) and a heartbeat comment every 15 s so that no proxy closes an idle connection.
@@ -10,7 +11,7 @@
 import { PROTECTION_HEADERS } from "./requestGuard";
 
 /** The events of the page. */
-export type PageEvent = "state" | "display" | "frame" | "status";
+export type PageEvent = "state" | "display" | "frame" | "status" | "regions" | "transfer";
 
 /** The part of a response the hub writes to. */
 export interface EventStream {
@@ -61,9 +62,10 @@ export class EventHub {
   /**
    * Tell every page that something changed.
    * @param event what changed
+   * @param data the numbers of a `regions` or `transfer` event
    */
-  publish(event: PageEvent): void {
-    this.broadcast(`event: ${event}\ndata: {}\n\n`);
+  publish(event: PageEvent, data: object = {}): void {
+    this.broadcast(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   }
 
   /** End every stream (the server stops). */

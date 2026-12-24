@@ -96,6 +96,9 @@ export class FramePipeline {
       diff: this.diff,
       frame,
       record: (record) => this.remember(record),
+      // The page flashes the changed regions on its preview.
+      onRegions: (areas) =>
+        this.options.history.begin({ areas, frame: { w: this.options.width, h: this.options.height } }),
       now: this.options.now ?? (() => performance.now()),
       wallClock: this.options.wallClock ?? (() => Date.now()),
     });
