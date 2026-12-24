@@ -18,7 +18,18 @@ reasoning and [../AGENTS.md](../AGENTS.md) for the rules.
 | Unknown to the host | What the panel currently shows. After a start, a reconnect or a failed transfer the content is undefined                             |
 | Brightness          | One byte, **inverted** (0 = brightest, 255 = darkest). The app caps it at 60 % (`BRIGHTNESS_MAX`, D9) to protect the panel from heat |
 
-Rev B panels share the VID/PID and are refused by their serial number (D7, D100). Only the Rev A protocol is supported; the UsbPCMonitor 5" and 7" speak it too and name their size (D100, not tested on hardware).
+This page describes the Rev A panel, the only one that was tested. The other displays run through the same pipeline with another driver (D101); none of the values above were measured on them:
+
+| Driver ([drivers/](../src/shared/display/drivers/)) | Displays                               | What differs                                                                                                      |
+| --------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `lcdRevA.ts`                                        | Turing 3.5", UsbPCMonitor 3.5", 5", 7" | the protocol of section 3; the UsbPCMonitor names its size (D100)                                                 |
+| `lcdRevB.ts`                                        | XuanFang 3.5"                          | 10-byte commands, big-endian pixels, 50 ms pause per rectangle, no reset, reverse orientations turned by the host |
+| `lcdRevC.ts`                                        | Turing 2.1", 5", 8.8" V1.0             | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                     |
+| `lcdRevD.ts`                                        | Kipye 3.5"                             | its own commands, no reset                                                                                        |
+| `lcdWeAct.ts`                                       | WeAct 3.5"                             | its own commands, no reset                                                                                        |
+| `lcdTuringUsb.ts`                                   | the displays with USB vendor `1cbe`    | no serial port: a DES-encrypted header and the whole picture as PNG or JPEG over a bulk endpoint                  |
+
+A driver says in `capabilities` what its panel can do (dimming, reset, pixel format, partial pictures, the cost of a rectangle). `frameConverter.ts` makes the pixels in the format it asks for, `pixelDiff.ts` counts with its costs.
 
 ## 2. Pipeline overview
 
@@ -35,7 +46,7 @@ content source ──> scene canvas (offscreen, 320x480 or 480x320, opaque)
               PixelDiff.update ──> "full" frame or "region" rectangles
                      │
                      ▼
-              LcdCommRevA.displayPilImage  (6-byte header + chunked pixels, each write drained)
+              driver.displayPilImage  (Rev A: 6-byte header + chunked pixels, each write drained)
                      │
                      ▼
               Web Serial writer ──> CH340 ──> panel
@@ -49,7 +60,7 @@ content source ──> scene canvas (offscreen, 320x480 or 480x320, opaque)
 | Diff           | [pixelDiff.ts](../src/shared/display/pixelDiff.ts)                                                                            | Compares the desired frame with the believed device content, emits dirty regions or one full frame                                                                                                                                                                       |
 | Frame dropping | [sendLoop.ts](../src/shared/display/sendLoop.ts)                                                                              | Serialises transfers, keeps only the newest pending frame, retries transient errors                                                                                                                                                                                      |
 | Transfer chart | [transferHistory.ts](../src/shared/display/transferHistory.ts), [transferChart.ts](../src/renderer/controls/transferChart.ts) | `transferFrame` records every transfer (kind, rectangles, bytes with 6-byte headers, write time, failed attempts too); the chart under the preview and the Speed column of the telemetry shows their throughput. Measured on the host side only: the panel never answers |
-| Protocol       | [lcdRevA.ts](../src/shared/display/lcdRevA.ts)                                                                                | Rev-A commands, transaction queue, chunking, drained writes                                                                                                                                                                                                              |
+| Protocol       | [lcdRevA.ts](../src/shared/display/drivers/lcdRevA.ts)                                                                        | Rev-A commands, transaction queue, chunking, drained writes                                                                                                                                                                                                              |
 | Session        | [connection.ts](../src/renderer/connection.ts), [initSequence.ts](../src/shared/display/initSequence.ts)                      | Port open/close, init order, reset, reconnect                                                                                                                                                                                                                            |
 
 The preview in the app window is the same scene canvas, so what the user sees is pixel-identical to what is sent (the preview

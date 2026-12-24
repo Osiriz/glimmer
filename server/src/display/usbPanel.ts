@@ -79,9 +79,7 @@ export async function openUsbPanel(options: {
   }
   const serial = serialOf(device);
   const isSame = (other: UsbDeviceLike): boolean =>
-    other.vendorId === device.vendorId &&
-    other.productId === device.productId &&
-    serialOf(other) === serial;
+    other.vendorId === device.vendorId && other.productId === device.productId && serialOf(other) === serial;
   let closed = false;
   const watch = setInterval(async () => {
     // A list that cannot be read says nothing about the display.

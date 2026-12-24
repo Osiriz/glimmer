@@ -6,7 +6,14 @@ import { createApi, type FetchFn } from "./api";
 const STATE = {
   version: "1.0.0",
   language: "en",
-  display: { state: "connected", target: "simulated", width: 320, height: 480, retentionRemainingMs: null, dimming: true },
+  display: {
+    state: "connected",
+    target: "simulated",
+    width: 320,
+    height: 480,
+    retentionRemainingMs: null,
+    dimming: true,
+  },
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],
   secrets: { steam: { hasKey: false, encryptionAvailable: true } },

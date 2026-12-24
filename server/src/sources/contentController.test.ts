@@ -30,7 +30,11 @@ function setup(
     usableModes: async () => [],
     show,
   } as SourceControl;
-  const display = { applyBrightness: vi.fn(async () => undefined), applyOrientation: vi.fn(), applyModel: vi.fn() };
+  const display = {
+    applyBrightness: vi.fn(async () => undefined),
+    applyOrientation: vi.fn(),
+    applyModel: vi.fn(),
+  };
   const stopSwitcher = vi.fn();
   const restartSwitcher = vi.fn();
   const restartColorCycle = vi.fn();

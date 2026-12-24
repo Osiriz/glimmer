@@ -429,7 +429,9 @@ describe("DisplayEngine", () => {
       {
         openLink: vi.fn(async () => {
           const port = new FakePort((data) =>
-            data[0] === 0xca ? Uint8Array.of(0xca, 0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x0a, variant, 0, 0xca) : null,
+            data[0] === 0xca
+              ? Uint8Array.of(0xca, 0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x0a, variant, 0, 0xca)
+              : null,
           );
           return {
             createDriver: () => createSerialDriver({ protocol: "revB" }, port),

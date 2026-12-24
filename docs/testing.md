@@ -77,8 +77,9 @@ For every new or changed behavior cover, as far as applicable:
   - **structure**: non-empty, distinct from another state, `toThrow()` without text;
   - that **failure classes stay distinguishable**: collect messages with `thrownMessage(fn)` and compare with `new Set(messages).size`.
     Helpers: [src/testUtils.ts](../src/testUtils.ts) (`digitGroups`, `thrownMessage`).
-- Exception: developer-facing messages from non-UI protocol code (`lcdRevA.ts`, `pixelDiff.ts`: `/Invalid image rectangle/`)
+- Exception: developer-facing messages from non-UI protocol code (`drivers/lcdRevA.ts`, `pixelDiff.ts`: `/Invalid image rectangle/`)
   may be matched by a stable fragment. Do not extend this to anything a user can see.
+- The display drivers are tested without hardware: against the bytes the Python drivers send (`scripts/gen-panel-golden.py` writes the fixture; only needed after a protocol change), and against panels in memory (`src/testContracts/fakePort.ts`, `fakeUsbDevice.ts`).
 - No real network, no real timers for waiting (use `vi.useFakeTimers()`; only the server tests on real sockets wait, with `eventually()` from `server/src/testUtils.ts`), no sleeping, no random data without a seed, no test order dependencies.
 - No snapshot tests of text or markup. No assertions on private implementation details when a public result exists.
 - Never put real tokens, keys, SteamIDs, server addresses or hostnames into tests. Existing fixtures use obviously fake values (`76561198000000001`, `sk-ant-...` patterns, placeholder Unraid keys and addresses, coordinates of public landmarks for Weather, never the user's own location).

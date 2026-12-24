@@ -107,6 +107,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D98. Mutation tests in parts, and only for what changed (2026-12-23)](#d98-mutation-tests-in-parts-and-only-for-what-changed-2026-12-23)
 - [D99. One app in two variants: a feature is built for both (2026-12-24)](#d99-one-app-in-two-variants-a-feature-is-built-for-both-2026-12-24)
 - [D100. Rev B is refused, and the panel is asked for its size (2026-12-24)](#d100-rev-b-is-refused-and-the-panel-is-asked-for-its-size-2026-12-24)
+- [D101. Drivers behind one interface, and every display that can be reached without a vendor driver (2026-12-24)](#d101-drivers-behind-one-interface-and-every-display-that-can-be-reached-without-a-vendor-driver-2026-12-24)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -149,7 +150,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 
 ## D7. Device matching by serial number before VID/PID
 
-- **Why:** Rev B panels share VID/PID `0x1a86:0x5722`; the serial `USB35INCHIPSV2` is the only reliable difference (`deviceMatcher.ts`).
+- **Why:** Rev B panels share VID/PID `0x1a86:0x5722`; the serial `USB35INCHIPSV2` is the only reliable difference (`panelModels.ts`, D101).
 - **Consequences:** the stored device identity (`portKey`) is stable across reconnects.
 
 ## D8. Reconnect only with already granted ports; hardware reset at most once per loss
@@ -1280,6 +1281,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 ## D100. Rev B is refused, and the panel is asked for its size (2026-12-24)
 
+- **Partly replaced by D101:** Rev B, Rev C and the `1CBE` displays are supported now. The size question below still applies.
 - **Why:** a Rev B panel has the USB IDs of Rev A and was accepted through them, although it speaks another protocol. The UsbPCMonitor 5" and 7" speak exactly the Rev A protocol, so they need only their size.
 - **Rev B:** its serial number `2017-2-25` (`lcd_comm_rev_b.py`) rules it out (`isRevBPort`). The app shows a message of its own and does not try again; the server refuses the path before it opens the port.
 - **Unknown serial numbers stay accepted** with the VID/PID: the one of the UsbPCMonitor 5" and 7" is not documented, and a list of allowed numbers could lock them out. Another device with these IDs (the manufacturer mentions some) is therefore still possible.
@@ -1288,3 +1290,20 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not possible without another protocol:** the Turing 5", 8.8" and 2.1" (Rev C) and the `1CBE` USB models, which also need a WinUSB driver.
 - **Verified by hand (2026-12-24):** the Windows app with a real 3.5" panel: connecting and reconnecting after an unplug work with command 69, and the picture is clean.
 - **Not checked:** any 5" or 7" panel, and the Docker variant with a real panel after this change. A full frame of the 7" is 1.2 MB, about 8 s at the 160 KB/s measured on the 3.5" (D87).
+
+## D101. Drivers behind one interface, and every display that can be reached without a vendor driver (2026-12-24)
+
+- **Why:** the app should run on as many displays as possible. Everything above the protocol (cards, diff, send loop, connection) does not depend on the panel.
+- **Interface:** `PanelDriver` (`panelDriver.ts`) with `capabilities` (`dimming`, `reset`, `pixelFormat`, `partial`, `rectOverheadBytes`). The callers ask for the ability, never for the model. `panelModels.ts` recognises a device, `panelDrivers.ts` builds the driver; only these two files know which protocols exist. A new model is an entry there, a new protocol one more class in `drivers/`.
+- **Replaces the refusal of Rev B in D100** and extends D7: the serial number still counts more than the USB IDs.
+- **Sources:** the protocols are ports of `library/lcd/` of the Python project (GPL-3.0-or-later like Glimmer, credited in each file). The list of the USB models, their sizes and which picture format they like come from the documentation of TurzxOpenSource (MIT); no code was taken from there. Where both differ, the manufacturer counts (9.2": 464 columns, not 462).
+- **Byte comparison:** `scripts/gen-panel-golden.py` records what the Python drivers send; the tests compare our drivers with it. The PNG, JPEG and DES code of the USB displays is our own, to keep the app free of new dependencies.
+- **Model setting:** it only chooses within a family that shares an identity (Rev A or B; the sizes of Rev C). A choice of another family is ignored, so a wrong one never sends the commands of one family to a panel of another. Rev A and B are the exception by nature: Rev B asks HELLO three times (30 bytes, five whole Rev A commands) and sends nothing else without an answer.
+- **No dimming:** XuanFang A01 and A02 only know on and off. They run at full brightness (the cap of D9 cannot apply), the slider is locked and says why, and a saved 0 % does not leave the display dark.
+- **Rev C:** asleep it is one USB device, awake another. The app opens the sleeping port up to 15 times and then uses the new one. The IDs of the awake device belong to the USB gadget driver of Linux, so other devices may have them: they come after every sure match, and without the right answer to HELLO nothing else is sent.
+- **USB displays (vendor `1cbe`):** WebUSB in the app, the npm package `usb` in the server only (native, the same WebUSB interface). Always the whole picture: PNG, or JPEG for the models that prefer it and for pictures over 950,000 bytes. The panel's own rotation is not used; the picture is turned before it is sent.
+- **Windows driver:** these displays need `winusb.sys`, the generic driver of Microsoft. Glimmer ships and installs none; the README describes how to assign it. Models that need a driver or a firmware of the manufacturer are left out.
+- **Layouts:** no new templates. `displayScale` (D56) limits the zoom by the long side too, so a square display shows the whole layout. The WeAct 0.96" and the USB models 1.6", 1.8" and 12.68" are left out: nothing would be readable.
+- **Assumptions nobody could check without the hardware:** the direction of the turned picture on USB panels built in landscape, that a missing answer of a USB display is harmless, whether Windows assigns WinUSB by itself, the pause of 50 ms per rectangle of Rev B (taken over), and that Rev C needs no repeated picture (its status answer is read and ignored).
+- **Known risk:** on Linux the serial driver can block with a Rev C display ([issue 1075](https://github.com/mathoudebine/turing-smart-screen-python/issues/1075) of the Python project). A blocked write ends after the timeout and the server connects again.
+- **Verified by hand (2026-12-24):** the Windows app with a real 3.5" Rev A panel connects, sends full pictures and regions, and connects again for another model and language; the log is clean. The picture itself was not looked at. Every other model ran against simulated devices only; the Docker image was not built.

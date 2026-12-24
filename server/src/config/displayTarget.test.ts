@@ -13,7 +13,10 @@ describe("parseDisplayTarget", () => {
     expect(parseDisplayTarget("simulated:7")).toMatchObject({ size: { width: 600, height: 1024 } });
   });
 
-  it.each(["ttyACM0", "COM3", "simulated:", "simulated:10", "simulated:8.8", "Auto"])("refuses %s", (value) => {
-    expect(parseDisplayTarget(value)).toBeNull();
-  });
+  it.each(["ttyACM0", "COM3", "simulated:", "simulated:10", "simulated:8.8", "Auto"])(
+    "refuses %s",
+    (value) => {
+      expect(parseDisplayTarget(value)).toBeNull();
+    },
+  );
 });

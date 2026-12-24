@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkIdentity,
-  portOf,
-  isTtyPresent,
-  isPanelEntry,
-  scanSerialPorts,
-  ttyOfPath,
-} from "./sysfsPorts";
+import { checkIdentity, portOf, isTtyPresent, isPanelEntry, scanSerialPorts, ttyOfPath } from "./sysfsPorts";
 import type { SerialPortEntry, SysfsReader } from "./sysfsPorts";
 
 /**
@@ -204,7 +197,10 @@ describe("isTtyPresent", () => {
 
 describe("checkIdentity", () => {
   it("confirms the panel", () => {
-    expect(checkIdentity(fakeSysfs(), "/dev/ttyACM0")).toMatchObject({ kind: "panel", entry: { path: "/dev/ttyACM0" } });
+    expect(checkIdentity(fakeSysfs(), "/dev/ttyACM0")).toMatchObject({
+      kind: "panel",
+      entry: { path: "/dev/ttyACM0" },
+    });
   });
 
   it("says nothing about a path sysfs does not know (unplugged, or no tty)", () => {

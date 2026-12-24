@@ -4,7 +4,7 @@ What the Windows app protects, what each source sends and where. Security of the
 
 - Renderers are sandboxed with context isolation and no Node integration; every HTML page has a strict Content Security Policy.
 - Every IPC channel validates its arguments with Zod and checks the sender (window and frame URL). Template pages can only report that they painted.
-- Permissions: only Web Serial for the main window. The website and template views deny everything; the template view also blocks all network requests and navigation.
+- Permissions: only Web Serial, and WebUSB for the devices of the display manufacturer, for the main window. The website and template views deny everything; the template view also blocks all network requests and navigation.
 - The RSS feed addresses you add are re-validated in the main process (http/https only, no credentials in the address) and checked before they are saved. Feed servers see your IP address and the app's name (`Glimmer`) every 5 minutes,
   and a feed address can carry a private token: addresses are kept in the app settings (not encrypted) and are never logged. Feed content is third-party data: it is stripped of markup in the main process, entities are never expanded beyond the standard ones, and the card writes it as text only.
 - The Discord bot token is only sent to `discord.com` (REST, in a header, redirects refused) and to Discord's gateway (in the login message), both over TLS. The bot sees what its permissions on your server allow;

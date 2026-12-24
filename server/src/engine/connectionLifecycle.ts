@@ -304,10 +304,13 @@ export class ConnectionLifecycle {
    * @returns the driver
    */
   private async open(): Promise<PanelDriver> {
-    const link = await this.deps.openLink((error) => {
-      if (this.loss) this.loss(error);
-      else this.pendingLoss ??= error;
-    }, (ms) => this.interruptibleSleep(ms));
+    const link = await this.deps.openLink(
+      (error) => {
+        if (this.loss) this.loss(error);
+        else this.pendingLoss ??= error;
+      },
+      (ms) => this.interruptibleSleep(ms),
+    );
     this.link = link;
     const lcd = link.createDriver();
     await lcd.initSize();

@@ -139,7 +139,10 @@ function switchOnly(): { readonly link: DisplayLink; readonly port: FakePort } {
   const port = new FakePort((data) =>
     data[0] === 0xca ? Uint8Array.of(0xca, 0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x0a, 0x01, 0, 0xca) : null,
   );
-  const link = { createDriver: () => createSerialDriver({ protocol: "revB" }, port), close: async () => undefined };
+  const link = {
+    createDriver: () => createSerialDriver({ protocol: "revB" }, port),
+    close: async () => undefined,
+  };
   return { link, port };
 }
 // The values of the brightness commands (0 is on, 1 is off).

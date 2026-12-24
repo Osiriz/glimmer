@@ -112,7 +112,9 @@ function setup(
     resetOnStartup: true,
     runProgram: vi.fn(async () => 0),
     portFactory: (portOptions) => {
-      const asleep = devices.some((device) => `/dev/${device.tty}` === portOptions.path && device.product === "ca21");
+      const asleep = devices.some(
+        (device) => `/dev/${device.tty}` === portOptions.path && device.product === "ca21",
+      );
       const port = new (asleep ? VanishingPort : InstantPort)(portOptions);
       ports.push(port);
       return port;

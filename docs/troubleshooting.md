@@ -6,7 +6,10 @@ Problems of the Docker variant are in [docker.md](docker.md).
 
 | Symptom                                                                           | Fix                                                                                                                                                                        |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Port dropdown says no granted Turing port                                         | Click **Connect** once and choose the display in the dialog                                                                                                                |
+| The list says that no display is allowed yet                                      | Click **Connect** once and choose the display in the dialog                                                                                                                |
+| The picture is wrong, or the display is found but stays dark                      | Pick the model under **Settings › Display › Model**. If the picture stays broken, unplug the display briefly                                                               |
+| The badge says the USB display is unavailable                                     | Close the program of the manufacturer. On Windows the display needs the WinUSB driver: [README](../README.md#does-windows-need-a-driver)                                   |
+| The brightness cannot be changed                                                  | This display only knows off and full brightness                                                                                                                            |
 | The badge says the port is unavailable                                            | Another program holds the port (the Python project, a serial monitor): close it. The app tries again by itself                                                             |
 | The badge says the display does not respond                                       | Unplug the display briefly and plug it in again. The app tries again by itself                                                                                             |
 | "The webpage could not be loaded" below the address                               | Check the address and the network. The app tries again after 15 s, later every 5 min at most; **Load** tries at once                                                       |
@@ -40,7 +43,8 @@ Logs: `%APPDATA%\Glimmer\logs\Glimmer.log` (portable build: `GlimmerData\logs\Gl
 
 ## Known limitations
 
-- Tested with one panel only: Turing 3.5" Rev. A (320×480 portrait / 480×320 landscape). The UsbPCMonitor 5" and 7" use the same protocol and should work, but were not tested on real hardware. Rev. B panels share the USB VID/PID (`0x1a86:0x5722`) but use another protocol; they are recognised by their serial number and refused.
+- Tested with one panel only: Turing 3.5" Rev. A (320×480 portrait / 480×320 landscape). All other displays in the [README](../README.md#supported-displays) are experimental: built from working open-source projects, tested with simulated devices.
+- Round displays cut off the corners of the cards. A XuanFang display that cannot be dimmed runs at full brightness, above the 60 % limit of the other displays; **Disconnect** turns it off.
 - Windows is the only tested platform for the app; the installer is unsigned. The Docker variant was tested on one Debian-based host only, and it has no Media Player (it needs the media sessions of Windows).
 - Web Serial needs one user gesture for the first connection.
 - The Unraid source is built for a server in the LAN. Self-signed certificates are not accepted and remote access beyond a reachable, validly certified origin is not implemented (a possible future opt-in).
