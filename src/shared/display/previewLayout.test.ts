@@ -9,6 +9,7 @@ import {
   previewColumnWidth,
   previewDivisor,
 } from "./previewLayout";
+import { TURING_USB_MODELS } from "./usb/turingUsbModels";
 
 /** A screen that holds any window. */
 const WIDE = 100_000;
@@ -55,10 +56,23 @@ describe("previewDivisor", () => {
     expect(previewDivisor(1024, 600, 500)).toBe(2);
   });
 
-  it("keeps the preview 1:1 when no whole-number scale brings it under the size limit", () => {
+  it("still scales a size down that shares no divisor with the limit", () => {
     // 1001 x 999 share no divisor but 1.
-    expect(previewDivisor(1001, 999, WIDE)).toBe(1);
+    expect(previewDivisor(1001, 999, WIDE)).toBe(2);
   });
+
+  it.each([...TURING_USB_MODELS.values()].map((model) => [model.inches, model.native] as const))(
+    "shows a %s inch USB display in a size the window can hold",
+    (_inches, { width, height }) => {
+      for (const long of [
+        width / previewDivisor(width, height, WIDE),
+        height / previewDivisor(width, height, WIDE),
+      ]) {
+        expect(long).toBeLessThanOrEqual(PREVIEW_MAX_SIDE);
+        expect(long).toBeGreaterThanOrEqual(90);
+      }
+    },
+  );
 
   it("brings a size over the limit under it", () => {
     expect(previewDivisor(900, 600, WIDE)).toBe(2);

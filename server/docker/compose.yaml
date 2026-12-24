@@ -19,7 +19,8 @@ services:
     ports:
       - "${GLIMMER_PORTS:-8080:8080}"
     # The display. Docker refuses to start the container while it is unplugged; a host with
-    # several ttyACM devices maps its /dev/serial/by-id/... entry instead.
+    # several ttyACM devices maps its /dev/serial/by-id/... entry instead. A display without a serial port needs the search of
+    # compose.override.example.yaml.
     devices:
       - "${DISPLAY_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0"
     group_add:

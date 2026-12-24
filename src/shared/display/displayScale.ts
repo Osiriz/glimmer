@@ -3,7 +3,8 @@
  * portrait, 480x320 in landscape). A bigger panel (5": 480x800, 7": 600x1024) shows the same layout enlarged by
  * the ratio of the short sides, so text, spacing and the proportions of the cards stay those of the 3.5". The
  * long side is then a little longer than the layout expects (11 to 14 %); that extra length is handed to the
- * layout, which spreads it over its cards. A 1 px line would be cut down to 1 device pixel by the browser at a
+ * layout, which spreads it over its cards. A display closer to a square than the 3.5" is enlarged by the ratio of the
+ * long sides instead, so that nothing is cut off. A 1 px line would be cut down to 1 device pixel by the browser at a
  * zoom of 1.5 or 1.875 and look thinner than on the 3.5"; the scale therefore also gives the width the layout
  * uses for its hairlines.
  */
@@ -38,7 +39,9 @@ const HAIRLINE_MARGIN = 0.01;
  */
 export function displayScale(width: number, height: number): DisplayScale {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return UNSCALED;
-  const zoom = Math.max(1, Math.min(width, height) / BASE_SHORT_SIDE);
+  const [short, long] = width < height ? [width, height] : [height, width];
+  // A square display is as wide as the layout needs, but not as high: there the long side sets the limit.
+  const zoom = Math.max(1, Math.min(short / BASE_SHORT_SIDE, long / BASE_LONG_SIDE));
   const hairline = zoom === 1 ? 1 : (Math.round(zoom) + HAIRLINE_MARGIN) / zoom;
   if (height <= width) return { zoom, extraHeight: 0, hairline };
   return { zoom, extraHeight: Math.max(0, height / zoom - BASE_LONG_SIDE), hairline };

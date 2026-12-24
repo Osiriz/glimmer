@@ -117,10 +117,10 @@ describe("resizePreview", () => {
     expect(screenViewport.style.width).toBe("400px");
   });
 
-  it("keeps the native size when no whole-number scale brings it under the limit", () => {
+  it("brings a size without a whole-number scale under the limit, too", () => {
     resizePreview(1001, 999);
-    expect(screenViewport.style.width).toBe("1001px");
-    expect(previewWrapper.style.transform).toBe("none");
+    expect(screenViewport.style.width).toBe("500.5px");
+    expect(previewWrapper.style.transform).toBe("scale(0.5)");
   });
 
   it("makes room for the box on the page and asks the window to follow it", () => {

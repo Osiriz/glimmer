@@ -44,7 +44,8 @@ export function contentWidthFor(previewWidth: number): number {
 /**
  * The whole-number scale the preview is shown at: the smallest divisor of both sides that brings the long side
  * to `PREVIEW_MAX_SIDE` and that a window on the screen can still hold. A screen too small for any such divisor
- * does not change the choice (the page scrolls then); a size no divisor can bring under the limit stays 1:1.
+ * does not change the choice (the page scrolls then). A size without such a divisor (666×2560) is still brought under
+ * the limit, only its preview pixels are no whole blocks.
  * @param width the frame width in pixels
  * @param height the frame height in pixels
  * @param maxContentWidth the widest content a window can have on this screen
@@ -58,5 +59,5 @@ export function previewDivisor(width: number, height: number, maxContentWidth: n
     if (contentWidthFor(width / divisor) <= maxContentWidth) return divisor;
     if (fitsLimit === 0) fitsLimit = divisor;
   }
-  return fitsLimit === 0 ? 1 : fitsLimit;
+  return fitsLimit === 0 ? Math.ceil(Math.max(width, height) / PREVIEW_MAX_SIDE) : fitsLimit;
 }
