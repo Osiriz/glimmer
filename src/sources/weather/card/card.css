@@ -1,6 +1,8 @@
 /* Weather forecast card, designed for the 320x480 smart screen (portrait). On a bigger panel the page is
    enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout; in portrait --extra is the
    extra height of the page and is handed to the hero, hourly and daily cards (radar takes what is left).
+   Layouts with more room (the container queries at the end, in layout px) show more hours and days
+   instead of only larger boxes.
    Static page: no animations and no transitions (every changed pixel costs
    serial bandwidth). Fonts fall back to system fonts because the template
    view has no network access. A dark glass design: the weather only tints the
@@ -37,6 +39,7 @@ body {
 
 /* ---- sky backdrop ---- */
 .card {
+  container: card / size;
   width: 100%;
   height: 100%;
   padding: 6px;
@@ -236,6 +239,8 @@ body {
 
 /* ---- forecast card (portrait): hero, hourly and daily take their natural height, the rain panel the rest ---- */
 .forecast {
+  /* The share of the extra height that goes into padding ends here; beyond it there is more content. */
+  --x: min(var(--extra, 0px), 160px);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -475,7 +480,7 @@ body {
 /* ---- portrait: larger hero and hourly strip (the rain panel takes the rest, so it gets lower) ---- */
 @media (orientation: portrait) {
   .hero {
-    padding: calc(8px + var(--extra, 0px) * 0.1) 14px;
+    padding: calc(8px + var(--x) * 0.1) 14px;
     gap: 6px;
   }
   .hero .title {
@@ -523,7 +528,7 @@ body {
     padding: 4px;
   }
   .hour {
-    padding: calc(8px + var(--extra, 0px) * 0.125) 2px;
+    padding: calc(8px + var(--x) * 0.125) 2px;
     gap: 4px;
   }
   .time,
@@ -555,7 +560,7 @@ body {
     font-size: 14px;
   }
   .daily {
-    padding: calc(8px + var(--extra, 0px) * 0.1) 12px;
+    padding: calc(8px + var(--x) * 0.1) 12px;
   }
 }
 
@@ -618,5 +623,256 @@ body {
   .icon-day {
     width: 20px;
     height: 20px;
+  }
+}
+
+/* ---- the 3.5" layout shows five hours and three days ---- */
+.hour:nth-child(n + 6),
+.day:nth-child(n + 4) {
+  display: none;
+}
+
+/* ---- portrait, higher than about 600 layout px: the whole week, six hours ---- */
+@container card (orientation: portrait) and (min-height: 600px) {
+  /* The extra height goes into days and hours, not into padding around them. */
+  .hero {
+    padding: 8px 14px;
+  }
+  .hour {
+    padding: 8px 2px;
+  }
+  .daily {
+    padding: 8px 12px;
+  }
+  .day:nth-child(n + 4) {
+    display: grid;
+  }
+}
+@container card (orientation: portrait) and (min-height: 600px) and (min-width: 360px) {
+  .hourly {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .hour:nth-child(6) {
+    display: flex;
+  }
+}
+
+/* ---- portrait, higher than about 800 layout px: a day of hours in two rows, a larger hero ---- */
+@container card (orientation: portrait) and (min-height: 800px) {
+  .hero {
+    padding: 14px;
+    gap: 12px;
+  }
+  .temp {
+    font-size: min(84px, 21cqw);
+    line-height: 0.8;
+  }
+  .temp[data-long="true"] {
+    font-size: min(72px, 18cqw);
+  }
+  .now-text {
+    gap: 2px;
+  }
+  .label {
+    font-size: min(22px, 5.4cqw);
+    line-height: 1.25;
+  }
+  .feels {
+    font-size: min(16px, 4.4cqw);
+    line-height: 1.25;
+  }
+  .icon-hero {
+    width: min(72px, 15cqw);
+    height: min(72px, 15cqw);
+  }
+  .hourly {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hour {
+    padding: 8px 2px;
+  }
+  .hour:nth-child(n + 6) {
+    display: flex;
+  }
+  .day {
+    line-height: 28px;
+  }
+  /* Without rain the sentence and its mark take the middle of the box, not a thin line across it. */
+  .dry {
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+  }
+  .dry .sub {
+    font-size: 17px;
+    line-height: 22px;
+  }
+  .dry .icon-check {
+    order: -1;
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* ---- portrait, very long (bar displays): larger hours and days; the rain panel takes what is left ---- */
+@container card (orientation: portrait) and (min-height: 1100px) {
+  .hero {
+    padding: 24px 14px;
+    gap: 18px;
+  }
+  .hour {
+    padding: 18px 2px;
+    gap: 8px;
+  }
+  .time,
+  .hourly .prob {
+    font-size: 16px;
+    line-height: 20px;
+  }
+  .hour-temp {
+    font-size: 24px;
+    line-height: 28px;
+  }
+  .icon-hour {
+    width: 44px;
+    height: 44px;
+  }
+  .daily {
+    gap: 0;
+    font-size: 17px;
+  }
+  .day {
+    grid-template-columns: 62px 1fr 52px 116px;
+    line-height: 48px;
+  }
+  .day .prob {
+    font-size: 15px;
+  }
+  .icon-day {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* ---- landscape, higher than the 3.5": the whole week beside the rain panel, more hours ---- */
+@container card (orientation: landscape) and (min-height: 370px) and (min-width: 500px) {
+  .day:nth-child(n + 4) {
+    display: grid;
+  }
+  .day {
+    line-height: 24px;
+  }
+  .hourly {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .hour:nth-child(6) {
+    display: flex;
+  }
+}
+@container card (orientation: landscape) and (min-height: 370px) and (min-width: 600px) {
+  .hourly {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .hour:nth-child(7) {
+    display: flex;
+  }
+}
+@container card (orientation: landscape) and (min-height: 370px) and (min-width: 800px) {
+  .hourly {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .hour:nth-child(8) {
+    display: flex;
+  }
+}
+
+/* ---- very wide (bar displays): now and rain, the next day of hours, the week ---- */
+@container card (orientation: landscape) and (min-width: 1000px) {
+  .forecast {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .hero {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 8px 14px;
+    gap: 8px;
+  }
+  .radar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .hourly {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .hour {
+    justify-content: center;
+    padding: 4px 2px;
+    gap: 6px;
+  }
+  .hour:nth-child(n + 6) {
+    display: flex;
+  }
+  .time,
+  .hourly .prob {
+    font-size: 16px;
+    line-height: 20px;
+  }
+  .hour-temp {
+    font-size: 24px;
+    line-height: 26px;
+  }
+  .icon-hour {
+    width: 40px;
+    height: 40px;
+  }
+  .daily {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    justify-content: space-evenly;
+    font-size: 16px;
+  }
+  .day:nth-child(n + 4) {
+    display: grid;
+  }
+  .day {
+    grid-template-columns: 62px 1fr 48px 110px;
+    line-height: 28px;
+  }
+  .icon-day {
+    width: 26px;
+    height: 26px;
+  }
+  /* Without any hourly data the first column takes the room of the empty strip. */
+  .forecast:has(#hour-0[hidden]) .hourly {
+    display: none;
+  }
+  .forecast:has(#hour-0[hidden]) :is(.hero, .radar) {
+    grid-column: 1 / span 2;
+  }
+}
+@container card (orientation: landscape) and (min-width: 1000px) and (min-height: 370px) {
+  .hero {
+    padding: 14px;
+    gap: 14px;
+  }
+  .temp {
+    font-size: 64px;
+    line-height: 52px;
+  }
+  .label {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .feels {
+    font-size: 15px;
+    line-height: 18px;
+  }
+  .icon-hero {
+    width: 60px;
+    height: 60px;
   }
 }

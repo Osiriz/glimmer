@@ -1,11 +1,13 @@
 /**
  * How a card page is scaled to the display (D56). The card layouts are drawn for the 3.5" panel (320x480 in
- * portrait, 480x320 in landscape). A bigger panel (5": 480x800, 7": 600x1024) shows the same layout enlarged by
+ * portrait, 480x320 in landscape). A bigger panel (5": 480x800) shows the same layout enlarged by
  * the ratio of the short sides, so text, spacing and the proportions of the cards stay those of the 3.5". The
  * long side is then a little longer than the layout expects (11 to 14 %); that extra length is handed to the
  * layout, which spreads it over its cards. A display closer to a square than the 3.5" is enlarged by the ratio of the
- * long sides instead, so that nothing is cut off. A 1 px line would be cut down to 1 device pixel by the browser at a
- * zoom of 1.5 or 1.875 and look thinner than on the 3.5"; the scale therefore also gives the width the layout
+ * long sides instead, so that nothing is cut off. A display with a short side of 600 pixels or more is physically bigger
+ * than the 3.5" as well: it is enlarged less, so that it shows more (400 layout pixels instead of 320 on the short
+ * side, D102) and the text is still about as large as on the 3.5" or larger. A 1 px line would be cut down to 1 device pixel by the browser at a
+ * zoom of 1.5 and look thinner than on the 3.5"; the scale therefore also gives the width the layout
  * uses for its hairlines.
  */
 
@@ -14,6 +16,12 @@ export const BASE_SHORT_SIDE = 320;
 
 /** The long side of the display the layouts are drawn for (the 3.5" panel), in pixels. */
 export const BASE_LONG_SIDE = 480;
+
+/** From this short side on, in pixels, a display gets the roomier layout. */
+export const ROOMY_FROM_SHORT_SIDE = 600;
+
+/** The layout pixels on the short side of such a display. */
+export const ROOMY_SHORT_SIDE = 400;
 
 /** The scale of a page. */
 export interface DisplayScale {
@@ -41,7 +49,8 @@ export function displayScale(width: number, height: number): DisplayScale {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return UNSCALED;
   const [short, long] = width < height ? [width, height] : [height, width];
   // A square display is as wide as the layout needs, but not as high: there the long side sets the limit.
-  const zoom = Math.max(1, Math.min(short / BASE_SHORT_SIDE, long / BASE_LONG_SIDE));
+  const shortSide = short >= ROOMY_FROM_SHORT_SIDE ? ROOMY_SHORT_SIDE : BASE_SHORT_SIDE;
+  const zoom = Math.max(1, Math.min(short / shortSide, long / BASE_LONG_SIDE));
   const hairline = zoom === 1 ? 1 : (Math.round(zoom) + HAIRLINE_MARGIN) / zoom;
   if (height <= width) return { zoom, extraHeight: 0, hairline };
   return { zoom, extraHeight: Math.max(0, height / zoom - BASE_LONG_SIDE), hairline };

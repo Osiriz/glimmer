@@ -7,7 +7,8 @@
    On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5"
    layout and 1 px lines are var(--hair, 1px). In portrait --extra is the extra height of the page; the
    cards share the height equally anyway, and a part of it (about 0.7 with four cards) also goes to the
-   page padding, the header and the gaps and padding of the cards, so it is not all inside the cards. */
+   page padding, the header and the gaps and padding of the cards, so it is not all inside the cards. That
+   part stops growing at 70 px of extra height (--air): on a long display the room belongs to the content. */
 :root {
   --accent: hsl(185.6 100% 51%);
   --accent-end: hsl(201.6 100% 56%);
@@ -90,9 +91,10 @@ body {
 }
 
 .card {
+  --air: min(var(--extra, 0px), 70px);
   width: 100%;
   height: 100%;
-  padding: calc(10px + var(--extra, 0px) * 0.04) 12px calc(12px + var(--extra, 0px) * 0.05);
+  padding: calc(10px + var(--air, 0px) * 0.04) 12px calc(12px + var(--air, 0px) * 0.05);
   display: flex;
   flex-direction: column;
 }
@@ -156,7 +158,7 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(6px + var(--extra, 0px) * 0.03);
+  gap: calc(6px + var(--air, 0px) * 0.03);
 }
 
 .top {
@@ -164,7 +166,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(2px + var(--extra, 0px) * 0.05) 4px;
+  padding: calc(2px + var(--air, 0px) * 0.05) 4px;
 }
 .brand {
   display: flex;
@@ -225,7 +227,7 @@ body {
   background: var(--panel);
   border: var(--hair, 1px) solid var(--panel-line);
   border-radius: 12px;
-  padding: calc(8px + var(--extra, 0px) * 0.05) 12px calc(10px + var(--extra, 0px) * 0.05);
+  padding: calc(8px + var(--air, 0px) * 0.05) 12px calc(10px + var(--air, 0px) * 0.05);
   min-width: 0;
 }
 
@@ -280,7 +282,7 @@ body {
   flex-direction: column;
   gap: 2px;
   /* The height of the basic block (title, reading, bar): the smallest card. */
-  min-height: calc(86px + var(--extra, 0px) * 0.15);
+  min-height: calc(86px + var(--air, 0px) * 0.15);
   /* One colour for every card: the accent of the slider, with the far end of the bar gradient. */
   --tone: var(--accent);
   --tone-end: var(--accent-end);
@@ -368,6 +370,10 @@ body {
   gap: 6px;
   margin-top: 6px;
 }
+/* The GPU's extras (Hot Spot, VRAM Temp, FPS): for a card alone and for a high card on a large display. */
+.status:not([data-cards="1"]) .stat[data-extra] {
+  display: none;
+}
 .stat {
   display: flex;
   flex-direction: column;
@@ -407,7 +413,7 @@ body {
   flex-direction: column;
   gap: 6px;
   /* Two drives plus the header: the smallest card. */
-  min-height: calc(140px + var(--extra, 0px) * 0.24);
+  min-height: calc(140px + var(--air, 0px) * 0.24);
 }
 .drives .icon {
   color: var(--icon-2);
@@ -460,10 +466,11 @@ body {
   margin-top: 1px;
 }
 
-/* ---- the history graph: on every card but the drives when the layout has at most two cards ----
+/* ---- the history graph: on every card but the drives, where card.ts finds room for it (lhmGraphFits) ----
    The plot is at most 30 % of the display's height: it changes with every poll, and every changed
    pixel costs serial bandwidth. 144 px of the 480 layout px in portrait (plus 30 % of the extra height of a
-   bigger panel), 96 of 320 in landscape; that is only the most it takes, it may be lower. A card with
+   bigger panel), 96 of 320 in landscape; a large display (data-roomy, see the end) fills the card instead.
+   That is only the most it takes, it may be lower. A card with
    more room keeps the rest as air below its content; with less room the plot shrinks, down to the minimum
    height of the block. The graph has priority over the thread strip and the tiles (data-graph below): they
    only stay while the plot has its full height. */
@@ -750,5 +757,224 @@ body {
   }
   .entry-list {
     gap: 6px;
+  }
+}
+
+/* ---- large displays (data-roomy, set by card.ts: lhmRoomyDisplay) ----
+   Their pixels are not as precious as the 3.5"'s, so a card is filled: the graph takes all the room the
+   other blocks leave, and a high card has bigger figures. The content-box heights below are those of the
+   card again; the graph has a plot of at least 50 px in each step. */
+.status[data-roomy] .meter[data-graph] .graph,
+.status[data-roomy] .graph-body {
+  flex: 1 1 0;
+}
+.status[data-roomy] .graph-body {
+  height: auto;
+}
+.status[data-roomy] .meter[data-graph] .threads {
+  display: flex;
+  height: clamp(26px, 20cqh, 280px);
+}
+.status[data-roomy] .meter[data-graph] .stats {
+  display: grid;
+}
+@container (max-height: 219px) {
+  .status[data-roomy] .meter[data-graph] .threads {
+    display: none;
+  }
+}
+/* The graph goes before the tiles (their figures return to the reading line) and before the second bar. */
+@container (max-height: 209px) {
+  .status[data-roomy] .meter[data-graph]:is([data-card="gpu"], [data-card="ram"]) .stats {
+    display: none;
+  }
+}
+@container (max-height: 179px) {
+  .status[data-roomy] .meter[data-graph] .stats {
+    display: none;
+  }
+  .status[data-roomy] .meter[data-graph] .until-l {
+    display: block;
+  }
+}
+/* With three or four cards also on a medium display (7"), where the second bar would be cut off. */
+@container (max-height: 169px) {
+  .status:is([data-roomy], [data-cards="3"], [data-cards="4"]) .meter[data-graph] .sub {
+    display: none;
+  }
+  .status:is([data-roomy], [data-cards="3"], [data-cards="4"]) .meter[data-graph] .until-m {
+    display: block;
+  }
+}
+/* A high card: bigger figures and bars; a list of tiles in rows of three. */
+@container (min-height: 230px) {
+  .status[data-roomy] .meter {
+    gap: 4px;
+  }
+  .status[data-roomy] .pct {
+    font-size: 40px;
+    line-height: 44px;
+  }
+  .status[data-roomy] .meter > .bar {
+    height: 14px;
+  }
+  .status[data-roomy] .sub .bar--thin {
+    height: 8px;
+  }
+  .status[data-roomy] .meter .stat {
+    padding: 5px 8px;
+  }
+  .status[data-roomy] .meter .stat-value {
+    font-size: 16px;
+    line-height: 20px;
+  }
+  .status[data-roomy] [data-card="gpu"] .stats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-height: 270px) {
+  .status[data-roomy] .stat[data-extra] {
+    display: flex;
+  }
+  /* Without a graph the thread strip takes whatever is left. */
+  .status[data-roomy] .meter:not([data-graph]) .threads {
+    max-height: none;
+  }
+}
+/* A very high card without a graph: large figures, and the free room is shared between the blocks. */
+@container (min-height: 340px) {
+  .status[data-roomy] .meter:not([data-graph]) .title,
+  .status[data-roomy] .meter:not([data-graph]) .temp {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .pct {
+    font-size: 72px;
+    line-height: 80px;
+    letter-spacing: -2px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .detail {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) > .bar {
+    height: 24px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .sub .bar--thin {
+    height: 12px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .stat {
+    padding: 10px 8px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .stat-label {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .stat-value {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .status[data-roomy] .meter:not([data-graph]) .entry-name {
+    font-size: 16px;
+    line-height: 20px;
+  }
+  /* The CPU has its thread strip for the room; the other cards spread their blocks. */
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) > :is(.sub, .stats, .entry-list) {
+    margin-top: auto;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) > .entry-list {
+    flex: none;
+  }
+}
+/* A card that has a long display to itself and no graph: the figures are the picture. */
+@container (min-height: 700px) {
+  /* A detail that does not fit beside the figure goes below it. */
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .reading {
+    flex-wrap: wrap;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .pct {
+    font-size: 112px;
+    line-height: 140px;
+    letter-spacing: -4px;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) > .bar {
+    height: 48px;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .sub .bar--thin {
+    height: 28px;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .detail {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .stats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .stat {
+    padding: 22px 14px;
+  }
+  .status[data-roomy] .meter:not([data-graph], [data-card="cpu"]) .stat-value {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+/* A narrow card (beside others, or on a 480 px wide display) keeps its tiles small, so no figure is cut. */
+@container (min-height: 230px) and (max-width: 329px) {
+  .status[data-roomy] .meter[data-card] .stats .stat {
+    padding-inline: 5px;
+  }
+  .status[data-roomy] .meter[data-card] .stats .stat-value {
+    font-size: 13px;
+  }
+}
+/* Two tiles side by side are wider. */
+@container (min-height: 700px) and (max-width: 329px) {
+  .status[data-roomy] .meter[data-card]:not([data-graph], [data-card="cpu"]) .stats .stat-value {
+    font-size: 18px;
+  }
+}
+/* Drives: the rows spread over a high card (up to a row of 88 px), and stand side by side in a wide one. */
+@container (min-height: 300px) {
+  .status[data-roomy] .drives .entry-list:not(:empty) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(min-content, 88px);
+    align-content: start;
+    column-gap: 20px;
+  }
+  .status[data-roomy] .drives .entry {
+    justify-content: center;
+    gap: 4px;
+  }
+  .status[data-roomy] .drives .entry-name {
+    font-size: 15px;
+    line-height: 19px;
+  }
+  .status[data-roomy] .drives .bar--thin {
+    height: 8px;
+  }
+}
+@container (min-width: 560px) {
+  .status[data-roomy] .drives .entry-list:not(:empty) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    align-content: start;
+    column-gap: 20px;
+  }
+}
+
+/* A very wide display (2.5:1 and more) has the room for three or four cards side by side. */
+@media (orientation: landscape) and (min-aspect-ratio: 5/2) {
+  .status[data-cards="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .status[data-cards="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .status:is([data-cards="3"], [data-cards="4"]) .column {
+    display: contents;
   }
 }

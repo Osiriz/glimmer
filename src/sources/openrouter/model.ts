@@ -23,8 +23,8 @@ export const OPENROUTER_BUDGET_INPUT_MAX_LENGTH = 10;
 /** Largest budget in US dollars. */
 export const OPENROUTER_BUDGET_MAX = 1_000_000;
 
-/** How many models the card lists. */
-export const OPENROUTER_MODEL_COUNT = 4;
+/** The most models the card carries; the page shows as many as its size holds. */
+export const OPENROUTER_MODEL_COUNT = 10;
 /** How many days the bar chart shows (today and the six before). */
 export const OPENROUTER_CHART_DAYS = 7;
 

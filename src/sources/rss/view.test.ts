@@ -1,17 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextPage, pageCount, pageEntries, PageRotation, RSS_PAGE_SIZE, textLines } from "./view";
+import {
+  nextPage,
+  pageCount,
+  pageEntries,
+  pageLayout,
+  PageRotation,
+  RSS_MAX_PER_PAGE,
+  textLines,
+} from "./view";
 import { RSS_DEFAULT_PAGE_SECONDS, RSS_MAX_ENTRIES, RSS_PAGE_SECONDS, RssPageSecondsSchema } from "./model";
 
 describe("pages", () => {
-  it("holds three pages of three entries and the allowed times", () => {
-    expect(RSS_MAX_ENTRIES).toBe(RSS_PAGE_SIZE * 3);
+  it("holds three pages of the biggest page and the allowed times", () => {
+    expect(RSS_MAX_ENTRIES).toBe(RSS_MAX_PER_PAGE * 3);
     expect(RSS_PAGE_SECONDS).toEqual([30, 60, 100]);
     expect(RssPageSecondsSchema.safeParse(RSS_DEFAULT_PAGE_SECONDS).success).toBe(true);
     expect(RssPageSecondsSchema.safeParse(45).success).toBe(false);
   });
 
   it("counts the pages", () => {
-    expect([0, 1, 3, 4, 9].map(pageCount)).toEqual([0, 1, 1, 2, 3]);
+    expect([0, 1, 3, 4, 9].map((count) => pageCount(count))).toEqual([0, 1, 1, 2, 3]);
     expect(pageCount(-5)).toBe(0);
   });
 
@@ -22,6 +30,29 @@ describe("pages", () => {
     expect(pageEntries(all, 9)).toEqual([7]);
     expect(pageEntries(all, -1)).toEqual([1, 2, 3]);
     expect(pageEntries([], 0)).toEqual([]);
+  });
+
+  it("counts and slices pages of another size, never more than three", () => {
+    const all = Array.from({ length: 30 }, (_, index) => index);
+    expect(pageCount(30, 5)).toBe(3);
+    expect(pageCount(30)).toBe(3);
+    expect(pageEntries(all, 1, 5)).toEqual([5, 6, 7, 8, 9]);
+    expect(pageEntries(all, 9, 5)).toEqual([10, 11, 12, 13, 14]);
+  });
+
+  it.each([
+    { name: 'the 3.5" list', width: 296, height: 394, count: 30, columns: 1, rows: 3 },
+    { name: "a low landscape list", width: 456, height: 230, count: 30, columns: 1, rows: 3 },
+    { name: "a tall list", width: 376, height: 1280, count: 30, columns: 1, rows: 10 },
+    { name: "a wide list", width: 616, height: 310, count: 30, columns: 2, rows: 3 },
+    { name: "a very wide list", width: 1398, height: 310, count: 30, columns: 3, rows: 3 },
+    { name: "a wide and high list", width: 1000, height: 900, count: 30, columns: 3, rows: 3 },
+    { name: "a wide list with few entries", width: 1398, height: 310, count: 3, columns: 1, rows: 3 },
+    { name: "a tall list with few entries", width: 376, height: 1280, count: 1, columns: 1, rows: 7 },
+    { name: "a tall list with one page", width: 376, height: 1280, count: 9, columns: 1, rows: 9 },
+    { name: "a list without room yet", width: 0, height: 0, count: 0, columns: 1, rows: 3 },
+  ])("divides $name", ({ width, height, count, columns, rows }) => {
+    expect(pageLayout(width, height, 6, count)).toEqual({ columns, rows, perPage: columns * rows });
   });
 
   it("turns to the next page and starts over after the last", () => {
@@ -106,6 +137,14 @@ describe("PageRotation", () => {
     expect(rotation.show(entries(9), 30)).toBe(true);
     vi.advanceTimersByTime(30_000);
     expect(turn).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts anew with another page size, not for entries no page shows", () => {
+    expect(rotation.show(entries(20), 30)).toBe(true);
+    expect(rotation.show(entries(25), 30)).toBe(false);
+    expect(rotation.show(entries(25), 30, 6)).toBe(true);
+    expect(rotation.show(entries(25), 30, 25)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("has nothing to turn with a single page", () => {

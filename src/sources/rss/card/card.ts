@@ -4,15 +4,17 @@
  * The page receives a validated card from the main process and writes every value with
  * textContent / style properties — never as HTML (titles and texts are third-party data). The
  * colours come with every card (accent slider and theme) and are set as CSS custom properties.
- * The screen shows one page of three entries in rows of equal height; the title takes up to three
- * lines, the text as many as are left in the row, and what is cut off ends in an ellipsis. With
+ * The screen shows one page of entries in rows of equal height: three on the 3.5", more rows on a
+ * tall display and columns on a wide one (pageLayout). The title takes up to three lines, the text
+ * as many as are left in the row, and what is cut off ends in an ellipsis. With
  * more than one page the pages turn on a timer (the card says how often) and a footer reads
  * "Page n of N".
  */
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
-import { nextPage, pageCount, pageEntries, PageRotation, RSS_PAGE_SIZE, textLines } from "../view";
+import { nextPage, pageCount, pageEntries, pageLayout, PageRotation, textLines } from "../view";
+import type { PageLayout } from "../view";
 import type { RssCard, RssEntry, RssListBody } from "../model";
 import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
 
@@ -101,26 +103,45 @@ function fitRow(row: HTMLElement): void {
 fitToDisplay();
 const notifyRendered = createRenderNotifier(400);
 
-/** The whole entries of the live card and the page that is shown. */
+/** The whole entries of the live card, the page that is shown and how a page is divided. */
 let allEntries: readonly RssEntry[] = [];
+let pageSeconds = 0;
 let page = 0;
+let layout: PageLayout = { columns: 1, rows: 3, perPage: 3 };
 const rotation = new PageRotation(() => {
-  page = nextPage(page, pageCount(allEntries.length));
+  page = nextPage(page, pageCount(allEntries.length, layout.perPage));
   showPage();
   notifyRendered();
 });
 
+/**
+ * Divide the list by its room on this display.
+ * @returns the columns, rows and entries of a page
+ */
+function measureLayout(): PageLayout {
+  const list = el("entries");
+  const pager = el("pager");
+  const hidden = pager.hidden;
+  // Measured with the footer, which most lists need: it takes room from the list.
+  pager.hidden = false;
+  const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
+  const next = pageLayout(list.clientWidth, list.clientHeight, gap, allEntries.length);
+  pager.hidden = hidden;
+  return next;
+}
+
 /** Show the current page: its rows, fitted, and the page indicator. */
 function showPage(): void {
-  const pages = pageCount(allEntries.length);
+  const pages = pageCount(allEntries.length, layout.perPage);
   page = Math.min(page, Math.max(0, pages - 1));
   const list = el("entries");
-  list.style.setProperty("--rows", String(RSS_PAGE_SIZE));
+  list.style.setProperty("--rows", String(layout.rows));
+  list.style.setProperty("--columns", String(layout.columns));
   // The footer first: it takes room from the list, and the rows are fitted to what is left.
   const pager = el("pager");
   pager.hidden = pages <= 1;
   pager.textContent = `Page ${page + 1} of ${pages}`;
-  list.replaceChildren(...pageEntries(allEntries, page).map(entryRow));
+  list.replaceChildren(...pageEntries(allEntries, page, layout.perPage).map(entryRow));
   for (const row of list.children) if (row instanceof HTMLElement) fitRow(row);
 }
 
@@ -128,16 +149,17 @@ function showPage(): void {
  * Write the whole live card and turn its pages. A card with the same list (new colours, sent every
  * second by the colour cycle) keeps the page that is shown and its running time.
  * @param body the entries
- * @param pageSeconds how long a page stays
+ * @param seconds how long a page stays
  */
-function showEntries(body: RssListBody, pageSeconds: number): void {
+function showEntries(body: RssListBody, seconds: number): void {
   el("message").hidden = true;
   el("status").hidden = false;
   el("badge").dataset["state"] = body.stale ? "stale" : "live";
   el("badge-text").textContent = `${body.feeds} ${body.feeds === 1 ? "feed" : "feeds"}`;
-  if (!rotation.show(body.entries, pageSeconds)) return;
   allEntries = body.entries;
-  showPage();
+  pageSeconds = seconds;
+  layout = measureLayout();
+  if (rotation.show(allEntries, pageSeconds, layout.perPage)) showPage();
 }
 
 /**
@@ -166,8 +188,12 @@ window.templateBridge.onCard((raw) => {
   notifyRendered();
 });
 
-// A resize (orientation change) re-lays out the page: fit the rows again and capture.
+// A resize (orientation change) re-lays out the page: divide and fit the rows again and capture.
 window.addEventListener("resize", () => {
-  if (!el("status").hidden) showPage();
+  if (!el("status").hidden) {
+    layout = measureLayout();
+    rotation.show(allEntries, pageSeconds, layout.perPage);
+    showPage();
+  }
   notifyRendered();
 });

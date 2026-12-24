@@ -22,6 +22,8 @@ export type BarKind = "peak" | "today" | "day";
 /** One bar of the seven-day chart. */
 export interface BarView {
   readonly label: string;
+  /** What was spent that day, shown where the chart is large; empty without spend. */
+  readonly costText: string;
   /** Height in percent of the chart's box. */
   readonly heightPercent: number;
   readonly kind: BarKind;
@@ -95,6 +97,7 @@ function buildBars(days: UsageCard["days"]): BarView[] {
     const kind: BarKind = index === peakIndex ? "peak" : isToday ? "today" : "day";
     return {
       label: weekdayLabel(day.dayMs),
+      costText: day.cost > 0 ? formatUsd(day.cost) : "",
       heightPercent:
         highest > 0 ? Math.max(BAR_MIN_PERCENT, Math.round((day.cost / highest) * 100)) : BAR_MIN_PERCENT,
       kind,

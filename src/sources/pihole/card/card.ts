@@ -8,7 +8,7 @@
  */
 
 import { PLACEHOLDER } from "../../../sourcekit/format";
-import { buildStatusView } from "../view";
+import { buildStatusView, GRAPH_HEIGHT, GRAPH_WIDTH } from "../view";
 import type { GraphView, RowView, StatusView, TileView } from "../view";
 import type { PiholeCard } from "../model";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
@@ -43,9 +43,14 @@ function showGraph(view: GraphView | null): void {
   const dot = el("peak-dot");
   // The attribute is hidden through the page's [hidden] rule, which also works on SVG elements.
   dot.toggleAttribute("hidden", view.peak === null);
+  // A tall plot stretches the circle of the SVG: there the style sheet shows this round mark instead.
+  const mark = el("peak-mark");
+  mark.hidden = view.peak === null;
   if (view.peak) {
     dot.setAttribute("cx", String(view.peak.x));
     dot.setAttribute("cy", String(view.peak.y));
+    mark.style.left = `${(view.peak.x / GRAPH_WIDTH) * 100}%`;
+    mark.style.top = `${(view.peak.y / GRAPH_HEIGHT) * 100}%`;
   }
   for (const [index, label] of view.axis.entries()) el(`axis-${index}`).textContent = label;
 }
@@ -75,6 +80,41 @@ function showList(id: string, rows: readonly RowView[]): void {
 }
 
 /**
+ * Hide the rows of a top list that do not fit into its box (never half a row). Rows the style sheet
+ * does not offer at this size have no height and are not counted.
+ * @param id the id of the list element
+ * @returns the number of rows that are shown
+ */
+function fitList(id: string): number {
+  const list = el(id);
+  const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  for (const row of rows) row.hidden = false;
+  const limit = list.clientHeight;
+  // Added up from the heights: the list spreads its rows, so their positions say nothing.
+  const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
+  let used = -gap;
+  let shown = 0;
+  for (const row of rows) {
+    const height = row.offsetHeight;
+    if (height === 0) continue;
+    used += gap + height;
+    row.hidden = used > limit;
+    if (!row.hidden) shown++;
+  }
+  return shown;
+}
+
+/** Fit the three top lists and let the domain lists name how many entries they show. */
+function fitLists(): void {
+  for (const name of ["blocked", "permitted"]) {
+    const shown = fitList(`list-${name}`);
+    const empty = el(`list-${name}`).querySelector("[data-empty]") !== null;
+    el(`unit-${name}`).textContent = empty ? "" : `Top ${shown}`;
+  }
+  fitList("list-clients");
+}
+
+/**
  * Write the whole status card.
  * @param view the view model
  */
@@ -96,6 +136,7 @@ function showStatus(view: StatusView): void {
   showList("list-blocked", view.topBlocked);
   showList("list-permitted", view.topPermitted);
   showList("list-clients", view.topClients);
+  fitLists();
 }
 
 /**
@@ -120,4 +161,9 @@ mountTickingCard<PiholeCard, Extract<PiholeCard, { kind: "message" }>, StatusVie
   showMessage,
   buildView: buildStatusView,
   showView: showStatus,
+});
+
+// A resize re-lays out the page: fit the lists again (mountTickingCard reports the repaint).
+window.addEventListener("resize", () => {
+  if (!el("status").hidden) fitLists();
 });

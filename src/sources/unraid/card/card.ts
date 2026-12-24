@@ -27,6 +27,67 @@ function showBar(id: string, bar: BarView): void {
 }
 
 /**
+ * A copy of the element of a template.
+ * @param id the template's id
+ * @returns the element
+ * @throws Error when the template is empty
+ */
+function fromTemplate(id: string): HTMLElement {
+  const copy = el<HTMLTemplateElement>(id).content.firstElementChild?.cloneNode(true);
+  if (!(copy instanceof HTMLElement)) throw new Error(`Template #${id} is empty.`);
+  return copy;
+}
+
+/**
+ * A part of a copied template.
+ * @param root the copy
+ * @param selector the CSS selector of the part
+ * @returns the element
+ * @throws Error when the template lacks the part
+ */
+function part(root: HTMLElement, selector: string): HTMLElement {
+  const found = root.querySelector<HTMLElement>(selector);
+  if (!found) throw new Error(`Template element ${selector} is missing.`);
+  return found;
+}
+
+/**
+ * Write the further pools and the disk temperatures.
+ * @param pools the further cache pools
+ * @param temps the temperature text of every data disk
+ */
+function showMore(pools: readonly PoolView[], temps: readonly string[]): void {
+  const box = el("storage-more");
+  box.hidden = pools.length === 0 && temps.length === 0;
+  box.replaceChildren(
+    ...pools.map((view) => {
+      const block = fromTemplate("more-pool");
+      part(block, ".pool-label").textContent = view.labelText;
+      part(block, ".pool-size").textContent = view.sizeText;
+      const fill = part(block, ".bar-fill");
+      fill.style.width = `${Math.round(view.percent * 10) / 10}%`;
+      fill.dataset["level"] = view.level;
+      return block;
+    }),
+    ...temps.map((temp) => {
+      const disk = fromTemplate("disk");
+      part(disk, ".disk-temp").textContent = temp;
+      return disk;
+    }),
+  );
+}
+
+/** Hide the further pools and disks that end below their box (all are shown first). */
+function fitMore(): void {
+  const box = el("storage-more");
+  const items = [...box.children].filter((item): item is HTMLElement => item instanceof HTMLElement);
+  for (const item of items) item.hidden = false;
+  const limit = box.clientHeight;
+  const hide = items.filter((item) => item.offsetTop + item.offsetHeight > limit);
+  for (const item of hide) item.hidden = true;
+}
+
+/**
  * Write one capacity block of the storage card.
  * @param prefix the element id prefix ("array" or "cache")
  * @param view the block's texts and bar values
@@ -76,6 +137,7 @@ function showStatus(view: StatusView): void {
   showPool("array", view.storage.array);
   el("cache").hidden = view.storage.cache === null;
   if (view.storage.cache) showPool("cache", view.storage.cache);
+  showMore(view.storage.morePools, view.storage.diskTemps);
   el("avg-temp").textContent = view.storage.avgTempText;
   el("array-state").textContent = view.storage.arrayStateText;
 
@@ -98,9 +160,15 @@ function showMessage(card: Extract<UnraidCard, { kind: "message" }>): void {
 fitToDisplay();
 const notifyRendered = createRenderNotifier(400);
 
+/** Fit the storage lists and report the repaint. */
+function fitAndNotify(): void {
+  if (!el("status").hidden) fitMore();
+  notifyRendered();
+}
+
 mountTickingCard<UnraidCard, Extract<UnraidCard, { kind: "message" }>, StatusView>({
   tickMs: TICK_MS,
-  notify: notifyRendered,
+  notify: fitAndNotify,
   isMessage: (card): card is Extract<UnraidCard, { kind: "message" }> => card.kind === "message",
   showMessage,
   buildView: buildStatusView,

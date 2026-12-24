@@ -157,6 +157,10 @@
             <div class="bar"><div id="cache-bar" class="bar-fill"></div></div>
           </div>
 
+          <!-- The further pools and the disk temperatures, only where the card has the room (card.css);
+               card.ts creates them and hides what does not fit. -->
+          <div id="storage-more" class="more" hidden></div>
+
           <footer class="row foot">
             <span class="small muted">Avg disk temp: <span id="avg-temp"></span></span>
             <span id="array-state" class="mono muted"></span>
@@ -235,6 +239,21 @@
         </div>
       </div>
     </main>
+    <template id="more-pool">
+      <div class="pool" data-pool="cache">
+        <div class="row pool-head">
+          <span class="small pool-label"></span>
+          <span class="mono muted pool-size"></span>
+        </div>
+        <div class="bar"><div class="bar-fill"></div></div>
+      </div>
+    </template>
+    <template id="disk">
+      <div class="disk">
+        <span class="disk-label">Disk</span>
+        <span class="mono disk-temp"></span>
+      </div>
+    </template>
     <script src="./card.js"></script>
   </body>
 </html>

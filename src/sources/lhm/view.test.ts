@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LhmLayout, LhmStatusCard } from "./model";
 import {
   LHM_GRAPH_GRID,
-  LHM_GRAPH_MAX_CARDS,
+  LHM_GRAPH_MIN_CONTENT,
   LHM_GRAPH_MIDLINE,
   LHM_GRAPH_VIEWBOX,
   buildLhmStatusView,
@@ -10,7 +10,8 @@ import {
   formatRate,
   graphView,
   lhmGraphCard,
-  lhmSoloCard,
+  lhmGraphFits,
+  lhmRoomyDisplay,
   rateGraphView,
 } from "./view";
 import { LHM_HISTORY_POINTS } from "./intervals";
@@ -585,35 +586,59 @@ describe("the structure of the texts", () => {
   });
 });
 
-describe("lhmSoloCard", () => {
-  it("names the card only when it is alone on the screen", () => {
-    expect(lhmSoloCard(["gpu"])).toBe("gpu");
-    expect(lhmSoloCard(["cpu", "gpu"])).toBeNull();
-    expect(lhmSoloCard([])).toBeNull();
-  });
-});
-
 describe("lhmGraphCard", () => {
-  it("lets the CPU, GPU, RAM and network card draw a graph in a layout of one or two cards", () => {
-    expect(lhmGraphCard(["cpu"], "cpu")).toBe(true);
-    expect(lhmGraphCard(["gpu"], "gpu")).toBe(true);
-    expect(lhmGraphCard(["ram"], "ram")).toBe(true);
-    expect(lhmGraphCard(["network"], "network")).toBe(true);
-    expect(lhmGraphCard(["gpu", "cpu"], "cpu")).toBe(true);
-    expect(lhmGraphCard(["gpu", "cpu"], "gpu")).toBe(true);
-    expect(lhmGraphCard(["ram", "gpu"], "gpu")).toBe(true);
-    expect(lhmGraphCard(["ram", "network"], "ram")).toBe(true);
-    expect(lhmGraphCard(["ram", "network"], "network")).toBe(true);
-    expect(LHM_GRAPH_MAX_CARDS).toBe(2);
+  it("lets the CPU, GPU, RAM and network card draw a graph in every layout", () => {
+    for (const card of ["cpu", "gpu", "ram", "network"] as const) {
+      expect(lhmGraphCard([card], card), card).toBe(true);
+    }
+    expect(lhmGraphCard(["cpu", "gpu", "ram"], "ram")).toBe(true);
+    expect(lhmGraphCard(["cpu", "ram", "drives", "network"], "network")).toBe(true);
   });
 
-  it("gives no graph to three cards, to a card that is not on the screen or to the drives", () => {
-    expect(lhmGraphCard(["cpu", "gpu", "ram"], "cpu")).toBe(false);
-    expect(lhmGraphCard(["cpu", "ram", "drives", "network"], "cpu")).toBe(false);
+  it("gives no graph to a card that is not on the screen or to the drives", () => {
     expect(lhmGraphCard(["cpu", "ram"], "gpu")).toBe(false);
     expect(lhmGraphCard([], "cpu")).toBe(false);
     expect(lhmGraphCard(["network", "drives"], "drives")).toBe(false);
     expect(lhmGraphCard(["drives"], "drives")).toBe(false);
+  });
+});
+
+describe("lhmGraphFits", () => {
+  it("always has room with one or two cards", () => {
+    expect(lhmGraphFits(1, 1, 0)).toBe(true);
+    expect(lhmGraphFits(2, 1, 80)).toBe(true);
+  });
+
+  it("needs a display bigger than the 3.5 inch and a high card with three or four cards", () => {
+    for (const cards of [3, 4]) {
+      // The 3.5": also the high single card of a column in landscape draws none.
+      expect(lhmGraphFits(cards, 1, 246)).toBe(false);
+      expect(lhmGraphFits(cards, 2, LHM_GRAPH_MIN_CONTENT - 1)).toBe(false);
+      expect(lhmGraphFits(cards, 2, LHM_GRAPH_MIN_CONTENT)).toBe(true);
+    }
+  });
+});
+
+describe("lhmRoomyDisplay", () => {
+  it("counts a display with a short side of 640 or a long side of 1280 as large, in both directions", () => {
+    for (const [width, height] of [
+      [800, 1280],
+      [720, 2560],
+      [480, 1920],
+      [1024, 768],
+    ] as const) {
+      expect(lhmRoomyDisplay(width, height), `${width}x${height}`).toBe(true);
+      expect(lhmRoomyDisplay(height, width), `${height}x${width}`).toBe(true);
+    }
+    for (const [width, height] of [
+      [320, 480],
+      [480, 480],
+      [480, 800],
+      [600, 1024],
+    ] as const) {
+      expect(lhmRoomyDisplay(width, height), `${width}x${height}`).toBe(false);
+      expect(lhmRoomyDisplay(height, width), `${height}x${width}`).toBe(false);
+    }
   });
 });
 
@@ -805,14 +830,15 @@ describe("a card with a graph", () => {
     expect(withRam.gpu.graph).toEqual(graphView(gpuHistory));
   });
 
-  it("draws no graph when there are more than two cards, or for a history the card does not carry", () => {
+  it("draws a graph on every card of a full layout, but none for a history the card does not carry", () => {
     const several = buildLhmStatusView({ ...FULL, history }, ALL);
-    expect([several.cpu, several.gpu, several.ram, several.network].map((card) => card.graph)).toEqual([
-      null,
-      null,
-      null,
-      null,
+    expect([several.cpu, several.gpu, several.ram].map((card) => card.graph !== null)).toEqual([
+      true,
+      true,
+      true,
     ]);
+    // The network card is not on this screen.
+    expect(several.network.graph).toBeNull();
     const bare = buildLhmStatusView(FULL, ["ram", "network"]);
     expect([bare.ram.graph, bare.network.graph]).toEqual([null, null]);
   });
@@ -829,6 +855,8 @@ describe("a card with a graph", () => {
       ["80"],
       ["144"],
     ]);
+    // The second row of tiles is marked: the page shows it only where there is room.
+    expect(gpu.stats.map((stat) => stat.extra === true)).toEqual([false, false, false, true, true, true]);
     const noFps = buildLhmStatusView({ ...FULL, gpu: { ...FULL.gpu!, hotSpotC: 68, memTempC: 80 } }, [
       "gpu",
     ]).gpu;

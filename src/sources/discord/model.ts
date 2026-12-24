@@ -22,12 +22,12 @@ export const DISCORD_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{4,16}
 /** A Discord ID (snowflake): a 64-bit number in decimal. */
 export const DISCORD_ID_PATTERN = /^\d{15,20}$/;
 
-/** Online members on the card at most (the rows that do not fit are hidden by the page). */
-export const DISCORD_MAX_PEOPLE = 10;
+/** Online members on the card at most: as many as the longest display shows (the page hides what does not fit). */
+export const DISCORD_MAX_PEOPLE = 30;
 /** Active voice channels on the card at most. */
-export const DISCORD_MAX_VOICE_CHANNELS = 3;
+export const DISCORD_MAX_VOICE_CHANNELS = 6;
 /** Members shown per voice channel at most (the rest is a count). */
-export const DISCORD_MAX_VOICE_MEMBERS = 6;
+export const DISCORD_MAX_VOICE_MEMBERS = 12;
 /** Longest name (server, channel, member) on the card. */
 export const DISCORD_MAX_NAME_LENGTH = 100;
 /** Longest activity text on the card. */

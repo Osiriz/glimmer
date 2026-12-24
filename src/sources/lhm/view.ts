@@ -80,6 +80,8 @@ export const LHM_GRAPH_MIDLINE = `M0 50H${GRAPH_WIDTH}`;
 export interface LhmStatView {
   readonly labelText: string;
   readonly valueText: string;
+  /** A figure that only a card with much room shows (the GPU's Hot Spot, VRAM Temp and FPS). */
+  readonly extra?: true;
 }
 
 /**
@@ -104,7 +106,7 @@ export interface LhmMeterView {
   readonly threads: readonly number[];
   /** GPU: the other GPUs, Network: the other adapters. */
   readonly others: readonly LhmRowView[];
-  /** CPU, GPU, RAM and Network with room for it: the graph, else null. */
+  /** CPU, GPU, RAM and Network with a history: the graph, else null (the page draws it where it fits). */
   readonly graph: LhmGraphView | null;
 }
 
@@ -213,6 +215,15 @@ function formatClock(mhz: number): string {
  */
 function stats(entries: readonly (readonly [string, string | null])[]): LhmStatView[] {
   return entries.flatMap(([labelText, valueText]) => (valueText === null ? [] : [{ labelText, valueText }]));
+}
+
+/**
+ * The figures that only a card with much room shows.
+ * @param entries caption and value, the value null when unknown
+ * @returns only the known ones, marked as extra
+ */
+function extraStats(entries: readonly (readonly [string, string | null])[]): LhmStatView[] {
+  return stats(entries).map((stat) => ({ ...stat, extra: true }));
 }
 
 /**
@@ -494,15 +505,19 @@ function gpuView(gpu: LhmGpu | null, history: LhmHistory | null): LhmMeterView {
       gpu.memTotalMb === null ? null : gpu.memTotalMb / 1024,
       null,
     ),
-    stats: stats([
-      ["Power", gpu.powerW === null ? null : `${gpu.powerW} W`],
-      ["Core", gpu.clockMhz === null ? null : formatClock(gpu.clockMhz)],
-      ["Memory", gpu.memClockMhz === null ? null : formatClock(gpu.memClockMhz)],
-      // Only known when the card is alone on the screen: the second row of tiles there.
-      ["Hot Spot", gpu.hotSpotC === null ? null : formatTemp(gpu.hotSpotC)],
-      ["VRAM Temp", gpu.memTempC === null ? null : formatTemp(gpu.memTempC)],
-      ["FPS", gpu.fps === null ? null : String(gpu.fps)],
-    ]),
+    stats: [
+      ...stats([
+        ["Power", gpu.powerW === null ? null : `${gpu.powerW} W`],
+        ["Core", gpu.clockMhz === null ? null : formatClock(gpu.clockMhz)],
+        ["Memory", gpu.memClockMhz === null ? null : formatClock(gpu.memClockMhz)],
+      ]),
+      // The second row of tiles, only where the card has the room.
+      ...extraStats([
+        ["Hot Spot", gpu.hotSpotC === null ? null : formatTemp(gpu.hotSpotC)],
+        ["VRAM Temp", gpu.memTempC === null ? null : formatTemp(gpu.memTempC)],
+        ["FPS", gpu.fps === null ? null : String(gpu.fps)],
+      ]),
+    ],
     threads: [],
     others: gpu.others.map(otherGpuView),
     graph: graphView(history),
@@ -616,28 +631,40 @@ function driveView(drive: LhmDrive): LhmRowView {
 }
 
 /**
- * The card that has the screen to itself: it shows more (GPU: more tiles; the graph needs less room, see
- * lhmGraphCard). Here and not in model.ts, so the template page can use it without zod.
- * @param layout the cards on the screen
- * @returns the only card, or null when there are several
- */
-export function lhmSoloCard(layout: readonly LhmCardId[]): LhmCardId | null {
-  const [only, ...rest] = layout;
-  return only !== undefined && rest.length === 0 ? only : null;
-}
-
-/** The most cards a layout may have for a card to draw its graph: with three or four there is no room. */
-export const LHM_GRAPH_MAX_CARDS = 2;
-
-/**
- * Whether a card draws a graph: the CPU, GPU, RAM and Network card do when the layout has at most
- * LHM_GRAPH_MAX_CARDS cards (alone on the screen or sharing it with one other card).
+ * Whether a card can draw a graph: the CPU, GPU, RAM and Network card on the screen. Whether there is room
+ * for it depends on the display, which only the page knows (lhmGraphFits).
  * @param layout the cards on the screen
  * @param card the card in question
- * @returns true when the card is on the screen, has a graph and the layout leaves room for it
+ * @returns true when the card is on the screen and has a graph
  */
 export function lhmGraphCard(layout: readonly LhmCardId[], card: LhmCardId): boolean {
-  return card !== "drives" && layout.includes(card) && layout.length <= LHM_GRAPH_MAX_CARDS;
+  return card !== "drives" && layout.includes(card);
+}
+
+/** The least content height of a card, in layout pixels, for a graph beside two or more others: a plot of about 50. */
+export const LHM_GRAPH_MIN_CONTENT = 136;
+
+/**
+ * Whether a card of a layout has room for its graph. With one or two cards it always has; with three or
+ * four only on a display bigger than the 3.5" (that picture stays as it was) and in a card that is high enough.
+ * @param cards how many cards are on the screen
+ * @param zoom the factor the page is enlarged by (displayScale)
+ * @param contentHeight the height of the card's content box in layout pixels
+ * @returns true when the graph is to be drawn
+ */
+export function lhmGraphFits(cards: number, zoom: number, contentHeight: number): boolean {
+  return cards <= 2 || (zoom > 1 && contentHeight >= LHM_GRAPH_MIN_CONTENT);
+}
+
+/**
+ * Whether the display is large: then the graph fills its card (no limit of 30 % of the display's height,
+ * which exists for the slow 3.5") and tall cards show bigger figures.
+ * @param width the width of the page in device pixels
+ * @param height the height of the page in device pixels
+ * @returns true from a short side of 640 or a long side of 1280 pixels on
+ */
+export function lhmRoomyDisplay(width: number, height: number): boolean {
+  return Math.min(width, height) >= 640 || Math.max(width, height) >= 1280;
 }
 
 /**

@@ -216,8 +216,12 @@ describe("buildStatusCard", () => {
 
   it("limits the top lists and names a client by host name or else by address", () => {
     const card = buildStatusCard(data(), false, NOW);
-    expect(card.topBlocked).toHaveLength(PIHOLE_TOP_COUNT);
-    expect(card.topBlocked.map((entry) => entry.label)).toEqual(["a.example", "b.example", "c.example"]);
+    expect(card.topBlocked.map((entry) => entry.label)).toEqual([
+      "a.example",
+      "b.example",
+      "c.example",
+      "d.example",
+    ]);
     expect(card.topPermitted).toEqual([{ label: "ok.example", count: 9 }]);
     expect(card.topClients.map((entry) => entry.label)).toEqual([
       "macbook.lan",
@@ -342,12 +346,24 @@ describe("survivors of the mutation run: blocking states, short lists and the ca
     }
   });
 
+  it("limits the top domain lists to their size", () => {
+    const domains = TopDomainsResponseSchema.parse({
+      domains: Array.from({ length: PIHOLE_TOP_COUNT + 2 }, (_unused, index) => ({
+        domain: `${index + 1}.example`,
+        count: 100 - index,
+      })),
+    });
+    const card = buildStatusCard(data({ topBlocked: domains, topPermitted: domains }), false, NOW);
+    expect(card.topBlocked).toHaveLength(PIHOLE_TOP_COUNT);
+    expect(card.topPermitted.at(-1)?.label).toBe(`${PIHOLE_TOP_COUNT}.example`);
+  });
+
   it("limits the top client list to its size", () => {
     const clients = TopClientsResponseSchema.parse({
       clients: Array.from({ length: PIHOLE_TOP_COUNT + 2 }, (_unused, index) => ({
         ip: `192.168.1.${index + 1}`,
         name: null,
-        count: 10 - index,
+        count: 100 - index,
       })),
     });
     const card = buildStatusCard(data({ topClients: clients }), false, NOW);

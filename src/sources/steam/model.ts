@@ -23,8 +23,8 @@ export { formatHours, isOnline, personaStateLabel } from "./format";
 export const STEAM_ID_PATTERN = /^\d{17}$/;
 /** Steam Web API key: 32 hexadecimal characters. */
 export const STEAM_KEY_PATTERN = /^[0-9A-Fa-f]{32}$/;
-/** Friends shown on the card at most (two columns of four in the portrait layout). */
-export const MAX_FRIENDS_SHOWN = 8;
+/** Friends on the card at most: as many as the longest display shows (the page hides what does not fit). */
+export const MAX_FRIENDS_SHOWN = 30;
 /** Steam's GetPlayerSummaries accepts at most this many IDs per call. */
 export const SUMMARY_BATCH_SIZE = 100;
 

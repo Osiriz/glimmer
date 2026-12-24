@@ -21,8 +21,8 @@ export const PIHOLE_PASSWORD_PATTERN = /^\P{Cc}{1,256}$/u;
 /** Upper bound for the server address typed by the user. */
 export const PIHOLE_URL_MAX_LENGTH = SERVER_URL_MAX_LENGTH;
 
-/** How many entries every top list of the card shows. */
-export const PIHOLE_TOP_COUNT = 3;
+/** The most entries of every top list the card carries; the page shows as many as its size holds. */
+export const PIHOLE_TOP_COUNT = 10;
 
 /** The most history points the card carries (Pi-hole answers 145: 24 hours in 10 minute steps). */
 export const PIHOLE_HISTORY_MAX_POINTS = 288;

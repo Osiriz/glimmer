@@ -306,8 +306,8 @@ describe("buildLhmStatus", () => {
       powerW: 93,
       clockMhz: 170,
       memClockMhz: 2490,
-      hotSpotC: null,
-      memTempC: null,
+      hotSpotC: 68,
+      memTempC: 80,
       fps: null,
       // The integrated GPU follows as a further one.
       others: [{ name: "AMD Radeon Graphics", percent: 0, tempC: 44 }],
@@ -1161,19 +1161,15 @@ describe("limits, anchors and sensor names", () => {
   });
 });
 
-describe("the extras of a GPU card alone on the screen", () => {
+describe("the extras of a GPU card", () => {
   it("reads hot spot and video memory temperature of the real sample, and no FPS without a fullscreen app", () => {
     const parsed = parseLhmTree(sample);
     if (!parsed) throw new Error("sample is not a tree");
     const solo = buildLhmStatus(parsed, false, ["gpu"]);
     expect(solo.gpu).toMatchObject({ tempC: 60, hotSpotC: 68, memTempC: 80, fps: null });
     expect(solo.history).toEqual({ cpu: null, gpu: null, ram: null, network: null });
-    // With other cards on the screen they stay empty, so they cannot change the card.
-    expect(buildLhmStatus(parsed, false, ["gpu", "cpu"]).gpu).toMatchObject({
-      hotSpotC: null,
-      memTempC: null,
-      fps: null,
-    });
+    // Also read beside other cards: the page decides whether the card has the room to show them.
+    expect(buildLhmStatus(parsed, false, ["gpu", "cpu"]).gpu).toEqual(solo.gpu);
   });
 
   it("accepts a frame rate from 0 to 10,000 in the card and refuses anything outside", () => {
@@ -1205,7 +1201,7 @@ describe("the extras of a GPU card alone on the screen", () => {
         false,
         ["gpu", "ram"],
       ).gpu?.fps,
-    ).toBeNull();
+    ).toBe(60);
   });
 
   it("leaves out the hot spot when it is the temperature of the header already", () => {

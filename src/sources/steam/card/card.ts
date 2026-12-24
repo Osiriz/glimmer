@@ -70,6 +70,58 @@ function friendRow(friend: FriendEntry): HTMLLIElement {
   return li;
 }
 
+/** From this layout height on the page is a long display: bigger friend rows. */
+const TALL_HEIGHT = 600;
+
+/** Friends that fit every layout without looking. */
+const ALWAYS_FITTING = 8;
+
+/**
+ * Hide the friends below the bottom of their list.
+ * @returns whether all of them fit
+ */
+function hideOverflow(): boolean {
+  const list = el("friends");
+  const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  for (const row of rows) row.hidden = false;
+  let overflow = false;
+  for (const row of rows) {
+    // Once one row does not fit, the following ones are hidden too (no gaps in the list).
+    overflow ||= row.offsetTop + row.offsetHeight > list.clientHeight;
+    row.hidden = overflow;
+  }
+  return !overflow;
+}
+
+/**
+ * Fit the friends into their list: two columns for more than a few. A long display takes bigger rows,
+ * in one column while all friends fit that way, as long as no friend is lost by it.
+ */
+function fitFriends(): void {
+  const list = el("friends");
+  const many = list.children.length > FRIENDS_SINGLE_COLUMN_MAX ? "2" : "1";
+  const tall = window.innerHeight / (Number(document.documentElement.style.zoom) || 1) >= TALL_HEIGHT;
+  // So few always fit. Not measuring them also leaves the rasterising of their pictures as it was.
+  if (!tall && list.children.length <= ALWAYS_FITTING) {
+    list.dataset["large"] = "false";
+    list.dataset["columns"] = many;
+    for (const row of list.children) if (row instanceof HTMLElement) row.hidden = false;
+    return;
+  }
+  const tries: [large: string, columns: string][] = tall
+    ? [
+        ["true", "1"],
+        ["true", "2"],
+        ["false", "2"],
+      ]
+    : [["false", many]];
+  for (const [large, columns] of tries) {
+    list.dataset["large"] = large;
+    list.dataset["columns"] = columns;
+    if (hideOverflow()) return;
+  }
+}
+
 /**
  * Show a status/error card.
  * @param card the message card
@@ -109,7 +161,8 @@ function showProfile(card: ProfileCard): void {
   el("friends-count").textContent =
     `${formatInteger(card.friendsOnline)} / ${formatInteger(card.friendsTotal)}`;
   el("friends").replaceChildren(...card.friends.map(friendRow));
-  el("friends").dataset["columns"] = card.friends.length > FRIENDS_SINGLE_COLUMN_MAX ? "2" : "1";
+  // Without rows the empty list would push the note to the bottom of the panel.
+  el("friends").hidden = card.friends.length === 0;
   el("friends-empty").hidden = card.friends.length > 0;
 
   const favorite = card.favorite;
@@ -120,6 +173,8 @@ function showProfile(card: ProfileCard): void {
     el("favorite-name").textContent = favorite.name;
     el("favorite-hours").textContent = formatHours(favorite.minutes);
   }
+  // Last: the room of the list depends on everything around it.
+  fitFriends();
 }
 
 fitToDisplay();
@@ -136,5 +191,8 @@ window.templateBridge.onCard((raw) => {
   notifyRendered(imagesToDecode);
 });
 
-// A resize (orientation change) re-lays out the page; capture again.
-window.addEventListener("resize", () => notifyRendered([]));
+// A resize (orientation change) re-lays out the page: fit the friends again and capture.
+window.addEventListener("resize", () => {
+  if (!el("profile").hidden) fitFriends();
+  notifyRendered([]);
+});

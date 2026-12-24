@@ -14,17 +14,15 @@ import * as z from "zod";
 import { CardStyleSchema } from "../../shared/appearance/cardStyle";
 import type { CardStyle } from "../../shared/appearance/cardStyle";
 import type { FeedEntry } from "./feed";
-import { RSS_PAGE_SIZE } from "./view";
+import { RSS_MAX_PAGES, RSS_MAX_PER_PAGE } from "./view";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 
 /** The most feeds in the list. */
 export const RSS_MAX_FEEDS = 8;
 /** Longest feed address. */
 export const RSS_URL_MAX_LENGTH = 2048;
-/** Pages the screen rotates through. */
-export const RSS_MAX_PAGES = 3;
-/** Entries in a card: all pages together. */
-export const RSS_MAX_ENTRIES = RSS_PAGE_SIZE * RSS_MAX_PAGES;
+/** Entries in a card: all pages of the biggest display together (a smaller one shows the newest of them). */
+export const RSS_MAX_ENTRIES = RSS_MAX_PER_PAGE * RSS_MAX_PAGES;
 /** Entries of one feed that take part in the merge (one feed alone can fill every page). */
 export const RSS_PER_FEED_ENTRIES = RSS_MAX_ENTRIES;
 /** Selectable seconds a page stays on the screen (the first is the default). */

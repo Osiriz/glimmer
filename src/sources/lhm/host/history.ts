@@ -5,9 +5,9 @@
  *
  * It lives in memory only and belongs to one run of the service: a new start begins with an
  * empty history (nothing is polled while another source is on the display).
- * The card carries the history of a card only while that card draws a graph (lhmGraphCard: the
- * layout has at most two cards), because only then the template draws it and a moving graph
- * changes the card every poll.
+ * The card carries the history of every card on the screen that can draw a graph (lhmGraphCard).
+ * Whether there is room for it depends on the display size, which the host does not know: the page
+ * decides.
  */
 
 import type { LhmCardId, LhmHistory, LhmRateHistory, LhmStatusCard } from "../model";
@@ -81,10 +81,10 @@ export class LhmHistoryLog {
   }
 
   /**
-   * The card with the history of every card that draws a graph.
+   * The card with the history of every card that can draw a graph.
    * @param status the card
    * @param layout the cards on the screen
-   * @returns the card with its histories (null for a card without a graph)
+   * @returns the card with its histories (null for a card that cannot draw a graph)
    */
   attach(status: LhmStatusCard, layout: readonly LhmCardId[]): LhmStatusCard {
     return {

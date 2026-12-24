@@ -8,10 +8,18 @@
  * What a card shows beyond its basic block depends on its height and is decided by
  * container queries in card.css; this script writes all of it. Every drive (and every
  * further GPU or network adapter) gets a row; the rows that do not fit are hidden after layout.
+ * Whether a card has room for its history graph depends on the display, so it is decided here.
  */
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
-import { LHM_GRAPH_GRID, LHM_GRAPH_MIDLINE, LHM_GRAPH_VIEWBOX, buildLhmStatusView } from "../view";
+import {
+  LHM_GRAPH_GRID,
+  LHM_GRAPH_MIDLINE,
+  LHM_GRAPH_VIEWBOX,
+  buildLhmStatusView,
+  lhmGraphFits,
+  lhmRoomyDisplay,
+} from "../view";
 import type {
   LhmBarView,
   LhmAxisLabels,
@@ -25,6 +33,7 @@ import type {
 import type { LhmCard, LhmCardId } from "../model";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import { displayScale } from "../../../shared/display/displayScale";
 
 /**
  * Apply the accent colour and the theme.
@@ -90,6 +99,7 @@ function showStats(prefix: string, stats: readonly LhmStatView[]): void {
       if (!label || !value) throw new Error("Template #stat is incomplete.");
       label.textContent = stat.labelText;
       value.textContent = stat.valueText;
+      tile.toggleAttribute("data-extra", stat.extra === true);
       return tile;
     }),
   );
@@ -138,15 +148,29 @@ function showAxis(axis: Element, labels: LhmAxisLabels): void {
 }
 
 /**
+ * The height of a card's content box in layout pixels (the cards share the height, whatever they contain).
+ * @param panel the card
+ * @returns the height, 0 for a card that is not on the screen
+ */
+function contentHeight(panel: Element): number {
+  const style = getComputedStyle(panel);
+  return panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+}
+
+/**
  * Write the graph of a card.
  * @param prefix the element id prefix of the card ("cpu", "gpu", "ram" or "network")
- * @param graph the lines and texts, null hides the graph
+ * @param data the lines and texts, null hides the graph
+ * @param cards how many cards are on the screen
  */
-function showGraph(prefix: string, graph: LhmGraphView | null): void {
+function showGraph(prefix: string, data: LhmGraphView | null, cards: number): void {
   const block = el(`${prefix}-graph`);
+  const panel = block.closest(".panel");
+  const { zoom } = displayScale(window.innerWidth, window.innerHeight);
+  const graph = panel && lhmGraphFits(cards, zoom, contentHeight(panel)) ? data : null;
   block.hidden = graph === null;
   // The card makes room for its graph (card.css): the thread strip and the tiles give way to it.
-  block.closest(".panel")?.toggleAttribute("data-graph", graph !== null);
+  panel?.toggleAttribute("data-graph", graph !== null);
   if (graph === null) return;
   graphPart(block, ".graph-load").setAttribute("d", graph.primaryPath);
   graphPart(block, ".graph-temp").setAttribute("d", graph.secondaryPath);
@@ -251,22 +275,25 @@ function showStatus(view: LhmStatusView): void {
   el("badge").dataset["state"] = view.badge;
   el("badge-text").textContent = view.badgeText;
   placeCards(view.layout);
+  const cards = view.layout.length;
+  el("status").dataset["cards"] = String(cards);
+  el("status").toggleAttribute("data-roomy", lhmRoomyDisplay(window.innerWidth, window.innerHeight));
   showMeter("cpu", view.cpu);
   showStats("cpu", view.cpu.stats);
   showThreads(view.cpu.threads);
-  showGraph("cpu", view.cpu.graph);
+  showGraph("cpu", view.cpu.graph, cards);
   showMeter("gpu", view.gpu);
   showSub("gpu", view.gpu.sub);
   showStats("gpu", view.gpu.stats);
-  showGraph("gpu", view.gpu.graph);
+  showGraph("gpu", view.gpu.graph, cards);
   el("gpu-others").replaceChildren(...view.gpu.others.map(entryRow));
   showMeter("ram", view.ram);
   showSub("ram", view.ram.sub);
   showStats("ram", view.ram.stats);
-  showGraph("ram", view.ram.graph);
+  showGraph("ram", view.ram.graph, cards);
   showMeter("network", view.network);
   showStats("network", view.network.stats);
-  showGraph("network", view.network.graph);
+  showGraph("network", view.network.graph, cards);
   el("network-others").replaceChildren(...view.network.others.map(entryRow));
   el("drives-count").textContent = view.drivesCountText;
   el("drive-list").replaceChildren(...view.drives.map(entryRow));
@@ -289,17 +316,19 @@ function showMessage(card: Extract<LhmCard["body"], { kind: "message" }>): void 
 
 fitToDisplay();
 const notifyRendered = createRenderNotifier(400);
+let lastStatus: LhmStatusView | null = null;
 
 window.templateBridge.onCard((raw) => {
   const card = raw as LhmCard;
   applyStyle(card.style);
+  lastStatus = card.body.kind === "message" ? null : buildLhmStatusView(card.body, card.layout);
   if (card.body.kind === "message") showMessage(card.body);
-  else showStatus(buildLhmStatusView(card.body, card.layout));
+  else if (lastStatus) showStatus(lastStatus);
   notifyRendered();
 });
 
-// A resize (orientation change) re-lays out the page: fit the rows again and capture.
+// A resize (orientation change) re-lays out the page: decide again what fits and capture.
 window.addEventListener("resize", () => {
-  if (!el("status").hidden) fitEntries();
+  if (lastStatus) showStatus(lastStatus);
   notifyRendered();
 });

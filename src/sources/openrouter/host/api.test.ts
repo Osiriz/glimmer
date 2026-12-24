@@ -147,7 +147,7 @@ describe("OpenrouterApi.usage", () => {
       dimensions: ["model"],
       order_by: { field: "total_usage", direction: "desc" },
       time_range: { start: "2026-12-01T00:00:00Z", end: "2026-12-12T00:00:00Z" },
-      limit: 4,
+      limit: 10,
     });
   });
 

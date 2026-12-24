@@ -125,10 +125,10 @@ export interface WeatherView {
   readonly stale: boolean;
   readonly titleText: string;
   readonly hero: HeroView;
-  /** Up to five slots. */
+  /** Up to eight slots, three hours apart; the page shows as many as its width holds. */
   readonly hourly: readonly HourView[];
   readonly radar: RadarView;
-  /** Up to three days. */
+  /** Up to seven days; the page shows as many as its height holds. */
   readonly days: readonly DayView[];
   readonly sunsetText: string;
 }
@@ -136,10 +136,15 @@ export interface WeatherView {
 const HOUR_MS = 3_600_000;
 const QUARTER_MS = 900_000;
 const DAY_MS = 86_400_000;
-const HOURLY_SLOTS = 5;
+/**
+ * A day of forecast in steps of three hours: the most slots the widest and tallest layouts show. The slots a
+ * layout hides only ever change together with its first one (and hidden days with today's row), so they
+ * cause no repaint of their own.
+ */
+const HOURLY_SLOTS = 8;
 const HOURLY_STEP = 3;
 const RADAR_BARS = 8;
-const DAYS_SHOWN = 3;
+const DAYS_SHOWN = 7;
 /** Gusts are only worth a line above this speed (km/h). */
 const GUST_NOTICE_KMH = 40;
 const WEEKDAYS = "SunMonTueWedThuFriSat";
@@ -177,7 +182,7 @@ function probText(percent: number | null): string {
  * The hourly strip: the first entry after the current local hour, then every third one.
  * @param card the forecast card
  * @param nowLocal the current time on the wall-clock scale
- * @returns up to five slots (fewer when the data runs out)
+ * @returns up to eight slots (fewer when the data runs out)
  */
 function hourlyView(card: ForecastCard, nowLocal: number): HourView[] {
   const thisHour = Math.floor(nowLocal / HOUR_MS) * HOUR_MS;
@@ -224,7 +229,7 @@ function radarView(card: ForecastCard, nowLocal: number): RadarView {
  * The daily outlook: today and the following days.
  * @param card the forecast card
  * @param nowLocal the current time on the wall-clock scale
- * @returns up to three rows
+ * @returns up to seven rows
  */
 function daysView(card: ForecastCard, nowLocal: number): DayView[] {
   const today = Math.floor(nowLocal / DAY_MS) * DAY_MS;

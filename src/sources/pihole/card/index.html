@@ -128,6 +128,7 @@
               <polyline id="blocked-line" class="line" data-series="blocked" points="" />
               <circle id="peak-dot" class="peak-dot" r="2.5" cx="0" cy="0" />
             </svg>
+            <span id="peak-mark" class="peak-mark"></span>
           </div>
           <div id="graph-axis" class="axis mono">
             <span id="axis-0"></span>
@@ -142,14 +143,14 @@
           <article class="panel list" data-list="blocked">
             <header class="list-head">
               <h2 class="list-title">Top blocked</h2>
-              <span class="list-unit mono">Top 3</span>
+              <span id="unit-blocked" class="list-unit mono"></span>
             </header>
             <ul id="list-blocked" class="rows"></ul>
           </article>
           <article class="panel list" data-list="permitted">
             <header class="list-head">
               <h2 class="list-title">Top permitted</h2>
-              <span class="list-unit mono">Top 3</span>
+              <span id="unit-permitted" class="list-unit mono"></span>
             </header>
             <ul id="list-permitted" class="rows"></ul>
           </article>

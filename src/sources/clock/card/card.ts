@@ -33,6 +33,9 @@ function showClock(view: ClockView): void {
   el("date").textContent = view.dateText;
   el("week").textContent = view.weekText;
   el("hm").textContent = view.hoursMinutes;
+  const [hours = "", minutes = ""] = view.hoursMinutes.split(":");
+  el("hours").textContent = hours;
+  el("minutes").textContent = minutes;
   el("sec").textContent = view.seconds;
   el("sec-bar").style.width = view.secondsPercent;
   el("day-pct").textContent = view.dayPercent;

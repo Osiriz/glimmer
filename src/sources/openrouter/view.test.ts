@@ -111,6 +111,13 @@ describe("buildUsageView", () => {
 });
 
 describe("the chart", () => {
+  it("names the amount of a day with spend and nothing for a day without", () => {
+    const days = card().days.map((entry, index) => ({ ...entry, cost: index === 2 ? 3.5 : 0 }));
+    const texts = buildUsageView(card({ days })).bars.map((bar) => bar.costText);
+    expect(digitGroups(texts[2] ?? "")).toEqual(["3", "50"]);
+    expect(texts.filter((text) => text !== "")).toHaveLength(1);
+  });
+
   it("scales the bars to the highest day and marks the peak and today", () => {
     const view = buildUsageView(card());
     expect(view.bars).toHaveLength(7);

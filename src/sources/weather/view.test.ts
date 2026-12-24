@@ -160,13 +160,14 @@ describe("buildWeatherView hero", () => {
 describe("buildWeatherView hourly", () => {
   it("starts after the current local hour and takes every third entry", () => {
     const view = buildWeatherView(card(), clock(10, 20));
-    // Entries 11:00, 14:00, 17:00, 20:00, 23:00.
+    // Entries 11:00, 14:00, 17:00, 20:00, 23:00, 02:00.
     expect(view.hourly.map((slot) => digitGroups(slot.timeText))).toEqual([
       ["11", "00"],
       ["14", "00"],
       ["17", "00"],
       ["20", "00"],
       ["23", "00"],
+      ["02", "00"],
     ]);
     expect(view.hourly.map((slot) => digitGroups(slot.tempText))).toEqual([
       ["1"],
@@ -174,6 +175,7 @@ describe("buildWeatherView hourly", () => {
       ["7"],
       ["10"],
       ["13"],
+      ["16"],
     ]);
     expect(view.hourly.map((slot) => digitGroups(slot.probText))).toEqual([
       ["5"],
@@ -181,6 +183,7 @@ describe("buildWeatherView hourly", () => {
       ["35"],
       ["50"],
       ["65"],
+      ["80"],
     ]);
   });
 
@@ -199,6 +202,7 @@ describe("buildWeatherView hourly", () => {
       "clear-night",
       "clear-night",
       "clear-night",
+      "clear-night",
     ]);
     expect(view.hourly.every((slot) => slot.probText === PLACEHOLDER)).toBe(true);
     expect(view.hourly[0]?.group).toBe("clear");
@@ -209,6 +213,16 @@ describe("buildWeatherView hourly", () => {
     expect(buildWeatherView(card({ hourly: short }), clock(10, 20)).hourly).toHaveLength(2);
     expect(buildWeatherView(card({ hourly: short }), clock(23, 59)).hourly).toEqual([]);
     expect(buildWeatherView(card({ hourly: [] }), clock(10, 20)).hourly).toEqual([]);
+  });
+
+  it("shows at most eight slots, a full day in steps of three hours", () => {
+    const long = Array.from({ length: 40 }, (_, i) => ({
+      ...card().hourly[0]!,
+      wallMs: DAY0 + (10 + i) * H,
+    }));
+    const view = buildWeatherView(card({ hourly: long }), clock(10, 20));
+    expect(view.hourly).toHaveLength(8);
+    expect(digitGroups(view.hourly[7]?.timeText ?? "")).toEqual(["08", "00"]);
   });
 
   it("skips the entry of the current hour exactly on the hour", () => {
@@ -261,7 +275,7 @@ describe("buildWeatherView radar", () => {
 describe("buildWeatherView days", () => {
   it("names today and the weekdays that follow", () => {
     const view = buildWeatherView(card(), clock(10, 20));
-    expect(view.days).toHaveLength(3);
+    expect(view.days).toHaveLength(4);
     // 6 Dec 2026 is a Sunday.
     expect(view.days[1]?.nameText).toBe("Mon");
     expect(view.days[2]?.nameText).toBe("Tue");
@@ -298,6 +312,11 @@ describe("buildWeatherView days", () => {
     expect(missingToday.days[0]?.nameText).toBe("Mon");
   });
 
+  it("shows at most seven days", () => {
+    const daily = Array.from({ length: 9 }, (_, i) => ({ ...card().daily[0]!, wallMs: DAY0 + i * 24 * H }));
+    expect(buildWeatherView(card({ daily }), clock(10, 20)).days).toHaveLength(7);
+  });
+
   it("has no rows without data", () => {
     expect(buildWeatherView(card({ daily: [] }), clock(10, 20)).days).toEqual([]);
   });
@@ -319,6 +338,7 @@ describe("survivors of the mutation run", () => {
       ["16", "00"],
       ["19", "00"],
       ["22", "00"],
+      ["01", "00"],
     ]);
   });
 
@@ -328,7 +348,7 @@ describe("survivors of the mutation run", () => {
     const today = view.days[0]?.nameText ?? "";
     expect(today).not.toBe("");
     expect(today).not.toBe("Sun");
-    expect(view.days.map((day) => day.nameText).slice(1)).toEqual(["Mon", "Tue"]);
+    expect(view.days.map((day) => day.nameText).slice(1)).toEqual(["Mon", "Tue", "Wed"]);
   });
 
   it("starts at today's row when earlier days are still in the card", () => {
