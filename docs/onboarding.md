@@ -162,7 +162,7 @@ its `library/lcd/lcd_comm_rev_a.py` and run the tests (`rgb565.golden.test.ts` c
 - Logs: console (all levels when unpackaged); file `%APPDATA%\Glimmer\logs\Glimmer.log` (notice/warn/error, rotates at 5 MB to `.1`).
   Throttled `diff:` telemetry is `debug` and never reaches the file.
 - Dev-only hook `window.__turing` (connect, refreshPorts, getLcd, getScene, renderDiff, getConnected) for the CDP scripts; absent in packaged builds.
-- Simulated displays (unpackaged builds only, D50): the COM port dropdown lists "Simulated 3.5", 5" and 7" display" after the real ports. Pick one and press Connect to see the app at that display size without hardware; every write is dropped. They never connect by themselves. The window grows to fit the preview (D52): the 5" in landscape is shown 1:1 in a wider window, the 7" at half size. Read the limits in D50 and D52.
+- Simulated displays (unpackaged builds only, D50): the Display dropdown lists simulated displays from 2.1" to 14.5" after the real ports. Pick one and press Connect to see the app at that display size without hardware; every write is dropped. They never connect by themselves. The window grows to fit the preview (D52): the 5" in landscape is shown 1:1 in a wider window, the 7" at half size. Read the limits in D50 and D52.
 - Display shows a shifted or broken image: unplug and replug USB (hardware reset); auto-reconnect picks it up again.
 
 ## 5. Known pitfalls

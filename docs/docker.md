@@ -145,7 +145,7 @@ unplugged, and a display that comes back under another name (`ttyACM1`) needs a 
 follows a renamed device. Some displays work **only** this way:
 
 - the ones without a serial port (USB vendor `1cbe`, see the table in the [README](../README.md#supported-displays));
-- Turing 2.1", 5" and 8.8" V1.0: they sleep as one USB device and wake up as another.
+- Turing 2.1", 2.8", 5" and 8.8" V1.0: they sleep as one USB device and wake up as another.
 
 Replace `devices:` with cgroup rules and a mount of `/dev` in `compose.override.yaml` (the lines are in the example file):
 

@@ -167,10 +167,10 @@ See [docs/testing.md](docs/testing.md).
   The Pi-hole address is an ordinary setting (`piholeUrl`) and is re-validated in main (`normalizePiholeUrl`, same rules as the Unraid URL: http/https, no credentials, origin only) with every `pihole:start`; the session id lives in memory only and domain and client names are never logged.
   The RSS source has no secret either: the feed addresses are an ordinary setting (`rssFeeds`; an address can carry a private token, so it is never logged or put into an error), are checked by `rss:check` before they are saved and re-validated in main (`normalizeFeedUrl`) with every `rss:start`.
 - **Authorization:** `ipcMain` handlers must call the main-renderer check (`isMainRenderer`, which verifies sender
-  webContents and frame URL). Template pages may only send `template:rendered`. Permissions: only `serial` for the main renderer.
+  webContents and frame URL). Template pages may only send `template:rendered`. Permissions: only `serial` and `usb` (devices of vendor `1cbe` only, D101) for the main renderer.
 - **Injection/XSS:** templates render API data via `textContent`, never `innerHTML`; strict CSP in every HTML file.
 - **Dependencies:** production dependencies are `zod` and `@coooookies/windows-smtc-monitor` (prebuilt native N-API module of the Media Player, an approved exception, D36); do not add further runtime dependencies without asking.
-  The server package has its own runtime dependencies `serialport`, `playwright-core` (pinned) and `pngjs` (D62); it uses the Electron package's development tools and zod and adds none of its own. `npm audit --omit=dev` must stay clean.
+  The server package has its own runtime dependencies `serialport`, `usb` (native, pinned, D101), `playwright-core` (pinned) and `pngjs` (D62); it uses the Electron package's development tools and zod and adds none of its own. `npm audit --omit=dev` must stay clean.
   Electron fuses are set in `package.json` (`build.electronFuses`); do not weaken them.
 - Brightness is capped at 60 % (`BRIGHTNESS_MAX`) to protect the panel. Never raise it.
 

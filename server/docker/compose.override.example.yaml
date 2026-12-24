@@ -27,8 +27,8 @@ services:
       #- /dev:/dev
 
     # Search for the display instead of mapping one device (docs/docker.md, "The display"). Needed for a display without
-    # a serial port (USB vendor 1cbe) and for one that becomes another device when it wakes up (Turing 2.1", 5" and 8.8"
-    # V1.0). Take these lines, the mount of /dev above, and give the USB displays to the group with the udev rule there.
+    # a serial port (USB vendor 1cbe) and for one that becomes another device when it wakes up (Turing 2.1", 2.8",
+    # 5" and 8.8" V1.0). Take these lines, the mount of /dev above, and give the USB displays to the group with the udev rule there.
     #devices: !reset []
     #device_cgroup_rules:
     #  - "c 166:* rmw" # serial displays (ttyACM)
