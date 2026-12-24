@@ -13,12 +13,12 @@ reasoning and [../AGENTS.md](../AGENTS.md) for the rules.
 | Panel               | Turing Smart Screen 3.5", Rev. A, 320x480 portrait (480x320 landscape)                                                               |
 | Link                | USB, CH340 serial chip, VID/PID `0x1a86:0x5722`, USB serial number `USB35INCHIPSV2` (`deviceMatcher.ts`)                             |
 | Serial settings     | 115200 baud, 8N1, hardware flow control (RTS/CTS) requested, 1 MiB buffer (`openSession` in `connection.ts`)                         |
-| Direction           | **Write-only.** The panel never answers; there is no acknowledgement, no "frame drawn" signal, no read-back                          |
+| Direction           | **Write-only** for the 3.5". The panel never answers; there is no acknowledgement, no "frame drawn" signal, no read-back             |
 | Pixel format        | RGB565, little endian, 2 bytes per pixel, no alpha                                                                                   |
 | Unknown to the host | What the panel currently shows. After a start, a reconnect or a failed transfer the content is undefined                             |
 | Brightness          | One byte, **inverted** (0 = brightest, 255 = darkest). The app caps it at 60 % (`BRIGHTNESS_MAX`, D9) to protect the panel from heat |
 
-Rev B panels share the VID/PID, so the serial number is the only reliable discriminator (D7). Only Rev A is supported.
+Rev B panels share the VID/PID and are refused by their serial number (D7, D100). Only the Rev A protocol is supported; the UsbPCMonitor 5" and 7" speak it too and name their size (D100, not tested on hardware).
 
 ## 2. Pipeline overview
 

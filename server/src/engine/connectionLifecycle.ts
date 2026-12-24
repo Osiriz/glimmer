@@ -63,7 +63,7 @@ export interface DisplaySettings {
 export interface LifecycleDeps {
   /** Open the transport; `onLost` is called once when it fails on its own. */
   readonly openLink: (onLost: (error: FatalSerialError) => void) => Promise<DisplayLink>;
-  /** The panel in portrait. */
+  /** The panel in portrait, unless it names another size. */
   readonly size: DisplaySize;
   /** The settings now (read for every init, and again after it to catch up with changes). */
   readonly settings: () => DisplaySettings;

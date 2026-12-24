@@ -6,7 +6,7 @@ vi.mock("./elements", () => ({
 vi.mock("./scene", () => ({ transferFrame: vi.fn(), setDisplaySize: vi.fn() }));
 vi.mock("./settings", () => ({ updateMeta: vi.fn() }));
 
-import { TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { Cmd, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "../shared/display/simulatedDisplay";
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";
@@ -37,6 +37,8 @@ interface FakePortOptions {
   readonly noWritableAfterClose?: boolean;
   /** The USB serial number the port reports. */
   readonly serialNumber?: string;
+  /** The byte the panel repeats as the answer to HELLO (default: 1, a 3.5"); null: it stays silent. */
+  readonly answer?: number | null;
 }
 
 /**
@@ -59,6 +61,10 @@ function fakePort(options: FakePortOptions = {}) {
         // A stalled panel (flow control held) never takes the data: the write never settles.
         if (stalled) return new Promise<void>(() => undefined);
         written.push(chunk);
+        const answer = options.answer === undefined ? 1 : options.answer;
+        if (answer !== null && chunk.every((byte) => byte === Cmd.HELLO)) {
+          readableController?.enqueue(new Uint8Array(6).fill(answer));
+        }
         return undefined;
       },
       close() {
@@ -200,6 +206,26 @@ describe("openSession", () => {
     },
   );
 
+  it("takes over the size the panel names", async () => {
+    const { port } = fakePort({ answer: 2 });
+    const lcd = await openSession(port, vi.fn());
+    expect(setDisplaySize).toHaveBeenCalledWith({ width: 480, height: 800 });
+    expect(lcd.getPortraitSize()).toEqual({ width: 480, height: 800 });
+    expect(logger.debug).not.toHaveBeenCalled();
+  });
+
+  it("is the 3.5 inch panel when the display stays silent", async () => {
+    const { port } = fakePort({ answer: null });
+    await openSession(port, vi.fn());
+    expect(setDisplaySize).toHaveBeenCalledWith(TURING_3_5_SIZE);
+  });
+
+  it("does not ask a simulated display", async () => {
+    const { port, written } = fakePort({ serialNumber: simulatedSerialNumber(SIMULATED_DISPLAYS[1]!) });
+    await openSession(port, vi.fn());
+    expect(written).toHaveLength(0);
+  });
+
   it("treats a real port with another serial number as the 3.5 inch panel", async () => {
     const { port } = fakePort({ serialNumber: "USB35INCHIPSV2" });
     await openSession(port, vi.fn());
@@ -286,10 +312,10 @@ describe("openSession", () => {
     expect(state.writerRef).not.toBe(writerBefore);
   });
 
-  it("fails a drain when the port hands out no new stream", async () => {
+  it("fails when the port hands out no new stream after the first drain (the size request)", async () => {
     const { port } = fakePort({ noWritableAfterClose: true });
-    const lcd = await openSession(port, vi.fn());
-    await expect(lcd.setOrientation(0)).rejects.toThrow();
+    await expect(openSession(port, vi.fn())).rejects.toThrow();
+    expect(state.lcd).toBeNull();
   });
 
   it("discards what the display sends and only counts the bytes", async () => {
@@ -514,8 +540,7 @@ describe("a port without streams", () => {
 
   it("reports a missing writable after a drain as a plain error with a message", async () => {
     const { port } = fakePort({ noWritableAfterClose: true });
-    const lcd = await openSession(port, vi.fn());
-    const error = await rejection(lcd.setOrientation(0));
+    const error = await rejection(openSession(port, vi.fn()));
     expect(Object.getPrototypeOf(error)).toBe(Error.prototype);
     expect((error as Error).message).not.toBe("");
   });

@@ -106,6 +106,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D97. A minute of white and black against image retention (2026-12-23)](#d97-a-minute-of-white-and-black-against-image-retention-2026-12-23)
 - [D98. Mutation tests in parts, and only for what changed (2026-12-23)](#d98-mutation-tests-in-parts-and-only-for-what-changed-2026-12-23)
 - [D99. One app in two variants: a feature is built for both (2026-12-24)](#d99-one-app-in-two-variants-a-feature-is-built-for-both-2026-12-24)
+- [D100. Rev B is refused, and the panel is asked for its size (2026-12-24)](#d100-rev-b-is-refused-and-the-panel-is-asked-for-its-size-2026-12-24)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1276,3 +1277,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Shared code first:** the logic goes to `src/shared/`, `src/core/`, `src/sourcekit/` or the folder of the source; each variant adds only its own wiring.
 - **Checked by a test:** `server/web/variants.test.ts` compares the controls of both pages. A control that only the app has fails it, unless it is listed there with its reason. It sees only what is in the two HTML files; a feature without a control there still needs the look at the other variant.
 - **Older gaps, open:** the update check and the list of the last transfers exist only in the app.
+
+## D100. Rev B is refused, and the panel is asked for its size (2026-12-24)
+
+- **Why:** a Rev B panel has the USB IDs of Rev A and was accepted through them, although it speaks another protocol. The UsbPCMonitor 5" and 7" speak exactly the Rev A protocol, so they need only their size.
+- **Rev B:** its serial number `2017-2-25` (`lcd_comm_rev_b.py`) rules it out (`isRevBPort`). The app shows a message of its own and does not try again; the server refuses the path before it opens the port.
+- **Unknown serial numbers stay accepted** with the VID/PID: the one of the UsbPCMonitor 5" and 7" is not documented, and a list of allowed numbers could lock them out. Another device with these IDs (the manufacturer mentions some) is therefore still possible.
+- **Size (changes D49):** `initSize()` sends command 69 at every connect and reads the answer: byte 1, 2 or 3 six times for 320x480, 480x800 and 600x1024. It asks twice and waits 500 ms each time. The official 3.5" never answers, so its connect takes about 1 s longer, and it stays at 320x480. A simulated display is not asked.
+- **Server:** the engine takes over the size of the connected panel, drops the old picture and has the source on the display drawn again.
+- **Not possible without another protocol:** the Turing 5", 8.8" and 2.1" (Rev C) and the `1CBE` USB models, which also need a WinUSB driver.
+- **Verified by hand (2026-12-24):** the Windows app with a real 3.5" panel: connecting and reconnecting after an unplug work with command 69, and the picture is clean.
+- **Not checked:** any 5" or 7" panel, and the Docker variant with a real panel after this change. A full frame of the 7" is 1.2 MB, about 8 s at the 160 KB/s measured on the 3.5" (D87).

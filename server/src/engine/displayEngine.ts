@@ -31,7 +31,7 @@ import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 /** What the engine needs. */
 export interface DisplayEngineOptions {
   readonly openLink: LifecycleDeps["openLink"];
-  /** The panel in portrait. */
+  /** The panel in portrait, until a connected one names another size. */
   readonly size: DisplaySize;
   /** The current settings. */
   readonly settings: () => AppSettings;
@@ -43,6 +43,8 @@ export interface DisplayEngineOptions {
   readonly onState?: (state: DisplayState) => void;
   /** A new picture arrived (the preview changed). */
   readonly onFrame?: () => void;
+  /** The connected panel has another size than the one before: the content has to be drawn again. */
+  readonly onSize?: () => void;
   /** A run against image retention started or ended. */
   readonly onRetention?: () => void;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -73,6 +75,8 @@ export function frameSizeOf(size: DisplaySize, orientation: string): DisplaySize
 export class DisplayEngine {
   private readonly options: DisplayEngineOptions;
   private readonly lifecycle: ConnectionLifecycle;
+  /** The panel in portrait. */
+  private size: DisplaySize;
   private pipeline: FramePipeline | null = null;
   private retention: RetentionRun | null = null;
   private latest: RgbaImage | null = null;
@@ -90,6 +94,7 @@ export class DisplayEngine {
   /** @param options the transport, panel, settings and logger */
   constructor(options: DisplayEngineOptions) {
     this.options = options;
+    this.size = options.size;
     this.lifecycle = new ConnectionLifecycle({
       openLink: options.openLink,
       size: options.size,
@@ -102,7 +107,10 @@ export class DisplayEngine {
       },
       resetOnStartup: options.resetOnStartup,
       ...(options.watchReset ? { watchReset: options.watchReset } : {}),
-      onConnected: (lcd, frame) => this.connected(lcd, frame),
+      onConnected: (lcd, frame) => {
+        this.takeSize(lcd.getPortraitSize());
+        this.connected(lcd, frame);
+      },
       onDisconnected: () => this.disconnected(),
       ...(options.onState ? { onState: options.onState } : {}),
       log: options.log,
@@ -118,7 +126,7 @@ export class DisplayEngine {
 
   /** @returns the size frames must have (the orientation of the settings) */
   frameSize(): DisplaySize {
-    return frameSizeOf(this.options.size, this.options.settings().orientation);
+    return frameSizeOf(this.size, this.options.settings().orientation);
   }
 
   /** @returns whether a transfer to the panel is running */
@@ -153,11 +161,28 @@ export class DisplayEngine {
    * wrong size now, is dropped. The sources are restarted by the caller so they draw at the new size.
    */
   applyOrientation(): void {
+    this.dropPictures();
+    this.lifecycle.reconfigure();
+  }
+
+  /** Forget the pictures: they have the wrong size now. */
+  private dropPictures(): void {
     this.latest = null;
     this.shown = null;
     this.sent = null;
     this.wrongSizeLogged = false;
-    this.lifecycle.reconfigure();
+  }
+
+  /**
+   * Take over the size of the connected panel. A new one drops the old picture and has the content drawn again.
+   * @param size the panel in portrait
+   */
+  private takeSize(size: DisplaySize): void {
+    if (size.width === this.size.width && size.height === this.size.height) return;
+    this.size = size;
+    this.options.log.info(`Display: the panel has ${size.width}×${size.height} pixels.`);
+    this.dropPictures();
+    this.options.onSize?.();
   }
 
   /**

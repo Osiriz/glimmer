@@ -44,8 +44,16 @@ export class PortOpenError extends Error {
   }
 }
 
+/** The display speaks a protocol the app does not know (rev B): nothing may be sent to it, and trying again is useless. */
+export class UnsupportedDisplayError extends Error {
+  constructor() {
+    super("the display is a Rev. B panel, which uses another protocol and is not supported");
+    this.name = "UnsupportedDisplayError";
+  }
+}
+
 /** What the user is told about a failed connect. */
-export type ConnectFailure = "portUnavailable" | "notResponding" | "other";
+export type ConnectFailure = "portUnavailable" | "notResponding" | "unsupported" | "other";
 
 /**
  * Sort a failed connect by what the user can do about it. While connecting, a FatalSerialError is a step that did not
@@ -55,6 +63,7 @@ export type ConnectFailure = "portUnavailable" | "notResponding" | "other";
  */
 export function connectFailureOf(error: unknown): ConnectFailure {
   if (error instanceof PortOpenError) return "portUnavailable";
+  if (error instanceof UnsupportedDisplayError) return "unsupported";
   return error instanceof FatalSerialError ? "notResponding" : "other";
 }
 

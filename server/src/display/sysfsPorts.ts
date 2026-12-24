@@ -9,7 +9,7 @@
  * strings on purpose: this only ever runs on Linux, the tests feed a fake reader.
  */
 
-import { isTuringPort } from "../../../src/shared/display/deviceMatcher";
+import { isRevBPort, isTuringPort } from "../../../src/shared/display/deviceMatcher";
 import type { PortLike } from "../../../src/shared/display/deviceMatcher";
 
 /** The file access the scan needs (sync: sysfs answers from memory). */
@@ -101,21 +101,30 @@ export function scanSerialPorts(sys: SysfsReader): SerialPortEntry[] {
 }
 
 /**
- * Whether a device is the Turing panel (`deviceMatcher`: serial number first, then VID/PID).
+ * A device the way `deviceMatcher` reads it.
  * @param entry the device
- * @returns true for the panel
+ * @returns the port, or null when sysfs has no USB identity of it
  */
-export function isTuringEntry(entry: SerialPortEntry): boolean {
-  if (entry.vendorId === null || entry.productId === null) return false;
+function portOf(entry: SerialPortEntry): PortLike | null {
   const { vendorId, productId, serialNumber } = entry;
-  const port: PortLike = {
+  if (vendorId === null || productId === null) return null;
+  return {
     getInfo: () => ({
       usbVendorId: vendorId,
       usbProductId: productId,
       ...(serialNumber === null ? {} : { serialNumber }),
     }),
   };
-  return isTuringPort(port);
+}
+
+/**
+ * Whether a device is a panel with the rev A protocol (`deviceMatcher`: serial number first, then VID/PID).
+ * @param entry the device
+ * @returns true for the panel
+ */
+export function isTuringEntry(entry: SerialPortEntry): boolean {
+  const port = portOf(entry);
+  return port !== null && isTuringPort(port);
 }
 
 /**
@@ -155,6 +164,8 @@ export type IdentityFinding =
   | { readonly kind: "panel" }
   /** sysfs does not know the path (no tty, or the panel is unplugged): nothing to say yet. */
   | { readonly kind: "unknown" }
+  /** The path is a rev B panel, which speaks another protocol. */
+  | { readonly kind: "revB" }
   /** The path is another device; `panel` is where the panel is, when it is visible. */
   | { readonly kind: "otherDevice"; readonly panel: SerialPortEntry | null };
 
@@ -170,5 +181,7 @@ export function checkIdentity(sys: SysfsReader, devicePath: string): IdentityFin
   const mapped = tty === null ? undefined : entries.find((entry) => entry.tty === tty);
   if (mapped === undefined) return { kind: "unknown" };
   if (isTuringEntry(mapped)) return { kind: "panel" };
+  const port = portOf(mapped);
+  if (port !== null && isRevBPort(port)) return { kind: "revB" };
   return { kind: "otherDevice", panel: entries.find((entry) => isTuringEntry(entry)) ?? null };
 }

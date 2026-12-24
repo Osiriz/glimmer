@@ -6,6 +6,14 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- UsbPCMonitor displays with 5" (480×800) and 7" (600×1024), in the app and the Docker variant. They use the protocol of the 3.5" display and name their size when they are connected. Not tested on real hardware yet.
+
+### Fixed
+
+- A Rev. B display, which has the same USB IDs but another protocol, is no longer taken for a supported one. The app says that it is not supported, and the Docker variant does not send anything to it.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added

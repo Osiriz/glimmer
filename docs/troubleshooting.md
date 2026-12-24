@@ -40,8 +40,7 @@ Logs: `%APPDATA%\Glimmer\logs\Glimmer.log` (portable build: `GlimmerData\logs\Gl
 
 ## Known limitations
 
-- Proof of concept for one panel: Turing 3.5" Rev. A (320×480 portrait / 480×320 landscape; the display size is a value, but the card layouts are made for this panel only). Rev. B panels share the USB VID/PID (`0x1a86:0x5722`); the app prefers the serial number
-  `USB35INCHIPSV2` to pick the right device.
+- Tested with one panel only: Turing 3.5" Rev. A (320×480 portrait / 480×320 landscape). The UsbPCMonitor 5" and 7" use the same protocol and should work, but were not tested on real hardware. Rev. B panels share the USB VID/PID (`0x1a86:0x5722`) but use another protocol; they are recognised by their serial number and refused.
 - Windows is the only tested platform for the app; the installer is unsigned. The Docker variant was tested on one Debian-based host only, and it has no Media Player (it needs the media sessions of Windows).
 - Web Serial needs one user gesture for the first connection.
 - The Unraid source is built for a server in the LAN. Self-signed certificates are not accepted and remote access beyond a reachable, validly certified origin is not implemented (a possible future opt-in).

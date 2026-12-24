@@ -88,6 +88,7 @@ describe("presentConnection shared parts", () => {
     { kind: "error", failure: "other" },
     { kind: "error", failure: "portUnavailable" },
     { kind: "error", failure: "notResponding" },
+    { kind: "error", failure: "unsupported" },
   ];
 
   it.each(views)("$kind: always has a button label, a live text and a status text", (view) => {

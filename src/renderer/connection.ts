@@ -6,9 +6,21 @@
  */
 
 import type { Orientation } from "../shared/display/lcdRevA";
-import { describePort, isTuringPort, portKey, TURING_VID, TURING_PID } from "../shared/display/deviceMatcher";
+import {
+  describePort,
+  isRevBPort,
+  isTuringPort,
+  portKey,
+  TURING_VID,
+  TURING_PID,
+} from "../shared/display/deviceMatcher";
 import { nextReconnectDelayMs } from "../shared/display/reconnectPolicy";
-import { connectFailureOf, FatalSerialError, isPortChooserDismissed } from "../shared/display/serialErrors";
+import {
+  connectFailureOf,
+  FatalSerialError,
+  isPortChooserDismissed,
+  UnsupportedDisplayError,
+} from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import {
   orientationFromString,
@@ -288,15 +300,18 @@ function enterConnectingState(): void {
 /** Use the selected, previously granted device or — only from a real user
  *  gesture — let the user grant a port through the Web Serial chooser.
  *  @param viaUserGesture true when the chooser may be opened
- *  @returns the port, or null when none is available */
+ *  @returns the port, or null when none is available
+ *  @throws UnsupportedDisplayError when the chosen port is a rev B panel (the chooser only filters by the USB IDs) */
 async function choosePort(viaUserGesture: boolean): Promise<SerialPort | null> {
   const ports = [...(await navigator.serial.getPorts()).filter(isTuringPort), ...offeredSimulatedPorts()];
   const selectedIndex = portSelect.value === "" ? -1 : Number(portSelect.value);
   const selected = Number.isInteger(selectedIndex) ? (ports[selectedIndex] ?? null) : null;
   if (selected || !viaUserGesture) return selected;
-  return navigator.serial.requestPort({
+  const chosen = await navigator.serial.requestPort({
     filters: [{ usbVendorId: TURING_VID, usbProductId: TURING_PID }],
   });
+  if (isRevBPort(chosen)) throw new UnsupportedDisplayError();
+  return chosen;
 }
 
 /** An automatic attempt found no granted port. The chooser must never open
@@ -416,7 +431,16 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
     return;
   }
 
-  showConnection({ kind: "error", failure: connectFailureOf(error) });
+  const failure = connectFailureOf(error);
+  showConnection({ kind: "error", failure });
+
+  // Another attempt would find the same panel. The port poll still notices a supported one.
+  if (failure === "unsupported") {
+    connection.dismissed();
+    outage.clear();
+    startPortPolling();
+    return;
+  }
 
   // Auto-reconnect: keep trying while the user wants a connection and the
   // device is absent (e.g. not yet re-enumerated after unplug). The

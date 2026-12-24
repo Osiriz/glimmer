@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  isRevBPort,
   isTuringPort,
   portKey,
   describePort,
   TURING_VID,
   TURING_PID,
   TURING_SERIAL_V2,
+  REV_B_SERIAL,
 } from "./deviceMatcher";
 import type { PortInfoLike } from "./deviceMatcher";
 import { SIMULATED_DISPLAYS, describeSimulatedDisplay, simulatedSerialNumber } from "./simulatedDisplay";
@@ -27,6 +29,18 @@ describe("deviceMatcher", () => {
 
   it("matches by VID/PID fallback (rev A without serial)", () => {
     expect(isTuringPort(port(turingVidPid()))).toBe(true);
+  });
+
+  it("rejects a rev B panel, which has the same VID/PID", () => {
+    const revB = port({ ...turingVidPid(), serialNumber: REV_B_SERIAL });
+    expect(isRevBPort(revB)).toBe(true);
+    expect(isTuringPort(revB)).toBe(false);
+  });
+
+  it("matches the VID/PID with an unknown serial number (UsbPCMonitor)", () => {
+    const other = port({ ...turingVidPid(), serialNumber: "SN-A" });
+    expect(isRevBPort(other)).toBe(false);
+    expect(isTuringPort(other)).toBe(true);
   });
 
   it("rejects unrelated CH340-like devices", () => {

@@ -133,6 +133,38 @@ describe("DisplayEngine", () => {
     await engine.stop();
   });
 
+  it("takes over the size a connected panel names and asks for new content once", async () => {
+    const size = { width: 480, height: 800 };
+    const panel = new SimulatedPanel(size);
+    let hand: ((data: Uint8Array) => void) | null = null;
+    const link: DisplayLink = {
+      write: async (data) => {
+        if (data[0] === Cmd.HELLO) hand?.(new Uint8Array(6).fill(2));
+        else panel.receive(data);
+      },
+      drain: async () => undefined,
+      close: async () => undefined,
+      listen: (onData) => {
+        hand = onData;
+        return () => undefined;
+      },
+    };
+    const onSize = vi.fn();
+    const { engine, options } = setup({ orientation: "landscape" }, { openLink: async () => link, onSize });
+    engine.submit(picture(5, { width: 48, height: 32 }));
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(onSize).toHaveBeenCalledTimes(1);
+    expect(engine.frameSize()).toEqual({ width: 800, height: 480 });
+    expect(engine.latestFrame()).toBeNull();
+    engine.submit(picture(7, { width: 800, height: 480 }));
+    await until(() => options.history.list().length === 1);
+    engine.applyOrientation();
+    await until(() => vi.mocked(options.log.info).mock.calls.length >= 4 && engine.state === "connected");
+    expect(onSize).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+
   it("tells whoever listens that the preview changed", async () => {
     const onFrame = vi.fn();
     const { engine } = setup({}, { onFrame });

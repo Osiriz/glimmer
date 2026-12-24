@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifySerialError,
+  UnsupportedDisplayError,
   connectFailureOf,
   PortOpenError,
   TransientWriteError,
@@ -77,6 +78,7 @@ describe("connectFailureOf", () => {
       "portUnavailable",
     );
     expect(connectFailureOf(new FatalSerialError("timed out"))).toBe("notResponding");
+    expect(connectFailureOf(new UnsupportedDisplayError())).toBe("unsupported");
     expect(connectFailureOf(new Error("boom"))).toBe("other");
   });
 });
@@ -98,6 +100,7 @@ describe("error classes", () => {
     const transient = new TransientWriteError(new Error("device busy"));
     const fatal = new FatalSerialError("usb gone");
     expect(transient.name).toBe("TransientWriteError");
+    expect(new UnsupportedDisplayError().name).toBe("UnsupportedDisplayError");
     expect(fatal.name).toBe("FatalSerialError");
     expect(transient.message).toContain("device busy");
     expect(fatal.message).toContain("usb gone");

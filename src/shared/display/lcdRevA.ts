@@ -16,6 +16,8 @@ export interface SerialWriter {
   write(data: Uint8Array): Promise<void>;
   /** Resolve once everything written so far has been transmitted (optional; used by drain mode). */
   drain?(): Promise<void>;
+  /** Hand over what the panel sends until the returned function is called. Absent where nothing can answer. */
+  listen?(onData: (data: Uint8Array) => void): () => void;
 }
 
 /** Display orientation codes, mirroring lcd_comm_rev_a.py (0..3). */
@@ -37,8 +39,40 @@ export interface DisplaySize {
 /** The official Turing Smart Screen 3.5" (rev A): 320x480 pixels. */
 export const TURING_3_5_SIZE: DisplaySize = { width: 320, height: 480 };
 
+/**
+ * The sizes of the UsbPCMonitor panels by the byte they repeat six times as the answer to HELLO
+ * (`SubRevision` in lcd_comm_rev_a.py).
+ */
+const SIZE_BY_ANSWER: ReadonlyMap<number, DisplaySize> = new Map([
+  [1, TURING_3_5_SIZE],
+  [2, { width: 480, height: 800 }],
+  [3, { width: 600, height: 1024 }],
+]);
+
+/** The length of the HELLO command and of its answer. */
+const HELLO_BYTES = 6;
+/** How often a panel is asked for its size: one that has just been opened may miss the first request. */
+const HELLO_ATTEMPTS = 2;
+/** How long each request waits for the answer; the official 3.5" never answers. */
+export const HELLO_WAIT_MS = 500;
+
+/**
+ * Find the answer to HELLO in what the panel sent.
+ * @param received the bytes so far
+ * @returns the size the panel named, null while there is no complete answer
+ */
+function sizeInAnswer(received: readonly number[]): DisplaySize | null {
+  for (let start = 0; start + HELLO_BYTES <= received.length; start++) {
+    const answer = received.slice(start, start + HELLO_BYTES);
+    const size = SIZE_BY_ANSWER.get(received[start] as number);
+    if (size && answer.every((byte) => byte === received[start])) return size;
+  }
+  return null;
+}
+
 // Command codes from lcd_comm_rev_a.py
 export const Cmd = {
+  HELLO: 69,
   RESET: 101,
   CLEAR: 102,
   SCREEN_OFF: 108,
@@ -60,8 +94,8 @@ export class LcdCommRevA {
   private width: number;
   private height: number;
   /** The size of the panel in portrait; the landscape orientations swap the two. */
-  private readonly portraitWidth: number;
-  private readonly portraitHeight: number;
+  private portraitWidth: number;
+  private portraitHeight: number;
   private readonly chunkBytes: number | undefined;
   private orientation: Orientation = Orientation.PORTRAIT;
   private transactionQueue: Promise<void> = Promise.resolve();
@@ -85,13 +119,56 @@ export class LcdCommRevA {
   /**
    * Find out how big the panel is. This is the "ask the screen for its model" step of the Python original
    * (`_hello()`, command 69); the app takes the size of the display from here and from nowhere else. The
-   * official Turing 3.5" never answers that command (the Python original then falls back to 320x480), so no
-   * command is sent yet: the size the driver was built with, the 3.5" by default, is the answer. A panel that
-   * does answer gets its exchange here.
+   * UsbPCMonitor panels name their size. The official Turing 3.5" never answers; the size the driver was built
+   * with, the 3.5" by default, then stays. Without a way to listen nothing is sent. Call it before the first
+   * orientation command.
    * @returns the size of the panel in portrait
    */
   async initSize(): Promise<DisplaySize> {
+    const size = await this.askSize();
+    if (size) {
+      this.portraitWidth = this.width = size.width;
+      this.portraitHeight = this.height = size.height;
+    }
+    return this.getPortraitSize();
+  }
+
+  /** @returns the size of the panel in portrait, as far as it is known */
+  getPortraitSize(): DisplaySize {
     return { width: this.portraitWidth, height: this.portraitHeight };
+  }
+
+  /**
+   * Send HELLO and wait for the answer.
+   * @returns the size the panel named, null when it did not answer
+   */
+  private async askSize(): Promise<DisplaySize | null> {
+    if (!this.port.listen) return null;
+    const received: number[] = [];
+    let stopWaiting: (() => void) | null = null;
+    const stopListening = this.port.listen((data) => {
+      received.push(...data);
+      if (sizeInAnswer(received)) stopWaiting?.();
+    });
+    try {
+      for (let attempt = 0; attempt < HELLO_ATTEMPTS && !sizeInAnswer(received); attempt++) {
+        await this.enqueueTransaction(() =>
+          this.writePaced(new Uint8Array(HELLO_BYTES).fill(Cmd.HELLO), false),
+        );
+        // The answer may have come while the write was still being drained.
+        if (sizeInAnswer(received)) break;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, HELLO_WAIT_MS);
+          stopWaiting = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
+    } finally {
+      stopListening();
+    }
+    return sizeInAnswer(received);
   }
 
   /** Drain mode: wait until every write (command, bitmap header, each chunk) has been transmitted before

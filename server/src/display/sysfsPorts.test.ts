@@ -128,6 +128,15 @@ describe("scanSerialPorts boundaries", () => {
   });
 });
 
+describe("a rev B panel", () => {
+  const sys = fakeSysfs({ files: { "/sys/class/tty/ttyACM0/device/../serial": "2017-2-25" } });
+
+  it("is recognised under its path and never found as the panel", () => {
+    expect(checkIdentity(sys, "/dev/ttyACM0")).toEqual({ kind: "revB" });
+    expect(findTuringPath(sys)).toBeNull();
+  });
+});
+
 describe("isTuringEntry", () => {
   const panel: SerialPortEntry = {
     tty: "ttyACM0",

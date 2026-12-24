@@ -18,10 +18,11 @@ Glimmer turns a **Turing Smart Screen 3.5" (Revision A)** into a small second di
 
 ## Does it work with my display?
 
-| Display                                                      | Works                                                           |
-| ------------------------------------------------------------ | --------------------------------------------------------------- |
-| Turing Smart Screen 3.5" **Rev. A** (USB, 320×480, CH340)    | yes, tested                                                     |
-| Any other revision or size (3.5" Rev. B, 5", 8.8" and so on) | no; there are only simulated 5" and 7" displays for development |
+| Display                                                   | Works                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------- |
+| Turing Smart Screen 3.5" **Rev. A** (USB, 320×480, CH340) | yes, tested                                              |
+| UsbPCMonitor 3.5", 5" (480×800) and 7" (600×1024)         | should work (same protocol), not tested on real hardware |
+| Turing Smart Screen 5", 8.8" and other sizes, 3.5" Rev. B | no (other protocols)                                     |
 
 Windows is the only system the app is tested on. The Docker variant was tested on one Debian-based host.
 

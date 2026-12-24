@@ -160,21 +160,35 @@ export async function openSession(
   state.serialPort = port;
 
   const serialWriter = createSerialWriter(port);
+  const simulated = simulatedDisplayOf(port);
 
   // Drain the readable side: reads any bytes the device sends and discards
-  // them so the stream's internal buffer cannot grow unbounded. Rev A never
-  // responds (the protocol is write-only), but the Web Serial spec warns
-  // that an unread stream stalls the port's flow.
+  // them so the stream's internal buffer cannot grow unbounded. Only the
+  // answer to the size request (initSize) is listened to; the Web Serial spec
+  // warns that an unread stream stalls the port's flow.
   const readable = port.readable;
   if (readable) {
     const reader = readable.getReader();
     state.readerRef = reader;
+    const answer: { listener: ((data: Uint8Array) => void) | null } = { listener: null };
+    // A simulated display never answers: it is not asked.
+    if (!simulated) {
+      serialWriter.listen = (onData) => {
+        answer.listener = onData;
+        return () => {
+          answer.listener = null;
+        };
+      };
+    }
     void (async () => {
       try {
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          if (value && value.length > 0) {
+          if (!value || value.length === 0) continue;
+          if (answer.listener) {
+            answer.listener(value);
+          } else {
             logger.debug(`Discarded unexpected data from the display: ${value.length} bytes.`);
           }
         }
@@ -184,8 +198,8 @@ export async function openSession(
     })();
   }
 
-  // A simulated port (D50) stands for a panel of its own size; every real port is the 3.5".
-  const size = simulatedDisplayOf(port)?.size ?? TURING_3_5_SIZE;
+  // A simulated port (D50) stands for a panel of its own size; a real one is the 3.5" unless it names another.
+  const size = simulated?.size ?? TURING_3_5_SIZE;
   const lcd = new LcdCommRevA(serialWriter, size.width, size.height);
   // D26: every write is its own USB transfer (the panel firmware garbles bitmaps when Chromium merges
   // writes). Verified on a panel with cdp-hwtest.mjs; no extra wait after a transfer is needed.

@@ -2,7 +2,7 @@
  * The transport of the configured display, ready for the connection lifecycle:
  *
  * - a device path: node-serialport with lock and flow control; before every open the identity check of sysfs warns
- *   when the path is not the panel (and when the panel is visible under a name the container cannot open);
+ *   when the path is not the panel, refuses a rev B panel (and warns when the panel is visible under a name the container cannot open);
  * - `auto`: the panel's path is looked up in sysfs before every open (variant B);
  * - `simulated:<inches>`: one simulated panel for the server's whole run, which writes its picture into a PNG file
  *   (D50). It never gets a reset (D50) and has no bus to watch.
@@ -24,6 +24,7 @@ import type { PngFileFs } from "./pngFileLink";
 import { lockTtyExclusively } from "./exclusiveLock";
 import type { RunProgram } from "./exclusiveLock";
 import { DeviceMissingError } from "./serialErrorMap";
+import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
 import { checkIdentity, findTuringPath, isTtyPresent, ttyOfPath } from "./sysfsPorts";
 import type { SysfsReader } from "./sysfsPorts";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
@@ -99,8 +100,9 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
   let lastTty: string | null = null;
   let lastIdentityWarning: string | null = null;
   let lastLockWarning: string | null = null;
-  const warnIdentity = (path: string): void => {
+  const checkPath = (path: string): void => {
     const finding = checkIdentity(options.sysfs, path);
+    if (finding.kind === "revB") throw new UnsupportedDisplayError();
     let warning: string | null = null;
     if (finding.kind === "otherDevice") {
       warning = `${path} is not the Turing display.`;
@@ -118,7 +120,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     openLink: async (onLost) => {
       const path = target.kind === "auto" ? findTuringPath(options.sysfs) : target.path;
       if (path === null) throw new DeviceMissingError(new Error("No Turing display found in sysfs."));
-      if (target.kind === "serial") warnIdentity(path);
+      if (target.kind === "serial") checkPath(path);
       lastTty = ttyOfPath(options.sysfs, path);
       const link = await NodeSerialLink.open(options.portFactory, { path, rtscts: options.rtscts, onLost });
       const lock = await lockTtyExclusively(options.runProgram, path);

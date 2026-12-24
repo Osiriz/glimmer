@@ -17,7 +17,7 @@ Details live in `docs/`:
 
 ## Project overview
 
-- **Purpose:** Windows-first Electron app that detects a Turing Smart Screen 3.5" (Rev. A, CH340 USB serial) and shows
+- **Purpose:** Windows-first Electron app that detects a Turing Smart Screen 3.5" (Rev. A, CH340 USB serial; the UsbPCMonitor 5" and 7" with the same protocol are supported but untested, D100) and shows
   live content on it: a clock (the former test pattern is hidden but kept for the hardware test), a website, an image gallery, a Steam profile card, an OpenRouter usage card, an Unraid server status card, a weather forecast card, a LibreHardwareMonitor sensor card, an RSS feed list, a Discord server card, a Pi-hole DNS statistics card, a Media Player card (the track Windows reports as playing), plus an optional Content Source Switcher that rotates through the picked sources.
 - **Use cases:** permanent tray app (autostart, auto-connect, auto-reconnect) that keeps the display updated.
 - **Stack:** Electron 45, TypeScript 7 (`strict`), esbuild (bundling), Zod 4 and one native module (Media Player, D36) as the runtime dependencies, Vitest 5,
