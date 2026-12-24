@@ -6,7 +6,8 @@ vi.mock("./elements", () => ({
 vi.mock("./scene", () => ({ transferFrame: vi.fn(), setDisplaySize: vi.fn() }));
 vi.mock("./settings", () => ({ updateMeta: vi.fn() }));
 
-import { Cmd, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import { Cmd } from "../shared/display/drivers/lcdRevA";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "../shared/display/simulatedDisplay";
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";

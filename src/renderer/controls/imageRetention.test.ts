@@ -8,7 +8,7 @@ vi.mock("../sceneCore", async (original) => ({ ...(await original<object>()), re
 
 import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../shared/display/imageRetention";
 import { t } from "../../shared/i18n/translate";
-import { Orientation, TURING_3_5_SIZE } from "../../shared/display/lcdRevA";
+import { Orientation, TURING_3_5_SIZE } from "../../shared/display/panelDriver";
 import { digitGroups } from "../../testUtils";
 import { connection } from "../connectionMachine";
 import { renderDiff } from "../sceneCore";

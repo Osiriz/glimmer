@@ -54,7 +54,7 @@ describe("PixelDiff", () => {
     expect(r.w % 8).toBe(0);
     expect(r.x).toBeLessThanOrEqual(40);
     expect(r.x + r.w).toBeGreaterThanOrEqual(40 + 60);
-    expect(r.rgb565.length).toBe(r.w * r.h * 2);
+    expect(r.pixels.length).toBe(r.w * r.h * 2);
   });
 
   it("an unchanged frame produces no transfer", () => {
@@ -95,7 +95,7 @@ describe("PixelDiff", () => {
 
   it("synchronize throws on a wrong-size baseline frame", () => {
     const d = new PixelDiff(W, H);
-    expect(() => d.synchronize(new Uint8Array(4))).toThrow(/Expected .* RGB565 bytes/);
+    expect(() => d.synchronize(new Uint8Array(4))).toThrow(/Expected a frame of .* bytes/);
   });
 
   it("diffs odd-width frames on the per-pixel slow path", () => {
@@ -168,7 +168,7 @@ describe("PixelDiff", () => {
 function applyCommands(device: Uint16Array, width: number, commands: DrawCommand[]): DrawRect[] {
   const rects = commands.flatMap((c) => (c.type === "full" ? [c.rectangle] : c.rects));
   for (const r of rects) {
-    const src = new Uint16Array(r.rgb565.buffer, r.rgb565.byteOffset, r.w * r.h);
+    const src = new Uint16Array(r.pixels.buffer, r.pixels.byteOffset, r.w * r.h);
     for (let j = 0; j < r.h; j++)
       for (let i = 0; i < r.w; i++) device[(r.y + j) * width + r.x + i] = src[j * r.w + i]!;
   }
@@ -407,5 +407,56 @@ describe("PixelDiff tiles merge, exact limits and state", () => {
   it("finds a tile whose only change is in the second pixel of a row", () => {
     const next = smallFrame(W, H, [[1, 0]]);
     expect(plainRects(syncedTiles().update(next))).toEqual([{ x: 0, y: 0, w: 8, h: 1 }]);
+  });
+});
+
+const black = () => new Uint32Array(64 * 64);
+const bytes = (pixels: Uint32Array) => new Uint8Array(pixels.buffer);
+
+describe("PixelDiff for other panels", () => {
+  const options = { merge: "tiles", pixelFormat: "rgba" } as const;
+
+  it("finds and cuts out a change in a picture with four bytes per pixel", () => {
+    const diff = new PixelDiff(64, 64, options);
+    diff.synchronize(bytes(black()));
+    const next = black();
+    next[10 * 64 + 9] = 0xff112233;
+    const [command] = diff.update(bytes(next));
+    const rects = command?.type === "region" ? command.rects : [];
+    expect(rects.map(({ x, y, w, h }) => [x, y, w, h])).toEqual([[8, 10, 8, 1]]);
+    expect([...new Uint32Array(rects[0]!.pixels.buffer)]).toEqual([0, 0xff112233, 0, 0, 0, 0, 0, 0]);
+    expect(diff.update(bytes(next))).toEqual([]);
+  });
+
+  it("sends the whole picture for any change to a panel that takes no parts", () => {
+    const diff = new PixelDiff(64, 64, { ...options, partial: false });
+    diff.synchronize(bytes(black()));
+    expect(diff.update(bytes(black()))).toEqual([]);
+    const next = black();
+    next[0] = 1;
+    const [command] = diff.update(bytes(next));
+    expect(command?.type).toBe("full");
+    expect(command?.type === "full" && command.rectangle.pixels).toEqual(bytes(next));
+  });
+
+  it("prefers few rectangles when each of them is expensive", () => {
+    // Two changes next to each other in the same rows: two small rectangles or one band.
+    const next = black();
+    for (let y = 0; y < 8; y++) {
+      next[y * 64] = 1;
+      next[y * 64 + 63] = 1;
+    }
+    const rectsWith = (rectOverheadBytes: number) => {
+      const diff = new PixelDiff(64, 64, { ...options, rectOverheadBytes });
+      diff.synchronize(bytes(black()));
+      const [command] = diff.update(bytes(next));
+      return command?.type === "region" ? command.rects.length : 0;
+    };
+    expect(rectsWith(6)).toBe(2);
+    expect(rectsWith(4000)).toBe(1);
+  });
+
+  it("refuses a frame in the other format", () => {
+    expect(() => new PixelDiff(64, 64, options).update(new Uint8Array(64 * 64 * 2))).toThrow(/16384/);
   });
 });

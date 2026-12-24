@@ -12,7 +12,7 @@ vi.mock("electron", () => ({
   },
 }));
 
-import { TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { getLayoutSize, onLayoutSizeChange, registerViewLayoutIpc, setLayoutSize } from "./viewLayout";
 
 const event = { sender: {}, senderFrame: null };

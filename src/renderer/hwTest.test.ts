@@ -13,7 +13,7 @@ vi.mock("./scene", async () => ({
 }));
 
 import { buildHwTestSteps, referenceFrame, rgb565ToRgba } from "../shared/display/hwTestPatterns";
-import { Orientation } from "../shared/display/lcdRevA";
+import { DEFAULT_CAPABILITIES, Orientation } from "../shared/display/panelDriver";
 import { PixelDiff } from "../shared/display/pixelDiff";
 import { beginHwTest, endHwTest, hwTestInfo, listHwTestSteps, runHwTestStep } from "./hwTest";
 import { startAnimation } from "./loop";
@@ -154,7 +154,7 @@ describe("runHwTestStep", () => {
   });
 
   it("sends a full-frame command from the diff as one rectangle", async () => {
-    const rectangle = { x: 0, y: 0, w: 320, h: 480, rgb565: new Uint8Array(8) };
+    const rectangle = { x: 0, y: 0, w: 320, h: 480, pixels: new Uint8Array(8) };
     vi.spyOn(PixelDiff.prototype, "update").mockReturnValue([{ type: "full", rectangle }]);
     const step = buildHwTestSteps(320, 480).find((candidate) => candidate.frames.length > 0)!;
     await beginHwTest();
@@ -257,15 +257,22 @@ describe("hardware test details", () => {
       { sendLoop: null },
       { screenMode: "gallery" },
       { switcherEnabled: true },
+      { capabilities: { ...DEFAULT_CAPABILITIES, pixelFormat: "rgba" } },
     ]) {
       Object.assign(state, change);
       const error = await rejection(beginHwTest());
       messages.push(error instanceof Error ? error.message : "");
-      Object.assign(state, { lcd, sendLoop, screenMode: "test", switcherEnabled: false });
+      Object.assign(state, {
+        lcd,
+        sendLoop,
+        screenMode: "test",
+        switcherEnabled: false,
+        capabilities: DEFAULT_CAPABILITIES,
+      });
     }
     expect(messages.every((message) => message !== "")).toBe(true);
-    // A missing display and a missing send loop share one message; the other two refusals differ.
-    expect(new Set(messages).size).toBe(3);
+    // A missing display and a missing send loop share one message; the other refusals differ.
+    expect(new Set(messages).size).toBe(4);
   });
 
   it("waits until the render loop has stopped", async () => {

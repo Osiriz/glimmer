@@ -16,7 +16,7 @@ import { BrowserWindow, screen, View, WebContentsView } from "electron";
 import type { WebContents, WebPreferences } from "electron";
 import type { IpcSenderEvent } from "../core/ipcAuth";
 import { errorCode, isTrustedRendererFrame } from "../core/security";
-import type { DisplaySize } from "../shared/display/lcdRevA";
+import type { DisplaySize } from "../shared/display/panelDriver";
 import type { WebsiteScroll } from "../shared/settings";
 
 /** The thickness of the frame page's scrollbars in pixels; `setupFrame/frame.css` sets the same. */

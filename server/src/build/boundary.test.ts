@@ -79,7 +79,7 @@ describe("forbiddenReason", () => {
   });
 
   it.each([
-    "src/shared/display/lcdRevA.ts",
+    "src/shared/display/drivers/lcdRevA.ts",
     "src/core/http.ts",
     "src/sources/clock/card/card.ts",
     "node_modules/zod/index.js",
@@ -125,7 +125,7 @@ describe("forbiddenReason", () => {
 
 describe("boundaryPlugin", () => {
   it("lets the pure shared code through", async () => {
-    expect(await bundle('export { LcdCommRevA } from "../../src/shared/display/lcdRevA";')).toEqual([]);
+    expect(await bundle('export { LcdCommRevA } from "../../src/shared/display/drivers/lcdRevA";')).toEqual([]);
   });
 
   it.each([

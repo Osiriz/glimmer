@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { portraitSizeOf, TURING_USB_MODELS } from "./turingUsbModels";
+
+describe("the Turing USB displays", () => {
+  it("counts a panel that is built in landscape in portrait, like every other", () => {
+    expect(portraitSizeOf(TURING_USB_MODELS.get(0x0145)!)).toEqual({ width: 720, height: 2560 });
+    expect(portraitSizeOf(TURING_USB_MODELS.get(0x0046)!)).toEqual({ width: 320, height: 960 });
+  });
+
+  it("has no display that is too small or too flat for a card", () => {
+    for (const model of TURING_USB_MODELS.values()) {
+      const { width, height } = portraitSizeOf(model);
+      expect(width).toBeGreaterThanOrEqual(320);
+      expect(width * height).toBeGreaterThanOrEqual(320 * 480);
+    }
+    for (const left of [0x0005, 0xa018, 0x0126]) expect(TURING_USB_MODELS.has(left)).toBe(false);
+  });
+});

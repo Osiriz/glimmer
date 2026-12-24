@@ -5,8 +5,9 @@
  * decision of connection.ts.
  */
 
-import { LcdCommRevA, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
-import type { SerialWriter } from "../shared/display/lcdRevA";
+import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import { LcdCommRevA } from "../shared/display/drivers/lcdRevA";
+import type { SerialWriter } from "../shared/display/panelDriver";
 import { SendLoop } from "../shared/display/sendLoop";
 import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";

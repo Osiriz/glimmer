@@ -8,8 +8,9 @@
  * in RGB565 little-endian. Writes may split or join these freely; the decoder works on bytes.
  */
 
-import { Cmd, Orientation } from "../../../src/shared/display/lcdRevA";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import { Orientation } from "../../../src/shared/display/panelDriver";
+import { Cmd } from "../../../src/shared/display/drivers/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 
 const HEADER_BYTES = 6;
 const ORIENTATION_BYTES = 16;

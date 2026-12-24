@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Orientation } from "./lcdRevA";
+import { Orientation } from "./panelDriver";
 import { TURING_VID, TURING_PID } from "./deviceMatcher";
 import { SIMULATED_DISPLAYS, describeSimulatedDisplay, simulatedSerialNumber } from "./simulatedDisplay";
 import {

@@ -7,7 +7,7 @@
  */
 
 import { t } from "../i18n/translate";
-import { Orientation } from "./lcdRevA";
+import { Orientation } from "./panelDriver";
 import { describePort, portKey, type PortLike } from "./deviceMatcher";
 
 /** A single <option> for the port dropdown, ready to render. */

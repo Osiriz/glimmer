@@ -5,6 +5,7 @@
  */
 
 import { RetentionRun } from "../../shared/display/imageRetention";
+import { BYTES_PER_PIXEL } from "../../shared/display/panelDriver";
 import { t } from "../../shared/i18n/translate";
 import { connection } from "../connectionMachine";
 import { logger, retentionBtn } from "../elements";
@@ -15,8 +16,9 @@ const run = new RetentionRun({
   busy: () => state.sendLoop?.isBusy ?? true,
   fill: (white) => {
     const { w, h } = frameSize(state.currentOrientation);
-    // RGB565: all bits set is white, none is black.
-    state.sendLoop?.submit(new Uint8Array(w * h * 2).fill(white ? 0xff : 0x00));
+    // In every pixel format all bits set is white, none is black.
+    const bytes = w * h * BYTES_PER_PIXEL[state.capabilities.pixelFormat];
+    state.sendLoop?.submit(new Uint8Array(bytes).fill(white ? 0xff : 0x00));
   },
   onFinished: () => end("finished"),
   onTick: () => {

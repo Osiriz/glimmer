@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { Cmd, LcdCommRevA, Orientation } from "../../../src/shared/display/lcdRevA";
+import { Orientation } from "../../../src/shared/display/panelDriver";
+import { Cmd, LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import {
   DeviceMissingError,

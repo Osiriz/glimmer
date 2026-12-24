@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TURING_PID, TURING_VID } from "./deviceMatcher";
-import { TURING_3_5_SIZE } from "./lcdRevA";
+import { TURING_3_5_SIZE } from "./panelDriver";
 import {
   SIMULATED_DISPLAYS,
   describeSimulatedDisplay,

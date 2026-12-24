@@ -1,14 +1,15 @@
 /**
- * Frame to panel: RGBA from a source, converted to RGB565, compared with what the
- * panel shows, and only the changed rectangles sent through the protocol class. It is built from
- * the shared parts of the app: `Rgb565Buffer`, `PixelDiff`, `sendFrame`, `SendLoop` (the newest frame wins, retries
+ * Frame to panel: RGBA from a source, converted to the pixel format of the panel, compared with what the
+ * panel shows, and only the changed rectangles sent through the driver. It is built from
+ * the shared parts of the app: `FrameConverter`, `PixelDiff`, `sendFrame`, `SendLoop` (the newest frame wins, retries
  * with backoff) and the `TransferHistory` of the status page.
  */
 
-import { PixelDiff } from "../../../src/shared/display/pixelDiff";
-import { Rgb565Buffer } from "../../../src/shared/display/rgb565";
+import { createFrameConverter } from "../../../src/shared/display/frameConverter";
+import type { FrameConverter } from "../../../src/shared/display/frameConverter";
+import type { PixelDiff } from "../../../src/shared/display/pixelDiff";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
-import { DISPLAY_DIFF_OPTIONS, sendFrame } from "../../../src/shared/display/sendFrame";
+import { createPanelDiff, sendFrame } from "../../../src/shared/display/sendFrame";
 import type { FrameLcd } from "../../../src/shared/display/sendFrame";
 import { SendLoop } from "../../../src/shared/display/sendLoop";
 import type { TransferHistory, TransferRecord } from "../../../src/shared/display/transferHistory";
@@ -37,15 +38,16 @@ export interface FramePipelineOptions {
 /** The path of the frames of one connection to the panel. */
 export class FramePipeline {
   private readonly options: FramePipelineOptions;
-  private readonly rgb565: Rgb565Buffer;
+  private readonly converter: FrameConverter;
   private readonly diff: PixelDiff;
   private readonly loop: SendLoop;
 
   /** @param options the panel, frame size, history and loss callback */
   constructor(options: FramePipelineOptions) {
     this.options = options;
-    this.rgb565 = new Rgb565Buffer(options.width * options.height);
-    this.diff = new PixelDiff(options.width, options.height, DISPLAY_DIFF_OPTIONS);
+    const { lcd, width, height } = options;
+    this.converter = createFrameConverter(lcd.capabilities.pixelFormat, width * height);
+    this.diff = createPanelDiff(lcd.capabilities, width, height);
     this.loop = new SendLoop((frame) => this.transfer(frame), {
       onFatalError: options.onFatalError,
       ...(options.retryBaseDelayMs === undefined ? {} : { retryBaseDelayMs: options.retryBaseDelayMs }),
@@ -61,7 +63,7 @@ export class FramePipeline {
       this.options.onWrongSize?.(image.width, image.height);
       return;
     }
-    this.loop.submit(this.rgb565.convert(image));
+    this.loop.submit(this.converter.convert(image));
   }
 
   /** Forget what the panel shows: the next frame goes out in full (after a reset or a new orientation). */
@@ -86,7 +88,7 @@ export class FramePipeline {
 
   /**
    * Send the changed rectangles of a frame (the send loop calls this, one at a time).
-   * @param frame the frame in RGB565
+   * @param frame the frame in the pixel format of the panel
    */
   private async transfer(frame: Uint8Array): Promise<void> {
     await sendFrame({

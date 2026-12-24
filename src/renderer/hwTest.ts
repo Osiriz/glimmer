@@ -3,7 +3,8 @@
  *
  * Pauses the render loop, sends the patterns of hwTestPatterns.ts to the panel with the transfer
  * options of each step and shows the expected result in the preview, so a person can compare panel
- * and preview. Everything goes through LcdCommRevA's transaction queue. end() restores normal operation
+ * and preview. Everything goes through the transaction queue of the driver. The patterns are RGB565, so only a serial
+ * panel that takes that format can be tested. end() restores normal operation
  * with a fresh diff baseline, so the next frame is a full frame.
  */
 
@@ -59,6 +60,8 @@ export function listHwTestSteps(): Array<
  */
 export async function beginHwTest(): Promise<void> {
   if (!state.lcd || !state.sendLoop) throw new Error("Not connected to the display.");
+  if (state.capabilities.pixelFormat !== "rgb565")
+    throw new Error("The hardware test only works with a panel that takes RGB565.");
   if (state.screenMode !== "test")
     throw new Error("Switch the screen mode to the test pattern first (window.__turing.showTestPattern()).");
   // The switcher would change the screen mode in the middle of the test.
@@ -89,13 +92,13 @@ export async function runHwTestStep(id: string, referenceGapMs = 0): Promise<HwT
   const lastFull = step.fullFrames.at(-1) ?? reference;
   showPreview(step.frames.at(-1) ?? lastFull, w, h);
 
-  const previousDrain = lcd.getDrainWrites();
+  const previousDrain = lcd.getDrainWrites?.() ?? false;
   let rects = 0;
   let bytes = 0;
   let fullMs = 0;
   let started = 0;
   try {
-    lcd.setDrainWrites(step.undrained !== true);
+    lcd.setDrainWrites?.(step.undrained !== true);
     if (!step.skipReference) {
       await lcd.displayPilImage(reference, 0, 0, w, h);
       if (referenceGapMs > 0) await sleep(referenceGapMs);
@@ -111,13 +114,13 @@ export async function runHwTestStep(id: string, referenceGapMs = 0): Promise<HwT
       for (const command of diff.update(frame)) {
         for (const r of command.type === "full" ? [command.rectangle] : command.rects) {
           rects++;
-          bytes += r.rgb565.byteLength;
-          await lcd.displayPilImage(r.rgb565, r.x, r.y, r.w, r.h);
+          bytes += r.pixels.byteLength;
+          await lcd.displayPilImage(r.pixels, r.x, r.y, r.w, r.h);
         }
       }
     }
   } finally {
-    lcd.setDrainWrites(previousDrain);
+    lcd.setDrainWrites?.(previousDrain);
   }
   return {
     id,

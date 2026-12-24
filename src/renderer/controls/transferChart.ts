@@ -133,7 +133,7 @@ function showTip(record: TransferRecord, column: HTMLElement): void {
   const description = describeTransfer(
     record,
     ageSeconds(record.at, Date.now()),
-    fullFrameBytes(state.displaySize),
+    fullFrameBytes(state.displaySize, state.capabilities),
   );
   const title = document.createElement("span");
   title.className = "th-tip-title";
@@ -202,7 +202,7 @@ function render(): void {
 /** Redraw the bars, the counts, the tooltip and the telemetry lines from the history. */
 function draw(): void {
   const records = state.transferHistory.list();
-  const fullFrame = fullFrameBytes(state.displaySize);
+  const fullFrame = fullFrameBytes(state.displaySize, state.capabilities);
   if (fullLine) fullLine.style.bottom = bottomOf(fullFrame);
   columns.forEach((column, slot) => {
     const record = recordAt(records, slot);

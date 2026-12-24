@@ -41,7 +41,7 @@ import {
 } from "./elements";
 import { drawPreview, prepareWebsiteScene, resetPixelDiff, sendChangedFrame } from "./scene";
 import { saveSettings } from "./settings";
-import { Orientation } from "../shared/display/lcdRevA";
+import { Orientation } from "../shared/display/panelDriver";
 import { WEBSITE_RETRY_BASE_MS } from "../shared/content/websiteRetry";
 import { t } from "../shared/i18n/translate";
 import { state } from "./state";

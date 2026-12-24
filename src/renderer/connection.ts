@@ -5,7 +5,7 @@
  * the connection is, and what may happen in it, is decided in connectionMachine.ts.
  */
 
-import type { Orientation } from "../shared/display/lcdRevA";
+import type { Orientation } from "../shared/display/panelDriver";
 import {
   describePort,
   isRevBPort,

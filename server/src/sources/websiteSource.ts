@@ -11,7 +11,7 @@
  * the scroll position of the settings is the only setup.
  */
 
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import { decodePng } from "../render/pngFrame";

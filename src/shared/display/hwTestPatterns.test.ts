@@ -86,7 +86,7 @@ describe("buildHwTestSteps", () => {
             expect(command.type).toBe("region");
             if (command.type !== "region") continue;
             for (const r of command.rects) {
-              const src = new Uint16Array(r.rgb565.buffer, r.rgb565.byteOffset, r.w * r.h);
+              const src = new Uint16Array(r.pixels.buffer, r.pixels.byteOffset, r.w * r.h);
               for (let j = 0; j < r.h; j++)
                 for (let i = 0; i < r.w; i++) device[(r.y + j) * w + r.x + i] = src[j * r.w + i]!;
             }

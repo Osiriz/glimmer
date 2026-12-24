@@ -75,7 +75,7 @@ import { attachDisconnectListener, closeSession, openSession } from "./serialSes
 import { state } from "./state";
 import { TEMPLATE_SOURCES } from "./templateSources";
 import { captureWebsiteFrame, loadWebsiteUrl, parseWebsiteUrl } from "./website";
-import { Orientation, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { setDisplaySize } from "./sceneCore";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
 import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";

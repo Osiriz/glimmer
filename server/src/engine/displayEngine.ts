@@ -16,8 +16,8 @@
 import { orientationFromString } from "../../../src/shared/display/connectionLogic";
 import { darkenedCopy, isDarkModeActive } from "../../../src/shared/display/darkMode";
 import { RetentionRun } from "../../../src/shared/display/imageRetention";
-import { Orientation } from "../../../src/shared/display/lcdRevA";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import { Orientation } from "../../../src/shared/display/panelDriver";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import type { AppSettings } from "../../../src/shared/settings";

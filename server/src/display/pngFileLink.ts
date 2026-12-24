@@ -5,7 +5,7 @@
  * a dark screen (after `screenOff()`) is written black, as the panel looks then.
  */
 
-import type { DisplaySize, SerialWriter } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize, SerialWriter } from "../../../src/shared/display/panelDriver";
 import { encodePng, rgb565ToRgba } from "../render/pngFrame";
 import { SimulatedPanel } from "./simulatedPanel";
 

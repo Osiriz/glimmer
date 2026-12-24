@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { Cmd, LcdCommRevA, Orientation } from "../../../src/shared/display/lcdRevA";
+import { Orientation } from "../../../src/shared/display/panelDriver";
+import { Cmd, LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
 import { SimulatedPanel } from "./simulatedPanel";
 
 const SIZE = { width: 8, height: 4 };

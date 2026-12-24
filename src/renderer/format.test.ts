@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { digitGroups } from "../testUtils";
-import { TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { clampBrightness, describeOrientation, formatBrightnessReadout } from "./format";
 
 describe("format", () => {

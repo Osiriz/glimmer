@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { digitGroups } from "../testUtils";
-import { Orientation, TURING_3_5_SIZE, type LcdCommRevA } from "../shared/display/lcdRevA";
+import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import { type LcdCommRevA } from "../shared/display/drivers/lcdRevA";
 import { DARK_MODE_DEFAULT, DARK_WHITE } from "../shared/display/darkMode";
 import { PixelDiff } from "../shared/display/pixelDiff";
-import { COMMAND_HEADER_BYTES, TransferHistory, fullFrameBytes } from "../shared/display/transferHistory";
+import { TransferHistory, fullFrameBytes } from "../shared/display/transferHistory";
 import { connection } from "./connectionMachine";
 import { state } from "./state";
 import { logger } from "./logger";
@@ -13,13 +14,14 @@ import {
   resetScene,
   captureFrame,
   darkModeNow,
+  setCapabilities,
   setDisplaySize,
   transferFrame,
   renderDiff,
   sendChangedFrame,
 } from "./sceneCore";
 
-const FULL_FRAME_BYTES = fullFrameBytes(TURING_3_5_SIZE);
+const FULL_FRAME_BYTES = fullFrameBytes(TURING_3_5_SIZE, DEFAULT_CAPABILITIES);
 
 // Full-size RGBA backing store (width*height*4 bytes) with explicit pixels.
 function fakeSceneCtx(pixels: Array<[number, number, number]>): { getImageData: () => unknown } {
@@ -41,8 +43,10 @@ function fakeSceneCtx(pixels: Array<[number, number, number]>): { getImageData: 
 
 function fakeLcd() {
   return {
+    capabilities: DEFAULT_CAPABILITIES,
     displayPilImage: vi.fn(
-      async (_rgb565: Uint8Array, _x: number, _y: number, _imageWidth: number, _imageHeight: number) => {},
+      async (pixels: Uint8Array, _x: number, _y: number, _imageWidth: number, _imageHeight: number) =>
+        pixels.length + DEFAULT_CAPABILITIES.rectOverheadBytes,
     ),
   };
 }
@@ -60,11 +64,12 @@ function frameFromGlyph(fill: number): Uint8Array {
 beforeEach(() => {
   state.currentOrientation = Orientation.PORTRAIT;
   state.displaySize = TURING_3_5_SIZE;
+  state.capabilities = DEFAULT_CAPABILITIES;
   state.pixelDiff = null;
   state.lcd = null;
   state.sendLoop = null;
   state.sceneCtx = null;
-  state.rgb565buf = null;
+  state.frameConverter = null;
   state.websiteFrameDirty = false;
   state.screenMode = "test";
   state.viewFrameDrawn = false;
@@ -99,7 +104,7 @@ describe("frameSize", () => {
 describe("setDisplaySize", () => {
   it("changes nothing when the panel reports the size the app already has", () => {
     const buffer = {} as never;
-    state.rgb565buf = buffer;
+    state.frameConverter = buffer;
     state.sceneCanvas = { width: 1 } as HTMLCanvasElement;
     state.viewFrameDrawn = true;
     const reported = { ...TURING_3_5_SIZE };
@@ -107,13 +112,13 @@ describe("setDisplaySize", () => {
     setDisplaySize(reported);
 
     expect(state.displaySize).toBe(TURING_3_5_SIZE);
-    expect(state.rgb565buf).toBe(buffer);
+    expect(state.frameConverter).toBe(buffer);
     expect(state.sceneCanvas).not.toBeNull();
     expect(state.viewFrameDrawn).toBe(true);
   });
 
   it("takes over a different size and drops what was sized for the old one", () => {
-    state.rgb565buf = {} as never;
+    state.frameConverter = {} as never;
     state.sceneCanvas = { width: 1 } as HTMLCanvasElement;
     state.pixelDiff = new PixelDiff(W, H);
     state.viewFrameDrawn = true;
@@ -122,7 +127,7 @@ describe("setDisplaySize", () => {
     setDisplaySize(bigger);
 
     expect(state.displaySize).toBe(bigger);
-    expect(state.rgb565buf).toBeNull();
+    expect(state.frameConverter).toBeNull();
     expect(state.sceneCanvas).toBeNull();
     expect(state.pixelDiff).toBeNull();
     expect(state.viewFrameDrawn).toBe(false);
@@ -133,6 +138,31 @@ describe("setDisplaySize", () => {
     expect(state.displaySize.height).toBe(800);
     setDisplaySize({ width: 480, height: 800 });
     expect(state.displaySize.width).toBe(480);
+  });
+});
+
+describe("setCapabilities", () => {
+  const rgba = { ...DEFAULT_CAPABILITIES, pixelFormat: "rgba" } as const;
+
+  it("captures in the pixel format of the panel, also when it changes at the same size", () => {
+    state.sceneCtx = fakeSceneCtx([[1, 2, 3]]) as never;
+    expect(captureFrame().byteLength).toBe(N * 2);
+    resetPixelDiff();
+
+    setCapabilities(rgba);
+
+    expect(state.pixelDiff).toBeNull();
+    const frame = captureFrame();
+    expect(frame.byteLength).toBe(N * 4);
+    expect([...frame.subarray(0, 3)]).toEqual([1, 2, 3]);
+  });
+
+  it("keeps the converter and the diff of the same format", () => {
+    resetPixelDiff();
+    const diff = state.pixelDiff;
+    setCapabilities({ ...DEFAULT_CAPABILITIES, dimming: false });
+    expect(state.pixelDiff).toBe(diff);
+    expect(state.capabilities.dimming).toBe(false);
   });
 });
 
@@ -191,11 +221,11 @@ describe("captureFrame", () => {
     state.sceneCanvas = {} as HTMLCanvasElement;
     state.sceneCtx = fakeSceneCtx([[0, 0, 255]]) as never;
     captureFrame();
-    const firstBuffer = state.rgb565buf;
+    const firstBuffer = state.frameConverter;
     expect(firstBuffer).not.toBeNull();
 
     const bytes = captureFrame();
-    expect(state.rgb565buf).toBe(firstBuffer); // no re-allocation
+    expect(state.frameConverter).toBe(firstBuffer); // no re-allocation
     expect(bytes.byteLength).toBe(N * 2);
   });
 
@@ -372,7 +402,7 @@ describe("transferFrame", () => {
     expect(record.kind).toBe("region");
     expect(record.rects).toBe(lcd.displayPilImage.mock.calls.length);
     expect(record.rects).toBeGreaterThan(1);
-    expect(record.bytes).toBe(pixels + record.rects * COMMAND_HEADER_BYTES);
+    expect(record.bytes).toBe(pixels + record.rects * DEFAULT_CAPABILITIES.rectOverheadBytes);
   });
 
   it("announces the changed regions before the first write, with the frame they belong to", async () => {
@@ -672,6 +702,7 @@ describe("transferFrame and renderDiff, details", () => {
     const lcd = fakeLcd();
     lcd.displayPilImage.mockImplementation(async () => {
       vi.advanceTimersByTime(25);
+      return 1;
     });
     state.lcd = lcd as unknown as LcdCommRevA;
     state.pixelDiff = new PixelDiff(W, H);
