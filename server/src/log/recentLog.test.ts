@@ -41,6 +41,6 @@ describe("createRecentLog", () => {
     logger.warn("open '/data/private/file' failed; /dev/serial/by-id/usb-Maker_SN12345-if00 is no display.");
     logger.warn("/dev/serial/by-id/usb-A_SN1 and /dev/serial/by-id/usb-B_SN2");
     expect(recent.text()).not.toMatch(/private|SN\d/);
-    expect(recent.text()).toContain("is no display.");
+    expect(recent.text()).toContain("/dev/serial/by-id/<name> is no display.");
   });
 });
