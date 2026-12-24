@@ -1662,6 +1662,28 @@ describe("connection state details", () => {
       expect(vi.mocked(runInitSequence).mock.calls[1]?.[1]).toMatchObject({ resetFirst: false });
     });
 
+    it("tries another model at once while it waits for the next retry", async () => {
+      vi.useFakeTimers();
+      stubSerial([turingPort()]);
+      vi.mocked(openSession).mockRejectedValueOnce(new Error("no answer"));
+      await connect();
+      expect(connection.phase.kind).toBe("idle");
+      await reconnectWithModel();
+      expect(connection.phase.kind).toBe("connected");
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("connects again when another model was picked while it was connecting", async () => {
+      stubSerial([turingPort()]);
+      vi.mocked(runInitSequence).mockImplementationOnce(async () => {
+        state.displayModel = "xuanfang-3.5";
+        return state.lcd as never;
+      });
+      await connect();
+      expect(openAttempts()).toBe(2);
+      expect(connection.phase.kind).toBe("connected");
+    });
+
     it("opens a sleeping display where it wakes up", async () => {
       vi.useFakeTimers();
       const awake = { getInfo: () => ({ usbVendorId: 0x1d6b, usbProductId: 0x0106 }) } as never;
