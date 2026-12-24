@@ -312,6 +312,8 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "web.device.subtitle": "Das Display, das dieser Server ansteuert",
   "web.device.target": "Display",
   "web.groupThisServer": "Dieser Server",
+  "web.updateInfo":
+    "Kurz nach dem Start und einmal am Tag fragt der Server bei GitHub nach der neuesten Version. GitHub sieht dabei die IP-Adresse deines Netzwerks und den Namen der App, sonst wird nichts gesendet. Es wird nichts heruntergeladen oder installiert: Der Hinweis öffnet die Release-Seite im Browser.",
   "web.languageInfo":
     "Die Sprache dieser Seite, nur in diesem Browser. „Systemsprache“ folgt der Sprache des Browsers; gibt es dafür keine Übersetzung, wird Englisch verwendet. Die Fehlermeldungen des Servers richten sich nach dessen eigener Sprache (Einstellung `LANG` des Containers).",
   "web.appColorsInfo":

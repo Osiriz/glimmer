@@ -303,6 +303,8 @@ export const en = {
   "web.device.subtitle": "The display this server drives",
   "web.device.target": "Display",
   "web.groupThisServer": "This server",
+  "web.updateInfo":
+    "Shortly after the start and once a day, the server asks GitHub for the newest version. GitHub sees the IP address of your network and the name of the app, nothing else is sent. Nothing is downloaded or installed: the hint opens the release page in your browser.",
   "web.languageInfo":
     "The language of this page, in this browser only. “System language” follows the language of the browser; if there's no translation for it, English is used. The error messages the server sends follow its own language (the `LANG` setting of the container).",
   "web.appColorsInfo":

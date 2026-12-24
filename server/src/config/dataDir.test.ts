@@ -34,6 +34,7 @@ describe("dataLayout", () => {
     for (const file of [
       layout.settingsFile,
       layout.settingsBackupFile,
+      layout.startupFile,
       layout.secretKeyFile,
       layout.browserProfileDir,
     ]) {
@@ -41,6 +42,7 @@ describe("dataLayout", () => {
     }
     expect(path.basename(layout.settingsFile)).toBe("settings.json");
     expect(path.basename(layout.settingsBackupFile)).toBe("settings.json.bak");
+    expect(path.basename(layout.startupFile)).toBe("startup.json");
     expect(path.basename(layout.secretKeyFile)).toBe("secret.key");
   });
 });

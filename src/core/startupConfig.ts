@@ -4,7 +4,7 @@
  */
 
 import * as fs from "node:fs";
-import { errorCode } from "../core/security";
+import { errorCode } from "./security";
 import {
   DEFAULT_STARTUP_CONFIG,
   parseStartupConfig,

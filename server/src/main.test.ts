@@ -4,6 +4,7 @@ import * as nodeFs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UpdateCheck } from "../../src/core/updateCheck";
 import { Logger } from "../../src/shared/diagnostics/logger";
 import type { LogRecord } from "../../src/shared/diagnostics/logger";
 import { startHttpServer } from "./http/httpServer";
@@ -13,7 +14,7 @@ import type { ServerDeps } from "./serverDeps";
 import type { CardBrowserOptions, RunningCardBrowser } from "./render/chromiumBrowser";
 import type { CardPageEvents } from "./render/chromiumCardHost";
 import { encodePng } from "./render/pngFrame";
-import { eventually } from "./testUtils";
+import { eventually, offlineUpdates } from "./testUtils";
 
 const DATA = path.resolve("glimmer-data");
 let running: RunningServer | null = null;
@@ -117,6 +118,7 @@ function deps(
     env: { DATA_DIR: DATA, TZ: "Europe/Berlin", DISPLAY_PATH: "simulated:3.5", ...env },
     logger,
     fs,
+    ...offlineUpdates(),
     randomBytes,
     version: "9.9.9",
     onSignal: (signal, handler) => signals.set(signal, handler),
@@ -647,6 +649,7 @@ async function stateOf(port: number) {
     modes: { mode: string; usable: boolean }[];
     galleryRoots: string[];
     transfers: unknown[];
+    updates: unknown;
   };
 }
 
@@ -693,6 +696,51 @@ describe("what the server hands to its parts", () => {
     await reader.cancel();
     expect(heard).toContain('event: regions\ndata: {"areas":[{"x":0,"y":0,');
     expect(heard.indexOf("event: regions")).toBeLessThan(heard.indexOf("event: transfer"));
+  });
+
+  it("offers a newer version on every open page and keeps the choice of the automatic check", async () => {
+    const { value, records } = deps({});
+    const fetchFn = vi.fn<ServerDeps["fetchFn"]>(
+      async () => new Response(JSON.stringify({ tag_name: "v10.0.0" })),
+    );
+    running = await startServer({ ...value, fetchFn });
+    const { port } = running;
+    const post = async (body: unknown) =>
+      (
+        await fetch(`http://127.0.0.1:${port}/api/update`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).json();
+    expect((await stateOf(port)).updates).toEqual({ automatic: true, available: null });
+    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect(await post({ check: true })).toEqual({ ok: true, result: "available" });
+    let heard = "";
+    while (!heard.includes("event: state")) heard += (await reader.read()).value ?? "";
+    await reader.cancel();
+    expect(messages(records, "info").some((message) => message.includes("10.0.0"))).toBe(true);
+    // Anybody who reaches the page can ask: GitHub is not asked again at once.
+    expect(await post({ check: true })).toEqual({ ok: true, result: "available" });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(await post({ automatic: false })).toEqual({ ok: true });
+    expect((await stateOf(port)).updates).toEqual({ automatic: false, available: "10.0.0" });
+  });
+
+  it.each([
+    ["9.9.9", 1],
+    ["dev", 0],
+  ])("looks for a newer version by itself, but not in development (%s)", async (version, starts) => {
+    const start = vi.spyOn(UpdateCheck.prototype, "start");
+    const stop = vi.spyOn(UpdateCheck.prototype, "stop");
+    running = await startServer({ ...deps({}).value, version });
+    expect(start).toHaveBeenCalledTimes(starts);
+    expect(stop).not.toHaveBeenCalled();
+    await running.stop();
+    expect(stop).toHaveBeenCalledTimes(1);
+    start.mockRestore();
+    stop.mockRestore();
   });
 
   it("takes the size of the simulated display from its name", async () => {

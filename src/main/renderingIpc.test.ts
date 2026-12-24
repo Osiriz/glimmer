@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { registerRenderingIpc } from "./renderingIpc";
-import type { StartupFs } from "./startupConfig";
+import type { StartupFs } from "../core/startupConfig";
 import { thrownMessage } from "../testUtils";
 
 type Handler = (event: never, ...args: unknown[]) => unknown;

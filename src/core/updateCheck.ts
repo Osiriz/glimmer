@@ -1,21 +1,13 @@
 /**
- * The update check (D84): asks GitHub for the newest published release, some seconds after the start and once a day,
- * and tells when it is newer than this app. It downloads and installs nothing; the user opens the release page.
- * This is the one request the app makes without a content source of the user, so it can be turned off.
+ * The update check (D84) of the Windows app and the server: asks GitHub for the newest published release, some seconds
+ * after the start and once a day, and tells when it is newer than this app. It downloads and installs nothing; the user
+ * opens the release page. This is the one request made without a content source of the user, so it can be turned off.
  */
 
-import type { FetchLike, FetchResponse } from "../core/http";
-import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "../core/http";
-import type { IsMainRenderer } from "../core/ipcAuth";
-import type { IpcRegistrar } from "../sourcekit/host/templateSourceIpc";
-import { parseIpcArgs } from "../shared/ipc";
+import type { FetchLike, FetchResponse } from "./http";
+import { bodyErrorKind, discardBody, networkCause, readJsonBody, shapeCause } from "./http";
 import type { Logger } from "../shared/diagnostics/logger";
-import {
-  isNewerVersion,
-  LATEST_RELEASE_URL,
-  LatestReleaseSchema,
-  releasePageUrl,
-} from "../shared/app/update";
+import { isNewerVersion, LATEST_RELEASE_URL, LatestReleaseSchema } from "../shared/app/update";
 import type { UpdateCheckResult, UpdateStatus } from "../shared/app/update";
 import { readStartupConfig, updateStartupConfig } from "./startupConfig";
 import type { StartupFs } from "./startupConfig";
@@ -42,6 +34,11 @@ export interface UpdateCheckOptions {
   readonly log: Pick<Logger, "info" | "warn">;
   /** The file system (default: the real one). */
   readonly fs?: StartupFs;
+  /**
+   * The shortest time between two requests; a check before that repeats the last result (default: none). The page of the
+   * server has no login, so anybody who reaches it can ask for checks.
+   */
+  readonly minIntervalMs?: number;
 }
 
 /** GitHub answered, but not with a release: the message says how and holds nothing of the answer. */
@@ -55,6 +52,7 @@ export class UpdateCheck {
   private timer: NodeJS.Timeout | null = null;
   private started = false;
   private warned = false;
+  private last: { readonly at: number; readonly result: UpdateCheckResult } | null = null;
 
   /** @param options the config file, this version, the network and whom to tell */
   constructor(options: UpdateCheckOptions) {
@@ -73,6 +71,12 @@ export class UpdateCheck {
     if (this.status.automatic) this.schedule(FIRST_CHECK_DELAY_MS);
   }
 
+  /** End the automatic checks of this run; the saved choice stays. */
+  stop(): void {
+    this.started = false;
+    this.unschedule();
+  }
+
   /**
    * Turn the automatic checks on or off, now and for the next starts.
    * @param automatic the choice
@@ -81,8 +85,7 @@ export class UpdateCheck {
   setAutomatic(automatic: boolean): void {
     const { file, fs } = this.options;
     updateStartupConfig(file, { updateCheck: automatic }, fs);
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.unschedule();
     if (automatic && this.started) this.schedule(0);
   }
 
@@ -91,10 +94,24 @@ export class UpdateCheck {
    * @returns how it ended; never rejects
    */
   check(): Promise<UpdateCheckResult> {
-    this.running ??= this.ask().finally(() => {
-      this.running = null;
-    });
+    const { minIntervalMs = 0 } = this.options;
+    if (this.last && performance.now() - this.last.at < minIntervalMs)
+      return Promise.resolve(this.last.result);
+    this.running ??= this.ask()
+      .then((result) => {
+        this.last = { at: performance.now(), result };
+        return result;
+      })
+      .finally(() => {
+        this.running = null;
+      });
     return this.running;
+  }
+
+  /** Drop the planned check. */
+  private unschedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
   }
 
   /**
@@ -177,47 +194,4 @@ export class UpdateCheck {
     if (!release.success) throw new UpdateAnswerError(`no valid answer ${shapeCause(release.error)}`);
     return release.data.tag_name;
   }
-}
-
-/** What the channels need. */
-export interface UpdateIpcOptions {
-  readonly ipc: Pick<IpcRegistrar, "handle">;
-  readonly isMainRenderer: IsMainRenderer;
-  readonly updates: Pick<UpdateCheck, "status" | "setAutomatic" | "check">;
-  /** Opens an address in the user's browser. */
-  readonly openExternal: (url: string) => Promise<void>;
-}
-
-/**
- * Register `update:status`, `update:setAutomatic`, `update:check` and `update:openRelease`.
- * @param options the sender check, the update check and how a page is opened
- */
-export function registerUpdateIpc(options: UpdateIpcOptions): void {
-  const { ipc, isMainRenderer, updates, openExternal } = options;
-
-  ipc.handle("update:status", (event, ...args): UpdateStatus => {
-    if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
-    parseIpcArgs("update:status", args);
-    return updates.status;
-  });
-
-  ipc.handle("update:setAutomatic", (event, ...args): void => {
-    if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
-    const [automatic] = parseIpcArgs("update:setAutomatic", args);
-    updates.setAutomatic(automatic);
-  });
-
-  ipc.handle("update:check", (event, ...args): Promise<UpdateCheckResult> => {
-    if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
-    parseIpcArgs("update:check", args);
-    return updates.check();
-  });
-
-  // The page names no address: the main process opens the page of the version it found itself.
-  ipc.handle("update:openRelease", async (event, ...args): Promise<void> => {
-    if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
-    parseIpcArgs("update:openRelease", args);
-    const { available } = updates.status;
-    if (available !== null) await openExternal(releasePageUrl(available));
-  });
 }

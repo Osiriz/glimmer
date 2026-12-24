@@ -320,6 +320,8 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "web.device.subtitle": "L'écran que ce serveur pilote",
   "web.device.target": "Écran",
   "web.groupThisServer": "Ce serveur",
+  "web.updateInfo":
+    "Peu après le démarrage, puis une fois par jour, le serveur demande à GitHub quelle est la dernière version. GitHub voit l'adresse IP de votre réseau et le nom de l'application, rien d'autre n'est envoyé. Rien n'est téléchargé ni installé\u00A0: l'indication ouvre la page de la version dans votre navigateur.",
   "web.languageInfo":
     "La langue de cette page, dans ce navigateur uniquement. «\u00A0Langue du système\u00A0» suit la langue du navigateur\u00A0; s'il n'existe pas de traduction pour celle-ci, l'anglais est utilisé. Les messages d'erreur du serveur suivent sa propre langue (le réglage `LANG` du conteneur).",
   "web.appColorsInfo":

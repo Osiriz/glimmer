@@ -28,6 +28,7 @@ function deps(answers: Record<string, unknown> = {}): StateDeps {
     current: () => "clock",
     usableModes: async () => ["clock", "weather"],
     websiteRetrying: () => true,
+    updates: () => ({ automatic: true, available: "1.3.0" }),
     invoke: vi.fn(async (channel: string) => {
       const answer = answers[channel];
       if (answer instanceof Error) throw answer;
@@ -58,6 +59,7 @@ describe("buildState", () => {
       },
       mode: "clock",
       websiteRetrying: true,
+      updates: { automatic: true, available: "1.3.0" },
       settings: DEFAULT_SETTINGS,
       hostNetwork: false,
       galleryRoots: ["/data", "/media"],

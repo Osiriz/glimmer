@@ -23,6 +23,8 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     secretChanged: vi.fn(async () => ({ shown: null })),
   };
   const display = { startRetention: vi.fn(() => true), stopRetention: vi.fn() };
+  const updates = { setAutomatic: vi.fn(), check: vi.fn(async () => "current" as const) };
+  const log = { warn: vi.fn() };
   const invoke = vi.fn(async () => ({ hasKey: true, encryptionAvailable: true }));
   const publish = vi.fn();
   const state = vi.fn(async () => ({ version: "1" }));
@@ -30,6 +32,8 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     store,
     controller,
     display,
+    updates,
+    log,
     invoke,
     sourcesReady: () => true,
     stopping: () => false,
@@ -37,7 +41,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     publish,
     ...overrides,
   } as unknown as ApiRoutesDeps;
-  return { routes: createApiRoutes(deps), store, controller, display, invoke, publish, state };
+  return { routes: createApiRoutes(deps), store, controller, display, updates, log, invoke, publish, state };
 }
 
 describe("the routes of the page", () => {
@@ -229,6 +233,54 @@ describe("the routes of the page", () => {
       body: { ok: false, error: "sourcesNotRunning" },
     });
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("the update check", () => {
+  it("saves the choice and tells the other pages", async () => {
+    const { routes, updates, publish } = setup();
+    expect(await routes.update({ automatic: false })).toEqual({ status: 200, body: { ok: true } });
+    expect(updates.setAutomatic).toHaveBeenCalledWith(false);
+    expect(updates.check).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith("state");
+  });
+
+  it("checks now and answers how it ended", async () => {
+    const { routes, updates } = setup();
+    expect(await routes.update({ check: true })).toEqual({
+      status: 200,
+      body: { ok: true, result: "current" },
+    });
+    expect(updates.setAutomatic).not.toHaveBeenCalled();
+  });
+
+  it("says that the choice could not be saved, and logs why", async () => {
+    const { routes, updates, log, publish } = setup();
+    updates.setAutomatic.mockImplementation(() => {
+      throw new Error("EACCES");
+    });
+    expect(await routes.update({ automatic: true })).toEqual({
+      status: 500,
+      body: { ok: false, error: "writeFailed" },
+    });
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it.each([null, {}, { automatic: 1 }, { check: false }, { automatic: true, check: true }])(
+    "refuses %j",
+    async (body) => {
+      const { routes, updates } = setup();
+      expect((await routes.update(body)).status).toBe(400);
+      expect(updates.setAutomatic).not.toHaveBeenCalled();
+      expect(updates.check).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does nothing while the server stops", async () => {
+    const { routes, updates } = setup({ stopping: () => true });
+    expect((await routes.update({ check: true })).status).toBe(503);
+    expect(updates.check).not.toHaveBeenCalled();
   });
 });
 

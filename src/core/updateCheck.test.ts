@@ -1,14 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FetchInit, FetchResponse } from "../core/http";
+import type { FetchInit, FetchResponse } from "./http";
 import { thrownMessage, unreadBody } from "../testUtils";
 import type { StartupFs } from "./startupConfig";
-import {
-  CHECK_INTERVAL_MS,
-  FIRST_CHECK_DELAY_MS,
-  registerUpdateIpc,
-  RETRY_DELAY_MS,
-  UpdateCheck,
-} from "./updateCheck";
+import { CHECK_INTERVAL_MS, FIRST_CHECK_DELAY_MS, RETRY_DELAY_MS, UpdateCheck } from "./updateCheck";
 
 /**
  * An answer of GitHub.
@@ -29,10 +23,10 @@ function answer(body: unknown, status = 200): FetchResponse {
 
 /**
  * An update check of version 1.2.3 with fakes.
- * @param options what the file holds and whether writing fails
+ * @param options what the file holds, whether writing fails and the shortest time between two requests
  * @returns the check and its fakes
  */
-function setup(options: { config?: string; failWrite?: boolean } = {}) {
+function setup(options: { config?: string; failWrite?: boolean; minIntervalMs?: number } = {}) {
   const files = new Map<string, string>();
   if (options.config !== undefined) files.set("startup.json", options.config);
   const fs: StartupFs = {
@@ -56,33 +50,9 @@ function setup(options: { config?: string; failWrite?: boolean } = {}) {
     onAvailable,
     log,
     fs,
+    ...(options.minIntervalMs === undefined ? {} : { minIntervalMs: options.minIntervalMs }),
   });
   return { updates, files, fetchFn, onAvailable, log };
-}
-
-/**
- * Register the channels with fakes.
- * @param available the version that was found
- * @param authorized whether the sender is the main window
- * @returns a caller of the channels and the fakes
- */
-function channels(available: string | null, authorized = true) {
-  const handlers = new Map<string, (event: never, ...args: unknown[]) => unknown>();
-  const status = { automatic: true, available };
-  const updates = {
-    status,
-    setAutomatic: vi.fn(),
-    check: vi.fn(() => Promise.resolve("current" as const)),
-  };
-  const openExternal = vi.fn(() => Promise.resolve());
-  registerUpdateIpc({
-    ipc: { handle: (channel, listener) => handlers.set(channel, listener) },
-    isMainRenderer: () => authorized,
-    updates,
-    openExternal,
-  });
-  const call = async (channel: string, ...args: unknown[]) => handlers.get(channel)!({} as never, ...args);
-  return { call, updates, openExternal };
 }
 
 const OFF = '{"softwareRendering": true, "language": "de", "updateCheck": false}';
@@ -181,6 +151,18 @@ describe("check", () => {
     await expect(updates.check()).resolves.toBe("available");
   });
 
+  it("repeats the last result instead of asking again too soon", async () => {
+    const { updates, fetchFn } = setup({ minIntervalMs: 60_000 });
+    fetchFn.mockRejectedValueOnce(new Error("offline"));
+    await expect(updates.check()).resolves.toBe("failed");
+    await vi.advanceTimersByTimeAsync(59_999);
+    await expect(updates.check()).resolves.toBe("failed");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(updates.check()).resolves.toBe("current");
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it("releases the body of an error answer", async () => {
     const { updates, fetchFn } = setup();
     const { response, released } = unreadBody(answer({}, 403));
@@ -247,6 +229,16 @@ describe("the automatic check", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it("ends with stop, and turning it on does not begin it again", async () => {
+    const { updates, fetchFn } = setup();
+    updates.start();
+    updates.stop();
+    updates.setAutomatic(true);
+    await vi.advanceTimersByTimeAsync(2 * CHECK_INTERVAL_MS);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(updates.status.automatic).toBe(true);
+  });
+
   it("does not begin by turning it on in a build that never started it", async () => {
     const { updates, fetchFn } = setup({ config: OFF });
     updates.setAutomatic(true);
@@ -273,41 +265,5 @@ describe("setAutomatic", () => {
     expect(message).not.toBe("");
     expect(message).not.toContain("someone");
     expect(updates.status.automatic).toBe(true);
-  });
-});
-
-describe("registerUpdateIpc", () => {
-  it("answers with the status and passes the choice and a check on", async () => {
-    const { call, updates } = channels("2.0.0");
-    await expect(call("update:status")).resolves.toEqual({ automatic: true, available: "2.0.0" });
-    await call("update:setAutomatic", false);
-    expect(updates.setAutomatic).toHaveBeenCalledWith(false);
-    await expect(call("update:check")).resolves.toBe("current");
-  });
-
-  it("opens the page of the found version, and nothing without one", async () => {
-    const found = channels("2.0.0");
-    await found.call("update:openRelease");
-    expect(found.openExternal).toHaveBeenCalledWith("https://github.com/Osiriz/glimmer/releases/tag/v2.0.0");
-    const none = channels(null);
-    await none.call("update:openRelease");
-    expect(none.openExternal).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["update:status", []],
-    ["update:setAutomatic", [true]],
-    ["update:check", []],
-    ["update:openRelease", []],
-  ])("%s refuses a foreign sender and wrong arguments", async (channel, args) => {
-    const foreign = channels("2.0.0", false);
-    await expect(foreign.call(channel, ...args)).rejects.toThrow(/\S/);
-    const own = channels("2.0.0");
-    await expect(own.call(channel, "wrong", "arguments")).rejects.toThrow();
-    for (const { updates, openExternal } of [foreign, own]) {
-      expect(updates.setAutomatic).not.toHaveBeenCalled();
-      expect(updates.check).not.toHaveBeenCalled();
-      expect(openExternal).not.toHaveBeenCalled();
-    }
   });
 });

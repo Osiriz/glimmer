@@ -20,6 +20,7 @@ const STATE = {
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],
   websiteRetrying: false,
+  updates: { automatic: true, available: null },
   secrets: { steam: { hasKey: false, encryptionAvailable: true } },
   settings: DEFAULT_SETTINGS,
   unavailable: { mediaplayerPriority: "windowsMediaSessions" },
@@ -167,6 +168,27 @@ describe("setRetention", () => {
     const { send } = answer(409, { ok: false, error: "displayNotConnected" });
     expect(await createApi(send).setRetention(true)).toEqual({ ok: false, problem: { kind: "other" } });
     expect(await createApi(OFFLINE).setRetention(false)).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
+describe("the update check", () => {
+  it("sends the choice of the automatic check", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    expect(await createApi(send).setUpdateCheck(false)).toEqual({ ok: true, value: null });
+    expect(sent[0]?.url).toBe("api/update");
+    expect(sent[0]?.init?.body).toBe('{"automatic":false}');
+  });
+
+  it("asks for a check and returns how it ended", async () => {
+    const { send, sent } = answer(200, { ok: true, result: "available" });
+    expect(await createApi(send).checkForUpdate()).toBe("available");
+    expect(sent[0]?.init?.body).toBe('{"check":true}');
+  });
+
+  it("counts anything but a result as failed", async () => {
+    const { send } = answer(503, { ok: false, error: "sourcesNotRunning" });
+    expect(await createApi(send).checkForUpdate()).toBe("failed");
+    expect(await createApi(OFFLINE).checkForUpdate()).toBe("failed");
   });
 });
 

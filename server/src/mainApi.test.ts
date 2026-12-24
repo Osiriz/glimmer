@@ -20,7 +20,7 @@ import type { ServerDeps } from "./serverDeps";
 import type { RunningCardBrowser } from "./render/chromiumBrowser";
 import { decodePng, encodePng } from "./render/pngFrame";
 import { imageToRgb565LE } from "../../src/shared/display/rgb565";
-import { eventually } from "./testUtils";
+import { eventually, offlineUpdates } from "./testUtils";
 
 const DATA = path.resolve("glimmer-api-data");
 const STEAM_KEY = "0123456789ABCDEF0123456789ABCDEF";
@@ -184,6 +184,7 @@ function setup(
     },
     logger,
     fs: fs as unknown as ServerDeps["fs"],
+    ...offlineUpdates(),
     randomBytes,
     version: "9.9.9",
     onSignal: () => undefined,

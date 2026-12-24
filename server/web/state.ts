@@ -6,6 +6,7 @@
 
 import * as z from "zod";
 import { MAX_TRANSFERS } from "../../src/shared/display/transferHistory";
+import { UpdateStatusSchema } from "../../src/shared/app/update";
 import { LanguageSchema } from "../../src/shared/i18n/languages";
 import { AppSettingsSchema } from "../../src/shared/settings";
 
@@ -63,6 +64,7 @@ export const StateSchema = z.object({
   galleryRoots: z.array(z.string().max(4096)).max(64),
   transfers: z.array(TransferSchema).max(MAX_TRANSFERS),
   now: z.number(),
+  updates: UpdateStatusSchema,
 });
 
 /** The state of the page. */
