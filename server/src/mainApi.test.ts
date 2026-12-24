@@ -4,7 +4,7 @@ import * as nodeFs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Orientation } from "../../src/shared/display/lcdRevA";
+import { Cmd, Orientation } from "../../src/shared/display/lcdRevA";
 import { getLanguage, setLanguage, t } from "../../src/shared/i18n/translate";
 import { BRIGHTNESS_MAX } from "../../src/shared/settings";
 import { Logger } from "../../src/shared/diagnostics/logger";
@@ -86,19 +86,37 @@ class MemoryFs {
   };
 }
 
+/**
+ * A screenshot in one grey.
+ * @param size the size of the page
+ * @returns the PNG
+ */
+function shotOf(size: { width: number; height: number }) {
+  const { width, height } = size;
+  return encodePng({ width, height, data: new Uint8Array(width * height * 4).fill(200) });
+}
+
 /** A serial port that is wired to a simulated panel. */
 class PanelPort implements NodePort {
   isOpen = false;
   private readonly panel: SimulatedPanel;
-  constructor(panel: SimulatedPanel) {
+  private readonly answer: number;
+  private onData: ((data: Uint8Array) => void) | null = null;
+  /**
+   * @param panel the simulated panel
+   * @param answer the byte it repeats as the answer to HELLO (1: a 3.5", 2: a 5")
+   */
+  constructor(panel: SimulatedPanel, answer: number) {
     this.panel = panel;
+    this.answer = answer;
   }
   open(callback: (error: Error | null) => void): void {
     this.isOpen = true;
     callback(null);
   }
   write(data: Buffer, callback: (error: Error | null) => void): boolean {
-    this.panel.receive(new Uint8Array(data));
+    if (data[0] === Cmd.HELLO && data.length === 6) this.onData?.(new Uint8Array(6).fill(this.answer));
+    else this.panel.receive(new Uint8Array(data));
     callback(null);
     return true;
   }
@@ -109,7 +127,8 @@ class PanelPort implements NodePort {
     this.isOpen = false;
     callback(null);
   }
-  on(): this {
+  on(event: string, listener: (arg: never) => void): this {
+    if (event === "data") this.onData = listener as unknown as (data: Uint8Array) => void;
     return this;
   }
 }
@@ -120,31 +139,36 @@ class PanelPort implements NodePort {
  * @param options what differs
  * @param options.browser false: Chromium cannot start
  * @param options.env more variables
+ * @param options.fiveInch the panel is a 5" that names its size
  * @returns the dependencies, the panel and what was recorded
  */
 function setup(
   fs: object = new MemoryFs(),
-  options: { browser?: boolean; env?: Record<string, string> } = {},
+  options: { browser?: boolean; env?: Record<string, string>; fiveInch?: boolean } = {},
 ) {
   const records: LogRecord[] = [];
   const logger = new Logger();
   logger.addSink((record) => records.push(record));
-  const panel = new SimulatedPanel({ width: 320, height: 480 });
+  const panel = new SimulatedPanel(
+    options.fiveInch ? { width: 480, height: 800 } : { width: 320, height: 480 },
+  );
   const pages: unknown[] = [];
   const cards: unknown[] = [];
-  const shot = encodePng({ width: 320, height: 480, data: new Uint8Array(320 * 480 * 4).fill(200) });
   const browser: RunningCardBrowser = {
     version: "160.0",
     close: async () => undefined,
-    newPage: async (_size, events) => {
+    newPage: async (size, events) => {
       pages.push(events);
+      let shot = shotOf(size);
       return {
         goto: async () => undefined,
         deliver: async (card) => {
           cards.push(card);
         },
         screenshot: async () => shot,
-        setViewport: async () => undefined,
+        setViewport: async (next) => {
+          shot = shotOf(next);
+        },
         close: async () => undefined,
       };
     },
@@ -163,7 +187,7 @@ function setup(
     version: "9.9.9",
     onSignal: () => undefined,
     exit: vi.fn(),
-    portFactory: () => new PanelPort(panel),
+    portFactory: () => new PanelPort(panel, options.fiveInch ? 2 : 1),
     runProgram: async () => 0,
     sysfs: { readText: () => null, list: () => [], exists: () => false, realpath: () => null },
     statfs: () => null,
@@ -257,6 +281,19 @@ describe("the settings API on a running server", () => {
     expect(saved.brightness).toBe(BRIGHTNESS_MAX);
     expect((await api(running, "GET", "/api/state")).json).toMatchObject({
       settings: { brightness: BRIGHTNESS_MAX },
+    });
+  });
+
+  it("draws the content at the size a bigger panel names", async () => {
+    const { value, panel, pages } = setup(new MemoryFs(), { fiveInch: true });
+    running = await startServer(value);
+    const server = running;
+    await eventually(() => {
+      (pages.at(-1) as { onRendered: () => void }).onRendered();
+      expect(server.engine.state).toBe("connected");
+      expect(Object.values(server.engine.frameSize()).toSorted((a, b) => a - b)).toEqual([480, 800]);
+      expect(server.engine.latestFrame()).toMatchObject(server.engine.frameSize());
+      expect(panel.state().rgb565).toEqual(imageToRgb565LE(server.engine.latestFrame()!));
     });
   });
 

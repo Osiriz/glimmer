@@ -150,6 +150,20 @@ export class SourceManager implements SourceControl {
   }
 
   /**
+   * Start the source on the display again, because the display has another size. It waits for a source that is just
+   * being put there (that one may have read the old size). A failure is logged.
+   * @returns resolves once the source is back
+   */
+  redraw(): Promise<void> {
+    return this.enqueue(async () => {
+      const mode = this.shown;
+      if (mode === null) return;
+      await this.hide();
+      await this.restore(mode);
+    });
+  }
+
+  /**
    * End every source (the server stops): the one shown is taken off, the modules clean up.
    * @returns resolves once every source has ended
    */

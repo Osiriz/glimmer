@@ -14,10 +14,12 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "connection.reconnecting": "Reconnexion en cours…",
   "connection.failure.portUnavailable": "Port indisponible. Nouvelle tentative…",
   "connection.failure.notResponding": "L'écran ne répond pas. Nouvelle tentative…",
+  "connection.failure.unsupported": "Cet écran n'est pas pris en charge.",
   "connection.failure.other": "Échec de la connexion. Nouvelle tentative…",
   "connection.hint.portUnavailable":
     "Fermez les autres programmes qui utilisent l'écran ou débranchez-le brièvement.",
   "connection.hint.notResponding": "Débranchez brièvement l'écran.",
+  "connection.hint.unsupported": "C'est un modèle Rev. B, qui utilise un autre protocole.",
   "connection.connect": "Connecter",
   "connection.disconnect": "Déconnecter",
   "connection.live": "EN DIRECT",

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LcdCommRevA, Orientation, Cmd, TURING_3_5_SIZE } from "./lcdRevA";
+import { HELLO_WAIT_MS, LcdCommRevA, Orientation, Cmd, TURING_3_5_SIZE } from "./lcdRevA";
 import type { SerialWriter } from "./lcdRevA";
 
 function collectingPort(): { port: SerialWriter; writes: Uint8Array[] } {
@@ -235,6 +235,30 @@ describe("LcdCommRevA orientation", () => {
   });
 });
 
+/**
+ * A panel that can be listened to.
+ * @param answers what it sends after each HELLO, in pieces
+ * @returns the port, the number of requests and whether somebody still listens
+ */
+function answeringPort(answers: readonly (readonly number[])[][]) {
+  const seen = { hellos: 0, listening: false };
+  let hand: ((data: Uint8Array) => void) | null = null;
+  const port: SerialWriter = {
+    async write(data) {
+      expect([...data]).toEqual([69, 69, 69, 69, 69, 69]);
+      for (const piece of answers[seen.hellos++] ?? []) hand?.(new Uint8Array(piece));
+    },
+    listen(onData) {
+      hand = onData;
+      seen.listening = true;
+      return () => {
+        seen.listening = false;
+      };
+    },
+  };
+  return { port, seen, send: (data: readonly number[]) => hand?.(new Uint8Array(data)) };
+}
+
 describe("LcdCommRevA initSize", () => {
   it("is the 3.5 inch panel unless the driver was built for another size", async () => {
     const { port } = collectingPort();
@@ -249,7 +273,71 @@ describe("LcdCommRevA initSize", () => {
     expect(await lcd.initSize()).toEqual(TURING_3_5_SIZE);
   });
 
-  it("sends nothing: the official 3.5 inch panel does not answer a size request", async () => {
+  it.each([
+    { byte: 1, size: TURING_3_5_SIZE },
+    { byte: 2, size: { width: 480, height: 800 } },
+    { byte: 3, size: { width: 600, height: 1024 } },
+  ])("takes the size from the answer $byte", async ({ byte, size }) => {
+    const { port, seen } = answeringPort([[Array(6).fill(byte)]]);
+    const lcd = new LcdCommRevA(port);
+    expect(await lcd.initSize()).toEqual(size);
+    expect(lcd.getPortraitSize()).toEqual(size);
+    expect([lcd.getWidth(), lcd.getHeight()]).toEqual([size.width, size.height]);
+    expect(seen).toEqual({ hellos: 1, listening: false });
+  });
+
+  it("puts an answer in pieces together and skips bytes before it", async () => {
+    const { port } = answeringPort([
+      [
+        [9, 1, 2, 2],
+        [2, 2],
+        [2, 2],
+      ],
+    ]);
+    expect(await new LcdCommRevA(port).initSize()).toEqual({ width: 480, height: 800 });
+  });
+
+  it("asks a second time, then takes the size it was built with", async () => {
+    vi.useFakeTimers();
+    try {
+      // Five bytes are no answer, and neither are six of an unknown kind.
+      const { port, seen } = answeringPort([[[2, 2, 2, 2, 2]], [[7, 7, 7, 7, 7, 7]]]);
+      const asked = new LcdCommRevA(port).initSize();
+      await vi.advanceTimersByTimeAsync(HELLO_WAIT_MS - 1);
+      expect(seen.hellos).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen.hellos).toBe(2);
+      await vi.advanceTimersByTimeAsync(HELLO_WAIT_MS);
+      expect(await asked).toEqual(TURING_3_5_SIZE);
+      expect(seen.listening).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes on as soon as the answer arrives, without a second request", async () => {
+    vi.useFakeTimers();
+    try {
+      const { port, seen, send } = answeringPort([]);
+      const asked = new LcdCommRevA(port).initSize();
+      await vi.advanceTimersByTimeAsync(10);
+      send([3, 3, 3, 3, 3, 3]);
+      expect(await asked).toEqual({ width: 600, height: 1024 });
+      expect(seen.hellos).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops listening when the request cannot be written", async () => {
+    const { port, seen } = answeringPort([]);
+    port.write = () => Promise.reject(new Error("gone"));
+    await expect(new LcdCommRevA(port).initSize()).rejects.toThrow("gone");
+    expect(seen.listening).toBe(false);
+  });
+
+  it("sends nothing when the transport cannot listen", async () => {
     const { port, writes } = collectingPort();
     await new LcdCommRevA(port).initSize();
     expect(writes).toHaveLength(0);

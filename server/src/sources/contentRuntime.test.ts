@@ -76,6 +76,29 @@ describe("before the sources exist", () => {
   });
 });
 
+describe("redraw", () => {
+  it("waits for the sources and ends with them", async () => {
+    const { content, map, sources } = setup();
+    await content.redraw();
+    await content.start(map);
+    sources.clock.show.mockClear();
+    await content.redraw();
+    expect(sources.clock.show).toHaveBeenCalledTimes(1);
+    await content.stop();
+    await content.redraw();
+    expect(sources.clock.show).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs a source that cannot be taken off", async () => {
+    const { content, map, sources, log } = setup();
+    await content.start(map);
+    sources.clock.hide.mockRejectedValueOnce(new Error("gone"));
+    await content.redraw();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    await content.stop();
+  });
+});
+
 describe("the running content", () => {
   it("shows the source of the settings", async () => {
     const { content, sources, map, onSwitched } = setup({ screenMode: "weather" });

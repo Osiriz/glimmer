@@ -118,7 +118,7 @@ async function prepare(
 }
 
 /**
- * The display's size in portrait: the simulated display's own, or the 3.5" panel.
+ * The display's size in portrait before a panel is connected: the simulated display's own, or the 3.5" panel.
  * @param target the configured display
  * @returns the size
  */
@@ -140,6 +140,7 @@ interface DisplayParts {
  * @param layout the data folder
  * @param settings the settings now
  * @param events where the pages are told about changes of the display
+ * @param redraw draws the content again after the size of the display changed
  * @returns the parts of the display
  */
 function createDisplay(
@@ -148,6 +149,7 @@ function createDisplay(
   layout: DataLayout,
   settings: () => AppSettings,
   events: EventHub,
+  redraw: () => void,
 ): DisplayParts {
   // The schema of the environment has checked the value already.
   const target = parseDisplayTarget(config.DISPLAY_PATH) as DisplayTarget;
@@ -172,6 +174,10 @@ function createDisplay(
     history,
     log: deps.logger,
     onState: () => events.publish("display"),
+    onSize: () => {
+      events.publish("display");
+      redraw();
+    },
     onRetention: () => events.publish("display"),
     onFrame: throttle(() => events.publish("frame"), 500),
     wallClock: deps.wallClock,
@@ -287,7 +293,14 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   const { config, layout, store } = await prepare(deps);
   const settings = (): AppSettings => store.get();
   const events = new EventHub();
-  const { links, engine, history } = createDisplay(deps, config, layout, settings, events);
+  const { links, engine, history } = createDisplay(
+    deps,
+    config,
+    layout,
+    settings,
+    events,
+    () => void content.redraw(),
+  );
   const sensors = createHostSensors({
     sys: deps.sysfs,
     statfs: deps.statfs,

@@ -87,6 +87,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("listen", () => {
+  it("hands over what the panel sends until it is ended", async () => {
+    const link = await openLink();
+    const onData = vi.fn();
+    port.emit("data", Buffer.from([9]));
+    const end = link.listen(onData);
+    port.emit("data", Buffer.from([2, 2]));
+    end();
+    port.emit("data", Buffer.from([3]));
+    expect(onData.mock.calls).toEqual([[Buffer.from([2, 2])]]);
+  });
+});
+
 describe("the serial writer (contract shared with the app)", () => {
   it.each(SERIAL_WRITER_CONTRACT)("$name", async ({ check }) => {
     const writer = await openLink();

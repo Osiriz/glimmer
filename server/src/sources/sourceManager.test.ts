@@ -48,6 +48,33 @@ function manager(sources: Record<string, ManagedSource>) {
   return { value, log };
 }
 
+describe("SourceManager.redraw", () => {
+  it("starts the source on the display again, also one that is just being put there", async () => {
+    const events: string[] = [];
+    const { value } = manager({ clock: fakeSource(events, "clock") });
+    const shown = value.show("clock");
+    await value.redraw();
+    await shown;
+    expect(events).toEqual(["clock show", "clock hide", "clock show"]);
+    expect(value.current).toBe("clock");
+  });
+
+  it("does nothing while no source is on the display", async () => {
+    const events: string[] = [];
+    const { value } = manager({ clock: fakeSource(events, "clock") });
+    await value.redraw();
+    expect(events).toEqual([]);
+  });
+
+  it("logs a source that does not start again", async () => {
+    const { value, log } = manager({ clock: fakeSource([], "clock", { failRestart: true }) });
+    await value.show("clock");
+    await value.redraw();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(value.current).toBeNull();
+  });
+});
+
 describe("SourceManager.restyle", () => {
   it("recolours the source on the display with the settings now, and no other", async () => {
     const restyle = vi.fn();

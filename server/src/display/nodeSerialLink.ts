@@ -35,6 +35,7 @@ export interface NodePort {
   write(data: Buffer, callback: PortCallback): unknown;
   drain(callback: PortCallback): void;
   close(callback: PortCallback): void;
+  on(event: "data", listener: (data: Uint8Array) => void): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
   on(event: "close", listener: (error?: (Error & { disconnected?: boolean }) | null) => void): unknown;
 }
@@ -93,6 +94,7 @@ export class NodeSerialLink implements SerialWriter {
   private readonly onLost: (error: FatalSerialError) => void;
   private closedByUs = false;
   private lost = false;
+  private listener: ((data: Uint8Array) => void) | null = null;
 
   /**
    * @param port the port, not opened yet
@@ -102,6 +104,8 @@ export class NodeSerialLink implements SerialWriter {
     this.port = port;
     this.timeoutMs = options.timeoutMs ?? SERIAL_TIMEOUT_MS;
     this.onLost = options.onLost;
+    // Always read, so that the input buffer cannot fill up; without a listener the bytes are dropped.
+    port.on("data", (data) => this.listener?.(data));
     port.on("error", (error) => this.reportLoss(error));
     port.on("close", (error) => {
       if (!this.closedByUs) this.reportLoss(error ?? new Error("The port closed."));
@@ -153,6 +157,18 @@ export class NodeSerialLink implements SerialWriter {
   drain(): Promise<void> {
     if (!this.isOpen) return Promise.reject(new FatalSerialError(new Error("The port is not open.")));
     return withTimeout("Serial drain", this.timeoutMs, (done) => this.port.drain(done));
+  }
+
+  /**
+   * Hand over what the panel sends.
+   * @param onData gets the bytes as they arrive
+   * @returns ends it
+   */
+  listen(onData: (data: Uint8Array) => void): () => void {
+    this.listener = onData;
+    return () => {
+      this.listener = null;
+    };
   }
 
   /** Close the port; a failure or a timeout is ignored (the device may be gone). */

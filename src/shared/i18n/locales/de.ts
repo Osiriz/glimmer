@@ -11,10 +11,12 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "connection.reconnecting": "Verbindung wird wiederhergestellt…",
   "connection.failure.portUnavailable": "Anschluss nicht verfügbar. Neuer Versuch…",
   "connection.failure.notResponding": "Display reagiert nicht. Neuer Versuch…",
+  "connection.failure.unsupported": "Dieses Display wird nicht unterstützt.",
   "connection.failure.other": "Verbindung fehlgeschlagen. Neuer Versuch…",
   "connection.hint.portUnavailable":
     "Andere Programme schließen, die das Display verwenden, oder das Display kurz abstecken.",
   "connection.hint.notResponding": "Das Display kurz abstecken.",
+  "connection.hint.unsupported": "Es ist ein Rev.-B-Modell, das ein anderes Protokoll verwendet.",
   "connection.connect": "Verbinden",
   "connection.disconnect": "Trennen",
   "connection.live": "LIVE",

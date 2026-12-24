@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
 import { Cmd } from "../../../src/shared/display/lcdRevA";
 import { createDisplayLinks } from "./displayLinks";
 import type { DisplayLinksOptions } from "./displayLinks";
@@ -123,6 +124,12 @@ describe("a device path", () => {
     expect(options.log.warn).not.toHaveBeenCalled();
     await link.close();
     await links.close();
+  });
+
+  it("does not open a rev B panel", async () => {
+    const { links, ports } = setup([{ ...PANEL, serial: "2017-2-25" }]);
+    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    expect(ports).toHaveLength(0);
   });
 
   it("warns once when the path is another device, and says where the panel is", async () => {

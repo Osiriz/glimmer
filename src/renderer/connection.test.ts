@@ -80,7 +80,7 @@ import { setDisplaySize } from "./sceneCore";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
 import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import { BRIGHTNESS_MAX } from "../shared/settings";
-import { describePort, TURING_PID, TURING_VID } from "../shared/display/deviceMatcher";
+import { describePort, TURING_PID, REV_B_SERIAL, TURING_VID } from "../shared/display/deviceMatcher";
 import { SIMULATED_DISPLAYS } from "../shared/display/simulatedDisplay";
 import { simulatedPorts } from "./simulatedPort";
 
@@ -305,6 +305,15 @@ describe("connect", () => {
     await connect({ viaUserGesture: true });
     expect(serial.requestPort).toHaveBeenCalledTimes(1);
     expect(openSession).toHaveBeenCalledWith(port, expect.any(Function));
+  });
+
+  it("refuses a rev B panel without trying again, and keeps looking for a supported one", async () => {
+    stubSerial([], portWithSerial(REV_B_SERIAL));
+    await connect({ viaUserGesture: true });
+    expect(openSession).not.toHaveBeenCalled();
+    expect(connection.wanted).toBe(false);
+    expect(state.reconnectTimer).toBeNull();
+    expect(state.portPollTimer).not.toBeNull();
   });
 
   it("connects to the selected granted port and enters the connected state", async () => {

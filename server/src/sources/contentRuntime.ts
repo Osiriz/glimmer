@@ -91,6 +91,16 @@ export class ContentRuntime implements SourceControl {
     onSwitched();
   }
 
+  /** Draw the content again at the new size of the display; sources that start later read it themselves. */
+  async redraw(): Promise<void> {
+    if (this.stopped) return;
+    try {
+      await this.manager?.redraw();
+    } catch (error) {
+      this.options.log.warn(`The content could not be drawn again (${errorMessage(error)}).`);
+    }
+  }
+
   /** Stop the rotation until {@link restartSwitcher}. */
   stopSwitcher(): void {
     this.switcher?.stop();
