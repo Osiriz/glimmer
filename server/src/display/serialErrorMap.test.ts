@@ -47,6 +47,11 @@ describe("mapNodeSerialError", () => {
       nodeError("Error: Inappropriate ioctl for device setting custom baud rate of 115200"),
       NotASerialPortError,
     ],
+    // The words of the usb package on Linux.
+    ["a USB display that is gone", nodeError("device not found (os error 2)"), DeviceMissingError],
+    ["a USB display without access", nodeError("permission denied (os error 13)"), NoPermissionError],
+    ["a USB display another program uses", nodeError("interface is busy (os error 16)"), PortLockedError],
+    ["a USB display another program has opened", nodeError("device is busy (os error 16)"), PortLockedError],
   ])("recognizes %s by its message", (_name, error, kind) => {
     const mapped = mapNodeSerialError(error);
     expect(mapped).toBeInstanceOf(kind);

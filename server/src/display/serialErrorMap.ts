@@ -55,10 +55,22 @@ export class NoPermissionError extends FatalSerialError {
 }
 
 const MISSING_CODES = new Set(["ENOENT", "ENXIO", "ENODEV"]);
-const MISSING_MESSAGES = ["no such file or directory", "no such device or address", "no such device"];
+// "device not found", "device is busy" and "interface is busy" are the words of the `usb` package.
+const MISSING_MESSAGES = [
+  "no such file or directory",
+  "no such device or address",
+  "no such device",
+  "device not found",
+];
 // "Resource busy" (EBUSY): another program holds the device in exclusive mode (TIOCEXCL, exclusiveLock.ts).
 const LOCKED_CODES = new Set(["EAGAIN", "EBUSY"]);
-const LOCKED_MESSAGES = ["cannot lock port", "resource temporarily unavailable", "resource busy"];
+const LOCKED_MESSAGES = [
+  "cannot lock port",
+  "resource temporarily unavailable",
+  "resource busy",
+  "device is busy",
+  "interface is busy",
+];
 const PERMISSION_CODES = new Set(["EACCES", "EPERM"]);
 const PERMISSION_MESSAGES = ["permission denied", "operation not permitted"];
 const NOT_A_TTY_MESSAGES = ["inappropriate ioctl for device"];
