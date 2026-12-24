@@ -125,7 +125,9 @@ describe("forbiddenReason", () => {
 
 describe("boundaryPlugin", () => {
   it("lets the pure shared code through", async () => {
-    expect(await bundle('export { LcdCommRevA } from "../../src/shared/display/drivers/lcdRevA";')).toEqual([]);
+    expect(await bundle('export { LcdCommRevA } from "../../src/shared/display/drivers/lcdRevA";')).toEqual(
+      [],
+    );
   });
 
   it.each([

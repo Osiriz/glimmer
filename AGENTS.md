@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Rules and context for coding agents (Claude, GitHub Copilot, Cline, and others) working on **Glimmer**.
-The serial protocol and the colour conversion are ports of the Python project `turing-smart-screen-python`, which is not part of this repository.
+The display protocols and the colour conversion are ports of the Python project `turing-smart-screen-python`, which is not part of this repository.
 
 Details live in `docs/`:
 
@@ -17,7 +17,7 @@ Details live in `docs/`:
 
 ## Project overview
 
-- **Purpose:** Windows-first Electron app that detects a Turing Smart Screen 3.5" (Rev. A, CH340 USB serial; the UsbPCMonitor 5" and 7" with the same protocol are supported but untested, D100) and shows
+- **Purpose:** Windows-first Electron app that detects a Turing Smart Screen 3.5" (Rev. A, CH340 USB serial) or one of many other small USB displays (experimental, D101) and shows
   live content on it: a clock (the former test pattern is hidden but kept for the hardware test), a website, an image gallery, a Steam profile card, an OpenRouter usage card, an Unraid server status card, a weather forecast card, a LibreHardwareMonitor sensor card, an RSS feed list, a Discord server card, a Pi-hole DNS statistics card, a Media Player card (the track Windows reports as playing), plus an optional Content Source Switcher that rotates through the picked sources.
 - **Use cases:** permanent tray app (autostart, auto-connect, auto-reconnect) that keeps the display updated.
 - **Stack:** Electron 45, TypeScript 7 (`strict`), esbuild (bundling), Zod 4 and one native module (Media Player, D36) as the runtime dependencies, Vitest 5,
@@ -49,7 +49,7 @@ with the tests, texts and docs of both. It is not done while one variant lacks i
 - Three process kinds: **main** (Node/Electron APIs, secrets, network, files), **renderer** (UI, Web Serial, canvas,
   display pipeline), **template views** (isolated local HTML cards without network).
 - **Display pipeline:** scene canvas -> `PixelDiff` (dirty regions) -> `SendLoop` (keeps only the newest frame) ->
-  `LcdCommRevA` -> Web Serial at 115200 baud.
+  `PanelDriver` (one class per protocol in `src/shared/display/drivers/`, D101) -> Web Serial or WebUSB. Ask `capabilities`, never the model.
 - **IPC:** every channel has a Zod argument schema in [src/shared/ipc.ts](src/shared/ipc.ts); typed bridges are in
   [src/shared/bridges.ts](src/shared/bridges.ts). Every handler checks the sender first. The card sources share one bridge and declare their channels in their own `ipc.ts` (D92).
 - **State:** one mutable object, `state` in [src/renderer/state.ts](src/renderer/state.ts), what only one source remembers in its `options/state.ts`, and the connection's state machine in

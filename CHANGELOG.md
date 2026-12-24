@@ -8,11 +8,19 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
-- UsbPCMonitor displays with 5" (480×800) and 7" (600×1024), in the app and the Docker variant. They use the protocol of the 3.5" display and name their size when they are connected. Not tested on real hardware yet.
+- Many more displays, in the app and the Docker variant: UsbPCMonitor 5" and 7", XuanFang 3.5" (Rev. B), Turing 2.1", 5" and 8.8" with a serial port (Rev. C), Kipye 3.5" (Rev. D), WeAct 3.5" and the Turing/TURZX displays with a plain USB connection from 2.1" to 14.5". All of them are **experimental**: they were tested with simulated devices only. The README lists every model, the ones that are not supported, and when Windows needs its own WinUSB driver.
+- Settings: the display model, for displays that cannot be told apart. By default it is detected.
+- The brightness setting is locked, with the reason, when the display cannot be dimmed.
+- The cards, the preview and the window fit square, tall and wide displays.
+- Docker variant: `DISPLAY_PATH=auto` also finds displays without a serial port and wakes up displays that sleep.
+
+### Changed
+
+- The connection area asks for the display instead of a COM port.
 
 ### Fixed
 
-- A Rev. B display, which has the same USB IDs but another protocol, is no longer taken for a supported one. The app says that it is not supported, and the Docker variant does not send anything to it.
+- A Rev. B display, which has the same USB IDs but another protocol, is no longer taken for a Rev. A display.
 
 ## [0.17.0] - 2026-12-24
 

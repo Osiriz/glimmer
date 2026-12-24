@@ -148,7 +148,7 @@ The screen shows up to four of the cards (CPU, GPU, RAM, Drives, Network) the us
 
 ### Change display behavior
 
-`pixelDiff.ts` (what is sent), `sendLoop.ts` (when), `lcdRevA.ts` (bytes). Protocol and conversion are ports of the Python reference; compare with
+`pixelDiff.ts` (what is sent), `sendLoop.ts` (when), `drivers/` (bytes; the 3.5" is `lcdRevA.ts`). Protocol and conversion are ports of the Python reference; compare with
 its `library/lcd/lcd_comm_rev_a.py` and run the tests (`rgb565.golden.test.ts` checks `rgb565.ts` against the Python reference) after touching `rgb565.ts`.
 
 ### Package for Windows

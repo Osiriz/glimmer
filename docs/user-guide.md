@@ -12,7 +12,8 @@ The Windows app in daily use: tray, connection, settings and stored data. What e
 
 ## Connection and reconnect
 
-- Granted Turing ports are detected automatically. Connecting starts the selected content source.
+- Displays that were allowed once are detected automatically. Connecting starts the selected content source.
+- **Settings › Display › Model** is only needed when the picture is wrong or missing: some models have the same USB identity. A model that does not fit the connected display is ignored.
 - If the USB cable is unplugged or the device re-enumerates, the app notices through the Web Serial `disconnect` event or a failed transfer and reconnects
   with exponential backoff (1 s, 2 s, 4 s, up to 15 s, with jitter). Reconnects use already granted ports only; the chooser dialog appears only when you click **Connect**.
 - **Disconnect** and **Quit** turn the display's screen off, **Connect** turns it on again.

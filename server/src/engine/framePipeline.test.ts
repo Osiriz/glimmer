@@ -53,7 +53,10 @@ function setup(lcd: FrameLcd, log?: (message: string) => void) {
 
 describe("FramePipeline", () => {
   it("sends the first frame in full, then only the changed region, and records both", async () => {
-    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async (..._args: unknown[]) => W * H * 2 + 6) };
+    const lcd = {
+      capabilities: DEFAULT_CAPABILITIES,
+      displayPilImage: vi.fn(async (..._args: unknown[]) => W * H * 2 + 6),
+    };
     const log = vi.fn();
     const { pipeline, history } = setup(lcd, log);
     pipeline.submit(frame(0));
@@ -114,7 +117,10 @@ describe("FramePipeline", () => {
   });
 
   it("sends two changes far apart in the same rows as two rectangles (tiles, not one wide band)", async () => {
-    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async (..._args: unknown[]) => W * H * 2 + 6) };
+    const lcd = {
+      capabilities: DEFAULT_CAPABILITIES,
+      displayPilImage: vi.fn(async (..._args: unknown[]) => W * H * 2 + 6),
+    };
     const history = new TransferHistory();
     const wide = 128;
     const pipeline = new FramePipeline({

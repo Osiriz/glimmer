@@ -1,7 +1,7 @@
 Glimmer
 Copyright (C) 2026 Leonard Flake
 
-The serial protocol (src/shared/display/lcdRevA.ts) and the RGB565 conversion (src/shared/display/rgb565.ts) are ports of
+The display protocols (src/shared/display/drivers/) and the RGB565 conversion (src/shared/display/rgb565.ts) are ports of
 library/lcd/ of turing-smart-screen-python (https://github.com/mathoudebine/turing-smart-screen-python):
 Copyright (C) 2021 Matthieu Houdebine (mathoudebine) and contributors
 

@@ -5,7 +5,7 @@
 [![CodeQL](https://github.com/Osiriz/glimmer/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Osiriz/glimmer/actions/workflows/codeql.yml?query=branch%3Amain)
 [![Coverage: 100 %](https://img.shields.io/badge/coverage-100%25-brightgreen)](docs/testing.md#3-coverage-policy)
 
-Glimmer turns a **Turing Smart Screen 3.5" (Revision A)** into a small second display that keeps itself up to date: clock, weather, PC sensors, your Steam profile, your home server and more. It runs as a **Windows app** in the tray or as a **Docker container** on a home server.
+Glimmer turns a **Turing Smart Screen** or a similar USB display into a small second display that keeps itself up to date: clock, weather, PC sensors, your Steam profile, your home server and more. It runs as a **Windows app** in the tray or as a **Docker container** on a home server.
 
 ![The display on a PC case, showing the PC sensors card with CPU, GPU and RAM](docs/images/display-photo.jpg)
 
@@ -16,13 +16,55 @@ Glimmer turns a **Turing Smart Screen 3.5" (Revision A)** into a small second di
 - **Runs unattended:** starts with Windows, finds the display, reconnects on its own and can rotate through the contents you pick.
 - **In English, German, French and Spanish** (the cards on the display are in English).
 
-## Does it work with my display?
+## Supported displays
 
-| Display                                                   | Works                                                    |
-| --------------------------------------------------------- | -------------------------------------------------------- |
-| Turing Smart Screen 3.5" **Rev. A** (USB, 320×480, CH340) | yes, tested                                              |
-| UsbPCMonitor 3.5", 5" (480×800) and 7" (600×1024)         | should work (same protocol), not tested on real hardware |
-| Turing Smart Screen 5", 8.8" and other sizes, 3.5" Rev. B | no (other protocols)                                     |
+Only the first row was tested on real hardware. Everything marked **experimental** was built from the protocols of two working open-source projects ([credits](#credits-and-license)) and tested with simulated devices only. If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
+
+| Display                                                                    | Resolution                   | Connection   | Status            |
+| -------------------------------------------------------------------------- | ---------------------------- | ------------ | ----------------- |
+| Turing Smart Screen 3.5" **Rev. A**                                        | 320×480                      | serial       | **works, tested** |
+| UsbPCMonitor 3.5", 5" and 7"                                               | 320×480, 480×800, 600×1024   | serial       | experimental      |
+| XuanFang 3.5" (**Rev. B** and "flagship")                                  | 320×480                      | serial       | experimental      |
+| Turing 2.1" and 2.8" (round), 5", 8.8" V1.0 (**Rev. C**)                   | 480×480, 480×800, 480×1920   | serial       | experimental      |
+| Kipye Qiye 3.5" (**Rev. D**)                                               | 320×480                      | serial       | experimental      |
+| WeAct Studio Display FS V1 3.5"                                            | 320×480                      | serial       | experimental      |
+| Turing/TURZX 2.1", 2.8", 2.88", 3.4", 4" (square or round)                 | 400×400 to 720×720           | USB (`1cbe`) | experimental      |
+| Turing/TURZX 3.5", 3.92", 4.5"                                             | 640×480, 1080×1240, 1024×768 | USB (`1cbe`) | experimental      |
+| Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | experimental      |
+| Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | experimental      |
+
+The app finds the display by itself. Some models look the same to the computer: if the picture is wrong or missing, pick yours under **Settings › Display › Model**.
+
+Good to know:
+
+- **Brightness:** some XuanFang displays (A01, A02) only know off and full brightness. The brightness setting is then locked and says so.
+- **Round displays** cut off the corners of a card. The minimal clock, the image gallery and a webpage of your own fit best.
+- **Large displays with a serial port** need several seconds for a completely new picture. After that only the changed parts are sent.
+
+### Does Windows need a driver?
+
+**Serial displays: no.** Windows brings the driver along, and Glimmer installs nothing.
+
+**USB displays (`1cbe`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. Whether Windows assigns WinUSB to these displays by itself could not be checked without the hardware. If the app says that the USB display is unavailable, assign it once by hand:
+
+1. Close the control program of the manufacturer; only one program can use the display.
+2. Open the **Device Manager**, right-click the display and choose **Update driver**.
+3. **Browse my computer for drivers › Let me pick from a list of available drivers on my computer**.
+4. Pick **Universal Serial Bus devices**, then **WinUsb Device**, and confirm.
+5. Click **Connect** in Glimmer.
+
+If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns the same Microsoft driver: choose the display (USB ID `1CBE`) and **WinUSB**. Make sure that the right device is selected, because the driver of the chosen device is replaced. The software of the manufacturer may need its own driver again afterwards.
+
+**Linux and Docker** need no driver, but a rule that gives the container access: [docs/docker.md](docs/docker.md#the-display).
+
+### Not supported
+
+| Display                                                      | Why                                                            |
+| ------------------------------------------------------------ | -------------------------------------------------------------- |
+| WeAct Studio 0.96", Turing/TURZX 1.6", 1.8" and 12.68"       | too small or too flat for readable content                     |
+| Turing/TURZX displays in the "desktop" (second monitor) mode | needs the proprietary driver of the manufacturer               |
+| AX206 (AIDA64) photo frames, BeadaPanel, ACEMAGIC S1, Fuldho | other protocols, which the two reference projects do not cover |
+| Waveshare and GUITION panels                                 | need a firmware or a proprietary driver of their own           |
 
 Windows is the only system the app is tested on. The Docker variant was tested on one Debian-based host.
 
@@ -80,9 +122,9 @@ Display device, update, backup, sensors of the host and reverse proxy: [docs/doc
 The app is TypeScript on Electron; the server variant is a Node package in [server/](server/). Both share the content sources in `src/sources/` (one folder each) and the display logic in `src/shared/display/`:
 
 ```text
-content source ──> card (HTML) ──> picture ──> changed regions ──> USB serial ──> display
- src/sources/<name>/                           src/shared/display/  app: Web Serial
-                                                                     server: node-serialport
+content source ──> card (HTML) ──> picture ──> changed regions ──> driver of the display ──> USB
+ src/sources/<name>/                           src/shared/display/  drivers/                  app: Web Serial, WebUSB
+                                                                                              server: serialport, usb
 ```
 
 You need [Node.js](https://nodejs.org/) 22.12 or newer (24 or newer for `server/`). The commands are the same in PowerShell, WSL and Linux:
@@ -116,7 +158,7 @@ Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Credits and license
 
-The serial protocol and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). The models with a plain USB connection were checked against the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 
 All product names and trademarks are the property of their respective owners. Glimmer is not affiliated with or endorsed by them.
 
