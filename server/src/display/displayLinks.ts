@@ -27,7 +27,7 @@ import {
   isUnsupportedPanel,
   matchPanel,
   supportedPanels,
-  withWokenSize,
+  withKnownSize,
 } from "../../../src/shared/display/panelModels";
 import { wakePanel } from "../../../src/shared/display/panelWakeUp";
 import { openUsbPanel, scanUsbDevices } from "./usbPanel";
@@ -175,16 +175,10 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     return { path, getInfo };
   };
 
-  const awakePanels = async () =>
-    (await findPanels()).flatMap((panel) =>
-      "path" in panel && isAwakeRevC(matchPanel(panel)) ? [panel] : [],
-    );
-
   // Wake a panel that sleeps; it comes back under another name.
   const wake = async (path: string, wait: (ms: number) => Promise<void>): Promise<FoundPanel> => {
     options.log.info("Display: it sleeps, waking it up.");
-    // Another device that looks like an awake panel is not the one that is being woken up.
-    const before = new Set((await awakePanels()).map((panel) => panel.path));
+    // The device that sleeps can stay visible while the panel is awake: one that is there already is the right one.
     const awake = await wakePanel<FoundPanel>({
       knock: async () => {
         const link = await NodeSerialLink.open(options.portFactory, {
@@ -194,7 +188,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
         });
         await link.close();
       },
-      findAwake: async () => (await awakePanels()).find((panel) => !before.has(panel.path)) ?? null,
+      findAwake: async () => (await findPanels()).find((panel) => isAwakeRevC(matchPanel(panel))) ?? null,
       sleep: wait,
     });
     if (awake) return awake;
@@ -239,7 +233,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) return openSerial(found.path, { protocol: "revA" }, onLost);
       if (panel.protocol === "turingUsb") throw new UnsupportedDisplayError();
-      const { size } = withWokenSize(panel, wokenSize);
+      const { size } = withKnownSize(panel, wokenSize);
       return openSerial(found.path, { protocol: panel.protocol, ...(size ? { size } : {}) }, onLost);
     },
     watchReset: async () => {

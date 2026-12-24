@@ -33,7 +33,7 @@ Only the first row was tested on real hardware. Everything marked **experimental
 | Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | experimental      |
 | Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | experimental      |
 
-The app finds the display by itself. Some models look the same to the computer: if the picture is wrong or missing, pick yours under **Settings › Display › Model**.
+The app finds the display by itself. Some models look the same to the computer: if the picture is wrong or missing, pick yours under **Settings › Display › Model**. The round Rev. C displays often need that: they can report the same name as the 5".
 
 Good to know:
 
@@ -45,7 +45,7 @@ Good to know:
 
 **Serial displays: no.** Windows brings the driver along, and Glimmer installs nothing.
 
-**USB displays (`1cbe`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. Whether Windows assigns WinUSB to these displays by itself could not be checked without the hardware. If the app says that the USB display is unavailable, assign it once by hand:
+**USB displays (`1cbe`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. According to the [manufacturer](https://github.com/xushouzun/TurzxOpenSource/blob/main/docs/first-display.md) the display has to be bound to `winusb.sys`; its own software may have done that already. If the app says that the USB display is unavailable, assign it once by hand:
 
 1. Close the control program of the manufacturer; only one program can use the display.
 2. Open the **Device Manager**, right-click the display and choose **Update driver**.

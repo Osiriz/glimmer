@@ -17,7 +17,7 @@ import { WAKE_ATTEMPTS } from "../shared/display/panelWakeUp";
 import { state } from "./state";
 
 const TURING = { usbVendorId: 0x1a86, usbProductId: 0x5722 };
-const SLEEPING = { usbVendorId: 0x1a86, usbProductId: 0xca21, serialNumber: "CT21INCH" };
+const SLEEPING = { usbVendorId: 0x1a86, usbProductId: 0xca88, serialNumber: "CT88INCH" };
 const AWAKE = { usbVendorId: 0x1d6b, usbProductId: 0x0106, serialNumber: "20080411" };
 
 function serialPort(info: PortInfoLike) {
@@ -155,22 +155,18 @@ describe("awakePort", () => {
       present[0] = awake;
     });
     expect(await awakePort(sleeping, sleep)).toBe(awake);
-    expect(panelOf(awake)).toEqual({ protocol: "revC", size: { width: 480, height: 480 } });
+    expect(panelOf(awake)).toEqual({ protocol: "revC", size: { width: 480, height: 1920 } });
     // Only that family has sizes that are remembered.
     expect(panelOf(other)).toEqual({ protocol: "revA" });
     state.displayModel = "turing-5";
     expect(panelOf(awake)).toEqual({ protocol: "revC", size: { width: 480, height: 800 } });
   });
 
-  it("does not take another device that looks like an awake display for the one it wakes", async () => {
-    const [sleeping, board, awake] = [serialPort(SLEEPING), serialPort(AWAKE), serialPort(AWAKE)];
-    const present = [sleeping, board];
-    stubDevices(present);
-    let knocks = 0;
-    vi.mocked(sleeping.close).mockImplementation(async () => {
-      if (++knocks === 3) present[0] = awake;
-    });
+  it("takes the display that is awake already, although the sleeping device is still there", async () => {
+    const [sleeping, awake] = [serialPort(SLEEPING), serialPort(AWAKE)];
+    stubDevices([sleeping, awake]);
     expect(await awakePort(sleeping, sleep)).toBe(awake);
+    expect(sleeping.open).toHaveBeenCalledTimes(1);
   });
 
   it("does not wait for a port that never opens", async () => {
