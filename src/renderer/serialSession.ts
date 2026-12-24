@@ -1,25 +1,32 @@
 /**
- * The Web Serial session to the display: opening the port (writer, reader
- * drain, LCD, send loop), closing it again and the USB "disconnect" listener.
+ * The session to the display: opening the serial port or the USB device (writer, reader
+ * drain, driver, send loop), closing it again and the USB "disconnect" listener.
  * It publishes the session on `state`; when to open, close and retry is the
  * decision of connection.ts.
  */
 
-import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
-import { LcdCommRevA } from "../shared/display/drivers/lcdRevA";
-import type { SerialWriter } from "../shared/display/panelDriver";
+import type { PanelDriver, SerialWriter } from "../shared/display/panelDriver";
+import { createSerialDriver, createUsbDriver, type SerialPanel } from "../shared/display/panelDrivers";
 import { SendLoop } from "../shared/display/sendLoop";
-import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
+import type { TuringUsbModel } from "../shared/display/usb/turingUsbModels";
+import { UsbBulkLink } from "../shared/display/usb/usbBulkLink";
+import {
+  FatalSerialError,
+  PortOpenError,
+  UnsupportedDisplayError,
+  UsbOpenError,
+} from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";
+import { panelOf, UsbPort, type DisplayPort } from "./displayPorts";
 import { logger } from "./elements";
-import { setDisplaySize, transferFrame } from "./scene";
+import { setCapabilities, setDisplaySize, transferFrame } from "./scene";
 import { updateMeta } from "./settings";
 import { state } from "./state";
 
 // One listener per port, so detaching always removes exactly what was attached.
-const disconnectListeners = new WeakMap<SerialPort, () => void>();
+const disconnectListeners = new WeakMap<DisplayPort, () => void>();
 
 /** Longest wait for one write, drain or writer close. A chunk is a few KiB (about 0.2 s at 115200 baud), so a
  *  panel that takes this long has stopped taking data (flow control held, firmware hung) while USB stays up. */
@@ -49,7 +56,7 @@ function withSerialTimeout<T>(promise: Promise<T>, what: string): Promise<T> {
  *  own intentional USB drop never reaches the loss handler.
  *  @param port the connected port
  *  @param onDisconnect called when the USB device disappears */
-export function attachDisconnectListener(port: SerialPort, onDisconnect: () => void): void {
+export function attachDisconnectListener(port: DisplayPort, onDisconnect: () => void): void {
   detachDisconnectListener(port);
   disconnectListeners.set(port, onDisconnect);
   port.addEventListener("disconnect", onDisconnect);
@@ -57,7 +64,7 @@ export function attachDisconnectListener(port: SerialPort, onDisconnect: () => v
 
 /** Detach the USB "disconnect" listener from a port (best effort).
  *  @param port the port whose listener should be removed */
-function detachDisconnectListener(port: SerialPort): void {
+function detachDisconnectListener(port: DisplayPort): void {
   const listener = disconnectListeners.get(port);
   if (!listener) return;
   disconnectListeners.delete(port);
@@ -142,17 +149,32 @@ export function createSerialWriter(port: SerialPort): SerialWriter {
   };
 }
 
-/** Open a serial session on `port`: open the port, take the writer, drain the
- *  readable side, create the LCD and the send loop. Publishes everything on
- *  `state` and returns the new LCD.
- *  @param port the port to open
- *  @param onConnectionLoss called when the send loop dies of a fatal error (USB unplug, port closed)
- *  @returns the LCD bound to the new session
- *  @throws PortOpenError when the port cannot be opened, FatalSerialError when that did not finish in time */
-export async function openSession(
-  port: SerialPort,
-  onConnectionLoss: (reason: string) => void,
-): Promise<LcdCommRevA> {
+/**
+ * Open a USB display and build its driver.
+ * @param port the display
+ * @param model which one it is
+ * @returns the driver
+ * @throws UsbOpenError when it cannot be opened, FatalSerialError when that did not finish in time
+ */
+async function openUsbDriver(port: UsbPort, model: TuringUsbModel): Promise<PanelDriver> {
+  let link: UsbBulkLink;
+  try {
+    link = await withSerialTimeout(UsbBulkLink.open(port.device), "Opening the USB display");
+  } catch (error) {
+    throw error instanceof FatalSerialError ? error : new UsbOpenError(error);
+  }
+  state.serialPort = port;
+  return createUsbDriver(model, link);
+}
+
+/**
+ * Open a serial port, take its writer, read what the display sends and build the driver.
+ * @param port the port
+ * @param panel what is known of the display
+ * @returns the driver
+ * @throws PortOpenError when the port cannot be opened, FatalSerialError when that did not finish in time
+ */
+async function openSerialDriver(port: SerialPort, panel: SerialPanel): Promise<PanelDriver> {
   try {
     await openOrReopenPort(port);
   } catch (error) {
@@ -161,8 +183,6 @@ export async function openSession(
   state.serialPort = port;
 
   const serialWriter = createSerialWriter(port);
-  const simulated = simulatedDisplayOf(port);
-
   // Drain the readable side: reads any bytes the device sends and discards
   // them so the stream's internal buffer cannot grow unbounded. Only the
   // answer to the size request (initSize) is listened to; the Web Serial spec
@@ -173,7 +193,7 @@ export async function openSession(
     state.readerRef = reader;
     const answer: { listener: ((data: Uint8Array) => void) | null } = { listener: null };
     // A simulated display never answers: it is not asked.
-    if (!simulated) {
+    if (!simulatedDisplayOf(port)) {
       serialWriter.listen = (onData) => {
         answer.listener = onData;
         return () => {
@@ -199,14 +219,43 @@ export async function openSession(
     })();
   }
 
-  // A simulated port (D50) stands for a panel of its own size; a real one is the 3.5" unless it names another.
-  const size = simulated?.size ?? TURING_3_5_SIZE;
-  const lcd = new LcdCommRevA(serialWriter, size.width, size.height);
   // D26: every write is its own USB transfer (the panel firmware garbles bitmaps when Chromium merges
   // writes). Verified on a panel with cdp-hwtest.mjs; no extra wait after a transfer is needed.
-  lcd.setDrainWrites(true);
-  // The size of the display comes from the panel (D49), not from a constant.
-  setDisplaySize(await lcd.initSize());
+  return createSerialDriver(panel, serialWriter);
+}
+
+/**
+ * Open a display and build its driver.
+ * @param port the display
+ * @returns the driver
+ * @throws UnsupportedDisplayError when the identity does not fit the kind of the port
+ */
+async function openDriver(port: DisplayPort): Promise<PanelDriver> {
+  const panel = panelOf(port);
+  if (port instanceof UsbPort) {
+    if (panel.protocol === "turingUsb") return openUsbDriver(port, panel.model);
+  } else if (panel.protocol !== "turingUsb") {
+    return openSerialDriver(port, panel);
+  }
+  throw new UnsupportedDisplayError();
+}
+
+/** Open a session on `port`: open the port or the USB device, create the
+ *  driver and the send loop. Publishes everything on `state` and returns the
+ *  new driver.
+ *  @param port the display to open
+ *  @param onConnectionLoss called when the send loop dies of a fatal error (USB unplug, port closed)
+ *  @returns the driver bound to the new session
+ *  @throws PortOpenError or UsbOpenError when the display cannot be opened, FatalSerialError when that did not finish in time */
+export async function openSession(
+  port: DisplayPort,
+  onConnectionLoss: (reason: string) => void,
+): Promise<PanelDriver> {
+  const lcd = await openDriver(port);
+  // The size of the display comes from the panel (D49), not from a constant; what it can do is known after that, too.
+  const size = await lcd.initSize();
+  setCapabilities(lcd.capabilities);
+  setDisplaySize(size);
   // The Resolution under the preview follows the size (another display, not only another orientation).
   updateMeta();
   state.lcd = lcd;

@@ -47,6 +47,8 @@ export interface DisplayControl {
   applyBrightness(): Promise<void>;
   /** Connect again with the orientation of the settings. */
   applyOrientation(): void;
+  /** Connect again as the display model of the settings. */
+  applyModel(): void;
 }
 
 /** What the controller needs. */
@@ -101,6 +103,7 @@ export class ContentController {
       const { sources, display } = this.options;
       const orientation = changed.includes("orientation");
       if (orientation) display.applyOrientation();
+      else if (changed.includes("displayModel")) display.applyModel();
       else if (changed.includes("brightness")) await display.applyBrightness();
       if (changed.includes("appColorCycleSince")) this.options.restartColorCycle();
       const current = sources.current;

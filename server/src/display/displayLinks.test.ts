@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
-import { Cmd } from "../../../src/shared/display/drivers/lcdRevA";
+import type { DisplayModel } from "../../../src/shared/display/displayModels";
+import { WAKE_ATTEMPTS } from "../../../src/shared/display/panelWakeUp";
+import { FakeUsbDevice } from "../../../src/testContracts/fakeUsbDevice";
 import { createDisplayLinks } from "./displayLinks";
 import type { DisplayLinksOptions } from "./displayLinks";
 import type { NodePort, NodePortOptions, PortCallback } from "./nodeSerialLink";
@@ -32,6 +34,19 @@ class InstantPort implements NodePort {
     callback(null);
   }
   on(): this {
+    return this;
+  }
+}
+
+/** The port of a sleeping panel: the device vanishes as soon as it is opened. */
+class VanishingPort extends InstantPort {
+  private gone: ((data: never) => void) | undefined;
+  override open(callback: PortCallback): void {
+    super.open(callback);
+    this.gone?.(new Error("disconnected") as never);
+  }
+  override on(event?: string, listener?: (data: never) => void): this {
+    if (event === "close") this.gone = listener;
     return this;
   }
 }
@@ -97,14 +112,17 @@ function setup(
     resetOnStartup: true,
     runProgram: vi.fn(async () => 0),
     portFactory: (portOptions) => {
-      const port = new InstantPort(portOptions);
+      const asleep = devices.some((device) => `/dev/${device.tty}` === portOptions.path && device.product === "ca21");
+      const port = new (asleep ? VanishingPort : InstantPort)(portOptions);
       ports.push(port);
       return port;
     },
     sysfs: sysfs(devices),
     pngFs: { writeFile: vi.fn(async () => undefined), rename: vi.fn(async () => undefined) },
     simulatedFile: "/data/simulated.png",
-    log: { warn: vi.fn() },
+    usbDevices: async () => [],
+    model: () => "auto",
+    log: { info: vi.fn(), warn: vi.fn() },
     sleep: async () => undefined,
   };
   // An option set to undefined is taken away (its default applies).
@@ -119,17 +137,41 @@ describe("a device path", () => {
     expect(links.resetOnStartup).toBe(true);
     links.start();
     const link = await links.openLink(() => undefined);
-    await link.write(new Uint8Array([1, 2]));
+    await link.createDriver().screenOn();
+    expect(ports[0]!.written).toHaveLength(1);
     expect(ports[0]!.options).toMatchObject({ path: "/dev/ttyACM0", rtscts: true, lock: true });
     expect(options.log.warn).not.toHaveBeenCalled();
     await link.close();
     await links.close();
   });
 
-  it("does not open a rev B panel", async () => {
-    const { links, ports } = setup([{ ...PANEL, serial: "2017-2-25" }]);
-    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(UnsupportedDisplayError);
-    expect(ports).toHaveLength(0);
+  it("speaks the protocol the identity tells, and says once which display it is", async () => {
+    const { links, options, ports } = setup([{ ...PANEL, serial: "2017-2-25" }]);
+    await links.openLink(() => undefined);
+    const link = await links.openLink(() => undefined);
+    await link.createDriver().setBrightness(100);
+    // Revision B: ten bytes with the command at both ends.
+    expect([...ports[1]!.written[0]!]).toEqual([0xce, 0, 0, 0, 0, 0, 0, 0, 0, 0xce]);
+    expect(options.log.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the model of the settings where the identity leaves it open", async () => {
+    let model: DisplayModel = "xuanfang-3.5";
+    const { links, ports } = setup([PANEL], { model: () => model });
+    await (await links.openLink(() => undefined)).createDriver().setBrightness(100);
+    expect(ports[0]!.written[0]).toHaveLength(10);
+    // A choice of another family cannot be right.
+    model = "turing-8.8";
+    await (await links.openLink(() => undefined)).createDriver().setBrightness(100);
+    expect(ports[1]!.written[0]).toHaveLength(6);
+  });
+
+  it("does not open a display that is too small, nor a USB display through a serial port", async () => {
+    const small = setup([{ ...PANEL, product: "fe0c", serial: "AD0123" }]);
+    await expect(small.links.openLink(() => undefined)).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    const odd = setup([{ ...PANEL, vendor: "1cbe", product: "0088" }]);
+    await expect(odd.links.openLink(() => undefined)).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    expect([...small.ports, ...odd.ports]).toHaveLength(0);
   });
 
   it("warns once when the path is another device, and says where the panel is", async () => {
@@ -282,6 +324,63 @@ describe("auto", () => {
   });
 });
 
+describe("a USB display", () => {
+  const auto = { target: { kind: "auto" } } as const;
+
+  it("is found and opened with auto, also without any serial device", async () => {
+    const device = new FakeUsbDevice();
+    const { links, options, ports } = setup([], { ...auto, usbDevices: async () => [device] });
+    const link = await links.openLink(() => undefined);
+    expect(device.opened).toBe(true);
+    expect(ports).toHaveLength(0);
+    expect(link.createDriver().getPortraitSize()).toEqual({ width: 480, height: 1920 });
+    expect(options.log.info).toHaveBeenCalledTimes(1);
+    await link.close();
+  });
+
+  it("does not stand in the way of the port of a serial display, which is on the USB bus too", async () => {
+    const bus = Object.assign(new FakeUsbDevice(), { vendorId: 0x1a86, productId: 0x5722 });
+    const { links, ports } = setup([PANEL], { ...auto, usbDevices: async () => [bus] });
+    await links.openLink(() => undefined);
+    expect(ports).toHaveLength(1);
+    expect(bus.opened).toBe(false);
+  });
+});
+
+describe("a panel that sleeps", () => {
+  const ASLEEP: Device = { ...PANEL, product: "ca21", serial: "CT88INCH" };
+  const AWAKE: Device = { ...PANEL, tty: "ttyACM1", vendor: "1d6b", product: "0106", serial: "20080411" };
+
+  it("is woken up, found under its new name and keeps the size it named", async () => {
+    const devices = [ASLEEP];
+    const waits: number[] = [];
+    const wait = async (ms: number): Promise<void> => {
+      waits.push(ms);
+      if (waits.length === 2) devices[0] = AWAKE;
+    };
+    const { links, ports } = setup(devices, { target: { kind: "auto" } });
+    const onLost = vi.fn();
+    const link = await links.openLink(onLost, wait);
+    expect(onLost).not.toHaveBeenCalled();
+    expect(ports.map((port) => port.options.path)).toEqual(["/dev/ttyACM0", "/dev/ttyACM0", "/dev/ttyACM1"]);
+    // The ports it was woken through are closed again.
+    expect(ports.map((port) => port.isOpen)).toEqual([false, false, true]);
+    expect(link.createDriver().getPortraitSize()).toEqual({ width: 480, height: 1920 });
+
+    // Still awake at the next connection: the size is not forgotten.
+    const again = await links.openLink(() => undefined, wait);
+    expect(again.createDriver().getPortraitSize()).toEqual({ width: 480, height: 1920 });
+  });
+
+  it("is reported when it does not wake up, with what the container needs", async () => {
+    const { links, ports } = setup([ASLEEP]);
+    const opening = links.openLink(() => undefined);
+    await expect(opening).rejects.toBeInstanceOf(DeviceMissingError);
+    await expect(opening).rejects.toThrow("DISPLAY_PATH=auto");
+    expect(ports).toHaveLength(WAKE_ATTEMPTS);
+  });
+});
+
 describe("the simulated display", () => {
   const target = { kind: "simulated", inches: "3.5", size: { width: 320, height: 480 } } as const;
 
@@ -292,8 +391,7 @@ describe("the simulated display", () => {
     expect(links.description).toContain("/data/simulated.png");
     links.start();
     const first = await links.openLink(() => undefined);
-    await first.write(new Uint8Array([0, 0, 0, 0, 0, Cmd.SCREEN_ON]));
-    await first.drain();
+    await first.createDriver().screenOn();
     await first.close();
     expect(await links.openLink(() => undefined)).toBe(first);
     await links.close();
@@ -306,8 +404,9 @@ describe("the simulated display", () => {
       const { links, options } = setup([], { target });
       links.start();
       const link = await links.openLink(() => undefined);
-      await link.write(new Uint8Array([0, 0, 0, 0, 0, Cmd.SCREEN_ON]));
+      const shown = link.createDriver().screenOn();
       await vi.advanceTimersByTimeAsync(1000);
+      await shown;
       expect(options.pngFs.writeFile).toHaveBeenCalledTimes(1);
       await links.close();
     } finally {
@@ -322,7 +421,7 @@ describe("the simulated display", () => {
     });
     links.start();
     const link = await links.openLink(() => undefined);
-    await link.write(new Uint8Array([0, 0, 0, 0, 0, Cmd.SCREEN_ON]));
+    await link.createDriver().screenOn();
     await links.close();
     expect(vi.mocked(options.log.warn).mock.calls[0]![0]).toContain("disk full");
 
@@ -331,9 +430,8 @@ describe("the simulated display", () => {
       pngFs: { writeFile: async () => Promise.reject(new Error("read-only")), rename: async () => undefined },
     });
     second.links.start();
-    await (
-      await second.links.openLink(() => undefined)
-    ).write(new Uint8Array([0, 0, 0, 0, 0, Cmd.SCREEN_ON]));
+    const again = await second.links.openLink(() => undefined);
+    await again.createDriver().screenOn();
     await second.links.close();
     expect(vi.mocked(second.options.log.warn).mock.calls[0]![0]).toContain("read-only");
   });

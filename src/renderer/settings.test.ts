@@ -12,6 +12,7 @@ const { controls, galleryBridge } = vi.hoisted(() => {
   }
   const names = [
     "brightnessRange",
+    "displayModelSelect",
     "brightnessReadout",
     "galleryCoverCheckbox",
     "galleryDurationSelect",
@@ -324,6 +325,7 @@ describe("saveSettings", () => {
     state.screenMode = "gallery";
     weatherState.place = null;
     c["brightnessRange"]!.value = "40";
+    state.displayModel = "turing-5";
     c["orientationSelect"]!.value = "landscape";
     c["websiteUrlInput"]!.value = "  https://example.com  ";
     c["galleryFolderLabel"]!.dataset = { path: "C:\\pics" };
@@ -379,6 +381,7 @@ describe("saveSettings", () => {
       darkModeEnabled: true,
       darkModeFrom: 1320,
       darkModeTo: 390,
+      displayModel: "turing-5",
     });
     expect(syncTrayModes).toHaveBeenCalledTimes(1);
   });
@@ -510,8 +513,11 @@ describe("applySettings", () => {
       darkModeEnabled: true,
       darkModeFrom: 1320,
       darkModeTo: 390,
+      displayModel: "turing-2.1",
     });
     await applySettings();
+    expect(state.displayModel).toBe("turing-2.1");
+    expect(c["displayModelSelect"]!.value).toBe("turing-2.1");
     expect(showDarkMode).toHaveBeenCalledWith({ enabled: true, from: 1320, to: 390 });
     expect(state.websiteScroll).toEqual({ url: "https://example.com", x: 0, y: 300 });
     expect(showDiscordSelection).toHaveBeenCalledWith("123456789012345678", "");

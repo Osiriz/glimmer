@@ -1,6 +1,6 @@
 /**
  * The settings dialog, as in the Windows app: the language of the page, the Content Source Switcher, the display (its
- * orientation and brightness, and the button against image retention), the colours of the app (the two sliders and the colour cycle) and the dark mode. Everything saves at
+ * model, orientation and brightness, and the button against image retention), the colours of the app (the two sliders and the colour cycle) and the dark mode. Everything saves at
  * once, as in the app. Thin DOM code: the dialog itself is in `index.html`.
  */
 
@@ -98,6 +98,8 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
   });
 
   // Display.
+  const model = byId<HTMLSelectElement>("display-model");
+  model.addEventListener("change", () => options.save({ displayModel: model.value }));
   const orientation = byId<HTMLSelectElement>("orientation");
   orientation.addEventListener("change", () => options.save({ orientation: orientation.value }));
   const brightness = byId<HTMLInputElement>("brightness");
@@ -205,10 +207,13 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
       group.disabled = !settings.switcherEnabled;
       interval.value = String(settings.switcherIntervalMin);
       badges.render();
+      model.value = settings.displayModel;
       orientation.value = settings.orientation;
       brightness.value = String(settings.brightness);
       say();
-      const { state: connection, retentionRemainingMs } = state.display;
+      const { state: connection, retentionRemainingMs, dimming } = state.display;
+      brightness.disabled = !dimming;
+      byId("brightness-fixed").hidden = dimming;
       retentionEndsAt = retentionRemainingMs === null ? null : performance.now() + retentionRemainingMs;
       retention.disabled = connection !== "connected";
       clearInterval(countdown);

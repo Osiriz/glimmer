@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { Orientation } from "../../../src/shared/display/panelDriver";
+import { Orientation, type PanelDriver } from "../../../src/shared/display/panelDriver";
+import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
 import { Cmd, LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
+import { FakePort } from "../../../src/testContracts/fakePort";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import {
   DeviceMissingError,
@@ -15,6 +17,8 @@ import type { DisplayLink, DisplayState, LifecycleDeps } from "./connectionLifec
 class FakeLink implements DisplayLink {
   readonly commands: number[] = [];
   readonly close = vi.fn(async () => undefined);
+  /** The display behind it: a 3.5" Rev A panel, unless a test says otherwise. */
+  panel: SerialPanel = { protocol: "revA" };
   failWrites = false;
   onLost: (error: FatalSerialError) => void = () => undefined;
 
@@ -24,6 +28,10 @@ class FakeLink implements DisplayLink {
   /** The held command fails once it is released. */
   failHeld = false;
   release: () => void = () => undefined;
+
+  createDriver(): PanelDriver {
+    return createSerialDriver(this.panel, this);
+  }
 
   async write(data: Uint8Array): Promise<void> {
     if (this.failWrites) throw new FatalSerialError(new Error("EIO"));
@@ -61,7 +69,6 @@ function setup(outcomes: Outcome[], overrides: Overrides = {}) {
       opened.push(outcome);
       return outcome;
     }),
-    size: { width: 320, height: 480 },
     settings: () => ({ brightness: 15, orientation: Orientation.LANDSCAPE }),
     resetOnStartup: true,
     watchReset: vi.fn(async () => true),
@@ -126,6 +133,58 @@ async function changedDuringInit(...links: [FakeLink, ...FakeLink[]]) {
   };
   return { lifecycle, deps, link, turn };
 }
+
+// A revision B panel that only knows on and off.
+function switchOnly(): { readonly link: DisplayLink; readonly port: FakePort } {
+  const port = new FakePort((data) =>
+    data[0] === 0xca ? Uint8Array.of(0xca, 0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x0a, 0x01, 0, 0xca) : null,
+  );
+  const link = { createDriver: () => createSerialDriver({ protocol: "revB" }, port), close: async () => undefined };
+  return { link, port };
+}
+// The values of the brightness commands (0 is on, 1 is off).
+const backlight = (port: FakePort): number[] =>
+  port.writes.filter((data) => data[0] === 0xce).map((data) => data[1]!);
+
+describe("a panel that can do less", () => {
+  it("gets no reset, and stays lit whatever the brightness is, until the server stops", async () => {
+    const { link, port } = switchOnly();
+    let brightness = 0;
+    const openLink = vi.fn(async () => link);
+    const { lifecycle, deps } = setup([], {
+      openLink,
+      settings: () => ({ brightness, orientation: Orientation.PORTRAIT }),
+    });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(openLink).toHaveBeenCalledTimes(1);
+    expect(deps.watchReset).not.toHaveBeenCalled();
+    brightness = 1;
+    await lifecycle.setBrightness(0);
+    expect(new Set(backlight(port))).toEqual(new Set([0]));
+    await lifecycle.stop();
+    expect(backlight(port).at(-1)).toBe(1);
+  });
+});
+
+describe("opening that takes a while", () => {
+  it("is interrupted by a stop", async () => {
+    const sleep = vi.fn(forever);
+    const { lifecycle, deps } = setup([], {
+      openLink: async (_onLost, wait) => {
+        await wait(15_000);
+        throw new Error("not reached");
+      },
+      sleep,
+    });
+    lifecycle.start();
+    await until(() => sleep.mock.calls.length === 1);
+    await lifecycle.stop();
+    expect(lifecycle.current).toBe("stopped");
+    expect(deps.onConnected).not.toHaveBeenCalled();
+    expect(deps.log.warn).not.toHaveBeenCalled();
+  });
+});
 
 describe("before and after the connection", () => {
   it("starts out connecting, and ignores a loss, a brightness or a reconfigure while nothing is up", async () => {

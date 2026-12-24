@@ -1,6 +1,6 @@
 import type { BrowserWindow, WebContents } from "electron";
 import { describe, expect, it } from "vitest";
-import { isAppPermissionAllowed, isMainRenderer } from "./rendererAuth";
+import { isAppDeviceAllowed, isAppPermissionAllowed, isMainRenderer } from "./rendererAuth";
 
 function fakeWebContents(id: number): WebContents {
   return { id } as unknown as WebContents;
@@ -39,14 +39,24 @@ describe("isMainRenderer", () => {
 });
 
 describe("isAppPermissionAllowed", () => {
-  it("allows Web Serial for the main renderer only", () => {
-    expect(isAppPermissionAllowed("serial", true)).toBe(true);
-    expect(isAppPermissionAllowed("serial", false)).toBe(false);
+  it.each(["serial", "usb"])("allows %s for the main renderer only", (permission) => {
+    expect(isAppPermissionAllowed(permission, true)).toBe(true);
+    expect(isAppPermissionAllowed(permission, false)).toBe(false);
   });
 
   it("denies every other permission, even for the main renderer", () => {
     for (const permission of ["media", "display-capture", "geolocation", "notifications", "openExternal"]) {
       expect(isAppPermissionAllowed(permission, true)).toBe(false);
     }
+  });
+});
+
+describe("isAppDeviceAllowed", () => {
+  it("shows every serial port, but of the USB devices only the displays", () => {
+    expect(isAppDeviceAllowed({ deviceType: "serial", device: {} })).toBe(true);
+    expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x1cbe } })).toBe(true);
+    expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x046d } })).toBe(false);
+    expect(isAppDeviceAllowed({ deviceType: "usb", device: {} })).toBe(false);
+    expect(isAppDeviceAllowed({ deviceType: "hid", device: { vendorId: 0x1cbe } })).toBe(false);
   });
 });

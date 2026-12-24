@@ -1,21 +1,21 @@
 /**
  * Permission policy of the two Electron sessions: the main window's default
- * session (serial for the main renderer only) and the isolated website session
+ * session (serial and USB displays for the main renderer only) and the isolated website session
  * (nothing at all).
  */
 
 import { app, session } from "electron";
 import type { WebContents } from "electron";
-import { isAppPermissionAllowed } from "./rendererAuth";
+import { isAppDeviceAllowed, isAppPermissionAllowed } from "./rendererAuth";
 
 /** Name of the persistent partition of the embedded website. */
 export const WEBSITE_PARTITION = "persist:turing-screen-website";
 
 /**
- * Allow the main renderer to talk to the USB serial device.
+ * Allow the main renderer to talk to the display: a serial device or one of the known USB displays.
  *
  * The permission CHECK handler scopes serial permission to the main renderer's
- * webContents; the DEVICE handler must simply accept serial devices, otherwise
+ * webContents; the DEVICE handler must simply accept serial devices and the USB displays, otherwise
  * already granted devices become invisible to getPorts(). Note: the device
  * handler must NOT compare against new URL(...).origin — for file:// pages
  * Chromium reports an opaque origin serialization, so the strict equality
@@ -34,7 +34,7 @@ export function applyMainSessionPolicy(getMainContents: () => WebContents | null
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(isAppPermissionAllowed(permission, isMain(webContents)));
   });
-  session.defaultSession.setDevicePermissionHandler((details) => details.deviceType === "serial");
+  session.defaultSession.setDevicePermissionHandler(isAppDeviceAllowed);
 }
 
 /**

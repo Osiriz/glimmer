@@ -1,15 +1,22 @@
-/** Display calibration controls: orientation and backlight brightness. */
+/** Display controls: model, orientation and backlight brightness. */
 
-import { BRIGHTNESS_MAX } from "../../shared/settings";
-import { applyOrientation } from "../connection";
-import { brightnessRange, brightnessReadout, btnOrient, logger } from "../elements";
+import { BRIGHTNESS_MAX, parseDisplayModel } from "../../shared/settings";
+import { applyOrientation, reconnectWithModel } from "../connection";
+import { brightnessRange, brightnessReadout, btnOrient, displayModelSelect, logger } from "../elements";
 import { clampBrightness, formatBrightnessReadout } from "../format";
 import { saveSettings, updateMeta } from "../settings";
 import { state } from "../state";
 import { showSettingsProblem } from "./settingsStatus";
 
-/** Wire the orientation button and the brightness slider. */
+/** Wire the model, the orientation button and the brightness slider. */
 export function wireDisplayControls(): void {
+  displayModelSelect.addEventListener("change", () => {
+    state.displayModel = parseDisplayModel(displayModelSelect.value);
+    saveSettings();
+    logger.info(`Display model: ${state.displayModel}.`);
+    void reconnectWithModel();
+  });
+
   btnOrient.addEventListener("click", async () => {
     if (!state.lcd) return;
     try {

@@ -7,6 +7,7 @@ import type { RunProgram } from "./display/exclusiveLock";
 import type { NodePortFactory } from "./display/nodeSerialLink";
 import type { PngFileFs } from "./display/pngFileLink";
 import type { SysfsReader } from "./display/sysfsPorts";
+import type { UsbDeviceLister } from "./display/usbPanel";
 import type { RequestHandler, RunningHttpServer, WebAssets } from "./http/httpServer";
 import type { CardBrowserOptions, RunningCardBrowser, WebsiteBrowserOptions } from "./render/chromiumBrowser";
 import type { KeyFileFs } from "./secrets/fileSafeStorage";
@@ -35,6 +36,8 @@ export interface ServerDeps {
   readonly exit: (code: number) => void;
   /** Creates a serial port (`new SerialPort(options)` in production). */
   readonly portFactory: NodePortFactory;
+  /** Lists the USB devices, for the displays that are no serial port. */
+  readonly usbDevices: UsbDeviceLister;
   /** Runs a helper program (the exclusive mode of the port). */
   readonly runProgram: RunProgram;
   /** Reads sysfs and /proc (the identity check, `auto`, the reset watch and the host sensors). */

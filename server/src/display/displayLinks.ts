@@ -1,9 +1,10 @@
 /**
  * The transport of the configured display, ready for the connection lifecycle:
  *
- * - a device path: node-serialport with lock and flow control; before every open the identity check of sysfs warns
- *   when the path is not the panel, refuses a rev B panel (and warns when the panel is visible under a name the container cannot open);
- * - `auto`: the panel's path is looked up in sysfs before every open (variant B);
+ * - a device path: node-serialport with lock and flow control; before every open the identity in sysfs tells the protocol,
+ *   and a warning says when the path is no display (or when the display is visible under a name the container cannot open);
+ * - `auto`: the display is looked up before every open, among the serial devices in sysfs and the USB devices (variant B).
+ *   Only this finds the USB displays and the ones that become another device when they wake up (Rev C);
  * - `simulated:<inches>`: one simulated panel for the server's whole run, which writes its picture into a PNG file
  *   (D50). It never gets a reset (D50) and has no bus to watch.
  *
@@ -16,7 +17,15 @@
 
 import { describeSimulatedDisplay } from "../../../src/shared/display/simulatedDisplay";
 import type { DisplayTarget } from "../config/displayTarget";
-import type { DisplayLink, LifecycleDeps } from "../engine/connectionLifecycle";
+import type { DisplayLink } from "../engine/connectionLifecycle";
+import { describePort, type PortLike } from "../../../src/shared/display/deviceMatcher";
+import type { DisplayModel } from "../../../src/shared/display/displayModels";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
+import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
+import { isUnsupportedPanel, matchPanel, supportedPanels } from "../../../src/shared/display/panelModels";
+import { wakePanel } from "../../../src/shared/display/panelWakeUp";
+import { openUsbPanel, scanUsbDevices } from "./usbPanel";
+import type { UsbDeviceLister, UsbPortEntry } from "./usbPanel";
 import { NodeSerialLink } from "./nodeSerialLink";
 import type { NodePortFactory } from "./nodeSerialLink";
 import { PngFileLink } from "./pngFileLink";
@@ -24,9 +33,9 @@ import type { PngFileFs } from "./pngFileLink";
 import { lockTtyExclusively } from "./exclusiveLock";
 import type { RunProgram } from "./exclusiveLock";
 import { DeviceMissingError } from "./serialErrorMap";
-import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
-import { checkIdentity, findTuringPath, isTtyPresent, ttyOfPath } from "./sysfsPorts";
-import type { SysfsReader } from "./sysfsPorts";
+import { UnsupportedDisplayError, type FatalSerialError } from "../../../src/shared/display/serialErrors";
+import { checkIdentity, isTtyPresent, portOf, scanSerialPorts, ttyOfPath } from "./sysfsPorts";
+import type { IdentityFinding, SysfsReader } from "./sysfsPorts";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
 /** How long the panel may take to leave sysfs after a reset, and how often it is looked at. */
@@ -35,7 +44,10 @@ const RESET_WATCH_INTERVAL_MS = 100;
 
 /** The transport, as the lifecycle and the status page need it. */
 export interface DisplayLinks {
-  readonly openLink: LifecycleDeps["openLink"];
+  readonly openLink: (
+    onLost: (error: FatalSerialError) => void,
+    wait?: (ms: number) => Promise<void>,
+  ) => Promise<DisplayLink>;
   /** Absent for the simulated display (no bus). */
   readonly watchReset?: () => Promise<boolean>;
   /** Whether the first connection starts with a reset (never for the simulated display, D50). */
@@ -59,12 +71,19 @@ export interface DisplayLinksOptions {
   /** Runs the helper that puts the tty into exclusive mode. */
   readonly runProgram: RunProgram;
   readonly sysfs: SysfsReader;
+  /** Lists the USB devices, for `auto`. */
+  readonly usbDevices: UsbDeviceLister;
+  /** The display model of the settings. */
+  readonly model: () => DisplayModel;
   /** File access and path of the simulated display's PNG. */
   readonly pngFs: PngFileFs;
   readonly simulatedFile: string;
-  readonly log: { warn(message: string): void };
+  readonly log: { info(message: string): void; warn(message: string): void };
   readonly sleep?: (ms: number) => Promise<void>;
 }
+
+/** A display the container can open: a serial device or a USB device. */
+type FoundPanel = (PortLike & { readonly path: string }) | UsbPortEntry;
 
 /**
  * Build the transport of the configured display.
@@ -83,8 +102,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     });
     // The same panel for every connection: it keeps its picture over a reconnect, like a real one.
     const link: DisplayLink = {
-      write: (data) => png.write(data),
-      drain: () => png.drain(),
+      createDriver: () => createSerialDriver({ protocol: "revA", size: target.size }, png),
       close: async () => undefined,
     };
     return {
@@ -98,40 +116,124 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
 
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let lastTty: string | null = null;
-  let lastIdentityWarning: string | null = null;
   let lastLockWarning: string | null = null;
-  const checkPath = (path: string): void => {
-    const finding = checkIdentity(options.sysfs, path);
-    if (finding.kind === "revB") throw new UnsupportedDisplayError();
-    let warning: string | null = null;
+  /** The size a sleeping Rev C panel named: awake it does not name it any more. */
+  let wokenSize: DisplaySize | undefined;
+  const once = { shown: "", warned: "" };
+
+  // Log which display was found, once for each.
+  const announce = (port: PortLike): void => {
+    const text = describePort(port);
+    if (text !== once.shown) options.log.info(`Display: found ${text}.`);
+    once.shown = text;
+  };
+
+  // Warn when the configured path is no display, once for each reason.
+  const warnIdentity = (finding: IdentityFinding, path: string): void => {
+    let warning = "";
     if (finding.kind === "otherDevice") {
-      warning = `${path} is not the Turing display.`;
+      warning = `${path} is not a supported display.`;
       if (finding.panel && !finding.panel.nodeExists) {
         warning += ` The display is visible as ${finding.panel.path}, which this container cannot open: map that device, or restart the container if it was renamed.`;
       } else if (finding.panel) {
         warning += ` The display is ${finding.panel.path}: set DISPLAY_PATH to it.`;
       }
     }
-    if (warning !== null && warning !== lastIdentityWarning) options.log.warn(`Display: ${warning}`);
-    lastIdentityWarning = warning;
+    if (warning !== "" && warning !== once.warned) options.log.warn(`Display: ${warning}`);
+    once.warned = warning;
+  };
+
+  // The displays the container can open: serial and USB, the sure matches first.
+  const findPanels = async (): Promise<FoundPanel[]> => {
+    const serial = scanSerialPorts(options.sysfs)
+      .filter((entry) => entry.nodeExists)
+      .map((entry) => ({ path: entry.path, getInfo: portOf(entry).getInfo }));
+    return supportedPanels<FoundPanel>([...serial, ...(await scanUsbDevices(options.usbDevices))]);
+  };
+
+  // Where the display is now: the configured path, or what the search finds.
+  const locate = async (): Promise<FoundPanel> => {
+    if (target.kind === "auto") {
+      const [found] = await findPanels();
+      if (!found) throw new DeviceMissingError(new Error("No supported display found in sysfs or on USB."));
+      announce(found);
+      return found;
+    }
+    const { path } = target;
+    const finding = checkIdentity(options.sysfs, path);
+    warnIdentity(finding, path);
+    if (finding.kind === "unknown") return { path, getInfo: () => ({}) };
+    const { getInfo } = portOf(finding.entry);
+    if (isUnsupportedPanel(getInfo())) throw new UnsupportedDisplayError();
+    if (finding.kind === "panel") announce({ getInfo });
+    return { path, getInfo };
+  };
+
+  // Wake a panel that sleeps; it comes back under another name.
+  const wake = async (path: string, wait: (ms: number) => Promise<void>): Promise<FoundPanel> => {
+    options.log.info("Display: it sleeps, waking it up.");
+    const awake = await wakePanel<FoundPanel>({
+      knock: async () => {
+        const link = await NodeSerialLink.open(options.portFactory, {
+          path,
+          rtscts: false,
+          onLost: () => undefined,
+        });
+        await link.close();
+      },
+      findAwake: async () => {
+        const found = (await findPanels()).find((panel) => {
+          const match = matchPanel(panel);
+          return match?.protocol === "revC" && !match.asleep;
+        });
+        return found ?? null;
+      },
+      sleep: wait,
+    });
+    if (awake) return awake;
+    throw new DeviceMissingError(
+      new Error(
+        "The display did not wake up. Awake it is another device: it needs DISPLAY_PATH=auto and /dev in the container.",
+      ),
+    );
+  };
+
+  // Open the serial port of a panel and reserve it.
+  const openSerial = async (
+    path: string,
+    panel: SerialPanel,
+    onLost: (error: FatalSerialError) => void,
+  ): Promise<DisplayLink> => {
+    lastTty = ttyOfPath(options.sysfs, path);
+    const link = await NodeSerialLink.open(options.portFactory, { path, rtscts: options.rtscts, onLost });
+    const lock = await lockTtyExclusively(options.runProgram, path);
+    const warning = lock.ok ? null : lock.reason;
+    if (warning !== null && warning !== lastLockWarning) {
+      options.log.warn(
+        `Display: the port could not be reserved (${warning}); another program could open it too.`,
+      );
+    }
+    lastLockWarning = warning;
+    return { createDriver: () => createSerialDriver(panel, link), close: () => link.close() };
   };
 
   return {
-    openLink: async (onLost) => {
-      const path = target.kind === "auto" ? findTuringPath(options.sysfs) : target.path;
-      if (path === null) throw new DeviceMissingError(new Error("No Turing display found in sysfs."));
-      if (target.kind === "serial") checkPath(path);
-      lastTty = ttyOfPath(options.sysfs, path);
-      const link = await NodeSerialLink.open(options.portFactory, { path, rtscts: options.rtscts, onLost });
-      const lock = await lockTtyExclusively(options.runProgram, path);
-      const warning = lock.ok ? null : lock.reason;
-      if (warning !== null && warning !== lastLockWarning) {
-        options.log.warn(
-          `Display: the port could not be reserved (${warning}); another program could open it too.`,
-        );
+    openLink: async (onLost, wait = sleep) => {
+      let found = await locate();
+      let panel = matchPanel(found, options.model());
+      if (panel?.protocol === "revC" && panel.asleep && "path" in found) {
+        wokenSize = panel.size;
+        found = await wake(found.path, wait);
+        panel = matchPanel(found, options.model());
       }
-      lastLockWarning = warning;
-      return link;
+      if ("device" in found) {
+        return openUsbPanel({ device: found.device, model: found.model, list: options.usbDevices, onLost });
+      }
+      // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
+      if (!panel) return openSerial(found.path, { protocol: "revA" }, onLost);
+      if (panel.protocol === "turingUsb") throw new UnsupportedDisplayError();
+      const size = panel.size ?? (panel.protocol === "revC" ? wokenSize : undefined);
+      return openSerial(found.path, { protocol: panel.protocol, ...(size ? { size } : {}) }, onLost);
     },
     watchReset: async () => {
       const tty = lastTty;
@@ -144,7 +246,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       return !isTtyPresent(options.sysfs, tty);
     },
     resetOnStartup: options.resetOnStartup,
-    description: target.kind === "auto" ? "auto (found in sysfs)" : target.path,
+    description: target.kind === "auto" ? "auto" : target.path,
     start: () => undefined,
     close: async () => undefined,
   };

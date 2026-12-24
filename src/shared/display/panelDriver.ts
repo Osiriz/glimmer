@@ -97,6 +97,17 @@ export interface PanelDriver {
 }
 
 /**
+ * The brightness to send for the one of the settings. A panel that only knows off and full gets full: its slider is locked,
+ * so a saved 0 % would leave it dark with no way back.
+ * @param capabilities what the panel can do
+ * @param level the brightness of the settings in percent
+ * @returns the brightness for `setBrightness`
+ */
+export function backlightLevel(capabilities: Pick<PanelCapabilities, "dimming">, level: number): number {
+  return capabilities.dimming ? level : 100;
+}
+
+/**
  * Whether an orientation is one of the two upright ones.
  * @param orientation the orientation
  * @returns true for portrait and reverse portrait

@@ -121,6 +121,7 @@ function deps(
     version: "9.9.9",
     onSignal: (signal, handler) => signals.set(signal, handler),
     exit,
+    usbDevices: async () => [],
     // No port exists: a real device path stays "missing".
     portFactory: (portOpened) => {
       portOptions.push(portOpened);

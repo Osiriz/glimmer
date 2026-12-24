@@ -12,8 +12,8 @@
  */
 
 import { runInitSequence } from "../../../src/shared/display/initSequence";
-import { LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
-import type { DisplaySize, Orientation, SerialWriter } from "../../../src/shared/display/panelDriver";
+import { backlightLevel } from "../../../src/shared/display/panelDriver";
+import type { DisplaySize, Orientation, PanelDriver } from "../../../src/shared/display/panelDriver";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { shouldResetOnConnect } from "../../../src/shared/display/connectionLogic";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
@@ -25,9 +25,10 @@ import {
 } from "../display/serialErrorMap";
 import { describeDuration } from "../../../src/shared/diagnostics/duration";
 
-/** A transport to the panel that can be closed (NodeSerialLink, or the simulated display). */
-export interface DisplayLink extends SerialWriter {
-  drain(): Promise<void>;
+/** An open display (a serial port, a USB device or the simulated display). */
+export interface DisplayLink {
+  /** Build the driver that speaks its protocol. */
+  createDriver(): PanelDriver;
   close(): Promise<void>;
 }
 
@@ -61,13 +62,17 @@ export interface DisplaySettings {
 
 /** What the lifecycle needs from the server. */
 export interface LifecycleDeps {
-  /** Open the transport; `onLost` is called once when it fails on its own. */
-  readonly openLink: (onLost: (error: FatalSerialError) => void) => Promise<DisplayLink>;
-  /** The panel in portrait, unless it names another size. */
-  readonly size: DisplaySize;
+  /**
+   * Open the display; `onLost` is called once when it fails on its own. Opening may take a while (a display that has to
+   * wake up): `wait` is a wait that a stop interrupts.
+   */
+  readonly openLink: (
+    onLost: (error: FatalSerialError) => void,
+    wait: (ms: number) => Promise<void>,
+  ) => Promise<DisplayLink>;
   /** The settings now (read for every init, and again after it to catch up with changes). */
   readonly settings: () => DisplaySettings;
-  /** Reset the panel at the first connection (`RESET_ON_STARTUP`). */
+  /** Reset the panel at the first connection (`RESET_ON_STARTUP`); a panel without that command never is. */
   readonly resetOnStartup: boolean;
   /**
    * Watch whether the panel leaves the bus after a reset: resolves true as soon as it is gone, false when it
@@ -75,7 +80,7 @@ export interface LifecycleDeps {
    */
   readonly watchReset?: () => Promise<boolean>;
   /** A connection is ready: frames may go out through `lcd`, `frame` is the size in its orientation. */
-  readonly onConnected: (lcd: LcdCommRevA, frame: DisplaySize) => void;
+  readonly onConnected: (lcd: PanelDriver, frame: DisplaySize) => void;
   /** The connection ended (loss or stop): stop sending. */
   readonly onDisconnected: () => void;
   /** The state changed. */
@@ -115,7 +120,7 @@ export class ConnectionLifecycle {
   private readonly sleepFn: (ms: number) => Promise<void>;
   private state: DisplayState = "connecting";
   private link: DisplayLink | null = null;
-  private lcd: LcdCommRevA | null = null;
+  private lcd: PanelDriver | null = null;
   private stopped = false;
   private running: Promise<void> | null = null;
   private wakeUp: (() => void) | null = null;
@@ -161,7 +166,8 @@ export class ConnectionLifecycle {
    * @returns resolves once the command is queued
    */
   async setBrightness(level: number): Promise<void> {
-    if (this.state === "connected") await this.lcd?.setBrightness(level);
+    const { lcd } = this;
+    if (this.state === "connected" && lcd) await lcd.setBrightness(backlightLevel(lcd.capabilities, level));
   }
 
   /**
@@ -237,11 +243,12 @@ export class ConnectionLifecycle {
 
   /** Open, reset when due, run the init sequence and hand the connection to the engine. */
   private async connect(): Promise<void> {
-    const reset = this.firstEpisode
+    const resetDue = this.firstEpisode
       ? this.deps.resetOnStartup && !this.resetDoneThisEpisode
       : !this.reconfiguring && shouldResetOnConnect(this.reconnectAttempts, this.resetDoneThisEpisode);
     this.reconfiguring = false;
     let lcd = await this.open();
+    const reset = resetDue && lcd.capabilities.reset;
     const watch: { obeyed: Promise<boolean> | null } = { obeyed: null };
     if (reset) {
       this.resetDoneThisEpisode = true;
@@ -278,30 +285,31 @@ export class ConnectionLifecycle {
    * @param lcd the driver
    * @param sent the settings the init sequence sent
    */
-  private async catchUp(lcd: LcdCommRevA, sent: DisplaySettings): Promise<void> {
+  private async catchUp(lcd: PanelDriver, sent: DisplaySettings): Promise<void> {
     for (
       let latest = this.deps.settings();
       latest.brightness !== sent.brightness || latest.orientation !== sent.orientation;
       latest = this.deps.settings()
     ) {
-      if (latest.brightness !== sent.brightness) await lcd.setBrightness(latest.brightness);
+      if (latest.brightness !== sent.brightness) {
+        await lcd.setBrightness(backlightLevel(lcd.capabilities, latest.brightness));
+      }
       if (latest.orientation !== sent.orientation) await lcd.setOrientation(latest.orientation);
       sent = latest;
     }
   }
 
   /**
-   * Open the transport and wrap it into the protocol class (drained writes, D26).
+   * Open the display and ask it for its size.
    * @returns the driver
    */
-  private async open(): Promise<LcdCommRevA> {
+  private async open(): Promise<PanelDriver> {
     const link = await this.deps.openLink((error) => {
       if (this.loss) this.loss(error);
       else this.pendingLoss ??= error;
-    });
+    }, (ms) => this.interruptibleSleep(ms));
     this.link = link;
-    const lcd = new LcdCommRevA(link, this.deps.size.width, this.deps.size.height);
-    lcd.setDrainWrites(true);
+    const lcd = link.createDriver();
     await lcd.initSize();
     this.lcd = lcd;
     return lcd;
@@ -311,7 +319,7 @@ export class ConnectionLifecycle {
    * Open again after the reset; the panel may still be re-enumerating, so a missing device is retried briefly.
    * @returns the driver on the new link
    */
-  private async reopen(): Promise<LcdCommRevA> {
+  private async reopen(): Promise<PanelDriver> {
     for (let attempt = 1; ; attempt++) {
       try {
         return await this.open();
@@ -407,7 +415,7 @@ export class ConnectionLifecycle {
     if (state === this.state && (cause === undefined || this.outage?.causes.has(cause))) return;
     const hint =
       state === "noPermission"
-        ? " DEVICE_GID must be the group of the device on the host (stat -c %g /dev/ttyACM0)."
+        ? " DEVICE_GID must be the group of the device on the host (docs/docker.md)."
         : "";
     this.state = state;
     if (state === "notResponding") {

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Orientation } from "../../../src/shared/display/panelDriver";
+import type { PanelDriver, SerialWriter } from "../../../src/shared/display/panelDriver";
+import { createSerialDriver } from "../../../src/shared/display/panelDrivers";
+import { FakePort } from "../../../src/testContracts/fakePort";
 import { Cmd } from "../../../src/shared/display/drivers/lcdRevA";
 import { DARK_WHITE, darkenedCopy } from "../../../src/shared/display/darkMode";
 import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../../src/shared/display/imageRetention";
@@ -36,6 +39,10 @@ class PanelLink implements DisplayLink {
   readonly panel: SimulatedPanel;
   constructor(panel: SimulatedPanel) {
     this.panel = panel;
+  }
+
+  createDriver(): PanelDriver {
+    return createSerialDriver({ protocol: "revA", size: SIZE }, this);
   }
 
   async write(data: Uint8Array): Promise<void> {
@@ -138,17 +145,20 @@ describe("DisplayEngine", () => {
     const size = { width: 480, height: 800 };
     const panel = new SimulatedPanel(size);
     let hand: ((data: Uint8Array) => void) | null = null;
-    const link: DisplayLink = {
+    const port: SerialWriter = {
       write: async (data) => {
         if (data[0] === Cmd.HELLO) hand?.(new Uint8Array(6).fill(2));
         else panel.receive(data);
       },
       drain: async () => undefined,
-      close: async () => undefined,
       listen: (onData) => {
         hand = onData;
         return () => undefined;
       },
+    };
+    const link: DisplayLink = {
+      createDriver: () => createSerialDriver({ protocol: "revA" }, port),
+      close: async () => undefined,
     };
     const onSize = vi.fn();
     const { engine, options } = setup({ orientation: "landscape" }, { openLink: async () => link, onSize });
@@ -409,6 +419,34 @@ describe("DisplayEngine", () => {
     await until(() => vi.mocked(options.openLink).mock.calls.length === 2 && engine.state === "connected");
     engine.submit(wrong);
     expect(options.log.warn).toHaveBeenCalledTimes(2);
+    await engine.stop();
+  });
+
+  it("knows whether the connected panel can dim, and connects again for another model", async () => {
+    let variant = 0x01;
+    const { engine, options } = setup(
+      {},
+      {
+        openLink: vi.fn(async () => {
+          const port = new FakePort((data) =>
+            data[0] === 0xca ? Uint8Array.of(0xca, 0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x0a, variant, 0, 0xca) : null,
+          );
+          return {
+            createDriver: () => createSerialDriver({ protocol: "revB" }, port),
+            close: async () => undefined,
+          };
+        }),
+      },
+    );
+    expect(engine.dimming).toBe(true);
+    engine.applyModel();
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(engine.dimming).toBe(false);
+    variant = 0x11;
+    engine.applyModel();
+    await until(() => vi.mocked(options.openLink).mock.calls.length === 2 && engine.state === "connected");
+    expect(engine.dimming).toBe(true);
     await engine.stop();
   });
 

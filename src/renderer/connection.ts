@@ -1,26 +1,14 @@
 /**
- * Web Serial connection lifecycle for the smart screen renderer: port
+ * Connection lifecycle for the smart screen renderer (Web Serial and WebUSB): port
  * enumeration, connect/disconnect, automatic reconnect with exponential
  * backoff, and display initialization (orientation, brightness). In which phase
  * the connection is, and what may happen in it, is decided in connectionMachine.ts.
  */
 
 import type { Orientation } from "../shared/display/panelDriver";
-import {
-  describePort,
-  isRevBPort,
-  isTuringPort,
-  portKey,
-  TURING_VID,
-  TURING_PID,
-} from "../shared/display/deviceMatcher";
+import { describePort, portKey } from "../shared/display/deviceMatcher";
 import { nextReconnectDelayMs } from "../shared/display/reconnectPolicy";
-import {
-  connectFailureOf,
-  FatalSerialError,
-  isPortChooserDismissed,
-  UnsupportedDisplayError,
-} from "../shared/display/serialErrors";
+import { connectFailureOf, FatalSerialError, isPortChooserDismissed } from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import {
   orientationFromString,
@@ -30,10 +18,12 @@ import {
 } from "../shared/display/connectionLogic";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
+import { awakePort, grantedPanels, requestPanel, type DisplayPort } from "./displayPorts";
 import { presentConnection, type ConnectionView } from "./connectionView";
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, isTemplateMode, screenModeTitle } from "../shared/settings";
 import {
+  brightnessFixedNote,
   brightnessRange,
   btnConnect,
   btnOrient,
@@ -100,7 +90,7 @@ function offeredSimulatedPorts(): readonly SerialPort[] {
   return state.simulatedDisplaysEnabled ? simulatedPorts() : [];
 }
 
-/** Enumerate granted Turing ports and refresh the port dropdown. Auto-connects
+/** Look for connected displays and refresh the port dropdown. Auto-connects
  *  when settings are restored and a previously granted port is present. The
  *  simulated displays of a development build are listed after the granted
  *  ports and never count for the automatic connect. */
@@ -110,18 +100,16 @@ export async function refreshPorts(): Promise<void> {
 
   state.isRefreshingPorts = true;
   try {
-    const granted = (await navigator.serial.getPorts()).filter(isTuringPort);
+    const granted = await grantedPanels();
     const simulated = offeredSimulatedPorts();
-    const ports = [...granted, ...simulated];
+    const ports: DisplayPort[] = [...granted, ...simulated];
     const previousIndex = portSelect.value === "" ? -1 : Number(portSelect.value);
     const previousPort =
-      Number.isInteger(previousIndex) && previousIndex >= 0
-        ? state.availableTuringPorts[previousIndex]
-        : undefined;
+      Number.isInteger(previousIndex) && previousIndex >= 0 ? state.availablePorts[previousIndex] : undefined;
     const previousKey = previousPort ? portKey(previousPort) : undefined;
     const selectedIndex = previousKey ? ports.findIndex((port) => portKey(port) === previousKey) : -1;
 
-    state.availableTuringPorts = ports;
+    state.availablePorts = ports;
     const options = buildPortOptions(granted, simulated);
 
     const unchanged = portOptionsEqual(options, portSelect.options);
@@ -150,13 +138,13 @@ export async function refreshPorts(): Promise<void> {
     if (granted.length > 0 && state.settingsApplied && connection.claimAutoStart()) {
       stopPortPolling();
       logger.info(
-        `Turing port found (${describePort(ports[selectedIndex >= 0 ? selectedIndex : 0]!)}) — connecting automatically.`,
+        `Display found (${describePort(ports[selectedIndex >= 0 ? selectedIndex : 0]!)}) — connecting automatically.`,
       );
       void connect();
     } else if (granted.length > 0 && connection.shouldReconnect) {
       // An automatic retry after a USB loss found no device and gave up (the port poll keeps
       // running): the device is back, so reconnect now (connect() cancels any pending retry timer).
-      logger.info("Turing port is back — reconnecting automatically.");
+      logger.info("The display is back — reconnecting automatically.");
       void connect();
     }
   } catch (e) {
@@ -167,7 +155,7 @@ export async function refreshPorts(): Promise<void> {
   }
 }
 
-/** Poll for granted Turing ports every 3 s while not connected. */
+/** Poll for connected displays every 3 s while not connected. */
 export function startPortPolling(): void {
   if (state.portPollTimer || state.lcd) return;
   void refreshPorts();
@@ -257,11 +245,10 @@ async function teardownSerial(): Promise<void> {
  *  @param previousKey the portKey of the port used before the RESET
  *  @returns the reappeared port
  *  @throws FatalSerialError when the panel does not reappear within the timeout */
-async function waitForReappearedPort(previousKey: string): Promise<SerialPort> {
+async function waitForReappearedPort(previousKey: string): Promise<DisplayPort> {
   const deadline = performance.now() + REAPPEAR_TIMEOUT_MS;
   for (;;) {
-    const ports = (await navigator.serial.getPorts()).filter(isTuringPort);
-    const port = pickReappearedPort(ports, previousKey);
+    const port = pickReappearedPort(await grantedPanels(), previousKey);
     if (port) return port;
     if (performance.now() >= deadline) {
       throw new FatalSerialError(
@@ -301,17 +288,12 @@ function enterConnectingState(): void {
  *  gesture — let the user grant a port through the Web Serial chooser.
  *  @param viaUserGesture true when the chooser may be opened
  *  @returns the port, or null when none is available
- *  @throws UnsupportedDisplayError when the chosen port is a rev B panel (the chooser only filters by the USB IDs) */
-async function choosePort(viaUserGesture: boolean): Promise<SerialPort | null> {
-  const ports = [...(await navigator.serial.getPorts()).filter(isTuringPort), ...offeredSimulatedPorts()];
+ *  @throws UnsupportedDisplayError when the only display is one that is not supported */
+async function choosePort(viaUserGesture: boolean): Promise<DisplayPort | null> {
+  const ports = [...(await grantedPanels()), ...offeredSimulatedPorts()];
   const selectedIndex = portSelect.value === "" ? -1 : Number(portSelect.value);
   const selected = Number.isInteger(selectedIndex) ? (ports[selectedIndex] ?? null) : null;
-  if (selected || !viaUserGesture) return selected;
-  const chosen = await navigator.serial.requestPort({
-    filters: [{ usbVendorId: TURING_VID, usbProductId: TURING_PID }],
-  });
-  if (isRevBPort(chosen)) throw new UnsupportedDisplayError();
-  return chosen;
+  return selected || !viaUserGesture ? selected : requestPanel();
 }
 
 /** An automatic attempt found no granted port. The chooser must never open
@@ -324,17 +306,19 @@ function waitForDevice(): void {
   startPortPolling();
 }
 
-/** Open the session on `firstPort` and run the display init sequence (which may
+/** Open the session on `chosenPort` and run the display init sequence (which may
  *  RESET the panel and reopen the session on the port that reappears).
- *  @param firstPort the port to start with
+ *  @param chosenPort the port to start with; a panel that sleeps there is woken up and used where it comes back
  *  @param attempt the running attempt; it may ask for a hardware RESET first (never done for a simulated display)
  *  @returns the port the session finally runs on
  *  @throws Error when the init fails or the session ended meanwhile */
-async function establishSession(firstPort: SerialPort, attempt: ConnectAttempt): Promise<SerialPort> {
-  // A simulated display has nothing to reset (and no real port that could reappear).
-  const resetFirst = attempt.resetFirst && simulatedDisplayOf(firstPort) === null;
-  let port = firstPort;
+async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt): Promise<DisplayPort> {
+  let port = await awakePort(chosenPort, sleep);
+  // Waking takes seconds: a disconnect may have ended this attempt meanwhile.
+  if (!connection.owns(attempt)) throw new Error("The connection was closed while the display woke up.");
   const firstLcd = await openSession(port, handleConnectionLoss);
+  // A simulated display has nothing to reset (and no real port that could reappear), some panels have no such command.
+  const resetFirst = attempt.resetFirst && simulatedDisplayOf(port) === null && firstLcd.capabilities.reset;
   if (resetFirst) {
     connection.resetSent();
     outage.resetSent();
@@ -365,14 +349,22 @@ async function establishSession(firstPort: SerialPort, attempt: ConnectAttempt):
   return port;
 }
 
+/** Lock the brightness slider for a display that cannot be dimmed, and say why. */
+function showCapabilities(): void {
+  const { dimming } = state.capabilities;
+  brightnessRange.disabled = !dimming;
+  brightnessFixedNote.hidden = dimming;
+}
+
 /** Switch the UI and state to "connected" and start the preview/send pipeline.
  *  @param port the port the session runs on
  *  @param attempt the attempt that opened it
  *  @throws Error when a disconnect ended the attempt meanwhile */
-function enterConnectedState(port: SerialPort, attempt: ConnectAttempt): void {
+function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
   const portDesc = describePort(port);
   connection.established(attempt, portDesc);
   showConnection({ kind: "connected", portDesc });
+  showCapabilities();
   resetPixelDiff();
   renderDiff();
   outage.connected();
@@ -547,6 +539,13 @@ async function tearDownSession(): Promise<void> {
   connection.ended();
   showConnection({ kind: "idle" });
   logger.info("Disconnected.");
+}
+
+/** Connect again with the model of the settings; without a connection the next one uses it anyway. */
+export async function reconnectWithModel(): Promise<void> {
+  if (!state.lcd) return;
+  await disconnect();
+  await connect();
 }
 
 function orientationFromSelect(): Orientation {

@@ -6,7 +6,7 @@ describe("renderer state defaults", () => {
   it("starts disconnected and uninitialized", () => {
     expect(state.lcd).toBeNull();
     expect(state.serialPort).toBeNull();
-    expect(state.availableTuringPorts).toEqual([]);
+    expect(state.availablePorts).toEqual([]);
     expect(state.settingsApplied).toBe(false);
   });
 
@@ -50,7 +50,7 @@ describe("renderer state defaults", () => {
 
 describe("renderer state initial values", () => {
   it("starts every connection flag and list empty", () => {
-    expect(state.availableTuringPorts).toEqual([]);
+    expect(state.availablePorts).toEqual([]);
     expect(state.isRefreshingPorts).toBe(false);
     expect(state.settingsApplied).toBe(false);
     expect(state.serialUnavailableLogged).toBe(false);

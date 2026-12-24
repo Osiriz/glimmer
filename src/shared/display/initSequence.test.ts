@@ -5,10 +5,12 @@ import type { InitLcd, InitSequenceDeps } from "./initSequence";
 /** Fake LCD whose session can be killed, like a SerialPort after the panel's
  *  USB re-enumeration: once dead, every command rejects. */
 class FakeLcd implements InitLcd {
+  readonly capabilities: { dimming: boolean };
   dead = false;
   readonly name: string;
   readonly calls: string[];
-  constructor(name: string, calls: string[]) {
+  constructor(name: string, calls: string[], dimming = true) {
+    this.capabilities = { dimming };
     this.name = name;
     this.calls = calls;
   }
@@ -139,5 +141,23 @@ describe("runInitSequence, log lines", () => {
     const { first, deps } = setup();
     await runInitSequence(first, { resetFirst: false, brightness: 15 }, deps);
     expect(deps.log).not.toHaveBeenCalled();
+  });
+});
+
+describe("runInitSequence with a panel that cannot be dimmed", () => {
+  it("lights it up fully, even when the saved brightness is 0", async () => {
+    const calls: string[] = [];
+    await runInitSequence(
+      new FakeLcd("a", calls, false),
+      { resetFirst: false, brightness: 0 },
+      {
+        closeSession: vi.fn(),
+        reopenSession: vi.fn(),
+        applyOrientation: async () => undefined,
+        sleep: async () => undefined,
+        log: vi.fn(),
+      },
+    );
+    expect(calls).toContain("a.setBrightness(100)");
   });
 });

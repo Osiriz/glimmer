@@ -11,6 +11,7 @@ import * as z from "zod";
 import { APP_DEFAULT_STYLE } from "./appearance/appTheme";
 import { t } from "./i18n/translate";
 import { DARK_MODE_DEFAULT, DayMinuteSchema } from "./display/darkMode";
+import { DISPLAY_MODELS, type DisplayModel } from "./display/displayModels";
 import { HueSchema } from "./appearance/cardStyle";
 import { TEMPLATE_MODES } from "../sources/names";
 import type { TemplateMode } from "../sources/names";
@@ -144,6 +145,8 @@ export const AppSettingsSchema = z.object({
   darkModeEnabled: z.boolean().default(DARK_MODE_DEFAULT.enabled),
   darkModeFrom: DayMinuteSchema.default(DARK_MODE_DEFAULT.from),
   darkModeTo: DayMinuteSchema.default(DARK_MODE_DEFAULT.to),
+  // Added with the other display models (D101): same rule. The model of a display that cannot be recognised for sure.
+  displayModel: z.enum(DISPLAY_MODELS).default("auto"),
 });
 
 /** Fully validated settings shape (derived from the schema). */
@@ -248,6 +251,15 @@ export function parseScreenMode(value: string): ScreenModeSetting {
  */
 export function parseOrientationSetting(value: string): OrientationSetting {
   return OrientationSchema.catch("portrait").parse(value);
+}
+
+/**
+ * Map a <select> value to a display model (unknown values → "auto").
+ * @param value the raw select value
+ * @returns the validated model
+ */
+export function parseDisplayModel(value: string): DisplayModel {
+  return z.enum(DISPLAY_MODELS).catch("auto").parse(value);
 }
 
 /**

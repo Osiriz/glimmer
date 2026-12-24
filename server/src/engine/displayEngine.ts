@@ -90,6 +90,7 @@ export class DisplayEngine {
   private sent: RgbaImage | null = null;
   private darkTimer: ReturnType<typeof setInterval> | null = null;
   private wrongSizeLogged = false;
+  private canDim = true;
 
   /** @param options the transport, panel, settings and logger */
   constructor(options: DisplayEngineOptions) {
@@ -97,7 +98,6 @@ export class DisplayEngine {
     this.size = options.size;
     this.lifecycle = new ConnectionLifecycle({
       openLink: options.openLink,
-      size: options.size,
       settings: () => {
         const settings = options.settings();
         return {
@@ -108,6 +108,7 @@ export class DisplayEngine {
       resetOnStartup: options.resetOnStartup,
       ...(options.watchReset ? { watchReset: options.watchReset } : {}),
       onConnected: (lcd, frame) => {
+        this.canDim = lcd.capabilities.dimming;
         this.takeSize(lcd.getPortraitSize());
         this.connected(lcd, frame);
       },
@@ -122,6 +123,11 @@ export class DisplayEngine {
   /** @returns where the connection stands */
   get state(): DisplayState {
     return this.lifecycle.current;
+  }
+
+  /** @returns whether the brightness of the panel can be set (true until a connected one says otherwise) */
+  get dimming(): boolean {
+    return this.canDim;
   }
 
   /** @returns the size frames must have (the orientation of the settings) */
@@ -162,6 +168,11 @@ export class DisplayEngine {
    */
   applyOrientation(): void {
     this.dropPictures();
+    this.lifecycle.reconfigure();
+  }
+
+  /** Apply a changed display model: the connection is opened again, and the panel may turn out to have another size. */
+  applyModel(): void {
     this.lifecycle.reconfigure();
   }
 

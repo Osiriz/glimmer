@@ -11,6 +11,7 @@ import { hostname } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SerialPort } from "serialport";
+import { usb } from "usb";
 import { Logger } from "../../src/shared/diagnostics/logger";
 import { programRunner } from "./display/exclusiveLock";
 import { nodeSysfs } from "./display/nodeSysfs";
@@ -20,6 +21,7 @@ import { startServer } from "./main";
 import { launchCardBrowser, launchWebsiteBrowser } from "./render/chromiumBrowser";
 import { outputRunner } from "./sensors/readers/nvidiaSmi";
 import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
+import type { UsbDeviceLike } from "../../src/shared/display/usb/usbBulkLink";
 
 /** Set by scripts/build.mjs from package.json. */
 declare const GLIMMER_SERVER_VERSION: string | undefined;
@@ -59,6 +61,8 @@ startServer({
   onSignal: (signal, handler) => process.once(signal, handler),
   exit: (code) => process.exit(code),
   portFactory: (options) => new SerialPort(options),
+  // The package types its devices with the browser's own `USBDevice`, which a Node project does not have.
+  usbDevices: async () => (await usb.getDevices()) as unknown as UsbDeviceLike[],
   runProgram: programRunner(execFile),
   sysfs: nodeSysfs,
   statfs: (file) => {
