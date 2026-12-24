@@ -1,10 +1,12 @@
 /**
  * The routes of the page that do more than read: the state, a change of
- * settings, a run against image retention and a call of a source module. This is where a saved change reaches the running server: the settings
+ * settings, a run against image retention, the update check and a call of a source module. This is where a saved change reaches the running server: the settings
  * store writes the file, the content controller applies the change, and the other pages are told.
  */
 
 import * as z from "zod";
+import type { UpdateCheck } from "../../../src/core/updateCheck";
+import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import type { DisplayEngine } from "../engine/displayEngine";
 import type { ApplyOutcome, ContentController } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
@@ -22,6 +24,7 @@ export interface ApiRoutesDeps {
     secretChanged(mode: ServerScreenMode): Promise<ApplyOutcome>;
   };
   readonly display: Pick<DisplayEngine, "startRetention" | "stopRetention">;
+  readonly updates: Pick<UpdateCheck, "setAutomatic" | "check">;
   /** Call a channel of the source modules. */
   readonly invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
   /** Whether the sources run (they do not when the browser could not start, nor while the server stops). */
@@ -41,10 +44,17 @@ export interface ApiRoutes {
   readonly updateSettings: (patch: unknown) => Promise<ApiResult>;
   /** Start or end a run against image retention: `{ running }`. */
   readonly setRetention: (body: unknown) => ApiResult;
+  /** Turn the automatic update check on or off (`{ automatic }`), or check now (`{ check: true }`). */
+  readonly update: (body: unknown) => Promise<ApiResult>;
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
 }
 
 const RetentionSchema = z.strictObject({ running: z.boolean() });
+
+const UpdateSchema = z.union([
+  z.strictObject({ automatic: z.boolean() }),
+  z.strictObject({ check: z.literal(true) }),
+]);
 
 /**
  * Make the routes.
@@ -91,6 +101,22 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       if (!wanted.data.running) deps.display.stopRetention();
       else if (!deps.display.startRetention())
         return { status: 409, body: { ok: false, error: "displayNotConnected" } };
+      return { status: 200, body: { ok: true } };
+    },
+    update: async (body) => {
+      if (deps.stopping()) return notRunning;
+      const wanted = UpdateSchema.safeParse(body);
+      if (!wanted.success) return { status: 400, body: { ok: false, error: "invalidArguments" } };
+      if ("check" in wanted.data) {
+        return { status: 200, body: { ok: true, result: await deps.updates.check() } };
+      }
+      try {
+        deps.updates.setAutomatic(wanted.data.automatic);
+      } catch (error) {
+        deps.log.warn(errorMessage(error));
+        return { status: 500, body: { ok: false, error: "writeFailed" } };
+      }
+      deps.publish("state");
       return { status: 200, body: { ok: true } };
     },
     call: async (channel, body) => {

@@ -17,6 +17,7 @@ let diagnostics: () => Promise<string> = async () => '{"kernel":"6.12"}\n';
 let state: () => Promise<unknown> = async () => ({ version: "1.2.3" });
 const updateSettings = vi.fn(async (patch: unknown) => ({ status: 200, body: { ok: true, patch } }));
 const setRetention = vi.fn((body: unknown) => ({ status: 200, body: { ok: true, body } }));
+const update = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> => ({
   status: 200,
   body: { ok: true, channel, body },
@@ -36,6 +37,7 @@ function routes(): HttpRoutes {
     state: () => state(),
     updateSettings,
     setRetention,
+    update,
     call,
     events,
   };
@@ -53,6 +55,7 @@ afterEach(async () => {
   log.error.mockClear();
   updateSettings.mockClear();
   setRetention.mockClear();
+  update.mockClear();
   call.mockClear();
 });
 
@@ -572,7 +575,14 @@ describe("changing", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it.each(["/api/settings", "/api/retention", "/api/steam:saveSecret", "/api/discord:guilds"])(
+  it("hands the update check to its route", async () => {
+    const port = await start();
+    expect((await post(port, "/api/update", '{"check":true}')).status).toBe(200);
+    expect(update).toHaveBeenCalledWith({ check: true });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/settings", "/api/retention", "/api/update", "/api/steam:saveSecret", "/api/discord:guilds"])(
     "refuses a GET to %s: no link or image can change anything",
     async (path) => {
       const port = await start();
@@ -581,6 +591,7 @@ describe("changing", () => {
       expect(answer.headers.allow).toBe("POST");
       expect(updateSettings).not.toHaveBeenCalled();
       expect(setRetention).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
       expect(call).not.toHaveBeenCalled();
     },
   );

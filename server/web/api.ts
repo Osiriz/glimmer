@@ -7,6 +7,7 @@
  */
 
 import * as z from "zod";
+import { type UpdateCheckResult, UpdateCheckResultSchema } from "../../src/shared/app/update";
 import { type PageState, StateSchema } from "./state";
 
 /** The `fetch` the calls use. */
@@ -53,6 +54,10 @@ export interface Api {
   saveSettings(patch: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
   /** Start or end a run against image retention. */
   setRetention(running: boolean): Promise<Result<null>>;
+  /** Turn the automatic update check on or off. */
+  setUpdateCheck(automatic: boolean): Promise<Result<null>>;
+  /** Look for a newer version now; a call without an answer counts as failed. */
+  checkForUpdate(): Promise<UpdateCheckResult>;
   /**
    * Call a channel of a source module (store a secret, search a location, check a feed). With `settings`, the ones a
    * secret was typed for, the server refuses to store it when the address was changed meanwhile.
@@ -73,6 +78,8 @@ const CallSchema = z.object({
   result: z.unknown().optional(),
   outcome: OutcomeSchema.optional(),
 });
+
+const CheckedSchema = z.object({ ok: z.literal(true), result: UpdateCheckResultSchema });
 
 const FailureSchema = z.object({
   ok: z.literal(false),
@@ -144,6 +151,20 @@ export function createApi(send: FetchFn): Api {
   const post = (url: string, payload: unknown): ReturnType<typeof exchange> =>
     exchange(send, url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(payload) });
 
+  /**
+   * POST a change that is answered with nothing but its success.
+   * @param url the relative address
+   * @param payload the body
+   * @returns the result
+   */
+  const change = async (url: string, payload: unknown): Promise<Result<null>> => {
+    const answer = await post(url, payload);
+    if (answer === null) return { ok: false, problem: { kind: "network" } };
+    return answer.status === 200
+      ? { ok: true, value: null }
+      : { ok: false, problem: problemOf(answer.status, answer.body) };
+  };
+
   return {
     async state() {
       const answer = await exchange(send, "api/state");
@@ -162,12 +183,11 @@ export function createApi(send: FetchFn): Api {
       const { changed, outcome } = saved.data;
       return { ok: true, value: { changed, shown: outcome.shown, startError: outcome.error ?? null } };
     },
-    async setRetention(running) {
-      const answer = await post("api/retention", { running });
-      if (answer === null) return { ok: false, problem: { kind: "network" } };
-      return answer.status === 200
-        ? { ok: true, value: null }
-        : { ok: false, problem: problemOf(answer.status, answer.body) };
+    setRetention: (running) => change("api/retention", { running }),
+    setUpdateCheck: (automatic) => change("api/update", { automatic }),
+    async checkForUpdate() {
+      const checked = CheckedSchema.safeParse((await post("api/update", { check: true }))?.body);
+      return checked.success ? checked.data.result : "failed";
     },
     async call(channel, args, settings) {
       const answer = await post(`api/${channel}`, settings === undefined ? args : { args, settings });

@@ -6,8 +6,8 @@
 
 import type { IpcRegistrar } from "../sourcekit/host/templateSourceIpc";
 import type { IsMainRenderer } from "../core/ipcAuth";
-import { readStartupConfig, updateStartupConfig } from "./startupConfig";
-import type { StartupFs } from "./startupConfig";
+import { readStartupConfig, updateStartupConfig } from "../core/startupConfig";
+import type { StartupFs } from "../core/startupConfig";
 import { parseIpcArgs } from "../shared/ipc";
 import type { RenderingStatus } from "../shared/app/rendering";
 

@@ -5,6 +5,7 @@
  * browser shows the same thing.
  */
 
+import type { UpdateStatus } from "../../../src/shared/app/update";
 import type { Language } from "../../../src/shared/i18n/languages";
 import type { AppSettings } from "../../../src/shared/settings";
 import { SECRET_MODES } from "../../../src/sources/registry";
@@ -70,6 +71,8 @@ export interface StateReport {
   readonly transfers: readonly TransferRecord[];
   /** The time of the server in milliseconds since 1970, which the transfers are recorded with. */
   readonly now: number;
+  /** The update check: whether it runs by itself, and the newer version it found. */
+  readonly updates: UpdateStatus;
 }
 
 /** What {@link buildState} needs. */
@@ -91,6 +94,7 @@ export interface StateDeps {
   readonly galleryRoots: readonly string[];
   readonly transfers: () => readonly TransferRecord[];
   readonly wallClock: () => number;
+  readonly updates: () => UpdateStatus;
 }
 
 /**
@@ -143,5 +147,6 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
     galleryRoots: deps.galleryRoots,
     transfers: deps.transfers(),
     now: deps.wallClock(),
+    updates: deps.updates(),
   };
 }

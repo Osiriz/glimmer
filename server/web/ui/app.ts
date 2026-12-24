@@ -26,6 +26,7 @@ import { type FormView, sourceForm } from "./sourceForm";
 import { SOURCE_FORMS } from "./sourceForms";
 import { showAppColors } from "./theme";
 import { mountTransfers } from "./transfers";
+import { mountUpdateCheck } from "./updateCheck";
 
 /** The time until the page tries to reach the server again. */
 const RETRY_MS = 3000;
@@ -155,6 +156,7 @@ function build(
       offline.textContent = failure;
       // The controls go back to what is saved.
       settings.show(state);
+      updates.show(state);
     }
     // The banner is behind the open dialog, so the dialog says it too.
     byId("settings-error").textContent = failure;
@@ -173,6 +175,12 @@ function build(
     rotatable: modes(),
     systemLanguage: pageLanguage("system", navigator.languages),
     onLanguage: () => window.location.reload(),
+  });
+
+  const updates = mountUpdateCheck({
+    setAutomatic: (automatic) => void finish(api.setUpdateCheck(automatic)),
+    check: () => api.checkForUpdate(),
+    refresh: () => ctx.refresh(),
   });
 
   const sourceSelect = byId<HTMLSelectElement>("screen-mode");
@@ -258,6 +266,7 @@ function build(
     preview.show(state);
     transfers.show(state);
     settings.show(state);
+    updates.show(state);
     if (form === null || (!form.dirty() && drawnFrom !== formSource(state))) {
       drawSource();
       drawForm();

@@ -70,6 +70,7 @@
               <span class="connection-dot" aria-hidden="true"></span>
               <span id="connection-text" class="mono" data-i18n="connection.notConnected"></span>
             </div>
+            <button id="update-open" class="btn-secondary btn-with-icon" type="button" hidden></button>
             <button
               id="about-open"
               class="icon-btn"
@@ -490,6 +491,26 @@
           </div>
           <select id="language-select" aria-describedby="info-language"></select>
         </div>
+        <div class="settings-row">
+          <div class="label-row">
+            <label class="check-row" for="update-automatic">
+              <input type="checkbox" role="switch" id="update-automatic" aria-describedby="info-update" />
+              <span data-i18n="update.automatic"></span>
+            </label>
+            <button
+              type="button"
+              class="info-btn"
+              aria-expanded="false"
+              aria-controls="info-update"
+              data-i18n-attrs="aria-label=update.infoLabel"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-update" class="info-panel" role="note" popover>
+            <p data-i18n="web.updateInfo"></p>
+          </div>
+        </div>
       </section>
       <section class="switcher" data-i18n-attrs="aria-label=switcher.title">
         <div class="settings-row">
@@ -746,7 +767,14 @@
       </section>
       <p id="settings-error" class="form-status form-status-error" role="alert"></p>
       <div class="dialog-footer dialog-footer-split">
-        <span id="app-version" class="help mono"></span>
+        <div class="version-row">
+          <span id="app-version" class="help mono"></span>
+          <button id="update-check" class="btn-secondary" type="button" data-i18n="update.checkNow"></button>
+          <span role="status">
+            <span id="update-check-status" class="help"></span>
+            <button id="update-open-dialog" class="btn-secondary btn-with-icon" type="button" hidden></button>
+          </span>
+        </div>
         <button id="settings-close" class="btn-secondary" type="button" data-i18n="common.close"></button>
       </div>
     </dialog>

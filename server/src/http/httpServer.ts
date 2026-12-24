@@ -7,6 +7,7 @@
  * - The reads of `/api/` answer GET only (a HEAD would build the whole answer, or hold a place of the event stream)
  *   and refuse a foreign page by its `Sec-Fetch-Site`.
  * - `POST /api/settings`: change settings; `POST /api/retention`: start or end a run against image retention;
+ *   `POST /api/update`: the update check;
  *   `POST /api/<channel>`: call a channel of the source modules
  *   (`apiRegistrar.ts`). A GET to one of these is refused, so no link or image can change anything.
  *
@@ -64,6 +65,8 @@ export interface HttpRoutes {
   readonly updateSettings: (patch: unknown) => Promise<ApiResult>;
   /** Start or end a run against image retention. */
   readonly setRetention: (body: unknown) => ApiResult;
+  /** Set the update check, or check now. */
+  readonly update: (body: unknown) => Promise<ApiResult>;
   /** Call a channel of the source modules. */
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
   /** The server-sent events. */
@@ -131,8 +134,21 @@ const READ_PATHS = new Set([
 /** The reads of the API: GET only, and a foreign page is refused (`RequestGuard.checkFetchSite`). */
 const API_READ_PATHS = new Set(["/api/diagnostics", "/api/state", "/api/events"]);
 
-/** The changes with a path of their own. */
-const CHANGE_PATHS = new Set(["/api/settings", "/api/retention"]);
+/** The changes with a path of their own, and the route of each. */
+const CHANGE_ROUTES = {
+  "/api/settings": "updateSettings",
+  "/api/retention": "setRetention",
+  "/api/update": "update",
+} as const satisfies Readonly<Record<string, keyof HttpRoutes>>;
+
+/**
+ * Whether a path is a change with a path of its own.
+ * @param pathname the path without the prefix
+ * @returns true for one of {@link CHANGE_ROUTES}
+ */
+function isChangePath(pathname: string): pathname is keyof typeof CHANGE_ROUTES {
+  return Object.hasOwn(CHANGE_ROUTES, pathname);
+}
 
 /** A channel path: `/api/<name>:<action>`. */
 const CHANNEL_PATH = /^\/api\/([a-z]+:[A-Za-z]+)$/;
@@ -338,13 +354,10 @@ async function answerChange(
     request.resume();
     return;
   }
-  const channel = CHANNEL_PATH.exec(pathname)?.[1];
-  const result =
-    pathname === "/api/settings"
-      ? await options.routes.updateSettings(body.value)
-      : pathname === "/api/retention"
-        ? options.routes.setRetention(body.value)
-        : await options.routes.call(channel as string, body.value);
+  const { routes } = options;
+  const result = isChangePath(pathname)
+    ? await routes[CHANGE_ROUTES[pathname]](body.value)
+    : await routes.call(CHANNEL_PATH.exec(pathname)?.[1] as string, body.value);
   sendJson(response, result.status, result.body);
 }
 
@@ -376,7 +389,7 @@ export function createRequestHandler(options: HttpOptions): RequestHandler {
       return;
     }
     if (basePath !== "" && pathname.startsWith(`${basePath}/`)) pathname = pathname.slice(basePath.length);
-    const change = CHANGE_PATHS.has(pathname) || CHANNEL_PATH.test(pathname);
+    const change = isChangePath(pathname) || CHANNEL_PATH.test(pathname);
     if (!change && !READ_PATHS.has(pathname)) {
       sendText(response, 404, "Not found\n");
       return;

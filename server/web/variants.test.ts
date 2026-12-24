@@ -34,13 +34,6 @@ const APP_ONLY: Readonly<Record<string, string>> = {
   "settings-performance-title": "the section of software-rendering",
   "settings-status": "the page says it in settings-error",
   "report-open": "the log of the app; the container writes its log to the output of Docker",
-  // From before the rule: these could work on the server.
-  "update-open": "older gap: update check",
-  "update-automatic": "older gap: update check",
-  "update-check": "older gap: update check",
-  "update-open-dialog": "older gap: update check",
-  "info-update": "older gap: update check",
-  "update-check-status": "older gap: update check",
   "report-status": "belongs to report-open",
 };
 

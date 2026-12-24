@@ -5,8 +5,8 @@
  * reloads the main window, so every text is drawn again in the new language.
  */
 
-import { readStartupConfig, updateStartupConfig } from "./startupConfig";
-import type { StartupFs } from "./startupConfig";
+import { readStartupConfig, updateStartupConfig } from "../core/startupConfig";
+import type { StartupFs } from "../core/startupConfig";
 import type { IpcRegistrar } from "../sourcekit/host/templateSourceIpc";
 import type { IsMainRenderer } from "../core/ipcAuth";
 import { resolveLanguage } from "../shared/i18n/languages";

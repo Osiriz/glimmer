@@ -3,6 +3,7 @@
  * diagnostics with the running parts of the server.
  */
 
+import type { UpdateCheck } from "../../../src/core/updateCheck";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { TransferHistory } from "../../../src/shared/display/transferHistory";
@@ -40,6 +41,7 @@ export interface ServerApiOptions {
   readonly ipc: InProcessIpc;
   readonly sensors: HostSensors;
   readonly galleryRoots: readonly string[];
+  readonly updates: UpdateCheck;
   /** Whether the server is stopping: from then on the API takes no more changes. */
   readonly stopping: () => boolean;
 }
@@ -69,6 +71,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     invoke,
     sourcesReady: () => content.running && !stopping(),
     stopping,
+    updates: options.updates,
     publish: (event) => events.publish(event),
     log: deps.logger,
     state: () =>
@@ -86,6 +89,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
         galleryRoots: options.galleryRoots,
         transfers: () => options.history.list(),
         wallClock: deps.wallClock,
+        updates: () => options.updates.status,
       }),
   });
   const handler = createRequestHandler({
