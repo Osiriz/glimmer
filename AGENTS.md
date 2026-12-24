@@ -33,6 +33,17 @@ Details live in `docs/`:
   Linux CI [.github/workflows/glimmer-server.yml](.github/workflows/glimmer-server.yml)); `server/docker/` holds the Dockerfile, `compose.yaml` and `.env.example`; `server/pages/` holds the card pages that only the server has (the gallery, D67); `server/web/` is the configuration page (D69).
   The Electron app never reads `server/`, and nothing in `server/` may change the Electron build, its CI or its installer.
 
+## One app, two variants (binding, D99)
+
+Glimmer is **one app in two variants**: Windows (Electron, `src/`) and Linux (Docker, `server/`). **Every new feature, option and fix is built for both in the same change**,
+with the tests, texts and docs of both. It is not done while one variant lacks it.
+
+- **Only exception:** a technical reason, so it needs Windows or Electron, or makes no sense on a home server (like the Media Player: nothing is played there). This is rare. Name the reason
+  **before** you start and let the maintainer decide; never leave a variant out silently or note it only in the docs.
+- **Shared code first:** put the logic into `src/shared/` (pure), `src/core/` (needs Node), `src/sourcekit/` or the source's own folder. `src/main/`, `src/renderer/` and `server/` hold only the wiring of their variant. Do not write the same logic twice.
+- **Settings and buttons:** a control in `src/renderer/index.html` also belongs into `server/web/index.html`. `server/web/variants.test.ts` fails when it is missing; an entry in its list needs a technical reason.
+- Such a change is checked with `npm run check:all`.
+
 ## Architecture (short)
 
 - Three process kinds: **main** (Node/Electron APIs, secrets, network, files), **renderer** (UI, Web Serial, canvas,

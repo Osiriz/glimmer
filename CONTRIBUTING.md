@@ -13,6 +13,12 @@ npm start
 
 No display is needed: a development build offers simulated displays in the port list, and the server runs with one as well. Setup of both packages, common tasks and pitfalls: [docs/onboarding.md](docs/onboarding.md).
 
+## One app, two variants
+
+Glimmer runs as a Windows app (Electron, `src/`) and as a Docker container on Linux (`server/`). **A new feature is built for both in the same pull request.** The only exception is a technical reason: it needs Windows or Electron, or makes no sense on a home server, like the Media Player. Say so in the issue before you start.
+
+Put the logic where both can use it (`src/shared/`, `src/core/`, `src/sourcekit/`, `src/sources/<name>/`) and add only the wiring to each variant. A test compares the controls of both pages. The reasons are in [D99](docs/decisions.md#d99-one-app-in-two-variants-a-feature-is-built-for-both-2026-12-24).
+
 ## Before you open a pull request
 
 1. Keep it to one topic and add tests for new behaviour ([docs/testing.md](docs/testing.md)).
