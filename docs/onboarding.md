@@ -129,6 +129,13 @@ Start with the name in `src/sources/names.ts`; the compiler then asks for every 
 8. Server (the Docker variant, D67): a row in `server/src/sources/sourceTable.ts` and, for a template-card source, an entry in `server/src/sources/sourceCatalog.ts` (the module and how the settings start it); the environment variable of its secret comes from the source table and is documented in `server/docker/.env.example`. A source that can work on a server also gets its form in `server/web/sources/<name>/`: `check.ts` (what it sends and when it is valid, with tests) and `form.ts` (the fields, built with `server/web/ui/formKit.ts`; `pihole/` is the shortest example with a secret), a row in `server/web/ui/sourceForms.ts` (a missing one does not compile) and its place in `SOURCE_GROUPS` (`formModes.ts`); new texts need all four languages. A source that cannot work on a server is listed as unavailable with a reason, never left out.
 9. Docs: how to set it up in [sources.md](sources.md), what it sends and stores in [privacy.md](privacy.md), its row in the table of [README.md](../README.md), the external service in [AGENTS.md](../AGENTS.md), an entry in [CHANGELOG.md](../CHANGELOG.md) and, for choices that do not follow from the code, in [decisions.md](decisions.md) (with its line in the contents).
 
+### Add an option or a button
+
+1. Build it for both variants, the Windows app and the server (D99). Can one of them not have it for a technical reason, clear that up first.
+2. Put the logic into `src/shared/`, `src/core/` or `src/sourcekit/`, with its tests.
+3. Add the control to `src/renderer/index.html` and, with the same id, to `server/web/index.html`; wire it in `src/renderer/` and in `server/web/ui/`. `server/web/variants.test.ts` compares the two pages.
+4. Texts in all four languages, docs, an entry in [CHANGELOG.md](../CHANGELOG.md), then `npm run check:all`.
+
 ### Add a card to the LibreHardwareMonitor screen
 
 The screen shows up to four of the cards (CPU, GPU, RAM, Drives, Network) the user picks and orders in the "Cards" badge boxes (`LHM_MAX_CARDS`). A new card needs:

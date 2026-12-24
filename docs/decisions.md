@@ -105,6 +105,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D96. When a frame goes to the display (2026-12-23)](#d96-when-a-frame-goes-to-the-display-2026-12-23)
 - [D97. A minute of white and black against image retention (2026-12-23)](#d97-a-minute-of-white-and-black-against-image-retention-2026-12-23)
 - [D98. Mutation tests in parts, and only for what changed (2026-12-23)](#d98-mutation-tests-in-parts-and-only-for-what-changed-2026-12-23)
+- [D99. One app in two variants: a feature is built for both (2026-12-24)](#d99-one-app-in-two-variants-a-feature-is-built-for-both-2026-12-24)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -929,7 +930,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 checks of D68 had to exist before any route that changes something.
 
 - **Routes** (`http/httpServer.ts`): `GET /healthz`, `/`, `/preview.png`, `/api/diagnostics`, `/api/state`, `/api/events`; `POST /api/settings`;
-  `POST /api/<channel>`. A GET to a route that changes something is answered 405 (`Allow: POST`), a POST to a read route 405 (`Allow: GET, HEAD`).
+  `POST /api/retention` (D97); `POST /api/<channel>`. A GET to a route that changes something is answered 405 (`Allow: POST`), a POST to a read route 405 (`Allow: GET, HEAD`).
   Answers are JSON `{ ok, … }`.
 - **Checks** (`http/requestGuard.ts`): every request needs an allowed `Host` (`localhost`, any IP literal, the names of `ALLOWED_HOSTS`, the host of
   `PUBLIC_URL`); the refusal is a short page that names `ALLOWED_HOSTS`. A request that changes something must be `application/json`
@@ -1257,7 +1258,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Decision:** a button in the settings (section _Display_) sends full white and full black frames in turn for one minute, with a countdown, and then the content again. A second click or a lost connection ends it.
 - **Not proven:** that alternating is better than a plain white, a plain black or a switched-off panel, and that one minute is enough. The texts therefore say "may".
 - **Full contrast on purpose:** the dark mode does not apply to these frames. The brightness stays as it is set.
-- **App only:** the Docker variant does not have it.
+- **Both variants:** the configuration page of the Docker variant has the same button. The server runs the minute, so it goes on when the page is closed, and every open page shows the countdown and can end it (`POST /api/retention`).
 
 ## D98. Mutation tests in parts, and only for what changed (2026-12-23)
 
@@ -1267,3 +1268,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **A finished part counts only for the same state** of code, tests and configuration (a hash of the files), because every mutant runs against all tests.
 - **Compared with the last full run on the same computer** (`reports/` is not in git): the summary lists the new survivors first. A mutant is recognised by its code and not by its line number.
 - **Rejected:** a mutation run in CI (hours of computing time for every pull request) and a lower number of mutants by leaving out kinds of them (it would hide real gaps).
+
+## D99. One app in two variants: a feature is built for both (2026-12-24)
+
+- **Why:** the button against image retention (D97) was first built only for the Windows app, although nothing technical spoke against the server. It was noticed after the release had been tagged.
+- **Decision:** the Windows app (Electron) and the Docker variant (Linux) are one app. Every new feature, option and fix is built for both in the same change. The only exception is a technical reason: it needs Windows or Electron, or makes no sense on a home server (the Media Player: nothing is played there). An exception is named before the work starts, not afterwards.
+- **Shared code first:** the logic goes to `src/shared/`, `src/core/`, `src/sourcekit/` or the folder of the source; each variant adds only its own wiring.
+- **Checked by a test:** `server/web/variants.test.ts` compares the controls of both pages. A control that only the app has fails it, unless it is listed there with its reason. It sees only what is in the two HTML files; a feature without a control there still needs the look at the other variant.
+- **Older gaps, open:** the update check and the list of the last transfers exist only in the app.
