@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { digitGroups } from "../../testUtils";
-import { TURING_3_5_SIZE } from "./lcdRevA";
+import { DEFAULT_CAPABILITIES, TURING_3_5_SIZE } from "./panelDriver";
 import {
   MAX_TRANSFERS,
   TransferHistory,
@@ -22,7 +22,7 @@ import {
 } from "./transferHistory";
 
 /** The bytes of a full frame of the 3.5" display, which most of the cases below are written for. */
-const FULL_FRAME_BYTES = fullFrameBytes(TURING_3_5_SIZE);
+const FULL_FRAME_BYTES = fullFrameBytes(TURING_3_5_SIZE, DEFAULT_CAPABILITIES);
 
 /**
  * A transfer record with defaults.
@@ -40,8 +40,15 @@ describe("fullFrameBytes", () => {
   });
 
   it("follows the size of the display", () => {
-    expect(fullFrameBytes({ width: 480, height: 800 })).toBe(768_006);
-    expect(fullFrameBytes({ width: 600, height: 1024 })).toBe(1_228_806);
+    expect(fullFrameBytes({ width: 480, height: 800 }, DEFAULT_CAPABILITIES)).toBe(768_006);
+    expect(fullFrameBytes({ width: 600, height: 1024 }, DEFAULT_CAPABILITIES)).toBe(1_228_806);
+  });
+});
+
+describe("fullFrameBytes of another pixel format", () => {
+  it("counts four bytes per pixel and the overhead of the panel", () => {
+    const capabilities = { pixelFormat: "rgba", rectOverheadBytes: 750 } as const;
+    expect(fullFrameBytes({ width: 480, height: 800 }, capabilities)).toBe(480 * 800 * 4 + 750);
   });
 });
 
@@ -204,7 +211,7 @@ describe("summarizeTransfers", () => {
   });
 
   it("measures the saving against the full frame of the display it is given", () => {
-    const bigFrame = fullFrameBytes({ width: 600, height: 1024 });
+    const bigFrame = fullFrameBytes({ width: 600, height: 1024 }, DEFAULT_CAPABILITIES);
     const summary = summarizeTransfers(
       [transfer("full", { bytes: bigFrame }), transfer("region", { bytes: bigFrame / 2 })],
       bigFrame,

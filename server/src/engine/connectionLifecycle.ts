@@ -12,8 +12,8 @@
  */
 
 import { runInitSequence } from "../../../src/shared/display/initSequence";
-import { LcdCommRevA } from "../../../src/shared/display/lcdRevA";
-import type { DisplaySize, Orientation, SerialWriter } from "../../../src/shared/display/lcdRevA";
+import { LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
+import type { DisplaySize, Orientation, SerialWriter } from "../../../src/shared/display/panelDriver";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { shouldResetOnConnect } from "../../../src/shared/display/connectionLogic";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";

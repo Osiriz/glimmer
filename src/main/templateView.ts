@@ -24,7 +24,7 @@ import { networkCause, shapeCause } from "../core/http";
 import { captureSourceOf, createOffscreenWindow } from "./offscreenWindow";
 import { onLayoutSizeChange } from "./viewLayout";
 import type { WebsiteCaptureResult } from "../shared/ipc";
-import type { DisplaySize } from "../shared/display/lcdRevA";
+import type { DisplaySize } from "../shared/display/panelDriver";
 
 const PARTITION = "turing-template";
 

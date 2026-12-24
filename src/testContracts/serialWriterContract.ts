@@ -1,7 +1,7 @@
 /** The contract of `SerialWriter`: Web Serial in the app, node-serialport on the server. */
 
 import * as assert from "node:assert/strict";
-import type { SerialWriter } from "../shared/display/lcdRevA";
+import type { SerialWriter } from "../shared/display/panelDriver";
 import { classifySerialError, FatalSerialError } from "../shared/display/serialErrors";
 import type { ContractCase } from "./contract";
 

@@ -4,7 +4,7 @@
  * picture to the display. Every card source (the exe's modules, the gallery) is made of one.
  */
 
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import { CaptureFeed } from "../engine/captureFeed";
 import { ChromiumCardHost } from "../render/chromiumCardHost";

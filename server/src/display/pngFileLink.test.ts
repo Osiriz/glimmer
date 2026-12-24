@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LcdCommRevA } from "../../../src/shared/display/lcdRevA";
+import { LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
 import { decodePng } from "../render/pngFrame";
 import { PngFileLink } from "./pngFileLink";
 

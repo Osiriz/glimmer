@@ -1,22 +1,26 @@
 /**
  * Pixel-level drawing abstraction with automatic dirty-rectangle transfer.
  *
- * You hand this layer the *complete desired frame* (RGB565) each tick; it
+ * You hand this layer the *complete desired frame* (in the pixel format of the panel) each tick; it
  * figures out which pixels actually changed since the last send and transfers
  * only those regions. No widgets/templates are needed — any drawing works.
  *
  * Fallback: when the regions would cost as many bytes as a full frame, the whole
  * frame is sent in one command. Only the bytes count: the panel takes them at a
- * constant rate, however they are split up (D87).
+ * constant rate, however they are split up (D87). A panel that pauses after every rectangle counts the pause as bytes
+ * (`rectOverheadBytes`), and one that only takes whole pictures always gets a full frame (`partial`).
  */
+
+import type { PixelFormat } from "./panelDriver";
+import { BYTES_PER_PIXEL } from "./panelDriver";
 
 export interface DrawRect {
   x: number;
   y: number;
   w: number;
   h: number;
-  /** Compact RGB565 (little-endian) pixels for exactly this region. */
-  rgb565: Uint8Array;
+  /** The pixels of exactly this region, in the format of the frame. */
+  pixels: Uint8Array;
 }
 
 export type DrawCommand = { type: "full"; rectangle: DrawRect } | { type: "region"; rects: DrawRect[] };
@@ -34,7 +38,16 @@ export interface PixelDiffOptions {
   alignment?: number;
   /** Rectangle grouping (default "bands"). */
   merge?: MergeStrategy;
+  /** The format of the frames (default "rgb565"). */
+  pixelFormat?: PixelFormat;
+  /** Whether the panel takes parts of the picture (default true). */
+  partial?: boolean;
+  /** What a rectangle costs besides its pixels, in bytes (default 6, the header of the Rev A protocol). */
+  rectOverheadBytes?: number;
 }
+
+/** One array element per pixel. */
+type Pixels = Uint16Array | Uint32Array;
 
 interface Rect {
   x: number;
@@ -52,8 +65,11 @@ export const MAX_TILE_REGIONS = 64;
 export class PixelDiff {
   private readonly width: number;
   private readonly height: number;
-  private readonly device: Uint16Array; // what is currently on the screen
-  private alignment: number;
+  private readonly device: Pixels; // what is currently on the screen
+  private readonly bytesPerPixel: number;
+  private readonly partial: boolean;
+  private readonly rectOverheadBytes: number;
+  private readonly alignment: number;
   private readonly merge: MergeStrategy;
   private firstUpdate = false;
   // Reusable per-row changed-span buffers: allocated once and reset per call
@@ -66,7 +82,11 @@ export class PixelDiff {
   constructor(width: number, height: number, options: PixelDiffOptions = {}) {
     this.width = width;
     this.height = height;
-    this.device = new Uint16Array(width * height);
+    this.bytesPerPixel = BYTES_PER_PIXEL[options.pixelFormat ?? "rgb565"];
+    this.device =
+      this.bytesPerPixel === 2 ? new Uint16Array(width * height) : new Uint32Array(width * height);
+    this.partial = options.partial ?? true;
+    this.rectOverheadBytes = options.rectOverheadBytes ?? 6;
     this.rowMinX = new Int16Array(height).fill(-1);
     this.rowMaxX = new Int16Array(height).fill(-1);
     this.alignment = options.alignment ?? 8;
@@ -88,27 +108,37 @@ export class PixelDiff {
   /**
    * Set the software baseline to a frame that was already sent successfully.
    * This avoids an unnecessary initial full-frame transfer after a manual draw.
-   * @param frameRgb565 a full-size RGB565 frame that is known to be on the device
+   * @param frame a full-size frame that is known to be on the device
    */
-  synchronize(frameRgb565: Uint8Array): void {
-    const expectedBytes = this.width * this.height * 2;
-    if (frameRgb565.byteLength !== expectedBytes) {
-      throw new Error(`Expected ${expectedBytes} RGB565 bytes, got ${frameRgb565.byteLength}`);
-    }
-    const frame16 = new Uint16Array(frameRgb565.buffer, frameRgb565.byteOffset, this.width * this.height);
-    this.device.set(frame16);
+  synchronize(frame: Uint8Array): void {
+    this.device.set(this.view(frame));
     this.firstUpdate = false;
   }
 
-  /** Compare a desired frame (full-size RGB565, little-endian) against the
-   *  device and return the minimal draw commands to send.
-   *  @param nextRgb565 the complete desired frame as RGB565 bytes
+  /**
+   * Look at a frame pixel by pixel.
+   * @param frame the bytes of a full-size frame
+   * @returns one element per pixel, on the same memory
+   * @throws Error for a frame of another size or format
+   */
+  private view(frame: Uint8Array): Pixels {
+    const pixels = this.width * this.height;
+    const expectedBytes = pixels * this.bytesPerPixel;
+    if (frame.byteLength !== expectedBytes) {
+      throw new Error(`Expected a frame of ${expectedBytes} bytes, got ${frame.byteLength}`);
+    }
+    return this.bytesPerPixel === 2
+      ? new Uint16Array(frame.buffer, frame.byteOffset, pixels)
+      : new Uint32Array(frame.buffer, frame.byteOffset, pixels);
+  }
+
+  /** Compare a desired frame against the device and return the minimal draw commands to send.
+   *  @param frame the complete desired frame
    *  @returns the draw commands (full frame or region rectangles) to send */
-  update(nextRgb565: Uint8Array): DrawCommand[] {
+  update(frame: Uint8Array): DrawCommand[] {
     const w = this.width;
     const h = this.height;
-    const n = w * h;
-    const next16 = new Uint16Array(nextRgb565.buffer, nextRgb565.byteOffset, n);
+    const next = this.view(frame);
 
     // Per-row changed column span (reused buffers, reset per call)
     const rowMinX = this.rowMinX;
@@ -116,10 +146,10 @@ export class PixelDiff {
     rowMinX.fill(-1);
     rowMaxX.fill(-1);
 
-    if (w % 2 === 0) {
+    if (this.bytesPerPixel === 2 && w % 2 === 0) {
       // Fast path: compare 2 pixels per Uint32 word
       const wordsPerRow = w / 2;
-      const next32 = new Uint32Array(next16.buffer, next16.byteOffset, wordsPerRow * h);
+      const next32 = new Uint32Array(next.buffer, next.byteOffset, wordsPerRow * h);
       const dev32 = new Uint32Array(this.device.buffer, 0, wordsPerRow * h);
       for (let y = 0; y < h; y++) {
         const base = y * wordsPerRow;
@@ -139,54 +169,59 @@ export class PixelDiff {
         }
       }
     } else {
-      // Slow path: odd width, per-pixel compare
+      // Slow path: odd width or 4 bytes per pixel, per-pixel compare
       for (let y = 0; y < h; y++) {
         const base = y * w;
         for (let x = 0; x < w; x++) {
           const idx = base + x;
-          if (next16[idx] === this.device[idx]) continue;
+          if (next[idx] === this.device[idx]) continue;
           if (rowMinX[y] === -1) rowMinX[y] = x;
           rowMaxX[y] = Math.max(rowMaxX[y]!, x);
         }
       }
     }
 
-    // Very fragmented changes would make many small transactions in "tiles" mode: use bands then.
-    const tiles = this.merge === "tiles" ? this.tileRects(next16) : null;
-    const rects = tiles && tiles.length <= MAX_TILE_REGIONS ? tiles : this.bandRects();
+    const rects = this.changedRects(next);
+    if (rects.length === 0 && !this.firstUpdate) return [];
 
-    if (rects.length === 0) {
-      // Nothing changed — unless this is the very first update.
-      if (this.firstUpdate) {
-        this.firstUpdate = false;
-        this.device.set(next16);
-        return [{ type: "full", rectangle: this.extractRect(next16, 0, 0, w, h) }];
-      }
-      return [];
-    }
-
-    // Select the transfer by estimated wire cost, including one 6-byte command
-    // header per region. The share of the changed area does not matter (D87).
-    let regionWireBytes = 0;
-    for (const r of rects) {
-      regionWireBytes += r.w * r.h * 2 + 6;
-    }
-    const fullWireBytes = n * 2 + 6;
-    const useFullFrame = this.firstUpdate || regionWireBytes >= fullWireBytes;
+    // Select the transfer by estimated wire cost. The share of the changed area does not matter (D87).
+    const full = { x: 0, y: 0, w, h };
+    const useFullFrame = this.firstUpdate || !this.partial || this.cost(rects) >= this.cost([full]);
     this.firstUpdate = false;
 
     if (useFullFrame) {
-      this.device.set(next16);
-      return [{ type: "full", rectangle: this.extractRect(next16, 0, 0, w, h) }];
+      this.device.set(next);
+      return [{ type: "full", rectangle: this.extractRect(next, full) }];
     }
 
     // Send regions, commit each to the device buffer
     const out: DrawRect[] = [];
     for (const r of rects) {
-      this.copyRegionToDevice(next16, r.x, r.y, r.w, r.h);
-      out.push(this.extractRect(next16, r.x, r.y, r.w, r.h));
+      this.copyRegionToDevice(next, r);
+      out.push(this.extractRect(next, r));
     }
     return [{ type: "region", rects: out }];
+  }
+
+  /**
+   * What sending rectangles costs.
+   * @param rects the rectangles
+   * @returns the pixels and the overhead of every rectangle, in bytes
+   */
+  private cost(rects: readonly Rect[]): number {
+    return rects.reduce((sum, r) => sum + r.w * r.h * this.bytesPerPixel + this.rectOverheadBytes, 0);
+  }
+
+  /**
+   * Group the changes of the last compare into rectangles.
+   * @param next the desired frame
+   * @returns the rectangles; tiles only while they are few and cost no more than the bands
+   */
+  private changedRects(next: Pixels): Rect[] {
+    // Very fragmented changes would make many small transactions in "tiles" mode: use bands then.
+    const tiles = this.merge === "tiles" ? this.tileRects(next) : null;
+    const bands = this.bandRects();
+    return tiles && tiles.length <= MAX_TILE_REGIONS && this.cost(tiles) <= this.cost(bands) ? tiles : bands;
   }
 
   /** Merge contiguous changed rows (rowMinX/rowMaxX of the last compare) into aligned bands.
@@ -234,10 +269,10 @@ export class PixelDiff {
    * Group the changed pixels into tiles (`alignment` wide, 8 rows high): per tile row, runs of
    * changed tiles become rectangles; identical runs in consecutive tile rows are joined; every
    * rectangle is then cut down to the rows that really changed. x and width stay aligned.
-   * @param next16 the desired frame
+   * @param frame the desired frame
    * @returns the tile rectangles (disjoint, covering every changed pixel)
    */
-  private tileRects(next16: Uint16Array): Rect[] {
+  private tileRects(frame: Pixels): Rect[] {
     const w = this.width;
     const h = this.height;
     const tileW = this.alignment;
@@ -253,7 +288,7 @@ export class PixelDiff {
       const maxX = this.rowMaxX[y]!;
       const base = y * w;
       for (let x = minX; x <= maxX; x++) {
-        if (next16[base + x] !== this.device[base + x]) rowTiles[y * gridW + Math.floor(x / tileW)] = 1;
+        if (frame[base + x] !== this.device[base + x]) rowTiles[y * gridW + Math.floor(x / tileW)] = 1;
       }
     }
 
@@ -324,27 +359,27 @@ export class PixelDiff {
     return { x, y: top, w: x1 - x, h: bottom - top + 1 };
   }
 
-  /** Extract a compact RGB565 byte buffer for a rectangular region of the frame.
-   *  @param frame the full-frame Uint16 view to extract from
-   *  @param x region left edge (frame coordinates)
-   *  @param y region top edge (frame coordinates)
-   *  @param w region width
-   *  @param h region height
-   *  @returns the region rectangle with a packed RGB565 byte buffer */
-  private extractRect(frame: Uint16Array, x: number, y: number, w: number, h: number): DrawRect {
-    const out = new Uint16Array(w * h);
+  /** Copy the pixels of a rectangle out of the frame.
+   *  @param frame the full frame
+   *  @param rect the rectangle
+   *  @returns the rectangle with its pixels, packed */
+  private extractRect(frame: Pixels, rect: Rect): DrawRect {
+    const { x, y, w, h } = rect;
+    const out = this.bytesPerPixel === 2 ? new Uint16Array(w * h) : new Uint32Array(w * h);
     for (let j = 0; j < h; j++) {
-      const srcBase = (y + j) * this.width + x;
-      const dstBase = j * w;
-      for (let i = 0; i < w; i++) out[dstBase + i] = frame[srcBase + i]!;
+      const start = (y + j) * this.width + x;
+      out.set(frame.subarray(start, start + w), j * w);
     }
-    return { x, y, w, h, rgb565: new Uint8Array(out.buffer) };
+    return { x, y, w, h, pixels: new Uint8Array(out.buffer) };
   }
 
-  private copyRegionToDevice(frame: Uint16Array, x: number, y: number, w: number, h: number): void {
-    for (let j = 0; j < h; j++) {
-      const srcBase = (y + j) * this.width + x;
-      for (let i = 0; i < w; i++) this.device[srcBase + i] = frame[srcBase + i]!;
+  /** Remember a rectangle of the frame as shown.
+   *  @param frame the full frame
+   *  @param rect the rectangle */
+  private copyRegionToDevice(frame: Pixels, rect: Rect): void {
+    for (let j = 0; j < rect.h; j++) {
+      const start = (rect.y + j) * this.width + rect.x;
+      this.device.set(frame.subarray(start, start + rect.w), start);
     }
   }
 }

@@ -22,7 +22,7 @@ vi.mock("./scene", async () => ({
   prepareWebsiteScene: vi.fn(),
 }));
 
-import { Orientation, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { gallery, galleryFolderLabel, galleryStatus, logger } from "./elements";
 import {
   advanceGallery,

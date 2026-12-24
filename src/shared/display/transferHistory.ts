@@ -6,18 +6,23 @@
  */
 
 import { formatNumber, t, tn } from "../i18n/translate";
-import type { DisplaySize } from "./lcdRevA";
-
-/** The header that starts every bitmap command of the Rev-A protocol. */
-export const COMMAND_HEADER_BYTES = 6;
+import type { DisplaySize, PanelCapabilities } from "./panelDriver";
+import { BYTES_PER_PIXEL } from "./panelDriver";
 
 /**
- * The bytes a full frame costs on the wire: one header and every pixel of the display at 2 bytes (the same in both orientations).
+ * The bytes a full frame costs: every pixel of the display and the overhead of one rectangle (the same in both orientations).
+ * A panel that takes compressed pictures needs fewer.
  * @param size the size of the display
+ * @param capabilities the pixel format and the overhead of the panel
  * @returns the bytes of one full-frame transfer
  */
-export function fullFrameBytes(size: DisplaySize): number {
-  return size.width * size.height * 2 + COMMAND_HEADER_BYTES;
+export function fullFrameBytes(
+  size: DisplaySize,
+  capabilities: Pick<PanelCapabilities, "pixelFormat" | "rectOverheadBytes">,
+): number {
+  return (
+    size.width * size.height * BYTES_PER_PIXEL[capabilities.pixelFormat] + capabilities.rectOverheadBytes
+  );
 }
 
 /** How many transfers the chart shows. */
@@ -43,7 +48,7 @@ export interface TransferRecord {
   readonly kind: TransferKind;
   /** How many bitmap commands (rectangles) it consisted of. */
   readonly rects: number;
-  /** Bytes on the wire: the pixels plus a 6-byte header per rectangle. For a failed attempt, what it had started. */
+  /** Bytes on the wire, as the driver reports them. For a failed attempt, what it had started. */
   readonly bytes: number;
   /** How long the writes took, in milliseconds (until the error for a failed attempt). */
   readonly ms: number;

@@ -12,7 +12,7 @@
  * the native binding is loaded only by the process entry.
  */
 
-import type { SerialWriter } from "../../../src/shared/display/lcdRevA";
+import type { SerialWriter } from "../../../src/shared/display/panelDriver";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import { mapNodeSerialError } from "./serialErrorMap";
 

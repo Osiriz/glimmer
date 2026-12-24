@@ -7,7 +7,7 @@
  *   the data folder; for developers and the CI, never needed by a user.
  */
 
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import { SIMULATED_DISPLAYS } from "../../../src/shared/display/simulatedDisplay";
 
 /** The parsed `DISPLAY_PATH`. */

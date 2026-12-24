@@ -14,7 +14,7 @@
 
 import { chromium } from "playwright-core";
 import type { BrowserContext, Page } from "playwright-core";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import { isAllowedWebsiteRequest, isBlockedPageAddress } from "../sources/websiteAddress";
 import type { WebsiteBrowser } from "../sources/websiteSource";
 import type { CardBrowser, CardPage, CardPageEvents } from "./chromiumCardHost";

@@ -6,8 +6,8 @@
 
 import { ipcMain } from "electron";
 import type { IsMainRenderer } from "../core/ipcAuth";
-import { TURING_3_5_SIZE } from "../shared/display/lcdRevA";
-import type { DisplaySize } from "../shared/display/lcdRevA";
+import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import type { DisplaySize } from "../shared/display/panelDriver";
 import { tryParseIpcArgs } from "../shared/ipc";
 
 /** Until the renderer announces the real frame size, the cards are rendered for the default display. */

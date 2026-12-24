@@ -5,7 +5,7 @@
  */
 
 import type { PortLike } from "./deviceMatcher";
-import { TURING_3_5_SIZE, type DisplaySize } from "./lcdRevA";
+import { TURING_3_5_SIZE, type DisplaySize } from "./panelDriver";
 
 /** One simulated panel. */
 export interface SimulatedDisplay {

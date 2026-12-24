@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Orientation, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { state } from "./state";
 
 describe("renderer state defaults", () => {
@@ -35,7 +35,7 @@ describe("renderer state defaults", () => {
     expect(state.sceneCanvas).toBeNull();
     expect(state.sceneCtx).toBeNull();
     expect(state.bgCanvas).toBeNull();
-    expect(state.rgb565buf).toBeNull();
+    expect(state.frameConverter).toBeNull();
   });
 
   it("defaults gallery and website modes to inactive", () => {

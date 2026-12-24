@@ -21,7 +21,7 @@ import type {
   TemplateSourceOptions,
 } from "../../../src/sourcekit/host/templateSourceIpc";
 import type { SourceLog } from "../../../src/sourcekit/host/polling/outageLog";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { CardBrowser, ChromiumCardHostOptions } from "../render/chromiumCardHost";

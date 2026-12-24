@@ -12,7 +12,7 @@
 import { pathToFileURL } from "node:url";
 import type { SourceHost } from "../../../src/sourcekit/host/templateSourceIpc";
 import type { WebsiteCaptureResult } from "../../../src/shared/ipc";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import { shapeCause } from "../../../src/core/http";
 import { decodePng } from "./pngFrame";
 import { ReloadBackoff } from "./reloadBackoff";

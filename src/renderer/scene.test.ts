@@ -27,7 +27,7 @@ vi.mock("./viewBridge", () => ({
   announceWindowFit: vi.fn(),
 }));
 
-import { Orientation, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { drawClock, ensureScene, prepareWebsiteScene, resizePreview } from "./scene";
 import { canvas, ctx as previewCtx, previewWrapper, screenViewport } from "./elements";
 import { state } from "./state";

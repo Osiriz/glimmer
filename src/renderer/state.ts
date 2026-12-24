@@ -6,13 +6,13 @@
  * options/state.ts of its folder.
  */
 
-import type { DisplaySize, LcdCommRevA, Orientation } from "../shared/display/lcdRevA";
-import { Orientation as OrientationValues, TURING_3_5_SIZE } from "../shared/display/lcdRevA";
+import type { DisplaySize, PanelCapabilities, PanelDriver } from "../shared/display/panelDriver";
+import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import type { DarkModeSetting } from "../shared/display/darkMode";
 import { DARK_MODE_DEFAULT } from "../shared/display/darkMode";
 import type { PixelDiff } from "../shared/display/pixelDiff";
 import type { SendLoop } from "../shared/display/sendLoop";
-import type { Rgb565Buffer } from "../shared/display/rgb565";
+import type { FrameConverter } from "../shared/display/frameConverter";
 import { TransferHistory } from "../shared/display/transferHistory";
 import type {
   SavedWebsiteScroll,
@@ -32,7 +32,7 @@ export interface GalleryPicture {
 }
 
 export interface RendererState {
-  lcd: LcdCommRevA | null;
+  lcd: PanelDriver | null;
   serialPort: SerialPort | null;
   // The ports of the dropdown, in its order: the granted Turing ports, then (development builds) the simulated ones.
   availableTuringPorts: SerialPort[];
@@ -85,6 +85,8 @@ export interface RendererState {
   currentOrientation: Orientation;
   // The size of the display in portrait, as lcd.initSize() reported it (the 3.5" until a panel says otherwise).
   displaySize: DisplaySize;
+  // What the connected panel can do; the last one's while there is no connection.
+  capabilities: PanelCapabilities;
   writerRef: WritableStreamDefaultWriter<Uint8Array> | null;
 
   // The dark mode of the settings (persisted) and whether the last frame captured for the panel was darkened.
@@ -94,9 +96,9 @@ export interface RendererState {
   // The white and black pictures against image retention are running (controls/imageRetention.ts): no content is sent.
   retentionRunning: boolean;
 
-  // Reusable RGB565 buffer sized for one frame of the display (the same pixel
-  // count in both orientations); avoids a per-frame allocation.
-  rgb565buf: Rgb565Buffer | null;
+  // Converts a picture into the pixel format of the panel. Sized for one frame of the display (the same pixel
+  // count in both orientations), so that not every frame allocates its own buffer.
+  frameConverter: FrameConverter | null;
 
   // Offscreen scene canvas: the single source of truth that is both sent to
   // the smart screen and (only when the window is visible) blitted to the
@@ -177,13 +179,14 @@ export const state: RendererState = {
   galleryLoadFailedLogged: false,
   galleryCover: false,
   sendLoop: null,
-  currentOrientation: OrientationValues.PORTRAIT,
+  currentOrientation: Orientation.PORTRAIT,
   displaySize: TURING_3_5_SIZE,
+  capabilities: DEFAULT_CAPABILITIES,
   writerRef: null,
   darkMode: DARK_MODE_DEFAULT,
   darkShown: false,
   retentionRunning: false,
-  rgb565buf: null,
+  frameConverter: null,
   sceneCanvas: null,
   sceneCtx: null,
   windowVisible: true,

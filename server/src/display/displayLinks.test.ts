@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
-import { Cmd } from "../../../src/shared/display/lcdRevA";
+import { Cmd } from "../../../src/shared/display/drivers/lcdRevA";
 import { createDisplayLinks } from "./displayLinks";
 import type { DisplayLinksOptions } from "./displayLinks";
 import type { NodePort, NodePortOptions, PortCallback } from "./nodeSerialLink";

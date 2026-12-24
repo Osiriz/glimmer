@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Cmd, Orientation } from "../../../src/shared/display/lcdRevA";
+import { Orientation } from "../../../src/shared/display/panelDriver";
+import { Cmd } from "../../../src/shared/display/drivers/lcdRevA";
 import { DARK_WHITE, darkenedCopy } from "../../../src/shared/display/darkMode";
 import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../../src/shared/display/imageRetention";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";

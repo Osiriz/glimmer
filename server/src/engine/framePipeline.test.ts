@@ -1,3 +1,4 @@
+import { DEFAULT_CAPABILITIES } from "../../../src/shared/display/panelDriver";
 import { describe, expect, it, vi } from "vitest";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import { TransferHistory } from "../../../src/shared/display/transferHistory";
@@ -52,7 +53,7 @@ function setup(lcd: FrameLcd, log?: (message: string) => void) {
 
 describe("FramePipeline", () => {
   it("sends the first frame in full, then only the changed region, and records both", async () => {
-    const lcd = { displayPilImage: vi.fn(async (..._args: unknown[]) => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async (..._args: unknown[]) => W * H * 2 + 6) };
     const log = vi.fn();
     const { pipeline, history } = setup(lcd, log);
     pipeline.submit(frame(0));
@@ -72,7 +73,7 @@ describe("FramePipeline", () => {
   });
 
   it("sends nothing for an unchanged frame", async () => {
-    const lcd = { displayPilImage: vi.fn(async () => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
     const { pipeline, history } = setup(lcd);
     pipeline.submit(frame(10));
     await pipeline.flush();
@@ -83,7 +84,7 @@ describe("FramePipeline", () => {
   });
 
   it("sends the next frame in full after invalidate (a reset, a new orientation)", async () => {
-    const lcd = { displayPilImage: vi.fn(async () => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
     const { pipeline, history } = setup(lcd);
     pipeline.submit(frame(10));
     await pipeline.flush();
@@ -94,7 +95,7 @@ describe("FramePipeline", () => {
   });
 
   it("drops a frame of another size", async () => {
-    const lcd = { displayPilImage: vi.fn(async () => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
     const { pipeline, onWrongSize } = setup(lcd);
     pipeline.submit({ data: new Uint8Array(4 * 4 * 4), width: 4, height: 4 });
     await pipeline.flush();
@@ -103,7 +104,7 @@ describe("FramePipeline", () => {
   });
 
   it("drops a frame that is wrong in the width only or in the height only", async () => {
-    const lcd = { displayPilImage: vi.fn(async () => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
     const { pipeline, onWrongSize } = setup(lcd);
     pipeline.submit({ data: new Uint8Array((W + 1) * H * 4), width: W + 1, height: H });
     pipeline.submit({ data: new Uint8Array(W * (H + 1) * 4), width: W, height: H + 1 });
@@ -113,7 +114,7 @@ describe("FramePipeline", () => {
   });
 
   it("sends two changes far apart in the same rows as two rectangles (tiles, not one wide band)", async () => {
-    const lcd = { displayPilImage: vi.fn(async (..._args: unknown[]) => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async (..._args: unknown[]) => W * H * 2 + 6) };
     const history = new TransferHistory();
     const wide = 128;
     const pipeline = new FramePipeline({
@@ -138,10 +139,11 @@ describe("FramePipeline", () => {
 
   it("records a failed transfer, resends the frame in full on the retry, and reports a fatal error", async () => {
     const lcd = {
+      capabilities: DEFAULT_CAPABILITIES,
       displayPilImage: vi
         .fn<FrameLcd["displayPilImage"]>()
         .mockRejectedValueOnce(new Error("busy"))
-        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(6)
         .mockRejectedValueOnce(new FatalSerialError(new Error("EIO"))),
     };
     const { pipeline, history, onFatalError } = setup(lcd);
@@ -161,7 +163,8 @@ describe("FramePipeline", () => {
   it("drops what is waiting when stopped", async () => {
     let release!: () => void;
     const lcd = {
-      displayPilImage: vi.fn(() => new Promise<void>((resolve) => (release = resolve))),
+      capabilities: DEFAULT_CAPABILITIES,
+      displayPilImage: vi.fn(() => new Promise<number>((resolve) => (release = () => resolve(6)))),
     };
     const { pipeline } = setup(lcd);
     pipeline.submit(frame(10));
@@ -174,7 +177,7 @@ describe("FramePipeline", () => {
   });
 
   it("uses the real clocks when none are given", async () => {
-    const lcd = { displayPilImage: vi.fn(async () => undefined) };
+    const lcd = { capabilities: DEFAULT_CAPABILITIES, displayPilImage: vi.fn(async () => 6) };
     const history = new TransferHistory();
     const pipeline = new FramePipeline({
       lcd,

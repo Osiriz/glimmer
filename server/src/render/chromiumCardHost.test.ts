@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import { ChromiumCardHost } from "./chromiumCardHost";
 import type { CardBrowser, CardPage, CardPageEvents, ChromiumCardHostOptions } from "./chromiumCardHost";
 import { encodePng } from "./pngFrame";

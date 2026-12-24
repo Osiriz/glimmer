@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { HELLO_WAIT_MS, LcdCommRevA, Orientation, Cmd, TURING_3_5_SIZE } from "./lcdRevA";
-import type { SerialWriter } from "./lcdRevA";
+import { Orientation, TURING_3_5_SIZE } from "../panelDriver";
+import { HELLO_WAIT_MS, LcdCommRevA, Cmd } from "./lcdRevA";
+import type { SerialWriter } from "../panelDriver";
 
 function collectingPort(): { port: SerialWriter; writes: Uint8Array[] } {
   const writes: Uint8Array[] = [];

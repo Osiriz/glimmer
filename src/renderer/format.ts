@@ -3,7 +3,7 @@
  * the user sees for a control value is defined (and tested) in exactly one place.
  */
 
-import type { DisplaySize } from "../shared/display/lcdRevA";
+import type { DisplaySize } from "../shared/display/panelDriver";
 import { t } from "../shared/i18n/translate";
 import { BRIGHTNESS_MAX } from "../shared/settings";
 

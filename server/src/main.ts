@@ -19,7 +19,7 @@
 import * as path from "node:path";
 import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
 import { setLanguage } from "../../src/shared/i18n/translate";
-import { TURING_3_5_SIZE } from "../../src/shared/display/lcdRevA";
+import { TURING_3_5_SIZE } from "../../src/shared/display/panelDriver";
 import type { Logger } from "../../src/shared/diagnostics/logger";
 import type { AppSettings } from "../../src/shared/settings";
 import { TransferHistory } from "../../src/shared/display/transferHistory";

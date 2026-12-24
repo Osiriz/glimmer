@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SafeStorageLike } from "../../../src/core/keyStore";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
-import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
+import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import type { CardBrowser, CardPage, CardPageEvents } from "../render/chromiumCardHost";
 import { encodePng } from "../render/pngFrame";
 import { InProcessIpc } from "./inProcessIpc";
