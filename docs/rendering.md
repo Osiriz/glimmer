@@ -1,8 +1,8 @@
 # Rendering
 
 How a picture gets from a content source onto the Turing Smart Screen 3.5" (Rev. A, CH340 USB serial), and what has been
-learned about the hardware on the way. Everything is derived from the code in `src/`, its comments and the Python reference
-(`library/lcd/` of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python)). Statements that are not backed by code or by a measurement noted in the code are marked
+learned about the hardware on the way. Everything is derived from the code in `src/`, its comments and measurements.
+Statements that are not backed by code or by a measurement noted in the code are marked
 **UNCLEAR**. See [architecture.md](architecture.md) for the module map, [decisions.md](decisions.md) (D4, D5, D6) for the
 reasoning and [../AGENTS.md](../AGENTS.md) for the rules.
 
@@ -100,14 +100,14 @@ command are the size of the panel for the portrait pair (320/480 for the 3.5") a
 
 ### Bitmap transfer
 
-`displayPilImage(rgb565, x, y, w, h)` (the name is kept from the Python `DisplayPILImage`):
+`displayPilImage(rgb565, x, y, w, h)`:
 
 1. Validates the rectangle (non-negative origin, positive size, inside the current display size) and the payload length
    (`w * h * 2`); anything else throws before a byte is written.
 2. Copies the payload (`slice()`), because the caller's conversion buffer is reused for the next frame while this async
    transfer is still running. Without the copy one transfer could mix pixels of two frames.
 3. Inside **one transaction** of the queue: writes the header (unpaced), then the pixels in chunks of `display width x 8` bytes
-   (2560 bytes in portrait, 3840 in landscape, as in the Python original). There is no wait afterwards (section 5). In **drain
+   (2560 bytes in portrait, 3840 in landscape). There is no wait afterwards (section 5). In **drain
    mode** (on for every session, D26) every write, commands included, is drained before the next one, so each becomes its own USB
    transfer (section 5, "Drained writes").
 
@@ -177,7 +177,7 @@ merging and splitting our writes depending on timing. The panel is USB-native (a
 far above what 115200 baud would allow) and its firmware evidently handles every USB transfer on its own: with merged writes about
 25 to 40 % of full frames came out shifted, at random positions, often by a single pixel, independent of content and of any wait
 (hardware test, 2026-12-06). Drain mode closes the writer after every write, which resolves once the data has been transmitted, and
-takes a new one, so each command, header and chunk is its own transfer, like the blocking writes of the Python original. With it,
+takes a new one, so each command, header and chunk is its own transfer. With it,
 0 of 15 full frames were shifted. The transport supplies `drain()` (`openSession` in `connection.ts`).
 
 ### The panel takes 160 KB/s, however the bytes are split (D87)
@@ -205,8 +205,8 @@ the theoretical wire time and never applied to this USB-native panel. Some comme
 
 115200 is fixed (D5, `constants.ts`). **230400 was tested**: small region updates worked, but the initial full-frame sync came
 out corrupted. The explanation recorded in the code is a UART receiver overflow of the panel on sustained full-frame transfers
-(the panel's firmware is tuned for 115200, like the Python original). Hardware flow control is requested when opening the port
-(`rtscts=True` in the Python original); if the driver refuses it, the port is opened without it and a warning is logged. Whether
+(the panel's firmware is tuned for 115200). Hardware flow control is requested when opening the port
+(`rtscts`); if the driver refuses it, the port is opened without it and a warning is logged. Whether
 the CH340 driver on Windows really honours RTS/CTS toward this panel is **UNCLEAR**.
 
 ### Corruption seen when frames were not paced
@@ -309,7 +309,7 @@ first (full) frame goes out.
 **Reset.** `RESET` reboots the panel and drops the USB link; the `SerialPort` that sent it is dead afterwards, so everything after
 a reset must run on a freshly opened session. The reset is sent only for an **automatic reconnect after an unplanned loss**
 (the panel may hold garbage) and **at most once per loss episode**, otherwise the reset itself would trigger the next reconnect
-(D8). A manual connect never resets. The Python original does the same: reset, close, sleep 5 s, reopen.
+(D8). A manual connect never resets. The order is: reset, close, wait 5 s, reopen.
 
 **Loss and reconnect.** A `disconnect` event or a fatal send error tears the session down and schedules a reconnect with
 exponential backoff and jitter (1 s up to 15 s, plus or minus 20 %). Only ports that were granted before are used; the Web Serial
@@ -325,9 +325,9 @@ by itself until 5 s after the resume, then the app reconnects (D94).
 `Rgb565Buffer.convert` packs `(r >> 3) << 11 | (g >> 2) << 5 | b >> 3` per pixel and stores it little endian (the platform
 byte order of the `Uint16Array`; all supported targets are little endian). Alpha is ignored, so the scene must be opaque:
 every source paints a black base first. The low bits are simply dropped (no dithering), so smooth gradients can band on the panel.
-The result is checked **byte for byte** against the Python `image_to_RGB565(image, "little")` by `rgb565.golden.test.ts`, which compares
-against a fixture the Python reference produced (`src/shared/display/fixtures/rgb565-golden.json`: all 256 values per channel, edge colours and
-seeded noise with random alpha). CI needs no Python; `scripts/gen-rgb565-golden.py` regenerates the fixture from a checkout of the reference.
+The result is checked **byte for byte** by `rgb565.golden.test.ts`, which compares
+against a recorded fixture (`src/shared/display/fixtures/rgb565-golden.json`: all 256 values per channel, edge colours and
+seeded noise with random alpha). `scripts/gen-rgb565-golden.py` regenerates the fixture.
 
 ### Dark mode (D74)
 
@@ -375,7 +375,7 @@ The minute itself is `RetentionRun` in `shared/display/imageRetention.ts`, used 
   `scripts/cdp-hwtest.mjs` with repetitions on a real panel.
 - Any code path that can fail after `PixelDiff.update()` must call `invalidate()` (as `transferFrame` does).
 - Never write to the serial port bypassing the `LcdCommRevA` transaction queue; a command inside a bitmap corrupts the frame.
-- Keep protocol and conversion changes checked against the Python reference first (D6) and run `rgb565.golden.test.ts` (regenerate the fixture with `scripts/gen-rgb565-golden.py` if the reference changed).
+- After protocol and conversion changes run `drivers.golden.test.ts` and `rgb565.golden.test.ts` (D6).
 - Keep the brightness cap (D9).
 - Pure decisions belong in DOM-free modules (`sceneCore.ts`, `pixelDiff.ts`, `sendLoop.ts`, `initSequence.ts`); new logic modules
   are covered at 100 % by default; only thin wiring may be excluded in [vitest.config.mts](../vitest.config.mts) ([testing.md](testing.md)).

@@ -175,12 +175,6 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="1cbe", MODE="0660", GROUP="dialout"
 Then run `sudo udevadm control --reload-rules && sudo udevadm trigger` or replug the display. The search among serial devices was tested
 with a real display; the USB displays and the ones that wake up as another device were tested with simulated devices only.
 
-**The Python original.** Only one program may use the display. Glimmer locks the port exclusively, so a second Glimmer cannot take it,
-but a Python container that was started first keeps it. Stop it first. `docker ps` and `sudo fuser -v /dev/ttyACM*` on the host show who
-holds the device. The page says "Another program is using the display port" in this case. The exclusive lock is set a moment after
-Glimmer opened the port (by a small helper, within three seconds at most); a program that opens the port in exactly that moment still gets
-in. Start only one of them at a time.
-
 **A display that does not respond.** A panel that another program left in the middle of a picture ignores every command, even a reset.
 Software cannot repair it: unplug the display briefly. The page says so.
 
@@ -301,7 +295,7 @@ limits it is `GLIMMER_MEMORY`. Memory and CPU over a longer run are **not measur
 | The page says                                                                                             | Do this                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The display is not there                                                                                  | Cable, `ls -l /dev/ttyACM*` on the host, `DISPLAY_DEVICE` in `.env`. Restart the container after a rename. A display without a serial port, or one that sleeps, needs `DISPLAY_PATH=auto` ("The display" above).                   |
-| Another program is using the display port                                                                 | Stop the Python container or whatever else holds the device.                                                                                                                                                                       |
+| Another program is using the display port                                                                 | Only one program can use the display. `sudo fuser -v /dev/ttyACM*` on the host shows which one holds it; stop that one.                                                                                                            |
 | The display does not respond                                                                              | Unplug it briefly.                                                                                                                                                                                                                 |
 | The configured path is not a serial device                                                                | `DISPLAY_PATH` points at something else; use `/dev/ttyACM0` or `auto`.                                                                                                                                                             |
 | The content sources are not running on the server                                                         | Chromium could not start. Read the log (`docker compose logs glimmer`); check `cap_add` and the seccomp profile.                                                                                                                   |

@@ -27,6 +27,8 @@ export const INFO_LINK_URLS = [
   "https://nodejs.org/",
   "https://playwright.dev/",
   "https://serialport.io/",
+  "https://github.com/mathoudebine/turing-smart-screen-python",
+  "https://github.com/xushouzun/TurzxOpenSource",
 ] as const;
 
 export const InfoLinkUrlSchema = z.enum(INFO_LINK_URLS);

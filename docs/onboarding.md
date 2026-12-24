@@ -5,7 +5,7 @@ A short path from clone to a verified change. Rules are in [../AGENTS.md](../AGE
 ## 1. Setup
 
 Prerequisites: Node >= 22.12 (developed with Node 26), npm 11, Windows (tested platform for the app; Linux/macOS untested, except that the `server/` package builds and tests on Linux in CI). A Turing Smart Screen 3.5" (Rev. A,
-CH340 USB) is only needed to see real output; unit tests need no hardware. Python with `numpy` and `Pillow` is only needed for the RGB565 parity check.
+CH340 USB) is only needed to see real output; unit tests need no hardware. Python is only needed to regenerate two test fixtures.
 
 ```
 git clone https://github.com/Osiriz/glimmer.git
@@ -55,8 +55,8 @@ Then open <http://localhost:8080/>. The checks are the same four scripts as in t
 | `npm run test:coverage`           | Vitest with v8 coverage; 100 % thresholds on every file except the wiring excluded in `vitest.config.mts` |
 | `npm run dist` / `dist:portable`  | Windows installer (NSIS) and portable build into `release/`                                               |
 
-CI ([.github/workflows/glimmer.yml](../.github/workflows/glimmer.yml)) runs typecheck, lint, format check, tests with coverage (including the RGB565 parity test against the Python reference), build and `npm audit` on Windows with Node 22, 24 and 26.
-Python is not needed. `python scripts/gen-rgb565-golden.py <path>` regenerates the parity fixture from a checkout of the Python reference (only when that reference changes).
+CI ([.github/workflows/glimmer.yml](../.github/workflows/glimmer.yml)) runs typecheck, lint, format check, tests with coverage (including the byte comparison of the RGB565 conversion), build and `npm audit` on Windows with Node 22, 24 and 26.
+Python is not needed. `scripts/gen-rgb565-golden.py` and `scripts/gen-panel-golden.py` regenerate the fixtures of the byte comparisons; how is written in the scripts.
 
 ### Project structure
 
@@ -148,8 +148,8 @@ The screen shows up to four of the cards (CPU, GPU, RAM, Drives, Network) the us
 
 ### Change display behavior
 
-`pixelDiff.ts` (what is sent), `sendLoop.ts` (when), `drivers/` (bytes; the 3.5" is `lcdRevA.ts`). Protocol and conversion are ports of the Python reference; compare with
-its `library/lcd/lcd_comm_rev_a.py` and run the tests (`rgb565.golden.test.ts` checks `rgb565.ts` against the Python reference) after touching `rgb565.ts`.
+`pixelDiff.ts` (what is sent), `sendLoop.ts` (when), `drivers/` (bytes; the 3.5" is `lcdRevA.ts`). Run the tests
+afterwards: `drivers.golden.test.ts` and `rgb565.golden.test.ts` compare the bytes with recorded fixtures.
 
 ### Package for Windows
 

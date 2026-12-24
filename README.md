@@ -45,7 +45,7 @@ Good to know:
 
 **Serial displays: no.** Windows brings the driver along, and Glimmer installs nothing.
 
-**USB displays (`1cbe`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. According to the [manufacturer](https://github.com/xushouzun/TurzxOpenSource/blob/main/docs/first-display.md) the display has to be bound to `winusb.sys`; its own software may have done that already. If the app says that the USB display is unavailable, assign it once by hand:
+**USB displays (`1cbe`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. The display has to be bound to `winusb.sys`; the software of the manufacturer may have done that already. If the app says that the USB display is unavailable, assign it once by hand:
 
 1. Close the control program of the manufacturer; only one program can use the display.
 2. Open the **Device Manager**, right-click the display and choose **Update driver**.
@@ -59,12 +59,12 @@ If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns 
 
 ### Not supported
 
-| Display                                                      | Why                                                            |
-| ------------------------------------------------------------ | -------------------------------------------------------------- |
-| WeAct Studio 0.96", Turing/TURZX 1.6", 1.8" and 12.68"       | too small or too flat for readable content                     |
-| Turing/TURZX displays in the "desktop" (second monitor) mode | needs the proprietary driver of the manufacturer               |
-| AX206 (AIDA64) photo frames, BeadaPanel, ACEMAGIC S1, Fuldho | other protocols, which the two reference projects do not cover |
-| Waveshare and GUITION panels                                 | need a firmware or a proprietary driver of their own           |
+| Display                                                      | Why                                                  |
+| ------------------------------------------------------------ | ---------------------------------------------------- |
+| WeAct Studio 0.96", Turing/TURZX 1.6", 1.8" and 12.68"       | too small or too flat for readable content           |
+| Turing/TURZX displays in the "desktop" (second monitor) mode | needs the proprietary driver of the manufacturer     |
+| AX206 (AIDA64) photo frames, BeadaPanel, ACEMAGIC S1, Fuldho | other protocols, which Glimmer does not speak        |
+| Waveshare and GUITION panels                                 | need a firmware or a proprietary driver of their own |
 
 Windows is the only system the app is tested on. The Docker variant was tested on one Debian-based host.
 
@@ -158,7 +158,7 @@ Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Credits and license
 
-The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). The models with a plain USB connection were checked against the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). Information about the displays with a plain USB connection comes from the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 
 All product names and trademarks are the property of their respective owners. Glimmer is not affiliated with or endorsed by them.
 

@@ -155,6 +155,9 @@ export const en = {
   "about.vitest": "Unit tests and the coverage gate.",
   "about.oxlint": "Static checks for the source code.",
   "about.prettier": "Keeps the formatting consistent.",
+  "about.protocolsTitle": "Display protocols",
+  "about.turingPython": "Basis of the display protocols and the color conversion.",
+  "about.turzx": "Information about the displays with a plain USB connection.",
   "about.servicesTitle": "Data and services",
   "about.servicesIntro":
     "The public services the content cards get their data from. Unraid, Pi-hole, LibreHardwareMonitor and the RSS feeds come from servers and addresses you set up yourself.",
