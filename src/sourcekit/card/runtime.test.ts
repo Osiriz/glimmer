@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRenderNotifier, mountTickingCard } from "./runtime";
+import { createRenderNotifier, hideOverflow, mountTickingCard } from "./runtime";
 
 type Card = { kind: "live"; at: number } | { kind: "message" };
 type Message = Extract<Card, { kind: "message" }>;
@@ -99,5 +99,23 @@ describe("mountTickingCard", () => {
     onCard!({ kind: "message" });
     onCard!({ kind: "live", at: 1 });
     expect(shown).toEqual(["live-1-0", "message", "live-1-0"]);
+  });
+});
+
+const rowAt = (offsetTop: number, offsetHeight = 20) => ({ offsetTop, offsetHeight, hidden: true });
+
+describe("hideOverflow", () => {
+  const list = { clientHeight: 50 } as HTMLElement;
+
+  it("hides everything after the first row that does not fit, also a lower one that would", () => {
+    const rows = [rowAt(0), rowAt(25), rowAt(45), rowAt(46, 2)];
+    expect(hideOverflow(list, rows as unknown as HTMLElement[])).toBe(false);
+    expect(rows.map((row) => row.hidden)).toEqual([false, false, true, true]);
+  });
+
+  it("shows all rows again that fit", () => {
+    const rows = [rowAt(0), rowAt(30)];
+    expect(hideOverflow(list, rows as unknown as HTMLElement[])).toBe(true);
+    expect(rows.map((row) => row.hidden)).toEqual([false, false]);
   });
 });

@@ -240,3 +240,17 @@ export function buildStatusView(card: StatusCard, now: number): StatusView {
         : { valueText: formatUptime(card.bootTimeMs, now), subText: "Online" },
   };
 }
+
+/**
+ * The number of columns for the disks: all in one row if they fit, else the full number of columns or one less,
+ * whichever leaves fewer empty places in the last row.
+ * @param count the number of disks (at least 1)
+ * @param most how many columns fit
+ * @returns the number of columns
+ */
+export function diskColumns(count: number, most: number): number {
+  if (count <= most) return count;
+  const fewer = Math.max(1, most - 1);
+  const empty = (columns: number): number => (columns - (count % columns)) % columns;
+  return empty(fewer) < empty(most) ? fewer : most;
+}

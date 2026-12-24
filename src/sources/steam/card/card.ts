@@ -9,7 +9,14 @@
 import { formatInteger } from "../../../sourcekit/format";
 import { formatHours, isOnline, personaStateLabel, FRIENDS_SINGLE_COLUMN_MAX } from "../format";
 import type { FriendEntry, ProfileCard, SteamCard } from "../model";
-import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import {
+  childElements,
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  hideOverflow,
+  ROW_SIZES,
+} from "../../../sourcekit/card/runtime";
 
 type Tone = "online" | "ingame" | "away" | "offline";
 
@@ -70,33 +77,11 @@ function friendRow(friend: FriendEntry): HTMLLIElement {
   return li;
 }
 
-/** The sizes of the friend rows, biggest first; the style sheet names the biggest one of a layout (--largest). */
-const ROW_SIZES = ["xl", "l", "m"];
-
 /** The biggest rows get a second column only from this list width on (layout px): else most names would be cut. */
 const XL_COLUMNS_WIDTH = 350;
 
 /** Friends that fit every layout without looking. */
 const ALWAYS_FITTING = 8;
-
-/**
- * Hide the friends below the bottom of their list.
- * @returns whether all of them fit
- */
-function hideOverflow(): boolean {
-  const list = el("friends");
-  const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
-  for (const row of rows) row.hidden = false;
-  list.dataset["full"] = "false";
-  let overflow = false;
-  for (const row of rows) {
-    // Once one row does not fit, the following ones are hidden too (no gaps in the list).
-    overflow ||= row.offsetTop + row.offsetHeight > list.clientHeight;
-    row.hidden = overflow;
-  }
-  list.dataset["full"] = String(overflow);
-  return !overflow;
-}
 
 /**
  * Fit the friends into their list: two columns for more than a few. A display larger than the 3.5" takes the
@@ -121,11 +106,15 @@ function fitFriends(): void {
     ]),
     ["s", many],
   ];
+  const rows = childElements(list);
   for (const [size, columns] of tries) {
     if (size === "xl" && columns === "2" && list.clientWidth < XL_COLUMNS_WIDTH) continue;
     list.dataset["size"] = size;
     list.dataset["columns"] = columns;
-    if (hideOverflow()) return;
+    list.dataset["full"] = "false";
+    const fits = hideOverflow(list, rows);
+    list.dataset["full"] = String(!fits);
+    if (fits) return;
   }
 }
 

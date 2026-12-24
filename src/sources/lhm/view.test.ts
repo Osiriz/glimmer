@@ -1005,3 +1005,15 @@ describe("a card with a graph", () => {
     expect(noFps.stats).toHaveLength(5);
   });
 });
+
+describe("planLhmCards with four cards", () => {
+  it.each([
+    [326, [154, 154, 154, 154]],
+    [600, [344, 274, 376, 344]],
+  ])("gives the graphs in cards of %i px their exact heights", (height, heights) => {
+    const boxes = [CPU_BOX, GPU_BOX, RAM_BOX, NETWORK_BOX].map((box) => ({ ...box, height }));
+    expect(planLhmCards(boxes, height, true, Infinity).cards.map((card) => card.graphHeight)).toEqual(
+      heights,
+    );
+  });
+});

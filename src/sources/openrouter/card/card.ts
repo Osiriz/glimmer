@@ -11,7 +11,13 @@ import { PLACEHOLDER } from "../../../sourcekit/format";
 import { buildUsageView } from "../view";
 import type { ModelView, UsageView } from "../view";
 import type { OpenrouterCard } from "../model";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import {
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  hideOverflowByHeight,
+  mountTickingCard,
+} from "../../../sourcekit/card/runtime";
 
 /** The page has no clock of its own; this only keeps the shared skeleton's timer from running often. */
 const TICK_MS = 600_000;
@@ -77,25 +83,6 @@ function showModels(models: readonly ModelView[]): void {
 }
 
 /**
- * Hide the models that do not fit into the list (never half a row). Rows the style sheet does not
- * offer at this size have no height and are not counted.
- */
-function fitModels(): void {
-  const list = el("models-list");
-  const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
-  for (const row of rows) row.hidden = false;
-  // Added up from the heights: the list spreads its rows, so their positions say nothing.
-  const style = getComputedStyle(list);
-  const limit = (Number.parseFloat(style.height) || 0) - (Number.parseFloat(style.paddingTop) || 0);
-  let used = 0;
-  for (const row of rows) {
-    used += Number.parseFloat(getComputedStyle(row).height) || 0;
-    // Fractions of a pixel do not hide a row.
-    row.hidden = used > limit + 0.5;
-  }
-}
-
-/**
  * Write the whole usage card.
  * @param view the view model
  */
@@ -130,7 +117,7 @@ function showUsage(view: UsageView): void {
   el("foot-balance").textContent = view.balanceText;
   el("foot-budget").textContent = view.budgetText;
   // Last: the foot line takes room from the list.
-  fitModels();
+  hideOverflowByHeight(el("models-list"));
 }
 
 /**
@@ -158,5 +145,5 @@ mountTickingCard<OpenrouterCard, Extract<OpenrouterCard, { kind: "message" }>, U
 
 // A resize re-lays out the page: fit the models again (mountTickingCard reports the repaint).
 window.addEventListener("resize", () => {
-  if (!el("usage").hidden) fitModels();
+  if (!el("usage").hidden) hideOverflowByHeight(el("models-list"));
 });
