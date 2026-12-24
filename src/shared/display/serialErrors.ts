@@ -52,6 +52,14 @@ export class UsbOpenError extends Error {
   }
 }
 
+/** The panel does not answer to its greeting: it hangs, or it is another model than the one that was picked. */
+export class NoAnswerError extends FatalSerialError {
+  constructor() {
+    super(new Error("The display did not answer to HELLO."));
+    this.name = "NoAnswerError";
+  }
+}
+
 /** A display the app knows and does not support (too small for its content): trying again is useless. */
 export class UnsupportedDisplayError extends Error {
   constructor() {

@@ -22,7 +22,13 @@ import { describePort, type PortLike } from "../../../src/shared/display/deviceM
 import type { DisplayModel } from "../../../src/shared/display/displayModels";
 import type { DisplaySize } from "../../../src/shared/display/panelDriver";
 import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
-import { isUnsupportedPanel, matchPanel, supportedPanels } from "../../../src/shared/display/panelModels";
+import {
+  isAwakeRevC,
+  isUnsupportedPanel,
+  matchPanel,
+  supportedPanels,
+  withWokenSize,
+} from "../../../src/shared/display/panelModels";
 import { wakePanel } from "../../../src/shared/display/panelWakeUp";
 import { openUsbPanel, scanUsbDevices } from "./usbPanel";
 import type { UsbDeviceLister, UsbPortEntry } from "./usbPanel";
@@ -169,9 +175,16 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     return { path, getInfo };
   };
 
+  const awakePanels = async () =>
+    (await findPanels()).flatMap((panel) =>
+      "path" in panel && isAwakeRevC(matchPanel(panel)) ? [panel] : [],
+    );
+
   // Wake a panel that sleeps; it comes back under another name.
   const wake = async (path: string, wait: (ms: number) => Promise<void>): Promise<FoundPanel> => {
     options.log.info("Display: it sleeps, waking it up.");
+    // Another device that looks like an awake panel is not the one that is being woken up.
+    const before = new Set((await awakePanels()).map((panel) => panel.path));
     const awake = await wakePanel<FoundPanel>({
       knock: async () => {
         const link = await NodeSerialLink.open(options.portFactory, {
@@ -181,13 +194,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
         });
         await link.close();
       },
-      findAwake: async () => {
-        const found = (await findPanels()).find((panel) => {
-          const match = matchPanel(panel);
-          return match?.protocol === "revC" && !match.asleep;
-        });
-        return found ?? null;
-      },
+      findAwake: async () => (await awakePanels()).find((panel) => !before.has(panel.path)) ?? null,
       sleep: wait,
     });
     if (awake) return awake;
@@ -232,7 +239,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) return openSerial(found.path, { protocol: "revA" }, onLost);
       if (panel.protocol === "turingUsb") throw new UnsupportedDisplayError();
-      const size = panel.size ?? (panel.protocol === "revC" ? wokenSize : undefined);
+      const { size } = withWokenSize(panel, wokenSize);
       return openSerial(found.path, { protocol: panel.protocol, ...(size ? { size } : {}) }, onLost);
     },
     watchReset: async () => {

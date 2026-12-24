@@ -49,7 +49,9 @@ export const MAX_PICTURE_BYTES = 950_000;
 /** The qualities a JPEG is tried with until it is small enough. */
 const JPEG_QUALITIES = [90, 75, 55, 35, 15] as const;
 /** How long a command waits for its answer. A command without one is not an error: not every firmware answers to all. */
-const REPLY_WAIT_MS = 2000;
+export const REPLY_WAIT_MS = 2000;
+/** The same after a picture, like the manufacturer: a later answer would be taken for the one of the next picture. */
+export const PICTURE_REPLY_WAIT_MS = 5000;
 /** How many packets are read while the answer to an older command or an empty packet comes first. */
 const REPLY_READS = 4;
 /** The time the firmware needs after the orientation, and after a PNG it does not answer to. */
@@ -209,7 +211,7 @@ export class LcdTuringUsb extends PanelBase {
   private async exchange(command: Command, args: readonly number[], payload?: Uint8Array): Promise<number> {
     const sent = await this.send(command, args, payload);
     for (let i = 0; i < REPLY_READS; i++) {
-      const reply = await this.link.read(REPLY_WAIT_MS);
+      const reply = await this.link.read(payload ? PICTURE_REPLY_WAIT_MS : REPLY_WAIT_MS);
       if (reply === null || reply[0] === command) break;
     }
     return sent;

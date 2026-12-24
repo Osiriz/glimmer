@@ -11,7 +11,7 @@
 
 import { Orientation, TURING_3_5_SIZE, isPortrait, type DisplaySize } from "../panelDriver";
 import type { PanelCapabilities, SerialWriter } from "../panelDriver";
-import { FatalSerialError } from "../serialErrors";
+import { NoAnswerError } from "../serialErrors";
 import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 import { pause } from "./panelTransactions";
 import { toBigEndian565, turnRect } from "./pixels";
@@ -62,7 +62,7 @@ export class LcdCommRevB extends PanelBase {
    * Greet the panel; it answers with its variant. Without an answer nothing else is sent: what brightness value means
    * "dark" depends on the variant.
    * @returns the size of the panel in portrait
-   * @throws FatalSerialError when the panel does not answer
+   * @throws NoAnswerError when the panel does not answer
    */
   override async initSize(): Promise<DisplaySize> {
     const variant = await this.wire.run(() =>
@@ -73,7 +73,7 @@ export class LcdCommRevB extends PanelBase {
         waitMs: REV_B_HELLO_WAIT_MS,
       }),
     );
-    if (variant === null) throw new FatalSerialError(new Error("The display did not answer to HELLO."));
+    if (variant === null) throw new NoAnswerError();
     this.dimming = DIMMING_VARIANTS.has(variant);
     return this.getPortraitSize();
   }

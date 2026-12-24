@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { PortInfoLike } from "./deviceMatcher";
 import { DISPLAY_MODELS } from "./displayModels";
-import { isUnsupportedPanel, matchPanel, SERIAL_PANEL_IDS, supportedPanels, TURING_IDS } from "./panelModels";
+import {
+  isAwakeRevC,
+  isUnsupportedPanel,
+  matchPanel,
+  SERIAL_PANEL_IDS,
+  supportedPanels,
+  TURING_IDS,
+  withWokenSize,
+} from "./panelModels";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "./simulatedDisplay";
 import { TURING_USB_MODELS } from "./usb/turingUsbModels";
 
@@ -120,4 +128,22 @@ describe("the dropdown of the models", () => {
       ]);
     },
   );
+});
+
+describe("a Rev C panel that was woken up", () => {
+  it("is awake only under its second identity", () => {
+    expect(isAwakeRevC(matchPanel(revC))).toBe(true);
+    expect(isAwakeRevC(matchPanel(asleep))).toBe(false);
+    expect(isAwakeRevC(matchPanel(revA))).toBe(false);
+    expect(isAwakeRevC(null)).toBe(false);
+  });
+
+  it("gets the size it named while it slept, unless it names one itself", () => {
+    expect(withWokenSize({ protocol: "revC" }, BAR)).toMatchObject({ size: BAR });
+    expect(withWokenSize({ protocol: "revC", size: ROUND }, BAR)).toMatchObject({
+      size: ROUND,
+    });
+    expect(withWokenSize({ protocol: "revC" }, null)).not.toHaveProperty("size");
+    expect(withWokenSize({ protocol: "revB" }, BAR)).toEqual({ protocol: "revB" });
+  });
 });

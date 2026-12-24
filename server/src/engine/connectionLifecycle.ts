@@ -16,7 +16,11 @@ import { backlightLevel } from "../../../src/shared/display/panelDriver";
 import type { DisplaySize, Orientation, PanelDriver } from "../../../src/shared/display/panelDriver";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { shouldResetOnConnect } from "../../../src/shared/display/connectionLogic";
-import { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import {
+  FatalSerialError,
+  NoAnswerError,
+  UnsupportedDisplayError,
+} from "../../../src/shared/display/serialErrors";
 import {
   DeviceMissingError,
   NoPermissionError,
@@ -38,8 +42,10 @@ export type DisplayState =
   | "connecting"
   /** Frames go out. */
   | "connected"
-  /** Connected, but the panel ignored the reset: it shows nothing until it is unplugged briefly. */
+  /** The panel ignored the reset (it shows nothing until it is unplugged briefly) or does not answer; then retrying. */
   | "notResponding"
+  /** The display is a model that is known and too small for the content. */
+  | "unsupported"
   /** The device is not there (unplugged, not mapped, wrong path); retrying. */
   | "missing"
   /** Another process holds the port; retrying. */
@@ -81,8 +87,8 @@ export interface LifecycleDeps {
   readonly watchReset?: () => Promise<boolean>;
   /** A connection is ready: frames may go out through `lcd`, `frame` is the size in its orientation. */
   readonly onConnected: (lcd: PanelDriver, frame: DisplaySize) => void;
-  /** The connection ended (loss or stop): stop sending. */
-  readonly onDisconnected: () => void;
+  /** The connection ended (loss, stop or new settings): stop sending; resolves once the running transfer has ended. */
+  readonly onDisconnected: () => Promise<void>;
   /** The state changed. */
   readonly onState?: (state: DisplayState) => void;
   readonly log: Record<"debug" | "info" | "notice" | "warn", (message: string) => void>;
@@ -108,6 +114,8 @@ export function stateOfError(error: unknown): DisplayState {
   if (error instanceof PortLockedError) return "locked";
   if (error instanceof NotASerialPortError) return "notASerialPort";
   if (error instanceof NoPermissionError) return "noPermission";
+  if (error instanceof UnsupportedDisplayError) return "unsupported";
+  if (error instanceof NoAnswerError) return "notResponding";
   return "error";
 }
 
@@ -216,7 +224,7 @@ export class ConnectionLifecycle {
         await this.lcd.screenOff();
         await this.sleepFn(SCREEN_OFF_WAIT_MS);
         this.deps.log.info("Display: screen turned off.");
-        this.deps.onDisconnected();
+        await this.deps.onDisconnected();
       } catch (error) {
         this.deps.log.warn(`Display: could not turn the screen off (${describe(error)}).`);
       }
@@ -235,9 +243,12 @@ export class ConnectionLifecycle {
         this.firstEpisode = false;
         const error = await this.untilLost();
         if (this.stopped) return;
-        this.deps.onDisconnected();
-        if (this.reconfiguring) this.deps.log.info("Display: reconnecting to apply the settings.");
-        else this.warnOutage(`Display: connection lost (${describe(error)}).`);
+        const transferEnded = this.deps.onDisconnected();
+        if (this.reconfiguring) {
+          this.deps.log.info("Display: reconnecting to apply the settings.");
+          // A picture that is cut off leaves the panel waiting for its pixels: it would take the next commands for them.
+          await this.interruptible(transferEnded);
+        } else this.warnOutage(`Display: connection lost (${describe(error)}).`);
         await this.closeLink();
         this.lcd = null;
         // An error state stays until the next success, so a retry in the same state is not logged again.
@@ -443,7 +454,7 @@ export class ConnectionLifecycle {
         ? " DEVICE_GID must be the group of the device on the host (docs/docker.md)."
         : "";
     this.state = state;
-    if (state === "notResponding") {
+    if (state === "notResponding" && cause === undefined) {
       this.warnOutage("Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.");
     } else if (cause !== undefined) {
       this.warnOutage(`Display: ${state} (${cause}); retrying.${hint}`, cause);

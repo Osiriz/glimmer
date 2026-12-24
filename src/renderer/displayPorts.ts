@@ -5,10 +5,12 @@
 
 import type { PortInfoLike } from "../shared/display/deviceMatcher";
 import {
+  isAwakeRevC,
   isUnsupportedPanel,
   matchPanel,
   SERIAL_PANEL_IDS,
   supportedPanels,
+  withWokenSize,
   type PanelMatch,
 } from "../shared/display/panelModels";
 import { wakePanel } from "../shared/display/panelWakeUp";
@@ -17,6 +19,29 @@ import type { UsbDeviceLike } from "../shared/display/usb/usbBulkLink";
 import { BAUDRATE } from "./constants";
 import { logger } from "./elements";
 import { state } from "./state";
+
+/** Longest wait for one write, drain or writer close. A chunk is a few KiB (about 0.2 s at 115200 baud), so a
+ *  panel that takes this long has stopped taking data (flow control held, firmware hung) while USB stays up. */
+export const SERIAL_WRITE_TIMEOUT_MS = 5000;
+
+/**
+ * Give up on a serial operation that does not finish in time. Without this a stalled panel would hang the send
+ * loop (and every later close) forever, and no reconnect would ever start.
+ * @param promise the operation
+ * @param what what it was, for the error message
+ * @returns the operation's result
+ * @throws FatalSerialError when the operation takes longer than SERIAL_WRITE_TIMEOUT_MS
+ */
+export function withSerialTimeout<T>(promise: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new FatalSerialError(new Error(`${what} timed out after ${SERIAL_WRITE_TIMEOUT_MS} ms`))),
+      SERIAL_WRITE_TIMEOUT_MS,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 /** The part of `navigator.usb` that is used (TypeScript has no types for WebUSB). */
 interface UsbApi {
@@ -135,8 +160,7 @@ export async function requestPanel(): Promise<SerialPort> {
 export function panelOf(port: DisplayPort): PanelMatch {
   const panel = matchPanel(port, state.displayModel);
   if (!panel) throw new UnsupportedDisplayError();
-  if (panel.protocol === "revC" && !panel.size && state.wokenSize) return { ...panel, size: state.wokenSize };
-  return panel;
+  return withWokenSize(panel, state.wokenSize);
 }
 
 /**
@@ -154,26 +178,20 @@ export async function awakePort(
   if (panel.protocol === "turingUsb" || !panel.asleep || port instanceof UsbPort) return port;
   logger.info("The display sleeps, waking it up.");
   state.wokenSize = panel.size ?? null;
+  // Another device that looks like an awake panel is not the one that is being woken up.
+  const before = new Set((await grantedPanels()).filter((other) => isAwakeRevC(panelOf(other))));
   const awake = await wakePanel<DisplayPort>({
+    // With a time limit: a driver that never answers must not leave the app connecting forever.
     knock: async () => {
-      await port.open({ baudRate: BAUDRATE });
-      await port.close();
+      await withSerialTimeout(port.open({ baudRate: BAUDRATE }), "Opening the port");
+      await withSerialTimeout(port.close(), "Closing the port");
     },
     findAwake: async () => {
       const others = await grantedPanels();
-      return others.find((other) => isAwakeRevC(panelOf(other))) ?? null;
+      return others.find((other) => isAwakeRevC(panelOf(other)) && !before.has(other)) ?? null;
     },
     sleep,
   });
   if (!awake) throw new FatalSerialError(new Error("The display did not wake up."));
   return awake;
-}
-
-/**
- * Whether a display is a Rev C panel that is awake.
- * @param panel what is known of it
- * @returns true for such a panel
- */
-function isAwakeRevC(panel: PanelMatch): boolean {
-  return panel.protocol === "revC" && !panel.asleep;
 }

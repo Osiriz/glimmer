@@ -131,7 +131,7 @@ export class LcdCommRevA extends PanelBase {
    */
   setBrightness(level: number): Promise<void> {
     checkBrightness(level);
-    // Display scales 0 (brightest)..255 (darkest)
+    // Display scales 0 (brightest)..255 (darkest). Rounded, where the original cuts off: one step apart at some levels.
     return this.wire.command(header(Math.round(255 - (level / 100) * 255), 0, 0, 0, Cmd.SET_BRIGHTNESS));
   }
 

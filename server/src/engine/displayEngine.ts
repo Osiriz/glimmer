@@ -342,10 +342,15 @@ export class DisplayEngine {
     }
   }
 
-  /** The connection ended: stop sending. */
-  private disconnected(): void {
-    this.pipeline?.stop();
+  /**
+   * The connection ended: stop sending.
+   * @returns resolves once the running transfer has ended
+   */
+  private async disconnected(): Promise<void> {
+    const { pipeline } = this;
+    pipeline?.stop();
     this.pipeline = null;
     this.endRetention("ended with the connection");
+    await pipeline?.flush();
   }
 }

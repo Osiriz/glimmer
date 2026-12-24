@@ -62,7 +62,7 @@ function pixelAt(panel: SimulatedPanel, x: number, y: number): number {
 }
 
 /**
- * Six header bytes for a command, packed like `coordsHeader` of lcdRevA.ts.
+ * Six header bytes for a command, packed like `header` of lcdRevA.ts.
  * @param command the command
  * @param x start x
  * @param y start y

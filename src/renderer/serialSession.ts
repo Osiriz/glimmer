@@ -19,7 +19,7 @@ import {
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";
-import { panelOf, UsbPort, type DisplayPort } from "./displayPorts";
+import { panelOf, UsbPort, withSerialTimeout, type DisplayPort } from "./displayPorts";
 import { logger } from "./elements";
 import { setCapabilities, setDisplaySize, transferFrame } from "./scene";
 import { updateMeta } from "./settings";
@@ -27,29 +27,6 @@ import { state } from "./state";
 
 // One listener per port, so detaching always removes exactly what was attached.
 const disconnectListeners = new WeakMap<DisplayPort, () => void>();
-
-/** Longest wait for one write, drain or writer close. A chunk is a few KiB (about 0.2 s at 115200 baud), so a
- *  panel that takes this long has stopped taking data (flow control held, firmware hung) while USB stays up. */
-export const SERIAL_WRITE_TIMEOUT_MS = 5000;
-
-/**
- * Give up on a serial operation that does not finish in time. Without this a stalled panel would hang the send
- * loop (and every later close) forever, and no reconnect would ever start.
- * @param promise the operation
- * @param what what it was, for the error message
- * @returns the operation's result
- * @throws FatalSerialError when the operation takes longer than SERIAL_WRITE_TIMEOUT_MS
- */
-function withSerialTimeout<T>(promise: Promise<T>, what: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new FatalSerialError(new Error(`${what} timed out after ${SERIAL_WRITE_TIMEOUT_MS} ms`))),
-      SERIAL_WRITE_TIMEOUT_MS,
-    );
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
 
 /** Watch a connected port for sudden USB loss (unplug, reset, driver
  *  restart). Attach only once the init sequence succeeded, so the RESET's

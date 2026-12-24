@@ -143,6 +143,25 @@ export function matchPanel(port: PortLike, choice: DisplayModel = "auto"): Panel
 }
 
 /**
+ * Whether a display is a Rev C panel that is awake.
+ * @param panel what is known of it
+ * @returns true for such a panel
+ */
+export function isAwakeRevC(panel: PanelMatch | null): boolean {
+  return panel?.protocol === "revC" && !panel.asleep;
+}
+
+/**
+ * Add the size a Rev C panel named while it slept: awake it does not name it any more.
+ * @param panel what is known of the panel
+ * @param size the size it had, null or undefined when none was woken up
+ * @returns the panel; its own size and every other family stay as they are
+ */
+export function withWokenSize<P extends PanelMatch>(panel: P, size: DisplaySize | null | undefined): P {
+  return panel.protocol === "revC" && !panel.size && size ? { ...panel, size } : panel;
+}
+
+/**
  * The displays among some devices, the sure matches first.
  * @param ports the devices
  * @returns the devices the app can show a picture on

@@ -172,7 +172,7 @@ if (systemBridge) {
   systemBridge.onSuspend(() => {
     clearTimeout(wakeTimer);
     connection.fellAsleep();
-    if (!state.lcd && !state.serialPort) return;
+    if (!state.lcd && !state.serialPort && !connection.isConnecting) return;
     logger.info("System suspend — closing the serial connection.");
     // Keep the connection wanted, so resume reconnects automatically.
     void disconnect({ keepWantConnected: true });

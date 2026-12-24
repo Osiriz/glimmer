@@ -21,13 +21,8 @@ import {
 } from "../shared/display/serialErrors";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
 import { UsbPort } from "./displayPorts";
-import {
-  SERIAL_WRITE_TIMEOUT_MS,
-  attachDisconnectListener,
-  closeSession,
-  createSerialWriter,
-  openSession,
-} from "./serialSession";
+import { attachDisconnectListener, closeSession, createSerialWriter, openSession } from "./serialSession";
+import { SERIAL_WRITE_TIMEOUT_MS } from "./displayPorts";
 import { updateMeta } from "./settings";
 import { state } from "./state";
 import { SERIAL_WRITER_CONTRACT } from "../testContracts/serialWriterContract";

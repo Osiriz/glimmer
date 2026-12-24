@@ -1687,12 +1687,14 @@ describe("connection state details", () => {
     it("opens a sleeping display where it wakes up", async () => {
       vi.useFakeTimers();
       const awake = { getInfo: () => ({ usbVendorId: 0x1d6b, usbProductId: 0x0106 }) } as never;
+      const present: never[] = [];
       const sleeping = {
         getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0xca21 }),
         open: async () => undefined,
-        close: async () => undefined,
+        close: async () => void (present[0] = awake),
       } as never;
-      stubSerial([sleeping, awake]);
+      present[0] = sleeping;
+      stubSerial(present);
       el["portSelect"]!.value = "0";
       const connecting = connect();
       await vi.advanceTimersByTimeAsync(5000);
@@ -1700,18 +1702,64 @@ describe("connection state details", () => {
       expect(vi.mocked(openSession).mock.calls.map(([opened]) => opened)).toEqual([awake]);
     });
 
-    it("opens nothing when a disconnect came while the display woke up", async () => {
+    it("ends the wake-up at once when the computer goes to sleep meanwhile", async () => {
       vi.useFakeTimers();
-      const sleeping = {
-        getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0xca21 }),
-        open: () => connection.ended(),
-      } as never;
-      const awake = { getInfo: () => ({ usbVendorId: 0x1d6b, usbProductId: 0x0106 }) } as never;
-      stubSerial([sleeping, awake]);
+      const open = vi.fn(async () => undefined);
+      stubSerial([
+        {
+          getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0xca21 }),
+          open,
+          close: async () => undefined,
+        } as never,
+      ]);
       const connecting = connect();
+      await vi.advanceTimersByTimeAsync(1500);
+      const knocks = open.mock.calls.length;
+      connection.fellAsleep();
+      await disconnect({ keepWantConnected: true });
+      expect(connection.phase.kind).toBe("idle");
       await vi.advanceTimersByTimeAsync(5000);
       await connecting;
+      expect(open).toHaveBeenCalledTimes(knocks);
       expect(openSession).not.toHaveBeenCalled();
+      expect(connection.wanted).toBe(true);
+    });
+
+    it("closes a port that opened only after the user had disconnected", async () => {
+      stubSerial([turingPort()]);
+      let opened: () => void = vi.fn();
+      vi.mocked(openSession).mockImplementation(async (port) => {
+        await new Promise<void>((resolve) => (opened = resolve));
+        state.serialPort = port;
+        return { capabilities: DEFAULT_CAPABILITIES } as never;
+      });
+      const connecting = connect();
+      await vi.waitFor(() => expect(openSession).toHaveBeenCalled());
+      await disconnect();
+      vi.mocked(closeSession).mockClear();
+      opened();
+      await connecting;
+      expect(closeSession).toHaveBeenCalledTimes(1);
+      expect(runInitSequence).not.toHaveBeenCalled();
+      expect(connection.wanted).toBe(false);
+    });
+
+    it("waits for the panel that was reset, not for another display that is connected too", async () => {
+      vi.useFakeTimers();
+      const panel = portWithSerial("USB35INCHIPSV2");
+      const other = { getInfo: () => ({ usbVendorId: 0x454d, usbProductId: 0x4e41 }) } as never;
+      const present: SerialPort[] = [panel, other];
+      stubSerial(present);
+      failedRetries(1);
+      vi.mocked(runInitSequence).mockImplementation(async (_lcd, _options, deps) => {
+        present.shift();
+        setTimeout(() => present.unshift(panel), 2000);
+        return deps.reopenSession() as never;
+      });
+      const connecting = connect();
+      await vi.advanceTimersByTimeAsync(4000);
+      await connecting;
+      expect(vi.mocked(openSession).mock.calls.map(([port]) => port)).toEqual([panel, panel]);
     });
   });
 

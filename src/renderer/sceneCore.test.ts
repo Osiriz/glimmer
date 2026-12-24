@@ -484,7 +484,7 @@ describe("transferFrame", () => {
     expect(state.transferHistory.list()[0]).toMatchObject({
       kind: "failed",
       rects: 1,
-      bytes: FULL_FRAME_BYTES,
+      bytes: W * H * 2,
     });
   });
 

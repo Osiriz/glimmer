@@ -58,7 +58,7 @@
           {
             "patterns": [
               {
-                "regex": "^(electron|serialport|@serialport|playwright-core|pngjs|@coooookies)(/|$)",
+                "regex": "^(electron|serialport|@serialport|usb|playwright-core|pngjs|@coooookies)(/|$)",
                 "message": "The core runs in the app and in the Docker server: take what the platform offers through SourceEnvironment."
               },
               {
@@ -79,7 +79,7 @@
           {
             "patterns": [
               {
-                "regex": "^(electron|serialport|@serialport|playwright-core|pngjs|@coooookies)(/|$)|^node:",
+                "regex": "^(electron|serialport|@serialport|usb|playwright-core|pngjs|@coooookies)(/|$)|^node:",
                 "message": "Shared code also runs in the browser: no platform packages and no Node modules."
               },
               {

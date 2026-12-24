@@ -22,6 +22,52 @@ describe("UsbBulkLink", () => {
     expect(device.opened).toBe(false);
   });
 
+  it("writes to the out endpoint and reads from the in endpoint", async () => {
+    const device = new FakeUsbDevice({
+      endpoints: [
+        { endpointNumber: 2, direction: "in" },
+        { endpointNumber: 1, direction: "out" },
+      ],
+      answer: () => Uint8Array.of(7),
+    });
+    const link = await UsbBulkLink.open(device);
+    await link.write(Uint8Array.of(1));
+    expect(await link.read(100)).toEqual(Uint8Array.of(7));
+    expect(device.sent[0]!.endpoint).toBe(1);
+    expect(device.readEndpoints).toEqual([2]);
+  });
+
+  it("selects a configuration when the USB library throws because none is active", async () => {
+    const device = new FakeUsbDevice();
+    const active = device.configuration;
+    let selected = false;
+    device.selectConfiguration = async () => void (selected = true);
+    Object.defineProperty(device, "configuration", {
+      get: () => {
+        if (!selected) throw new Error("configuration error: device is not configured");
+        return active;
+      },
+    });
+    await UsbBulkLink.open(device);
+    expect(selected).toBe(true);
+    expect(device.claimed).toEqual([0]);
+  });
+
+  it("uses the documented endpoints when the panel does not name its configuration", async () => {
+    const device = new FakeUsbDevice({ answer: () => Uint8Array.of(7) });
+    Object.defineProperty(device, "configuration", {
+      get: () => {
+        throw new Error("getString error: stall");
+      },
+    });
+    const link = await UsbBulkLink.open(device);
+    await link.write(Uint8Array.of(1));
+    await link.read(100);
+    expect(device.claimed).toEqual([0]);
+    expect(device.sent[0]!.endpoint).toBe(1);
+    expect(device.readEndpoints).toEqual([1]);
+  });
+
   it("closes the device again when another program has the interface", async () => {
     const device = new FakeUsbDevice();
     device.claimInterface = async () => {
@@ -68,6 +114,30 @@ describe("UsbBulkLink", () => {
     await expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(FatalSerialError);
   });
 
+  it("frees the endpoint after a stall, also when that fails or takes too long", async () => {
+    const device = new FakeUsbDevice();
+    const link = await UsbBulkLink.open(device);
+    // A browser reports the stall, the package of the server throws.
+    device.transferOut = async () => ({ status: "stall", bytesWritten: 0 });
+    await expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(TransientWriteError);
+    device.transferOut = async () => {
+      throw new Error("endpoint stalled");
+    };
+    await expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(FatalSerialError);
+    expect(device.freed).toEqual([
+      ["out", 1],
+      ["out", 1],
+    ]);
+    device.clearHalt = async () => {
+      throw new Error("gone");
+    };
+    await expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(FatalSerialError);
+    device.clearHalt = () => new Promise(() => undefined);
+    const write = expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(FatalSerialError);
+    await vi.advanceTimersByTimeAsync(1000);
+    await write;
+  });
+
   it("gives up on a panel that takes nothing any more", async () => {
     const device = new FakeUsbDevice();
     const link = await UsbBulkLink.open(device);
@@ -75,6 +145,8 @@ describe("UsbBulkLink", () => {
     const write = expect(link.write(new Uint8Array(4))).rejects.toBeInstanceOf(FatalSerialError);
     await vi.advanceTimersByTimeAsync(USB_WRITE_TIMEOUT_MS);
     await write;
+    // The transfer is still running, so its endpoint is left alone.
+    expect(device.freed).toEqual([]);
   });
 
   it("gets an answer that comes after its time with the next read, without a second transfer", async () => {

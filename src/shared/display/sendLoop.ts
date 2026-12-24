@@ -118,9 +118,11 @@ export class SendLoop {
           }
           this.retries++;
           this.onRetry?.(classified, this.retries);
+          // Stopped meanwhile: nothing is sent any more, and flush() must not wait for the backoff.
+          if (this.stopped) return;
           // Retry *this* frame after backoff, unless a newer frame arrived
           // meanwhile (the newest content wins; the failed one is dropped).
-          if (!this.stopped) this.latest ??= frame;
+          this.latest ??= frame;
           await sleep(this.retryBaseDelayMs * 2 ** (this.retries - 1));
         }
       }

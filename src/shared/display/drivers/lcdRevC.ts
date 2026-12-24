@@ -9,11 +9,12 @@
  * panel does not turn anything: the picture is turned here.
  *
  * Differences from the original: the column of an update on the 8.8" in portrait is counted from the width of the panel
- * (the original takes its height, which points outside of the picture), and large writes are split up.
+ * (the original takes its height, which moves the update by three rows), and large writes are split up. The original
+ * restarts the panel (0x84) at every start; that is left out.
  */
 
 import { Orientation, type DisplaySize, type PanelCapabilities, type SerialWriter } from "../panelDriver";
-import { FatalSerialError } from "../serialErrors";
+import { NoAnswerError } from "../serialErrors";
 import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 import { turnPixels, turnRect, type QuarterTurns } from "./pixels";
 
@@ -84,6 +85,14 @@ const TURNS_BAR_PANEL: Readonly<Record<Orientation, QuarterTurns>> = {
   [Orientation.REVERSE_LANDSCAPE]: 3,
 };
 
+/** The number of the next update. */
+export interface UpdateCounter {
+  next: number;
+}
+
+/** Counts the updates of all connections, like the original: a new connection does not restart the panel. */
+const allUpdates: UpdateCounter = { next: 0 };
+
 /** The driver of the revision C panels. */
 export class LcdCommRevC extends PanelBase {
   readonly capabilities: PanelCapabilities = {
@@ -96,22 +105,24 @@ export class LcdCommRevC extends PanelBase {
   private readonly fixedSize: boolean;
   private rom = ROM_DEFAULT;
   /** Counts the updates; the panel wants to see it rise. */
-  private updates = 0;
+  private readonly updates: UpdateCounter;
 
   /**
    * @param port the open serial port
    * @param size the panel in portrait, when it is known; without it the answer to HELLO decides, which cannot tell the
    *   480x480 panels from the 5"
+   * @param updates the counter of the updates
    */
-  constructor(port: SerialWriter, size?: DisplaySize) {
+  constructor(port: SerialWriter, size?: DisplaySize, updates = allUpdates) {
     super(port, size ?? REV_C_SIZES.fiveInch);
     this.fixedSize = size !== undefined;
+    this.updates = updates;
   }
 
   /**
    * Ask the panel for its name and firmware version.
    * @returns the size of the panel in portrait
-   * @throws FatalSerialError when the panel does not answer
+   * @throws NoAnswerError when the panel does not answer
    */
   override async initSize(): Promise<DisplaySize> {
     const id = await this.wire.run(() =>
@@ -122,7 +133,7 @@ export class LcdCommRevC extends PanelBase {
         waitMs: REV_C_ANSWER_WAIT_MS,
       }),
     );
-    if (id === null) throw new FatalSerialError(new Error("The display did not answer to HELLO."));
+    if (id === null) throw new NoAnswerError();
     const rom = Number(id.split(".")[2]);
     this.rom = rom >= ROM_RANGE[0] && rom <= ROM_RANGE[1] ? rom : ROM_DEFAULT;
     if (!this.fixedSize) {
@@ -254,7 +265,7 @@ export class LcdCommRevC extends PanelBase {
     }
     // The length counts the rows and the end mark, but not the zeros between the blocks.
     const length = bytesOf(rows.length + UPDATE_END.length, 3);
-    const header = [...Cmd.UPDATE, ...length, 0, 0, 0, ...bytesOf(this.updates++, 4)];
+    const header = [...Cmd.UPDATE, ...length, 0, 0, 0, ...bytesOf(this.updates.next++, 4)];
     const payload = rows.length > BLOCK_BYTES ? inBlocks(rows) : rows;
     const message = new Uint8Array(payload.length + UPDATE_END.length);
     message.set(payload);

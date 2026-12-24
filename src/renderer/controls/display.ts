@@ -1,6 +1,7 @@
 /** Display controls: model, orientation and backlight brightness. */
 
 import { BRIGHTNESS_MAX, parseDisplayModel } from "../../shared/settings";
+import { backlightLevel } from "../../shared/display/panelDriver";
 import { applyOrientation, reconnectWithModel } from "../connection";
 import { brightnessRange, brightnessReadout, btnOrient, displayModelSelect, logger } from "../elements";
 import { clampBrightness, formatBrightnessReadout } from "../format";
@@ -45,7 +46,7 @@ export function wireDisplayControls(): void {
     updateMeta();
     if (!state.lcd) return;
     try {
-      await state.lcd.setBrightness(level);
+      await state.lcd.setBrightness(backlightLevel(state.lcd.capabilities, level));
     } catch (error) {
       logger.error(`Brightness could not be sent: ${error}`);
       showSettingsProblem("sendFailed");
