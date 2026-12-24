@@ -25,6 +25,7 @@ import { mountSettingsDialog } from "./settingsDialog";
 import { type FormView, sourceForm } from "./sourceForm";
 import { SOURCE_FORMS } from "./sourceForms";
 import { showAppColors } from "./theme";
+import { mountTransfers } from "./transfers";
 
 /** The time until the page tries to reach the server again. */
 const RETRY_MS = 3000;
@@ -164,7 +165,8 @@ function build(
   const modes = (): FormMode[] =>
     state.modes.map((entry) => entry.mode).filter((mode): mode is FormMode => mode in SOURCE_FORMS);
 
-  const preview = mountPreview();
+  const transfers = mountTransfers(() => state);
+  const preview = mountPreview(transfers.pictureShown);
   const settings = mountSettingsDialog({
     save: (patch) => void finish(api.saveSettings(patch)),
     setRetention: (running) => void finish(api.setRetention(running)),
@@ -254,6 +256,7 @@ function build(
     drawConnection();
     showAppColors(state.settings);
     preview.show(state);
+    transfers.show(state);
     settings.show(state);
     if (form === null || (!form.dirty() && drawnFrom !== formSource(state))) {
       drawSource();
@@ -280,6 +283,7 @@ function build(
     events.addEventListener("state", () => void ctx.refresh());
     events.addEventListener("display", () => void ctx.refresh());
     events.addEventListener("frame", showPicture);
+    transfers.listen(events);
     events.addEventListener("open", () => void ctx.refresh());
     events.addEventListener("error", () => {
       offline.textContent = t("web.offline");

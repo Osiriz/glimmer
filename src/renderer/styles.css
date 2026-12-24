@@ -953,7 +953,7 @@ body:has(#connection-badge[data-state="connected"]) #btn-connect:hover {
   border-radius: 2px 2px 0 0;
 }
 /* The overlay on the preview: boxes for the areas of the last transfer, in the kind colour, that appear at once
-   and fade out in one second (transferChart.ts removes each box when its animation ends). It never takes the pointer. */
+   and fade out in one second (transferChartView.ts removes each box when its animation ends). It never takes the pointer. */
 .th-overlay-switch {
   font-size: var(--text-xs);
   color: var(--outline);
@@ -981,7 +981,7 @@ body:has(#connection-badge[data-state="connected"]) #btn-connect:hover {
     animation-duration: 0.01s;
   }
 }
-/* Fixed, so the tooltip never makes the page scrollable; transferChart.ts sets its left and top from the
+/* Fixed, so the tooltip never makes the page scrollable; transferChartView.ts sets its left and top from the
    window coordinates and puts it above the chart when there is no room below. */
 .th-tip {
   position: fixed;

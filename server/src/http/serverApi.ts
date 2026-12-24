@@ -27,7 +27,7 @@ import { buildState } from "./stateReport";
 export interface ServerApiOptions {
   readonly deps: Pick<
     ServerDeps,
-    "listen" | "logger" | "runForOutput" | "statfs" | "sysfs" | "version" | "webAssets"
+    "listen" | "logger" | "runForOutput" | "statfs" | "sysfs" | "version" | "wallClock" | "webAssets"
   >;
   readonly config: ServerConfig;
   readonly store: SettingsStore;
@@ -85,6 +85,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
         hostNetwork: config.HOST_NETWORK,
         galleryRoots: options.galleryRoots,
         transfers: () => options.history.list(),
+        wallClock: deps.wallClock,
       }),
   });
   const handler = createRequestHandler({

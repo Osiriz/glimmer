@@ -13,6 +13,9 @@ const STATE = {
     height: 480,
     retentionRemainingMs: null,
     dimming: true,
+    partial: true,
+    fullFrameBytes: 307206,
+    baud: 115200,
   },
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],
@@ -22,6 +25,8 @@ const STATE = {
   unavailable: { mediaplayerPriority: "windowsMediaSessions" },
   hostNetwork: false,
   galleryRoots: ["/media"],
+  transfers: [],
+  now: 0,
 };
 
 /** What a call sent. */

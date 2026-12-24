@@ -167,6 +167,8 @@ function createDisplay(
     log: deps.logger,
   });
   const history = new TransferHistory();
+  history.subscribeStart((start) => events.publish("regions", start));
+  history.subscribe(() => events.publish("transfer", history.list().at(-1)));
   const engine = new DisplayEngine({
     openLink: links.openLink,
     size: panelSize(target),

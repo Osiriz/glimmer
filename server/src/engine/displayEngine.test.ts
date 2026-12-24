@@ -455,15 +455,15 @@ describe("DisplayEngine", () => {
         }),
       },
     );
-    expect(engine.dimming).toBe(true);
+    expect(engine.capabilities.dimming).toBe(true);
     engine.applyModel();
     engine.start();
     await until(() => engine.state === "connected");
-    expect(engine.dimming).toBe(false);
+    expect(engine.capabilities.dimming).toBe(false);
     variant = 0x11;
     engine.applyModel();
     await until(() => vi.mocked(options.openLink).mock.calls.length === 2 && engine.state === "connected");
-    expect(engine.dimming).toBe(true);
+    expect(engine.capabilities.dimming).toBe(true);
     await engine.stop();
   });
 

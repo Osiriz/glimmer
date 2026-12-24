@@ -650,6 +650,13 @@ async function stateOf(port: number) {
   };
 }
 
+// A black picture for the 3.5" display whose first pixel has some red.
+function picture(red: number) {
+  const data = new Uint8Array(320 * 480 * 4);
+  data[0] = red;
+  return { data, width: 320, height: 480 };
+}
+
 describe("what the server hands to its parts", () => {
   it("runs against image retention for the page and tells every open page", async () => {
     const { value } = deps({});
@@ -669,6 +676,23 @@ describe("what the server hands to its parts", () => {
     while (!heard.includes("event: display")) heard += (await reader.read()).value ?? "";
     await reader.cancel();
     expect((await stateOf(port)).display.retentionRemainingMs).toBeGreaterThan(0);
+  });
+
+  it("tells every open page which regions are sent, and the transfer once it has ended", async () => {
+    const { value } = deps({});
+    running = await startServer(value);
+    const { port, engine } = running;
+    await eventually(() => expect(engine.state).toBe("connected"));
+    engine.submit(picture(0));
+    await eventually(() => expect(engine.busy).toBe(false));
+    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+    engine.submit(picture(255));
+    let heard = "";
+    while (!heard.includes('"kind":"region"')) heard += (await reader.read()).value ?? "";
+    await reader.cancel();
+    expect(heard).toContain('event: regions\ndata: {"areas":[{"x":0,"y":0,');
+    expect(heard.indexOf("event: regions")).toBeLessThan(heard.indexOf("event: transfer"));
   });
 
   it("takes the size of the simulated display from its name", async () => {

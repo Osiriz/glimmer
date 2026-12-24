@@ -224,11 +224,13 @@
                     <path d="M10.5 18.5h3" />
                   </svg>
                   <span id="preview-title" class="preview-title"></span>
+                  <span id="preview-time" class="preview-time mono primary">--:--</span>
                 </div>
                 <div id="screen-viewport" data-live="false">
                   <div id="preview-wrapper">
                     <img id="preview" alt="" />
                   </div>
+                  <div id="transfer-overlay" class="transfer-overlay" aria-hidden="true"></div>
                 </div>
                 <div class="screen-strip-bottom">
                   <span id="preview-url-label" class="preview-url mono">—</span>
@@ -241,6 +243,14 @@
                   <div class="t-col">
                     <dt class="t-label" data-i18n="telemetry.resolution"></dt>
                     <dd id="telemetry-res" class="t-value mono">—</dd>
+                  </div>
+                  <div class="t-col">
+                    <dt class="t-label" data-i18n="telemetry.link"></dt>
+                    <dd id="telemetry-link" class="t-value mono primary">—</dd>
+                  </div>
+                  <div class="t-col">
+                    <dt class="t-label" data-i18n="telemetry.speed"></dt>
+                    <dd id="telemetry-rate" class="t-value mono">—</dd>
                   </div>
                 </dl>
                 <div class="card-head-actions">
@@ -277,6 +287,49 @@
                     <span data-i18n="preview.sync"></span>
                   </button>
                 </div>
+              </div>
+
+              <div
+                id="transfer-history"
+                class="transfer-history"
+                role="group"
+                data-i18n-attrs="aria-label=transfer.groupLabel"
+              >
+                <div class="th-head">
+                  <span class="t-label" data-i18n="transfer.title"></span>
+                  <span class="th-legend mono">
+                    <span class="th-key" data-kind="region"
+                      ><i aria-hidden="true"></i><span id="transfer-count-region">0</span>
+                      <span data-i18n="transfer.region"></span
+                    ></span>
+                    <span class="th-key" data-kind="full"
+                      ><i aria-hidden="true"></i><span id="transfer-count-full">0</span>
+                      <span data-i18n="transfer.full"></span
+                    ></span>
+                    <span class="th-key" data-kind="failed"
+                      ><i aria-hidden="true"></i><span id="transfer-count-failed">0</span>
+                      <span data-i18n="transfer.failed"></span
+                    ></span>
+                  </span>
+                </div>
+                <div class="th-plot">
+                  <div id="transfer-axis" class="th-axis" aria-hidden="true"></div>
+                  <div id="transfer-bars" class="th-bars"></div>
+                </div>
+                <div class="th-foot mono">
+                  <span data-i18n="transfer.dashed"></span>
+                  <span id="transfer-saved">—</span>
+                </div>
+                <div class="gallery-inline th-overlay-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    id="transfer-overlay-switch"
+                    name="transfer-overlay-switch"
+                  />
+                  <label for="transfer-overlay-switch" data-i18n="transfer.highlight"></label>
+                </div>
+                <div id="transfer-tip" class="th-tip" aria-hidden="true" hidden></div>
               </div>
             </section>
           </aside>

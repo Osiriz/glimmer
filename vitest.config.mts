@@ -40,6 +40,7 @@ export default defineConfig({
         // The transfer chart: building bar elements and placing a tooltip from element rectangles. What a bar,
         // a count and a text say is decided in shared/display/transferHistory.ts (covered); what is recorded, in sceneCore.ts (covered).
         "src/renderer/controls/transferChart.ts",
+        "src/renderer/controls/transferChartView.ts",
         // Language: filling the page from the catalogue (DOM traversal, building elements), the first import that
         // sets the language of the page, and the dropdown of the settings. The decisions are in shared/i18n/
         // (bindings, rich text, language choice: covered) and main/language.ts (covered).

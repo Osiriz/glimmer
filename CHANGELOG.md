@@ -12,6 +12,7 @@ version is the one in `package.json`. An entry is written together with the chan
 - Settings: the display model, for displays that cannot be told apart. By default it is detected.
 - The brightness setting is locked, with the reason, when the display cannot be dimmed.
 - The cards, the preview and the window fit square, tall and wide displays.
+- Docker variant: the page shows the last transfers to the display as a chart, can highlight the changed regions in the preview, and names the speed and the connection, like the Windows app.
 - Docker variant: `DISPLAY_PATH=auto` also finds displays without a serial port and wakes up displays that sleep.
 
 ### Changed
