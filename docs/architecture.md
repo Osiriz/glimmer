@@ -100,6 +100,8 @@ The rules for files, secrets, network and IPC senders. Nothing here imports Elec
 | `security.ts`       | Electron-free validation/authorization helpers (sender frame, URLs, paths, permissions)                                                            |
 | `keyStore.ts`       | One encrypted secret per file (`safeStorage`), atomic writes, never readable by renderer                                                           |
 | `http.ts`           | `FetchLike` types so API clients get an injected network function, and size-bounded body reading (`readBodyBytes`/`readJsonBody`)                  |
+| `startupConfig.ts`  | The start-up file: read before the app or the server is ready (language, software rendering, update check)                                         |
+| `updateCheck.ts`    | Looks for a newer release on GitHub, by itself (once a day, can be turned off) and on request (D84, D103)                                          |
 
 ### `src/main/` — main-process modules (wired together by `main.ts`)
 
@@ -116,8 +118,8 @@ The rules for files, secrets, network and IPC senders. Nothing here imports Elec
 | `sessionPolicy.ts`, `systemEvents.ts`, `logging.ts` | Permission policy of both sessions; sleep/resume and display-change handling; logger sinks and the renderer log channel                                                                                                          |
 | `appInfo.ts`, `rendererAuth.ts`                     | App name and asset paths; the checks that know Electron's windows (which sender is the main renderer, which permissions it gets)                                                                                                 |
 | `quitDisplay.ts`                                    | Asks the renderer to turn the display off before the app quits                                                                                                                                                                   |
-| `startupConfig.ts`, `renderingIpc.ts`               | The start-up file the main process reads before the app is ready (software rendering) and the settings channels around it (D45)                                                                                                  |
-| `updateCheck.ts`                                    | Looks for a newer release on GitHub, by itself (once a day, can be turned off) and on request, and the `update:*` channels (D84)                                                                                                 |
+| `renderingIpc.ts`                                   | The settings channels around software rendering (D45); the start-up file is read by `core/startupConfig.ts`                                                                                                                      |
+| `updateIpc.ts`                                      | The `update:*` channels around the update check of `core/updateCheck.ts` (D84)                                                                                                                                                   |
 | `language.ts`                                       | Language choice: saved in the start-up file, resolved with the system languages, `app:getLanguage` / `app:setLanguage`                                                                                                           |
 | `systemColors.ts`                                   | Reads the Windows accent colour (`systemPreferences.getAccentColor`), answers `app:getAccentColor` and forwards `accent-color-changed` as `system:accentColor`                                                                   |
 | `electronSourceEnvironment.ts`                      | The exe's `SourceEnvironment`: `ipcMain`, `net.fetch`/`net.WebSocket`, `safeStorage`, `userData`, the open dialog on the main window; built once in `main.ts`                                                                    |
@@ -329,7 +331,7 @@ source modules and the card pages with the Electron app; a build check fails if 
 - **Start and stop:** `startServer` (`main.ts`) is the order of the steps. `http/serverApi.ts` joins the API with the running parts, `sources/createSources.ts`
   prepares the secrets and registers the sources, `sources/contentRuntime.ts` holds the sources, the switcher and the colour cycle (D86).
 - **HTTP** (`server/src/http/`): `GET /` and its two assets (the page), `/api/state`, `/api/events` (server-sent events without data),
-  `/preview.png`, `/api/diagnostics`, `POST /api/settings`, `POST /api/retention` (D97) and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
+  `/preview.png`, `/api/diagnostics`, `/api/report`, `POST /api/settings`, `POST /api/retention` (D97), `POST /api/update`, `POST /api/website-setup` (D103) and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
   checks). Every request passes the host check; every change passes the origin, fetch-metadata and JSON checks (`requestGuard.ts`).
 - **Data flow of a change:** the page posts settings, `SettingsStore` validates each field with the exe's schema and writes the file,
   `ContentController.applyChange` decides what that means (brightness to the panel, a new orientation reconnects, the shown source starts

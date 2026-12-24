@@ -13,6 +13,9 @@ version is the one in `package.json`. An entry is written together with the chan
 - The brightness setting is locked, with the reason, when the display cannot be dimmed.
 - The cards, the preview and the window fit square, tall and wide displays.
 - Docker variant: the page shows the last transfers to the display as a chart, can highlight the changed regions in the preview, and names the speed and the connection, like the Windows app.
+- Docker variant: the webpage can be set up from the configuration page (**Set up page**): log in, close a cookie banner and scroll, as in the Windows app. The page has no login, so everybody who reaches it can do that too; read [the security notes](docs/docker.md#security).
+- Docker variant: the update check of the Windows app. It is **on by default** and asks GitHub once a day; the settings turn it off.
+- Docker variant: a problem report, copied or saved as a file.
 - Docker variant: `DISPLAY_PATH=auto` also finds displays without a serial port and wakes up displays that sleep.
 
 ### Changed
