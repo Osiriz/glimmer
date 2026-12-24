@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatusCard, UnraidHealth } from "./model";
 import { PLACEHOLDER } from "../../sourcekit/format";
-import { buildStatusView } from "./view";
+import { buildStatusView, diskColumns } from "./view";
 import { digitGroups } from "../../testUtils";
 
 const MIN = 60_000;
@@ -359,5 +359,18 @@ describe("buildStatusView: texts from the card are trimmed", () => {
   it("shows a padded version like the bare one", () => {
     expect(versionTextOf("  7.2.0 ")).toBe(versionTextOf("7.2.0"));
     expect(versionTextOf("7.2.0")).not.toBe("");
+  });
+});
+
+describe("diskColumns", () => {
+  it.each([
+    // [disks, columns that fit, columns]
+    [4, 6, 4], // all in one row
+    [6, 6, 6],
+    [9, 4, 3], // 3+3+3 instead of 4+4+1
+    [7, 4, 4], // 4+3 instead of 3+3+1
+    [2, 1, 1],
+  ])("puts %i disks with room for %i columns into %i", (count, most, columns) => {
+    expect(diskColumns(count, most)).toBe(columns);
   });
 });

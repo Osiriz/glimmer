@@ -11,7 +11,13 @@ import { PLACEHOLDER } from "../../../sourcekit/format";
 import { buildStatusView, GRAPH_HEIGHT, GRAPH_WIDTH } from "../view";
 import type { GraphView, RowView, StatusView, TileView } from "../view";
 import type { PiholeCard } from "../model";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import {
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  hideOverflowByHeight,
+  mountTickingCard,
+} from "../../../sourcekit/card/runtime";
 
 /** How often the clock and the axis are re-evaluated (their text changes once a minute at most). */
 const TICK_MS = 30_000;
@@ -79,42 +85,16 @@ function showList(id: string, rows: readonly RowView[]): void {
   );
 }
 
-/**
- * Hide the rows of a top list that do not fit into its box (never half a row). Rows the style sheet
- * does not offer at this size have no height and are not counted.
- * @param id the id of the list element
- * @returns the number of rows that are shown
- */
-function fitList(id: string): number {
-  const list = el(id);
-  const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
-  for (const row of rows) row.hidden = false;
-  const limit = Number.parseFloat(getComputedStyle(list).height) || 0;
-  // Added up from the heights: the list spreads its rows, so their positions say nothing.
-  const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
-  let used = -gap;
-  let shown = 0;
-  for (const row of rows) {
-    const height = Number.parseFloat(getComputedStyle(row).height) || 0;
-    if (height === 0) continue;
-    used += gap + height;
-    // Fractions of a pixel do not hide a row.
-    row.hidden = used > limit + 0.5;
-    if (!row.hidden) shown++;
-  }
-  return shown;
-}
-
 /** Fit the three top lists and let the domain lists name how many entries they show. */
 function fitLists(): void {
   const lists = document.querySelector<HTMLElement>(".lists");
   lists?.style.removeProperty("--pitch");
   for (const name of ["blocked", "permitted"]) {
-    const shown = fitList(`list-${name}`);
+    const shown = hideOverflowByHeight(el(`list-${name}`));
     const empty = el(`list-${name}`).querySelector("[data-empty]") !== null;
     el(`unit-${name}`).textContent = empty ? "" : `Top ${shown}`;
   }
-  fitList("list-clients");
+  hideOverflowByHeight(el("list-clients"));
   // A list with many rows has lower ones: the others follow it, so that the rows stay on common lines.
   const heights = [...document.querySelectorAll<HTMLElement>(".row:not([hidden])")]
     .map((row) => Number.parseFloat(getComputedStyle(row).height))

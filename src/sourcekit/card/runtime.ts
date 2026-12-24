@@ -69,6 +69,61 @@ export function createRenderNotifier(timeoutMs: number): (images?: readonly HTML
   };
 }
 
+/** The sizes of the rows of a list of people, biggest first; the style sheet names the biggest of a layout (--largest). */
+export const ROW_SIZES: readonly string[] = ["xl", "l", "m"];
+
+/**
+ * Hide the rows of a list from the first one on that ends below it, so that there is no gap.
+ * @param list the list, the offset parent of its rows
+ * @param rows its rows
+ * @returns whether all of them fit
+ */
+export function hideOverflow(list: HTMLElement, rows: readonly HTMLElement[]): boolean {
+  for (const row of rows) row.hidden = false;
+  let overflow = false;
+  for (const row of rows) {
+    overflow ||= row.offsetTop + row.offsetHeight > list.clientHeight;
+    row.hidden = overflow;
+  }
+  return !overflow;
+}
+
+const pixels = (value: string): number => Number.parseFloat(value) || 0;
+
+/**
+ * The same for a list that spreads its rows: their heights are added up, because their positions say nothing. Rows the
+ * style sheet does not offer at this size have no height and are not counted.
+ * @param list the list
+ * @returns the number of rows that are shown
+ */
+export function hideOverflowByHeight(list: HTMLElement): number {
+  const rows = childElements(list);
+  for (const row of rows) row.hidden = false;
+  const style = getComputedStyle(list);
+  const limit = pixels(style.height) - pixels(style.paddingTop);
+  const gap = pixels(style.rowGap);
+  let used = -gap;
+  let shown = 0;
+  for (const row of rows) {
+    const height = pixels(getComputedStyle(row).height);
+    if (height === 0) continue;
+    used += gap + height;
+    // Fractions of a pixel do not hide a row.
+    row.hidden = used > limit + 0.5;
+    if (!row.hidden) shown++;
+  }
+  return shown;
+}
+
+/**
+ * The children of an element.
+ * @param parent the element
+ * @returns its HTML children
+ */
+export function childElements(parent: HTMLElement): HTMLElement[] {
+  return [...parent.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
+}
+
 /** Options of {@link mountTickingCard}. */
 export interface TickingCardOptions<Card, Message extends Card, View> {
   /** How often the view is re-evaluated (its text depends on the current time). */

@@ -12,7 +12,15 @@
 import { buildDiscordView } from "../view";
 import type { DiscordPersonView, DiscordView, DiscordVoiceView } from "../view";
 import type { DiscordCard } from "../model";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import {
+  childElements,
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  hideOverflow,
+  mountTickingCard,
+  ROW_SIZES,
+} from "../../../sourcekit/card/runtime";
 
 type MessageCard = Extract<DiscordCard, { kind: "message" }>;
 
@@ -21,9 +29,6 @@ const TICK_MS = 20_000;
 
 /** Voice channels that are shown whenever they fit, however little room is left for the online list. */
 const BASE_VOICE_CHANNELS = 3;
-
-/** The sizes of the rows, biggest first; the style sheet names the biggest one of a layout (--largest). */
-const ROW_SIZES = ["xl", "l", "m"];
 
 /** From so many visible rows on, a list with more members than fit is spread down to its bottom. */
 const MIN_SPREAD_ROWS = 5;
@@ -144,7 +149,7 @@ function fitMembers(members: HTMLElement): void {
  */
 function fitChannels(): void {
   const column = el("voice").closest<HTMLElement>(".col");
-  const channels = [...el("voice").children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  const channels = childElements(el("voice"));
   for (const channel of channels) channel.hidden = false;
   const columns = column?.parentElement;
   if (!column || !columns) return;
@@ -157,23 +162,17 @@ function fitChannels(): void {
 }
 
 /**
- * Hide the rows below the bottom of the online list.
+ * Hide the members below the bottom of the online list.
  * @param rows the rows of the list
  * @returns whether all of them fit
  */
-function hideOverflow(rows: readonly HTMLElement[]): boolean {
+function fitPeople(rows: readonly HTMLElement[]): boolean {
   const people = el("people");
-  for (const row of rows) row.hidden = false;
   people.dataset["full"] = "false";
-  let overflow = false;
-  for (const row of rows) {
-    // Once one row does not fit, the following ones are hidden too (no gaps in the list).
-    overflow ||= row.offsetTop + row.offsetHeight > people.clientHeight;
-    row.hidden = overflow;
-  }
+  const fits = hideOverflow(people, rows);
   // Only a few rows would be spread far apart.
-  people.dataset["full"] = String(overflow && rows.filter((row) => !row.hidden).length >= MIN_SPREAD_ROWS);
-  return !overflow;
+  people.dataset["full"] = String(!fits && rows.filter((row) => !row.hidden).length >= MIN_SPREAD_ROWS);
+  return fits;
 }
 
 /** Fit the avatars and the voice channels into the voice column. */
@@ -198,13 +197,13 @@ function fitRows(): void {
       fitVoice();
     }
   }
-  const rows = [...people.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
+  const rows = childElements(people);
   for (const size of largest < 0 ? [] : ROW_SIZES.slice(largest)) {
     people.dataset["size"] = size;
-    if (hideOverflow(rows)) return;
+    if (fitPeople(rows)) return;
   }
   people.dataset["size"] = "s";
-  hideOverflow(rows);
+  fitPeople(rows);
 }
 
 /**

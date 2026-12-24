@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cardPalette } from "../../../sourcekit/cardPalette";
+import { planLhmCards } from "../view";
 
 // The page script is not run in the tests (no DOM): this keeps the style sheet in step with the palette.
 const styles = readFileSync(new URL("./card.css", import.meta.url), "utf8");
@@ -61,5 +62,33 @@ describe("the LibreHardwareMonitor template page", () => {
     );
     expect(styles).toMatch(/\.threads span \{[^}]*var\(--tone\),\s*var\(--tone-end\) var\(--load, 0%\)/);
     expect(Object.keys(cardPalette({ hue: 1, hue2: 2, theme: "dark" }))).toContain("--accent-end");
+  });
+});
+
+/**
+ * The pixel variables of a rule of the style sheet.
+ * @param selector the selector of the rule
+ * @returns the values by name
+ */
+function pixelsOf(selector: string): Record<string, number> {
+  const block = styles.slice(styles.indexOf(`${selector} {`)).split("}")[0]!;
+  return Object.fromEntries(
+    Array.from(block.matchAll(/--([\w-]+): (\d+)px/g), (match) => [match[1]!, Number(match[2])]),
+  );
+}
+
+describe("the head of the cards", () => {
+  it.each([
+    ["m", '.status[data-large][data-step="m"]', 150],
+    ["l", '.status[data-large][data-step="l"]', 326],
+    ["xl", '.status[data-large]:is([data-step="xl"], [data-step="xxl"])', 800],
+  ] as const)("is as high in step %s as planLhmCards counts", (step, selector, height) => {
+    const css = { ...pixelsOf(".status[data-large]"), ...pixelsOf(selector) };
+    const box = { width: 270, height, second: null, tiles: 0, extras: 0, others: 0 } as const;
+    const plan = planLhmCards([box], height, true, Infinity);
+    expect(plan.step).toBe(step);
+    // 2 is the margin above the bar.
+    const head = css["title-line"]! + 2 * css["gap"]! + css["pct-line"]! + 2 + css["bar"]!;
+    expect(height - plan.cards[0]!.graphHeight).toBe(head);
   });
 });

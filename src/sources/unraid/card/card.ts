@@ -7,7 +7,7 @@
  * the main process captures the page only when its text actually changed.
  */
 
-import { buildStatusView } from "../view";
+import { buildStatusView, diskColumns } from "../view";
 import type { BarView, PoolView, StatusView, TileView } from "../view";
 import type { UnraidCard } from "../model";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
@@ -76,20 +76,6 @@ function showMore(pools: readonly PoolView[], temps: readonly string[]): void {
       return disk;
     }),
   );
-}
-
-/**
- * The number of columns for the disks: all in one row if they fit, else the full number of columns or one less,
- * whichever leaves fewer empty places in the last row.
- * @param count the number of disks (at least 1)
- * @param most how many columns fit
- * @returns the number of columns
- */
-function diskColumns(count: number, most: number): number {
-  if (count <= most) return count;
-  const fewer = Math.max(1, most - 1);
-  const empty = (columns: number): number => (columns - (count % columns)) % columns;
-  return empty(fewer) < empty(most) ? fewer : most;
 }
 
 /** Arrange the disks and hide the further pools and disks that end below their box (all are shown first). */

@@ -8,6 +8,7 @@
 
 import { LHM_HISTORY_MS, LHM_HISTORY_POINTS } from "./intervals";
 import { PLACEHOLDER, formatQuantity, formatPercent, formatTemp, usageLevel } from "../../sourcekit/format";
+import { BASE_LONG_SIDE } from "../../shared/display/displayScale";
 import type { UsageLevel } from "../../sourcekit/format";
 import type {
   LhmCardId,
@@ -872,12 +873,13 @@ export function planLhmDrives(
  * @returns true up to a long side of 480 pixels
  */
 export function lhmSmallDisplay(width: number, height: number): boolean {
-  return Math.max(width, height) <= 480;
+  return Math.max(width, height) <= BASE_LONG_SIDE;
 }
 
 /**
  * The most height a plot may have. It changes with every poll, and the displays up to 7" have a slow serial
- * connection: there it is 30 % of the display's height (D57). A larger display has no limit.
+ * connection: there it is 30 % of the display's height (D57). A larger display has no limit, not even the serial 8.8"
+ * (Rev C), whose speed nobody has measured.
  * @param width the width of the page in device pixels
  * @param height the height of the page in device pixels
  * @param zoom the factor the page is enlarged by (displayScale)

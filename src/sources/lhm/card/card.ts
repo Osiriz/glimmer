@@ -35,7 +35,13 @@ import type {
 } from "../view";
 import type { LhmCard, LhmCardId } from "../model";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
-import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import {
+  childElements,
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  hideOverflow,
+} from "../../../sourcekit/card/runtime";
 import { displayScale } from "../../../shared/display/displayScale";
 
 /**
@@ -215,15 +221,7 @@ const ENTRY_LISTS = ["drive-list", "gpu-others", "network-others"] as const;
 function fitEntries(): void {
   for (const id of ENTRY_LISTS) {
     const list = el(id);
-    const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement);
-    for (const row of rows) row.hidden = false;
-    const limit = list.clientHeight;
-    let overflow = false;
-    for (const row of rows) {
-      // Once one row does not fit, the following ones are hidden too (no gaps in the list).
-      overflow ||= row.offsetTop + row.offsetHeight > limit;
-      row.hidden = overflow;
-    }
+    hideOverflow(list, childElements(list));
   }
 }
 
