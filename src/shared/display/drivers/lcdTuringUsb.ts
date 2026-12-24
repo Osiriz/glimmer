@@ -86,6 +86,7 @@ export class LcdTuringUsb extends PanelBase {
   private readonly link: UsbLink;
   private readonly model: TuringUsbModel;
   private readonly wallClock: () => number;
+  private readonly maxPictureBytes: number;
   /** Whether a PNG of ours or of another program may lie over the JPEG layer. */
   private pngShown = true;
 
@@ -93,12 +94,19 @@ export class LcdTuringUsb extends PanelBase {
    * @param link the open USB device
    * @param model which display it is
    * @param wallClock the time of day in milliseconds since 1970
+   * @param maxPictureBytes the biggest picture the firmware takes
    */
-  constructor(link: UsbLink, model: TuringUsbModel, wallClock: () => number = Date.now) {
+  constructor(
+    link: UsbLink,
+    model: TuringUsbModel,
+    wallClock: () => number = Date.now,
+    maxPictureBytes = MAX_PICTURE_BYTES,
+  ) {
     super(link, portraitSizeOf(model));
     this.link = link;
     this.model = model;
     this.wallClock = wallClock;
+    this.maxPictureBytes = maxPictureBytes;
   }
 
   /**
@@ -168,12 +176,12 @@ export class LcdTuringUsb extends PanelBase {
     const picture = turnPixels(pixels, rect, 4, turns);
     if (!this.model.prefersJpeg) {
       const png = await encodePng(picture, native.width, native.height);
-      if (png.length <= MAX_PICTURE_BYTES) {
+      if (png.length <= this.maxPictureBytes) {
         this.pngShown = true;
         return this.exchange(TuringUsbCmd.SHOW_PNG, u32(png.length), png);
       }
     }
-    const jpeg = jpegWithinLimit(picture, native);
+    const jpeg = jpegWithinLimit(picture, native, this.maxPictureBytes);
     const cleared = this.pngShown ? await this.clearPng() : 0;
     this.pngShown = false;
     return cleared + (await this.exchange(TuringUsbCmd.SHOW_JPEG, u32(jpeg.length), jpeg));
@@ -265,13 +273,14 @@ function yesterday(now: number): number {
  * Encode a picture as the best JPEG the firmware takes.
  * @param rgba the pixels
  * @param size the size of the picture
+ * @param maxBytes the biggest file
  * @returns the file
  * @throws TransientWriteError when even the worst quality is too big
  */
-function jpegWithinLimit(rgba: Uint8Array, size: DisplaySize): Uint8Array {
+function jpegWithinLimit(rgba: Uint8Array, size: DisplaySize, maxBytes: number): Uint8Array {
   for (const quality of JPEG_QUALITIES) {
     const jpeg = encodeJpeg(rgba, size.width, size.height, quality);
-    if (jpeg.length <= MAX_PICTURE_BYTES) return jpeg;
+    if (jpeg.length <= maxBytes) return jpeg;
   }
   throw new TransientWriteError(new Error("The picture does not fit into a frame of the display."));
 }

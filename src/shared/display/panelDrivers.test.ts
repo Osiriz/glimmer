@@ -11,6 +11,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const overhead = (protocol: SerialProtocol) =>
+  createSerialDriver({ protocol }, new FakePort()).capabilities.rectOverheadBytes;
+
 describe("createSerialDriver", () => {
   it("speaks another protocol for each kind of display, and drains every write", async () => {
     const commands = new Set<string>();
@@ -27,6 +30,36 @@ describe("createSerialDriver", () => {
     expect(commands.has("")).toBe(false);
   });
 
+  it.each([
+    ["revA", { dimming: true, reset: true, partial: true }],
+    // It only knows whether it dims once it was asked.
+    ["revB", { dimming: false, reset: false, partial: true }],
+    ["revC", { dimming: true, reset: false, partial: true }],
+    ["revD", { dimming: true, reset: false, partial: true }],
+    ["weAct", { dimming: true, reset: false, partial: true }],
+  ] satisfies [SerialProtocol, object][])("says what a %s display can do", (protocol, abilities) => {
+    expect(createSerialDriver({ protocol }, new FakePort()).capabilities).toMatchObject(abilities);
+  });
+
+  it.each(["revA", "revB", "revC", "revD", "weAct"] satisfies SerialProtocol[])(
+    "sends no brightness outside of 0 to 100 (%s)",
+    async (protocol) => {
+      const port = new FakePort();
+      const driver = createSerialDriver({ protocol }, port);
+      for (const level of [-1, 101]) {
+        await expect((async () => driver.setBrightness(level))()).rejects.toThrow(/brightness/i);
+      }
+      expect(port.writes).toEqual([]);
+    },
+  );
+
+  it("counts what a rectangle costs besides its pixels", () => {
+    // The command and 50 ms at the 160 bytes a panel takes per millisecond.
+    expect(overhead("revB")).toBe(10 + 50 * 160);
+    // The command, the end of the data and the question after it, a block of 250 bytes each.
+    expect(overhead("revC")).toBe(750);
+  });
+
   it.each(["revA", "revC"] satisfies SerialProtocol[])("hands on the size that is known (%s)", (protocol) => {
     const size = { width: 480, height: 1920 };
     expect(createSerialDriver({ protocol, size }, new FakePort()).getPortraitSize()).toEqual(size);
@@ -38,6 +71,7 @@ describe("createUsbDriver", () => {
     const link = { write: async () => undefined, read: async () => null };
     const driver = createUsbDriver(TURING_USB_MODELS.get(0x0088)!, link);
     expect(driver.getPortraitSize()).toEqual({ width: 480, height: 1920 });
-    expect(driver.capabilities.partial).toBe(false);
+    expect(driver.capabilities).toMatchObject({ dimming: true, reset: false, partial: false });
+    expect(() => driver.setBrightness(101)).toThrow();
   });
 });
