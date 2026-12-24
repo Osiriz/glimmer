@@ -16,6 +16,7 @@ let preview: Uint8Array | null = PNG;
 let diagnostics: () => Promise<string> = async () => '{"kernel":"6.12"}\n';
 let state: () => Promise<unknown> = async () => ({ version: "1.2.3" });
 const updateSettings = vi.fn(async (patch: unknown) => ({ status: 200, body: { ok: true, patch } }));
+const setRetention = vi.fn((body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> => ({
   status: 200,
   body: { ok: true, channel, body },
@@ -34,6 +35,7 @@ function routes(): HttpRoutes {
     diagnostics: () => diagnostics(),
     state: () => state(),
     updateSettings,
+    setRetention,
     call,
     events,
   };
@@ -50,6 +52,7 @@ afterEach(async () => {
   log.warn.mockClear();
   log.error.mockClear();
   updateSettings.mockClear();
+  setRetention.mockClear();
   call.mockClear();
 });
 
@@ -560,7 +563,16 @@ describe("changing", () => {
     expect(download.headers["cache-control"]).toBe("no-store");
   });
 
-  it.each(["/api/settings", "/api/steam:saveSecret", "/api/discord:guilds"])(
+  it("hands a run against image retention to its route", async () => {
+    const port = await start();
+    const answer = await post(port, "/api/retention", '{"running":true}');
+    expect(answer.status).toBe(200);
+    expect(setRetention).toHaveBeenCalledWith({ running: true });
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/settings", "/api/retention", "/api/steam:saveSecret", "/api/discord:guilds"])(
     "refuses a GET to %s: no link or image can change anything",
     async (path) => {
       const port = await start();
@@ -568,6 +580,7 @@ describe("changing", () => {
       expect(answer.status).toBe(405);
       expect(answer.headers.allow).toBe("POST");
       expect(updateSettings).not.toHaveBeenCalled();
+      expect(setRetention).not.toHaveBeenCalled();
       expect(call).not.toHaveBeenCalled();
     },
   );

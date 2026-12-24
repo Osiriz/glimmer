@@ -15,7 +15,11 @@ function deps(answers: Record<string, unknown> = {}): StateDeps {
     version: "1.2.3",
     language: "de",
     target: "/dev/ttyACM0",
-    display: { state: "connected", frameSize: () => ({ width: 320, height: 480 }) },
+    display: {
+      state: "connected",
+      frameSize: () => ({ width: 320, height: 480 }),
+      retentionRemainingMs: 1500,
+    },
     settings: () => DEFAULT_SETTINGS,
     current: () => "clock",
     usableModes: async () => ["clock", "weather"],
@@ -36,7 +40,13 @@ describe("buildState", () => {
     expect(state).toMatchObject({
       version: "1.2.3",
       language: "de",
-      display: { state: "connected", target: "/dev/ttyACM0", width: 320, height: 480 },
+      display: {
+        state: "connected",
+        target: "/dev/ttyACM0",
+        width: 320,
+        height: 480,
+        retentionRemainingMs: 1500,
+      },
       mode: "clock",
       settings: DEFAULT_SETTINGS,
       hostNetwork: false,

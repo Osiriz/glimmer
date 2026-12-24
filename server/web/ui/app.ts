@@ -12,7 +12,7 @@ import { wireModalDialog } from "../../../src/renderer/controls/modalDialog";
 import { setLanguage, t } from "../../../src/shared/i18n/translate";
 import { describeRefresh } from "../../../src/shared/content/refreshRate";
 import { screenModeTitle } from "../../../src/shared/settings";
-import { type FetchFn, createApi } from "../api";
+import { type FetchFn, type Result, createApi } from "../api";
 import { type FormMode, SOURCE_GROUPS } from "../formModes";
 import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
@@ -139,8 +139,12 @@ function build(
     },
   };
 
-  const save = async (patch: Record<string, unknown>): Promise<void> => {
-    const answer = await api.saveSettings(patch);
+  /**
+   * Say in the settings dialog what became of a change made there.
+   * @param call the running call
+   */
+  const finish = async (call: Promise<Result<unknown>>): Promise<void> => {
+    const answer = await call;
     let failure = "";
     if (!answer.ok) {
       const problem = problemText(answer.problem);
@@ -160,7 +164,8 @@ function build(
 
   const preview = mountPreview();
   const settings = mountSettingsDialog({
-    save: (patch) => void save(patch),
+    save: (patch) => void finish(api.saveSettings(patch)),
+    setRetention: (running) => void finish(api.setRetention(running)),
     rotatable: modes(),
     systemLanguage: pageLanguage("system", navigator.languages),
     onLanguage: () => window.location.reload(),

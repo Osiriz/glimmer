@@ -420,6 +420,26 @@ describe("the configuration page", () => {
     expect(await orientation.inputValue()).toBe(saved);
   });
 
+  it("starts a run against image retention, counts down in every open page and ends it", async () => {
+    const { page } = await openPage();
+    const { page: other } = await openPage();
+    await page.locator("#settings-open").click();
+    await other.locator("#settings-open").click();
+    const button = page.locator("#retention-btn");
+    const idle = await button.textContent();
+    await button.click();
+    await eventually(async () => {
+      expect(await button.textContent()).not.toBe(idle);
+      expect(await other.locator("#retention-btn").textContent()).not.toBe(idle);
+    });
+    const running = await button.textContent();
+    await eventually(async () => expect(await button.textContent()).not.toBe(running));
+    expect((await stateOf()).display.retentionRemainingMs).not.toBeNull();
+    await other.locator("#retention-btn").click();
+    await eventually(async () => expect(await button.textContent()).toBe(idle));
+    expect((await stateOf()).display.retentionRemainingMs).toBeNull();
+  });
+
   it("says when a stored password could not be removed", async () => {
     await callChannel("pihole:saveSecret", [PASSWORD]);
     const { page } = await openPage();

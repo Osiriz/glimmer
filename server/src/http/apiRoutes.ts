@@ -1,9 +1,11 @@
 /**
- * The three routes of the page that do more than read: the state, a change of
- * settings and a call of a source module. This is where a saved change reaches the running server: the settings
+ * The routes of the page that do more than read: the state, a change of
+ * settings, a run against image retention and a call of a source module. This is where a saved change reaches the running server: the settings
  * store writes the file, the content controller applies the change, and the other pages are told.
  */
 
+import * as z from "zod";
+import type { DisplayEngine } from "../engine/displayEngine";
 import type { ApplyOutcome, ContentController } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import type { SettingsStore } from "../store/settingsStore";
@@ -19,6 +21,7 @@ export interface ApiRoutesDeps {
     applyChange: ContentController["applyChange"];
     secretChanged(mode: ServerScreenMode): Promise<ApplyOutcome>;
   };
+  readonly display: Pick<DisplayEngine, "startRetention" | "stopRetention">;
   /** Call a channel of the source modules. */
   readonly invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
   /** Whether the sources run (they do not when the browser could not start, nor while the server stops). */
@@ -36,8 +39,12 @@ export interface ApiRoutesDeps {
 export interface ApiRoutes {
   readonly state: () => Promise<unknown>;
   readonly updateSettings: (patch: unknown) => Promise<ApiResult>;
+  /** Start or end a run against image retention: `{ running }`. */
+  readonly setRetention: (body: unknown) => ApiResult;
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
 }
+
+const RetentionSchema = z.strictObject({ running: z.boolean() });
 
 /**
  * Make the routes.
@@ -76,6 +83,15 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       // Also when only the source on the display changed (a form that is loaded again with the same settings).
       if (apply.length > 0) deps.publish("state");
       return { status: 200, body: { ok: true, changed: result.changed, outcome } };
+    },
+    setRetention: (body) => {
+      if (deps.stopping()) return notRunning;
+      const wanted = RetentionSchema.safeParse(body);
+      if (!wanted.success) return { status: 400, body: { ok: false, error: "invalidArguments" } };
+      if (!wanted.data.running) deps.display.stopRetention();
+      else if (!deps.display.startRetention())
+        return { status: 409, body: { ok: false, error: "displayNotConnected" } };
+      return { status: 200, body: { ok: true } };
     },
     call: async (channel, body) => {
       if (!deps.sourcesReady()) return notRunning;

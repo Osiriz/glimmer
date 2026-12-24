@@ -6,7 +6,7 @@ import { createApi, type FetchFn } from "./api";
 const STATE = {
   version: "1.0.0",
   language: "en",
-  display: { state: "connected", target: "simulated", width: 320, height: 480 },
+  display: { state: "connected", target: "simulated", width: 320, height: 480, retentionRemainingMs: null },
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],
   secrets: { steam: { hasKey: false, encryptionAvailable: true } },
@@ -139,6 +139,21 @@ describe("saveSettings", () => {
     const plain = answer(403, { ok: false, error: "refused" });
     expect(await createApi(plain.send).saveSettings({})).toEqual({ ok: false, problem: { kind: "refused" } });
     expect(await createApi(OFFLINE).saveSettings({})).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
+describe("setRetention", () => {
+  it("sends whether a run is wanted", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    expect(await createApi(send).setRetention(true)).toEqual({ ok: true, value: null });
+    expect(sent[0]?.url).toBe("api/retention");
+    expect(sent[0]?.init?.body).toBe('{"running":true}');
+  });
+
+  it("tells a refusal from an unreachable server", async () => {
+    const { send } = answer(409, { ok: false, error: "displayNotConnected" });
+    expect(await createApi(send).setRetention(true)).toEqual({ ok: false, problem: { kind: "other" } });
+    expect(await createApi(OFFLINE).setRetention(false)).toEqual({ ok: false, problem: { kind: "network" } });
   });
 });
 

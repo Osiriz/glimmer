@@ -51,6 +51,8 @@ export interface Api {
   state(): Promise<Result<PageState>>;
   /** Save settings (the keys that did not change are not sent). */
   saveSettings(patch: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
+  /** Start or end a run against image retention. */
+  setRetention(running: boolean): Promise<Result<null>>;
   /**
    * Call a channel of a source module (store a secret, search a location, check a feed). With `settings`, the ones a
    * secret was typed for, the server refuses to store it when the address was changed meanwhile.
@@ -159,6 +161,13 @@ export function createApi(send: FetchFn): Api {
         return { ok: false, problem: problemOf(answer.status, answer.body) };
       const { changed, outcome } = saved.data;
       return { ok: true, value: { changed, shown: outcome.shown, startError: outcome.error ?? null } };
+    },
+    async setRetention(running) {
+      const answer = await post("api/retention", { running });
+      if (answer === null) return { ok: false, problem: { kind: "network" } };
+      return answer.status === 200
+        ? { ok: true, value: null }
+        : { ok: false, problem: problemOf(answer.status, answer.body) };
     },
     async call(channel, args, settings) {
       const answer = await post(`api/${channel}`, settings === undefined ? args : { args, settings });

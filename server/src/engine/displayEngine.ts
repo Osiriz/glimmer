@@ -7,12 +7,15 @@
  * preview: the sources never know about it. The engine keeps the picture as the source drew it, so that the mode
  * starting or ending (a check once a second, like the loop of the exe) sends the same picture again, darkened or not.
  *
+ * While a run against image retention is on (D97), the pictures of the sources are kept but not sent.
+ *
  * Brightness and orientation come from the settings (read anew for every connection, and applied at once when the
  * settings change); the brightness is clamped to `BRIGHTNESS_MAX` once more right before it reaches the panel.
  */
 
 import { orientationFromString } from "../../../src/shared/display/connectionLogic";
 import { darkenedCopy, isDarkModeActive } from "../../../src/shared/display/darkMode";
+import { RetentionRun } from "../../../src/shared/display/imageRetention";
 import { Orientation } from "../../../src/shared/display/lcdRevA";
 import type { DisplaySize } from "../../../src/shared/display/lcdRevA";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
@@ -40,6 +43,8 @@ export interface DisplayEngineOptions {
   readonly onState?: (state: DisplayState) => void;
   /** A new picture arrived (the preview changed). */
   readonly onFrame?: () => void;
+  /** A run against image retention started or ended. */
+  readonly onRetention?: () => void;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly random?: () => number;
   /** The send loop's first retry delay (tests make it short). */
@@ -69,11 +74,15 @@ export class DisplayEngine {
   private readonly options: DisplayEngineOptions;
   private readonly lifecycle: ConnectionLifecycle;
   private pipeline: FramePipeline | null = null;
+  private retention: RetentionRun | null = null;
   private latest: RgbaImage | null = null;
   /** The newest picture as it goes to the panel: darkened, or the picture itself while the dark mode is off. */
   private shown: { readonly source: RgbaImage; readonly dark: boolean; readonly image: RgbaImage } | null =
     null;
-  /** The picture last handed to the pipeline: the preview may look at `shown` in between, so it cannot tell what was sent. */
+  /**
+   * The picture last handed to `present`: the preview may look at `shown` in between, so it cannot tell what was sent.
+   * During a run against image retention it waits here for the end.
+   */
   private sent: RgbaImage | null = null;
   private darkTimer: ReturnType<typeof setInterval> | null = null;
   private wrongSizeLogged = false;
@@ -117,6 +126,11 @@ export class DisplayEngine {
     return this.pipeline?.busy ?? false;
   }
 
+  /** @returns the time a run against image retention still takes in milliseconds, null while there is none */
+  get retentionRemainingMs(): number | null {
+    return this.retention?.remainingMs ?? null;
+  }
+
   /** @returns the newest picture as it goes to the panel (the preview), null before the first */
   latestFrame(): RgbaImage | null {
     return this.shownFrame();
@@ -146,6 +160,50 @@ export class DisplayEngine {
     this.lifecycle.reconfigure();
   }
 
+  /**
+   * Start a run against image retention (D97): white and black in turn for one minute, then the content again. A run
+   * that is already on goes on.
+   * @returns whether a run is on; false without a connection
+   */
+  startRetention(): boolean {
+    if (this.retention) return true;
+    const pipeline = this.pipeline;
+    if (!pipeline) return false;
+    this.options.log.info("Image retention: started.");
+    const { width, height } = this.frameSize();
+    this.retention = new RetentionRun({
+      busy: () => pipeline.busy,
+      fill: (white) =>
+        pipeline.submit({
+          data: new Uint8Array(width * height * 4).fill(white ? 0xff : 0x00),
+          width,
+          height,
+        }),
+      onFinished: () => this.endRetention("finished"),
+    });
+    this.retention.start();
+    this.options.onRetention?.();
+    return true;
+  }
+
+  /** End a run against image retention early; the content comes back. */
+  stopRetention(): void {
+    this.endRetention("stopped");
+  }
+
+  /**
+   * End the run, if one is on, and send the content again (without a connection the next one does).
+   * @param reason why, for the log
+   */
+  private endRetention(reason: string): void {
+    if (!this.retention) return;
+    this.retention.stop();
+    this.retention = null;
+    this.options.log.info(`Image retention: ${reason}.`);
+    if (this.sent) this.pipeline?.submit(this.sent);
+    this.options.onRetention?.();
+  }
+
   /** Start connecting. */
   start(): void {
     this.lifecycle.start();
@@ -158,8 +216,16 @@ export class DisplayEngine {
    */
   submit(image: RgbaImage): void {
     this.latest = image;
-    this.sent = this.presented(image);
-    this.pipeline?.submit(this.sent);
+    this.present(this.presented(image));
+  }
+
+  /**
+   * Send a picture of the content, or keep it for the end of a run against image retention.
+   * @param image the picture as it goes to the panel
+   */
+  private present(image: RgbaImage): void {
+    this.sent = image;
+    if (!this.retention) this.pipeline?.submit(image);
     this.options.onFrame?.();
   }
 
@@ -194,15 +260,15 @@ export class DisplayEngine {
   private checkDarkMode(): void {
     const now = this.shownFrame();
     if (!now || now === this.sent) return;
-    this.sent = now;
-    this.pipeline?.submit(now);
-    this.options.onFrame?.();
+    this.present(now);
   }
 
   /** Stop: let the running transfer finish, turn the screen off, close the port. */
   async stop(): Promise<void> {
     if (this.darkTimer !== null) clearInterval(this.darkTimer);
     this.darkTimer = null;
+    // Else the run would keep the pipeline busy, and the flush would wait for its end.
+    this.endRetention("ended with the server");
     await this.lifecycle.stop(async () => {
       await this.pipeline?.flush();
     });
@@ -244,5 +310,6 @@ export class DisplayEngine {
   private disconnected(): void {
     this.pipeline?.stop();
     this.pipeline = null;
+    this.endRetention("ended with the connection");
   }
 }
