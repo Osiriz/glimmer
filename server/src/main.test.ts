@@ -767,6 +767,8 @@ describe("what the server hands to its parts", () => {
       "something broke",
     ])
       expect(text).toContain(fact);
+    expect(text).toContain("(Docker)");
+    expect(text).toContain("connected: yes");
     await engine.stop();
     expect(await report()).not.toBe(text);
     expect((await report()).split("\n")[6]).not.toBe(text.split("\n")[6]);
@@ -777,6 +779,7 @@ describe("what the server hands to its parts", () => {
     running = await startServer(value);
     const text = await (await fetch(`http://127.0.0.1:${running.port}/api/report`)).text();
     expect(text).not.toMatch(/null|undefined/);
+    expect(text).toMatch(/^Chromium [^,]+, Node/m);
   });
 
   it("takes the size of the simulated display from its name", async () => {

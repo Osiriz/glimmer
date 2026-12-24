@@ -77,6 +77,7 @@ describe("WebsiteSetup", () => {
     expect(await setup.input(id, ENTER)).toBe(false);
     expect(leave).toHaveBeenCalledTimes(1);
     expect(setup.open()).toEqual({ id: "id-2" });
+    expect(await setup.look("id-2")).toBe(PICTURE);
     // The timer of the first one is over.
     await vi.advanceTimersByTimeAsync(SETUP_GONE_MS - 1);
     expect(leave).toHaveBeenCalledTimes(1);
@@ -147,6 +148,7 @@ describe("WebsiteSetup", () => {
     const { remote } = shown;
     shown.remote = null;
     expect(await setup.look(id)).toBe("ended");
+    expect(vi.getTimerCount()).toBe(0);
     expect(holdRotation).toHaveBeenLastCalledWith(false);
     shown.remote = remote;
     expect(setup.open()).toEqual({ id: "id-2" });
@@ -199,6 +201,14 @@ describe("WebsiteSetup", () => {
     remote.scrollPosition.mockRejectedValue(new Error("closed"));
     await setup.close(id);
     expect(leave).toHaveBeenCalledWith(null);
+  });
+
+  it("leaves no timer behind", async () => {
+    const { setup, id } = opened();
+    await setup.look(id);
+    expect(vi.getTimerCount()).toBe(1);
+    await setup.close(id);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("lets the next one begin also when the webpage could not be loaded again", async () => {

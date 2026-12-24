@@ -736,6 +736,7 @@ describe("the setup of the webpage", () => {
     );
     const websiteUrl = "https://example.com/login";
     await api(server, "POST", "/api/settings", { websiteUrl, screenMode: "website" });
+    const holdRotation = vi.spyOn(ContentRuntime.prototype, "holdRotation");
     const { id } = (await act({ action: "open" })).json;
     expect(id).toMatch(/^[0-9a-f]{32}$/);
     expect((await act({ action: "open" })).json).toEqual({ ok: false, error: "setupBusy" });
@@ -744,10 +745,13 @@ describe("the setup of the webpage", () => {
     expect(inputs).toEqual([{ type: "text", text: "pass phrase" }]);
     expect(load).toHaveBeenCalledTimes(1);
     expect((await act({ action: "close", id })).json).toEqual({ ok: true });
+    expect(holdRotation.mock.calls).toEqual([[true], [false]]);
+    holdRotation.mockRestore();
     expect(load).toHaveBeenCalledTimes(2);
     expect(scrolls).toEqual([[0, 250]]);
     expect((await api(server, "GET", "/api/state")).json).toMatchObject({
       mode: "website",
+      websiteRetrying: false,
       settings: { websiteScroll: { x: 0, y: 250, url: websiteUrl } },
     });
     expect(JSON.stringify(records)).not.toContain("pass phrase");
