@@ -10,6 +10,7 @@ import type { AppSettings } from "../../../src/shared/settings";
 import { SECRET_MODES } from "../../../src/sources/registry";
 import type { TransferRecord } from "../../../src/shared/display/transferHistory";
 import type { DisplayState } from "../engine/connectionLifecycle";
+import type { DisplayEngine } from "../engine/displayEngine";
 import { availableModes } from "../sources/sourceTable";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
@@ -40,6 +41,8 @@ export interface StateReport {
     /** The size of a picture in the current orientation. */
     readonly width: number;
     readonly height: number;
+    /** The time a run against image retention still takes, null while there is none. */
+    readonly retentionRemainingMs: number | null;
   };
   /** The source on the display, null while none is. */
   readonly mode: ServerScreenMode | null;
@@ -60,7 +63,7 @@ export interface StateDeps {
   readonly version: string;
   readonly language: Language;
   readonly target: string;
-  readonly display: { readonly state: DisplayState; frameSize(): { width: number; height: number } };
+  readonly display: Pick<DisplayEngine, "state" | "frameSize" | "retentionRemainingMs">;
   readonly settings: () => AppSettings;
   readonly current: () => ServerScreenMode | null;
   readonly usableModes: () => Promise<readonly ServerScreenMode[]>;
@@ -97,7 +100,12 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
   return {
     version: deps.version,
     language: deps.language,
-    display: { state: deps.display.state, target: deps.target, ...deps.display.frameSize() },
+    display: {
+      state: deps.display.state,
+      target: deps.target,
+      ...deps.display.frameSize(),
+      retentionRemainingMs: deps.display.retentionRemainingMs,
+    },
     mode: deps.current(),
     modes: availableModes().map((mode) => ({ mode, usable: usable.has(mode) })),
     secrets,

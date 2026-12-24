@@ -36,6 +36,7 @@ export const StateSchema = z.object({
     target: z.string().max(4096),
     width: z.number().int().positive(),
     height: z.number().int().positive(),
+    retentionRemainingMs: z.number().nonnegative().nullable(),
   }),
   mode: ModeSchema.nullable(),
   modes: z.array(z.object({ mode: ModeSchema, usable: z.boolean() })).max(32),

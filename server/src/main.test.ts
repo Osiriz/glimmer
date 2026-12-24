@@ -642,7 +642,7 @@ describe("the display and the clock", () => {
  */
 async function stateOf(port: number) {
   return (await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()) as {
-    display: { width: number; height: number; state: string };
+    display: { width: number; height: number; state: string; retentionRemainingMs: number | null };
     modes: { mode: string; usable: boolean }[];
     galleryRoots: string[];
     transfers: unknown[];
@@ -650,6 +650,26 @@ async function stateOf(port: number) {
 }
 
 describe("what the server hands to its parts", () => {
+  it("runs against image retention for the page and tells every open page", async () => {
+    const { value } = deps({});
+    running = await startServer(value);
+    const { port } = running;
+    await eventually(async () => expect((await stateOf(port)).display.state).toBe("connected"));
+    expect((await stateOf(port)).display.retentionRemainingMs).toBeNull();
+    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let heard = "";
+    const answer = await fetch(`http://127.0.0.1:${port}/api/retention`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: '{"running":true}',
+    });
+    expect(answer.status).toBe(200);
+    while (!heard.includes("event: display")) heard += (await reader.read()).value ?? "";
+    await reader.cancel();
+    expect((await stateOf(port)).display.retentionRemainingMs).toBeGreaterThan(0);
+  });
+
   it("takes the size of the simulated display from its name", async () => {
     const { value } = deps({ DISPLAY_PATH: "simulated:5" });
     running = await startServer(value);

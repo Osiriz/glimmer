@@ -1,6 +1,6 @@
 /**
  * The settings dialog, as in the Windows app: the language of the page, the Content Source Switcher, the display (its
- * orientation and brightness), the colours of the app (the two sliders and the colour cycle) and the dark mode. Everything saves at
+ * orientation and brightness, and the button against image retention), the colours of the app (the two sliders and the colour cycle) and the dark mode. Everything saves at
  * once, as in the app. Thin DOM code: the dialog itself is in `index.html`.
  */
 
@@ -24,6 +24,8 @@ import { appColorsNow, applyAppColors, onAppColorStep } from "./theme";
 export interface SettingsDialogOptions {
   /** Save settings on the server. */
   readonly save: (patch: Record<string, unknown>) => void;
+  /** Start or end a run against image retention. */
+  readonly setRetention: (running: boolean) => void;
   /** The sources the rotation may show. */
   readonly rotatable: readonly FormMode[];
   /** The language "system" stands for in this browser. */
@@ -106,6 +108,20 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
   };
   brightness.addEventListener("input", say);
   brightness.addEventListener("change", () => options.save({ brightness: Number(brightness.value) }));
+
+  // Against image retention: the server runs it, the page only counts down between two states.
+  const retention = byId<HTMLButtonElement>("retention-btn");
+  let retentionEndsAt: number | null = null;
+  let countdown: ReturnType<typeof setInterval> | undefined;
+  const sayRetention = (): void => {
+    retention.textContent =
+      retentionEndsAt === null
+        ? t("settings.retentionStart")
+        : t("settings.retentionStop", {
+            n: Math.max(1, Math.ceil((retentionEndsAt - performance.now()) / 1000)),
+          });
+  };
+  retention.addEventListener("click", () => options.setRetention(retentionEndsAt === null));
 
   // Colours of the app.
   const primary = byId<HTMLInputElement>("app-hue-primary");
@@ -192,6 +208,12 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
       orientation.value = settings.orientation;
       brightness.value = String(settings.brightness);
       say();
+      const { state: connection, retentionRemainingMs } = state.display;
+      retentionEndsAt = retentionRemainingMs === null ? null : performance.now() + retentionRemainingMs;
+      retention.disabled = connection !== "connected";
+      clearInterval(countdown);
+      if (retentionEndsAt !== null) countdown = setInterval(sayRetention, 500);
+      sayRetention();
       const cycling = settings.appColorCycleSince !== null;
       const own = { primary: settings.appHuePrimary, secondary: settings.appHueSecondary };
       const colours = cycling ? appColorsNow(own) : own;

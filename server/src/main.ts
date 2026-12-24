@@ -172,6 +172,7 @@ function createDisplay(
     history,
     log: deps.logger,
     onState: () => events.publish("display"),
+    onRetention: () => events.publish("display"),
     onFrame: throttle(() => events.publish("frame"), 500),
     wallClock: deps.wallClock,
     ...(deps.sleep ? { sleep: deps.sleep } : {}),

@@ -325,7 +325,7 @@ source modules and the card pages with the Electron app; a build check fails if 
 - **Start and stop:** `startServer` (`main.ts`) is the order of the steps. `http/serverApi.ts` joins the API with the running parts, `sources/createSources.ts`
   prepares the secrets and registers the sources, `sources/contentRuntime.ts` holds the sources, the switcher and the colour cycle (D86).
 - **HTTP** (`server/src/http/`): `GET /` and its two assets (the page), `/api/state`, `/api/events` (server-sent events without data),
-  `/preview.png`, `/api/diagnostics`, `POST /api/settings` and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
+  `/preview.png`, `/api/diagnostics`, `POST /api/settings`, `POST /api/retention` (D97) and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
   checks). Every request passes the host check; every change passes the origin, fetch-metadata and JSON checks (`requestGuard.ts`).
 - **Data flow of a change:** the page posts settings, `SettingsStore` validates each field with the exe's schema and writes the file,
   `ContentController.applyChange` decides what that means (brightness to the panel, a new orientation reconnects, the shown source starts

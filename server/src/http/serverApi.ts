@@ -65,6 +65,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
   const routes = createApiRoutes({
     store,
     controller,
+    display: engine,
     invoke,
     sourcesReady: () => content.running && !stopping(),
     stopping,

@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Cmd, Orientation } from "../../../src/shared/display/lcdRevA";
 import { DARK_WHITE, darkenedCopy } from "../../../src/shared/display/darkMode";
+import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../../src/shared/display/imageRetention";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { imageToRgb565LE } from "../../../src/shared/display/rgb565";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
@@ -557,5 +558,149 @@ describe("DisplayEngine, dark mode", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/**
+ * Stop an engine while the clock of the test goes on.
+ * @param engine the engine
+ */
+async function stop(engine: DisplayEngine): Promise<void> {
+  const stopped = engine.stop();
+  await vi.advanceTimersByTimeAsync(1000);
+  await stopped;
+}
+
+describe("a run against image retention", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /**
+   * A connected engine that shows a picture.
+   * @param settings settings that differ from the defaults
+   * @returns the engine, the link, and the grey (the first byte) the panel shows
+   */
+  async function connected(settings: Partial<AppSettings> = {}) {
+    const onRetention = vi.fn();
+    const made = setup(settings, { onRetention });
+    made.engine.submit(picture(200));
+    made.engine.start();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(made.engine.state).toBe("connected");
+    return { ...made, onRetention, panel: () => made.link.panel.state().rgb565 };
+  }
+  const WHITE = imageToRgb565LE(picture(255));
+  const BLACK = imageToRgb565LE(picture(0));
+
+  it("does not start without a connection", () => {
+    const { engine } = setup();
+    expect(engine.startRetention()).toBe(false);
+    expect(engine.retentionRemainingMs).toBeNull();
+  });
+
+  it("shows white and black in turn, not darkened, and the newest content after a minute", async () => {
+    const { engine, panel, onRetention } = await connected({
+      darkModeEnabled: true,
+      darkModeFrom: 0,
+      darkModeTo: 0,
+    });
+    expect(engine.startRetention()).toBe(true);
+    expect(engine.retentionRemainingMs).toBe(RETENTION_DURATION_MS);
+    expect(onRetention).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS / 2);
+    expect(panel()).toEqual(WHITE);
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS);
+    expect(panel()).toEqual(BLACK);
+    engine.submit(picture(90));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(panel()).toEqual(BLACK);
+    expect(engine.latestFrame()).toEqual(darkenedCopy(picture(90)));
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS);
+    expect(panel()).toEqual(WHITE);
+
+    await vi.advanceTimersByTimeAsync(RETENTION_DURATION_MS);
+    expect(engine.retentionRemainingMs).toBeNull();
+    expect(panel()).toEqual(imageToRgb565LE(darkenedCopy(picture(90))));
+    expect(onRetention).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1); // only the check of the dark mode is left
+    await stop(engine);
+  });
+
+  it("waits until a picture is through before it sends the next one", async () => {
+    const { engine, link, panel, options } = await connected();
+    const before = options.history.list().length;
+    link.holdCommand = Cmd.DISPLAY_BITMAP;
+    engine.startRetention();
+    await vi.advanceTimersByTimeAsync(4 * RETENTION_TICK_MS);
+    expect(link.held).toBe(true);
+    link.release();
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS / 2);
+    expect(panel()).toEqual(WHITE);
+    expect(options.history.list().length).toBe(before + 1);
+    await stop(engine);
+  });
+
+  it("goes on when it is started twice, and ends early with the content", async () => {
+    const { engine, panel, onRetention } = await connected();
+    engine.startRetention();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(engine.startRetention()).toBe(true);
+    expect(engine.retentionRemainingMs).toBe(RETENTION_DURATION_MS - 5000);
+    engine.stopRetention();
+    engine.stopRetention();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(engine.retentionRemainingMs).toBeNull();
+    expect(panel()).toEqual(imageToRgb565LE(picture(200)));
+    expect(onRetention).toHaveBeenCalledTimes(2);
+    await stop(engine);
+  });
+
+  it("has no content to send again when no source drew anything yet", async () => {
+    const { engine, options } = setup();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(100);
+    engine.startRetention();
+    await vi.advanceTimersByTimeAsync(1);
+    engine.stopRetention();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(options.history.list()).toHaveLength(1);
+    await stop(engine);
+  });
+
+  it("ends with the connection, and the next one starts with the content", async () => {
+    const { engine, link, panel } = await connected();
+    engine.startRetention();
+    await vi.advanceTimersByTimeAsync(1);
+    link.onLost(new FatalSerialError(new Error("EIO")));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(engine.retentionRemainingMs).toBeNull();
+    expect(engine.state).toBe("connected");
+    expect(panel()).toEqual(imageToRgb565LE(picture(200)));
+    await stop(engine);
+  });
+
+  it("ends when the display is turned, and fills the turned display", async () => {
+    const settings: Partial<AppSettings> = { orientation: "portrait" };
+    const { engine, options } = setup({}, { settings: () => ({ ...DEFAULT_SETTINGS, ...settings }) });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(100);
+    engine.startRetention();
+    settings.orientation = "landscape";
+    engine.applyOrientation();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(engine.retentionRemainingMs).toBeNull();
+    const sent = options.history.list().length;
+    engine.startRetention();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(options.history.list().length).toBe(sent + 1);
+    await stop(engine);
+  });
+
+  it("does not hold up the end of the server", async () => {
+    const { engine } = await connected();
+    engine.startRetention();
+    await stop(engine);
+    expect(engine.retentionRemainingMs).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

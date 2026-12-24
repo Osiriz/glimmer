@@ -6,13 +6,14 @@ const { button } = vi.hoisted(() => ({
 vi.mock("../elements", () => ({ logger: { info: vi.fn() }, retentionBtn: button }));
 vi.mock("../sceneCore", async (original) => ({ ...(await original<object>()), renderDiff: vi.fn() }));
 
+import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../shared/display/imageRetention";
 import { t } from "../../shared/i18n/translate";
 import { Orientation, TURING_3_5_SIZE } from "../../shared/display/lcdRevA";
 import { digitGroups } from "../../testUtils";
 import { connection } from "../connectionMachine";
 import { renderDiff } from "../sceneCore";
 import { state } from "../state";
-import { RETENTION_DURATION_MS, RETENTION_TICK_MS, wireImageRetention } from "./imageRetention";
+import { wireImageRetention } from "./imageRetention";
 
 const loop = { isBusy: false, submit: vi.fn<(frame: Uint8Array) => void>() };
 const click = (): boolean => button.dispatchEvent(new Event("click"));

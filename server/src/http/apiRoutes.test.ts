@@ -22,12 +22,14 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     applyChange: vi.fn(async () => ({ shown: null })),
     secretChanged: vi.fn(async () => ({ shown: null })),
   };
+  const display = { startRetention: vi.fn(() => true), stopRetention: vi.fn() };
   const invoke = vi.fn(async () => ({ hasKey: true, encryptionAvailable: true }));
   const publish = vi.fn();
   const state = vi.fn(async () => ({ version: "1" }));
   const deps = {
     store,
     controller,
+    display,
     invoke,
     sourcesReady: () => true,
     stopping: () => false,
@@ -35,7 +37,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     publish,
     ...overrides,
   } as unknown as ApiRoutesDeps;
-  return { routes: createApiRoutes(deps), store, controller, invoke, publish, state };
+  return { routes: createApiRoutes(deps), store, controller, display, invoke, publish, state };
 }
 
 describe("the routes of the page", () => {
@@ -227,5 +229,42 @@ describe("the routes of the page", () => {
       body: { ok: false, error: "sourcesNotRunning" },
     });
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("a run against image retention", () => {
+  it("starts and ends it", () => {
+    const { routes, display } = setup();
+    expect(routes.setRetention({ running: true })).toEqual({ status: 200, body: { ok: true } });
+    expect(display.startRetention).toHaveBeenCalledTimes(1);
+    expect(display.stopRetention).not.toHaveBeenCalled();
+    expect(routes.setRetention({ running: false })).toEqual({ status: 200, body: { ok: true } });
+    expect(display.startRetention).toHaveBeenCalledTimes(1);
+    expect(display.stopRetention).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that no display is connected", () => {
+    const { routes, display } = setup();
+    display.startRetention.mockReturnValue(false);
+    expect(routes.setRetention({ running: true })).toEqual({
+      status: 409,
+      body: { ok: false, error: "displayNotConnected" },
+    });
+  });
+
+  it.each([null, {}, { running: "yes" }, { running: true, extra: 1 }])("refuses %j", (body) => {
+    const { routes, display } = setup();
+    expect(routes.setRetention(body)).toEqual({
+      status: 400,
+      body: { ok: false, error: "invalidArguments" },
+    });
+    expect(display.startRetention).not.toHaveBeenCalled();
+    expect(display.stopRetention).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while the server stops", () => {
+    const { routes, display } = setup({ stopping: () => true });
+    expect(routes.setRetention({ running: true }).status).toBe(503);
+    expect(display.startRetention).not.toHaveBeenCalled();
   });
 });

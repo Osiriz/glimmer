@@ -334,6 +334,7 @@ approximates the grey; the preview of the server page is the darkened picture it
 While `state.retentionRunning` is set, `renderDiff` sends nothing and only marks the frame. `controls/imageRetention.ts` hands full
 white and full black frames to the same `SendLoop` instead, the next one only when the last is through (about 2 s each, so 25 to 30 in
 the minute). They go through the pixel diff, so its baseline stays right and the content afterwards needs no reset.
+The minute itself is `RetentionRun` in `shared/display/imageRetention.ts`, used by both variants. On the server `DisplayEngine` keeps the newest picture meanwhile and sends it at the end.
 
 ## 10. Findings at a glance
 
