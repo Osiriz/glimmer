@@ -23,6 +23,19 @@ services:
       # path, for example /media/holiday.
       - /mnt/holiday:/media/holiday:ro
 
+      # The device nodes, only for the search below.
+      #- /dev:/dev
+
+    # Search for the display instead of mapping one device (docs/docker.md, "The display"). Needed for a display without
+    # a serial port (USB vendor 1cbe) and for one that becomes another device when it wakes up (Turing 2.1", 5" and 8.8"
+    # V1.0). Take these lines, the mount of /dev above, and give the USB displays to the group with the udev rule there.
+    #devices: !reset []
+    #device_cgroup_rules:
+    #  - "c 166:* rmw" # serial displays (ttyACM)
+    #  - "c 189:* rmw" # USB displays (/dev/bus/usb)
+    #environment:
+    #  DISPLAY_PATH: auto
+
     # An NVIDIA GPU on the Sensors card needs the NVIDIA Container Toolkit on the host, which puts nvidia-smi into the
     # container. AMD and Intel GPUs need nothing (sysfs).
     # gpus: all

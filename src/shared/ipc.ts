@@ -35,8 +35,8 @@ const LOG_LEVELS_MATCH: [z.infer<typeof LogLevelSchema>] extends [LogLevel]
   : never = true;
 void LOG_LEVELS_MATCH;
 
-/** Requested screenshot/frame dimension in pixels (one side of the display; the largest Rev A panel has 1024). */
-const DimensionSchema = z.number().int().min(1).max(1920);
+/** Requested screenshot/frame dimension in pixels (one side of the display; the longest has 2560). */
+const DimensionSchema = z.number().int().min(1).max(4096);
 /** Captured bitmap dimension (the view's DIP size; generous upper bound). */
 const BitmapDimensionSchema = z.number().int().min(1).max(8192);
 /** The content width of the main window in DIPs (generous upper bound, the main process limits it to the screen). */

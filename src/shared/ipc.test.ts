@@ -6,6 +6,7 @@ import {
   tryParseIpcArgs,
   WebsiteCaptureResultSchema,
 } from "./ipc";
+import { TURING_USB_MODELS } from "./display/usb/turingUsbModels";
 
 describe("parseIpcArgs", () => {
   it("returns the typed tuple for valid arguments", () => {
@@ -49,6 +50,10 @@ describe("tryParseIpcArgs", () => {
   it("returns the tuple for valid fire-and-forget messages", () => {
     expect(tryParseIpcArgs("log:append", ["warn", "hello"])).toEqual(["warn", "hello"]);
     expect(tryParseIpcArgs("view:setLayoutSize", [600, 1024])).toEqual([600, 1024]);
+    for (const { native } of TURING_USB_MODELS.values()) {
+      const size = [native.width, native.height];
+      expect(tryParseIpcArgs("view:setLayoutSize", size)).toEqual(size);
+    }
     expect(tryParseIpcArgs("app:settings-ready", [false])).toEqual([false]);
     expect(tryParseIpcArgs("tray:modes", [["test", "steam"], "steam"])).toEqual([["test", "steam"], "steam"]);
   });

@@ -15,6 +15,7 @@ const { FakeControlClass } = vi.hoisted(() => {
 
 vi.mock("./elements", () => ({
   brightnessFixedNote: new FakeControlClass(),
+  telemetryLink: new FakeControlClass(),
   brightnessRange: new FakeControlClass(),
   btnConnect: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
@@ -70,6 +71,7 @@ import {
   refreshPorts,
   startPortPolling,
 } from "./connection";
+import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
 import { connection, ConnectionMachine } from "./connectionMachine";
 import { outage } from "./connectionOutage";
 import { buildPortOptions } from "../shared/display/connectionLogic";
@@ -1635,6 +1637,18 @@ describe("connection state details", () => {
       await reconnectWithModel();
       expect(el["brightnessRange"]).toMatchObject({ disabled: false });
       expect(el["brightnessFixedNote"]).toMatchObject({ hidden: true });
+    });
+
+    it("shows the baud rate of a serial port, and USB for a display without one", async () => {
+      stubSerial([turingPort()]);
+      await connect();
+      expect(el["telemetryLink"]!["textContent"]).toContain("115200");
+      await disconnect();
+      const serial = stubSerial([]);
+      vi.stubGlobal("navigator", { serial, usb: { getDevices: async () => [new FakeUsbDevice()] } });
+      await connect();
+      expect(openSession).toHaveBeenCalledTimes(2);
+      expect(el["telemetryLink"]!["textContent"]).not.toContain("115200");
     });
 
     it("connects again with another model, but not without a connection", async () => {

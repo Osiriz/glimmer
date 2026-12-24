@@ -521,3 +521,14 @@ body {
     max-width: 146px;
   }
 }
+
+/* ---------- a bar display, at least twice as wide as high: the models take their half of the width ---------- */
+@media (min-aspect-ratio: 2/1) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  .models,
+  .row-main {
+    max-width: none;
+  }
+}

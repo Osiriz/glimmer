@@ -26,8 +26,12 @@ const PACKET_BYTES = 10;
 const REVISION_MARK = 0x0a;
 /** The variants whose backlight has steps (A11 and the "flagship" A12); A01 and A02 only know on and off. */
 const DIMMING_VARIANTS: ReadonlySet<number> = new Set([0x11, 0x12]);
-/** How often the panel is asked, and how long each request waits. */
-const HELLO_ATTEMPTS = 4;
+/**
+ * How often the panel is asked. Three requests are 30 bytes, which is five commands of a Rev A panel: one that was taken
+ * for a Rev B panel (a wrong choice in the settings) is not left in the middle of a command. None of them means anything there.
+ */
+const HELLO_ATTEMPTS = 3;
+/** How long each request waits. */
 export const REV_B_HELLO_WAIT_MS = 500;
 /** The pause after every rectangle; without it the panel often garbles the next one, says the original. */
 export const REV_B_COOLDOWN_MS = 50;

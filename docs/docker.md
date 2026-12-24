@@ -141,18 +141,39 @@ encryption to mean something (see above). The volume name depends on the project
 back as `ttyACM0` on the tested host and the container follows. Two limits: Docker refuses to start the container while the display is
 unplugged, and a display that comes back under another name (`ttyACM1`) needs a container restart; the page and the log say so.
 
-**Variant B (option).** To let the container start without the display and follow a renamed device, replace `devices:` with a cgroup rule
-and a mount of `/dev`, and set `DISPLAY_PATH=auto`:
+**Variant B (search).** With `DISPLAY_PATH=auto` the server looks for the display itself. The container then starts without the display and
+follows a renamed device. Some displays work **only** this way:
+
+- the ones without a serial port (USB vendor `1cbe`, see the table in the [README](../README.md#supported-displays));
+- Turing 2.1", 5" and 8.8" V1.0: they sleep as one USB device and wake up as another.
+
+Replace `devices:` with cgroup rules and a mount of `/dev` in `compose.override.yaml` (the lines are in the example file):
 
 ```yaml
-device_cgroup_rules:
-  - "c 166:* rmw"
-volumes:
-  - /dev:/dev
+services:
+  glimmer:
+    devices: !reset []
+    device_cgroup_rules:
+      - "c 166:* rmw" # serial displays (ttyACM)
+      - "c 189:* rmw" # USB displays (/dev/bus/usb)
+    environment:
+      DISPLAY_PATH: auto
+    volumes:
+      - /dev:/dev
 ```
 
-Only major number 166 (`ttyACM`) can be opened, but every device node of the host is **visible** in the container. This worked in the
-tests; it is not the default for that reason.
+Only these two kinds of devices can be opened, but every device node of the host is **visible** in the container. That is why it is not
+the default. Rule 189 covers every USB device the group of the container may write to; leave it out for a display with a serial port.
+
+**USB displays need a udev rule on the host.** Linux needs no driver for them, but only root may write to a USB device. Save this as
+`/etc/udev/rules.d/70-glimmer.rules`; the group is the one of `DEVICE_GID` (20 is `dialout` on Debian):
+
+```
+SUBSYSTEM=="usb", ATTR{idVendor}=="1cbe", MODE="0660", GROUP="dialout"
+```
+
+Then run `sudo udevadm control --reload-rules && sudo udevadm trigger` or replug the display. The search among serial devices was tested
+with a real display; the USB displays and the ones that wake up as another device were tested with simulated devices only.
 
 **The Python original.** Only one program may use the display. Glimmer locks the port exclusively, so a second Glimmer cannot take it,
 but a Python container that was started first keeps it. Stop it first. `docker ps` and `sudo fuser -v /dev/ttyACM*` on the host show who
@@ -277,22 +298,22 @@ limits it is `GLIMMER_MEMORY`. Memory and CPU over a longer run are **not measur
 
 ## When something does not work
 
-| The page says                                                                                             | Do this                                                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The display is not there                                                                                  | Cable, `ls -l /dev/ttyACM*` on the host, `DISPLAY_DEVICE` in `.env`. Restart the container after a rename.                                                                                  |
-| Another program is using the display port                                                                 | Stop the Python container or whatever else holds the device.                                                                                                                                |
-| The display does not respond                                                                              | Unplug it briefly.                                                                                                                                                                          |
-| The configured path is not a serial device                                                                | `DISPLAY_PATH` points at something else; use `/dev/ttyACM0` or `auto`.                                                                                                                      |
-| The content sources are not running on the server                                                         | Chromium could not start. Read the log (`docker compose logs glimmer`); check `cap_add` and the seccomp profile.                                                                            |
-| A request is refused (host)                                                                               | The name in the address bar is not allowed: add it to `ALLOWED_HOSTS` (or use the IP address).                                                                                              |
-| Saved, but the source could not start: ...                                                                | The reason follows; fix the entry or the service and press **Load** again.                                                                                                                  |
-| The container may not open the display                                                                    | The container is not in the group of the device. Run `stat -c %g /dev/ttyACM0` on the host, set the number as `DEVICE_GID` in `.env` and recreate the container (`docker compose up -d`).   |
-| The container keeps restarting and the log says "The data folder (DATA_DIR) cannot be created or written" | The folder mounted there must belong to uid 10001: `chown -R 10001:10001 <folder>`.                                                                                                         |
-| The server refused the change because it does not know the address of the page                            | Behind a reverse proxy, set `PUBLIC_URL` to the address in the browser.                                                                                                                     |
-| The log says "The key file of the secrets was missing and a new one was created"                          | The stored keys and passwords cannot be read any more, for example after a restore without `secret.key`. Put the old `secret.key` back and restart, or enter the secrets again on the page. |
-| The log says "Chromium ended unexpectedly"                                                                | The server stops with exit code 1 and `restart: unless-stopped` starts it again. If it happens often, Chromium is probably short of memory: raise `GLIMMER_MEMORY`.                         |
-| The server answered with an error                                                                         | Read the log (`docker compose logs glimmer`): it names the request and the cause. The same cause is logged once per hour.                                                                   |
-| The container is "unhealthy"                                                                              | `docker inspect --format '{{json .State.Health.Log}}' <container>` shows the reason of the last checks.                                                                                     |
+| The page says                                                                                             | Do this                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The display is not there                                                                                  | Cable, `ls -l /dev/ttyACM*` on the host, `DISPLAY_DEVICE` in `.env`. Restart the container after a rename. A display without a serial port, or one that sleeps, needs `DISPLAY_PATH=auto` ("The display" above).                   |
+| Another program is using the display port                                                                 | Stop the Python container or whatever else holds the device.                                                                                                                                                                       |
+| The display does not respond                                                                              | Unplug it briefly.                                                                                                                                                                                                                 |
+| The configured path is not a serial device                                                                | `DISPLAY_PATH` points at something else; use `/dev/ttyACM0` or `auto`.                                                                                                                                                             |
+| The content sources are not running on the server                                                         | Chromium could not start. Read the log (`docker compose logs glimmer`); check `cap_add` and the seccomp profile.                                                                                                                   |
+| A request is refused (host)                                                                               | The name in the address bar is not allowed: add it to `ALLOWED_HOSTS` (or use the IP address).                                                                                                                                     |
+| Saved, but the source could not start: ...                                                                | The reason follows; fix the entry or the service and press **Load** again.                                                                                                                                                         |
+| The container may not open the display                                                                    | The container is not in the group of the device. Run `stat -c %g /dev/ttyACM0` on the host, set the number as `DEVICE_GID` in `.env` and recreate the container (`docker compose up -d`). A USB display needs the udev rule above. |
+| The container keeps restarting and the log says "The data folder (DATA_DIR) cannot be created or written" | The folder mounted there must belong to uid 10001: `chown -R 10001:10001 <folder>`.                                                                                                                                                |
+| The server refused the change because it does not know the address of the page                            | Behind a reverse proxy, set `PUBLIC_URL` to the address in the browser.                                                                                                                                                            |
+| The log says "The key file of the secrets was missing and a new one was created"                          | The stored keys and passwords cannot be read any more, for example after a restore without `secret.key`. Put the old `secret.key` back and restart, or enter the secrets again on the page.                                        |
+| The log says "Chromium ended unexpectedly"                                                                | The server stops with exit code 1 and `restart: unless-stopped` starts it again. If it happens often, Chromium is probably short of memory: raise `GLIMMER_MEMORY`.                                                                |
+| The server answered with an error                                                                         | Read the log (`docker compose logs glimmer`): it names the request and the cause. The same cause is logged once per hour.                                                                                                          |
+| The container is "unhealthy"                                                                              | `docker inspect --format '{{json .State.Health.Log}}' <container>` shows the reason of the last checks.                                                                                                                            |
 
 The log is on stdout (`docker compose logs -f glimmer`); `LOG_LEVEL` is `error`, `warn`, `notice`, `info` (default) or `debug`;
 `notice` shows the warnings and when an outage ended. The sensors the server can read are listed at

@@ -6,6 +6,7 @@
  */
 
 import type { Orientation } from "../shared/display/panelDriver";
+import { t } from "../shared/i18n/translate";
 import { describePort, portKey } from "../shared/display/deviceMatcher";
 import { nextReconnectDelayMs } from "../shared/display/reconnectPolicy";
 import { connectFailureOf, FatalSerialError, isPortChooserDismissed } from "../shared/display/serialErrors";
@@ -18,7 +19,8 @@ import {
 } from "../shared/display/connectionLogic";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
-import { awakePort, grantedPanels, requestPanel, type DisplayPort } from "./displayPorts";
+import { awakePort, grantedPanels, requestPanel, UsbPort, type DisplayPort } from "./displayPorts";
+import { BAUDRATE } from "./constants";
 import { presentConnection, type ConnectionView } from "./connectionView";
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, isTemplateMode, screenModeTitle } from "../shared/settings";
@@ -36,6 +38,7 @@ import {
   portSelect,
   retentionBtn,
   screenViewport,
+  telemetryLink,
   websiteUrlInput,
 } from "./elements";
 import {
@@ -349,8 +352,11 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
   return port;
 }
 
-/** Lock the brightness slider for a display that cannot be dimmed, and say why. */
-function showCapabilities(): void {
+/** Show how the display is connected, lock the brightness slider when it cannot be dimmed, and say why.
+ *  @param port the port of the display */
+function showCapabilities(port: DisplayPort): void {
+  telemetryLink.textContent =
+    port instanceof UsbPort ? t("telemetry.usb") : t("telemetry.baud", { baud: BAUDRATE });
   const { dimming } = state.capabilities;
   brightnessRange.disabled = !dimming;
   brightnessFixedNote.hidden = dimming;
@@ -364,7 +370,7 @@ function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
   const portDesc = describePort(port);
   connection.established(attempt, portDesc);
   showConnection({ kind: "connected", portDesc });
-  showCapabilities();
+  showCapabilities(port);
   resetPixelDiff();
   renderDiff();
   outage.connected();

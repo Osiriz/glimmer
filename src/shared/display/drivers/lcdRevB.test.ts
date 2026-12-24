@@ -54,6 +54,8 @@ describe("LcdCommRevB", () => {
     await expect(finish(lcd.initSize())).rejects.toBeInstanceOf(FatalSerialError);
     expect(port.writes.length).toBeGreaterThan(1);
     expect(port.writes.every((write) => write[0] === 0xca)).toBe(true);
+    // Whole commands for a Rev A panel (6 bytes each), should it be one.
+    expect(port.take().length % 6).toBe(0);
   });
 
   it("keeps the next command away until the pause after a picture is over", async () => {

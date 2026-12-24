@@ -41,7 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && unzip -j /tmp/cascadia.zip ttf/CascadiaMono.ttf ttf/CascadiaMonoItalic.ttf -d /fonts \
  && cp /tmp/selawik-license.txt /tmp/cascadia-license.txt /fonts/
 
-# --- Runtime: Node, the three runtime dependencies, Chromium headless shell, fonts -----------------
+# --- Runtime: Node, the runtime dependencies, Chromium headless shell, fonts -----------------
 FROM base AS runtime
 ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright

@@ -29,6 +29,19 @@ describe("displayScale", () => {
     });
   });
 
+  it("keeps the height the layout needs on a square display", () => {
+    expect(displayScale(480, 480)).toEqual({ zoom: 1, extraHeight: 0, hairline: 1 });
+    expect(displayScale(960, 960).zoom).toBe(2);
+  });
+
+  it.each([
+    [480, 1920],
+    [1920, 480],
+    [720, 2560],
+  ])("gives a bar of %i×%i the zoom of its short side", (width, height) => {
+    expect(displayScale(width, height).zoom).toBe(Math.min(width, height) / BASE_SHORT_SIDE);
+  });
+
   it("never shrinks and never reports a negative extra height", () => {
     expect(displayScale(200, 300)).toEqual({ zoom: 1, extraHeight: 0, hairline: 1 });
     expect(displayScale(320, 400).extraHeight).toBe(0);
