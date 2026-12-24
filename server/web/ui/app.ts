@@ -181,7 +181,8 @@ function build(
     selected =
       selected !== null && offered.includes(selected)
         ? selected
-        : (offered.find((m) => m === state.mode) ??
+        : (offered.find((m) => m === "website" && state.websiteRetrying) ??
+          offered.find((m) => m === state.mode) ??
           offered.find((m) => m === state.settings.screenMode) ??
           offered[0] ??
           null);
@@ -200,6 +201,10 @@ function build(
     );
   };
 
+  const drawRetry = (): void => {
+    byId("website-retry").hidden = selected !== "website" || !state.websiteRetrying;
+  };
+
   const drawRefresh = (): void => {
     if (selected === null) return;
     const info = describeRefresh(selected, state.settings.galleryDurationSec);
@@ -212,6 +217,7 @@ function build(
     drawnFrom = formSource(state);
     form = null;
     drawRefresh();
+    drawRetry();
     if (selected === null) return;
     form = sourceForm(selected, ctx, notice);
     formHost.append(form.root);
@@ -234,7 +240,17 @@ function build(
     status.classList.toggle("form-status-error", displayNeedsAttention(display));
   };
 
+  /** Whether the page last said that the webpage is tried again. */
+  let retrying = false;
+
   const update = (): void => {
+    if (retrying && !state.websiteRetrying && selected === "website") {
+      // It loads now, or was given up: what the last save said about it is out of date.
+      notice = null;
+      drawnFrom = null;
+    }
+    retrying = state.websiteRetrying;
+    drawRetry();
     drawConnection();
     showAppColors(state.settings);
     preview.show(state);

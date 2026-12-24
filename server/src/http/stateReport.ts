@@ -49,6 +49,8 @@ export interface StateReport {
   /** The source on the display, null while none is. */
   readonly mode: ServerScreenMode | null;
   readonly modes: readonly ModeState[];
+  /** Whether the webpage could not be loaded and is tried again; something else is on the display meanwhile. */
+  readonly websiteRetrying: boolean;
   readonly secrets: Readonly<Partial<Record<ServerScreenMode, SecretState>>>;
   readonly settings: AppSettings;
   /** The options of the exe the server does not offer, with the reason code. */
@@ -69,6 +71,7 @@ export interface StateDeps {
   readonly settings: () => AppSettings;
   readonly current: () => ServerScreenMode | null;
   readonly usableModes: () => Promise<readonly ServerScreenMode[]>;
+  readonly websiteRetrying: () => boolean;
   /** Call a channel of the source modules. */
   readonly invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
   readonly hostNetwork: boolean;
@@ -111,6 +114,7 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
     },
     mode: deps.current(),
     modes: availableModes().map((mode) => ({ mode, usable: usable.has(mode) })),
+    websiteRetrying: deps.websiteRetrying(),
     secrets,
     settings: deps.settings(),
     unavailable: Object.fromEntries(
