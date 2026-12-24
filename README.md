@@ -94,7 +94,15 @@ Download the [latest release](https://github.com/Osiriz/glimmer/releases/latest)
 - **`Glimmer-Setup-X.Y.Z.exe`** installs the app, with a start menu entry.
 - **`Glimmer-Portable-X.Y.Z.exe`** runs without an installation and keeps its data next to the exe.
 
-The files are not signed, so Windows SmartScreen may warn at the first start: **More info › Run anyway**. To check a download first, compare the output of `Get-FileHash <file>` in PowerShell with `SHA256SUMS.txt` of the release.
+**Allow the download first.** The files are not signed, so Windows may block them until you allow them:
+
+1. Right-click the downloaded file › **Properties**.
+2. On the **General** tab, tick **Unblock** at the bottom (next to "This file came from another computer and might be blocked to help protect this computer") and click **OK**.
+3. Start the file. If Windows SmartScreen still warns, click **More info › Run anyway**.
+
+There is no **Unblock** box? Then Windows does not block the file and you can start it. To check a download before you allow it, compare the output of `Get-FileHash <file>` in PowerShell with `SHA256SUMS.txt` of the release.
+
+**Sensors of the PC (CPU, GPU, RAM, drives, network):** Glimmer for Windows does not read them itself and therefore needs no administrator rights. It takes them from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), a separate program that has to be running with its web server on (**Options › Remote Web Server › Run**). Best let it start with Windows (**Options › Run On Windows Startup**). [Setup](docs/sources.md#librehardwaremonitor-card). Only the Docker variant reads the sensors of its host itself.
 
 **Updates:** the app looks for a new version once a day and shows it in the window and in the tray menu; a click opens the release page. It installs nothing by itself. Install the new version over the old one, or replace the portable exe; settings and keys stay.
 
