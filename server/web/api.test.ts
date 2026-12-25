@@ -196,11 +196,14 @@ describe("the setup of the webpage", () => {
   it("sends the input and the end", async () => {
     const { send, sent } = answer(200, { ok: true });
     const api = createApi(send);
-    expect(await api.enterInSetup("s1", { type: "key", key: "Tab" })).toEqual({ ok: true, value: null });
+    expect(await api.enterInSetup("s1", { number: 3, input: { type: "key", key: "Tab" } })).toEqual({
+      ok: true,
+      value: null,
+    });
     expect(await api.closeSetup("s1")).toEqual({ ok: true, value: null });
     expect(sent.map(({ url }) => url)).toEqual(["api/website-setup", "api/website-setup"]);
     expect(sent.map(({ init }) => init?.body)).toEqual([
-      '{"action":"input","id":"s1","input":{"type":"key","key":"Tab"}}',
+      '{"action":"input","id":"s1","number":3,"input":{"type":"key","key":"Tab"}}',
       '{"action":"close","id":"s1"}',
     ]);
   });

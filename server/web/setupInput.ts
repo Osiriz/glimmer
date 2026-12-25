@@ -1,7 +1,8 @@
 /**
  * What the setup of the webpage sends: which input a key stands for, where a click on the scaled picture is on the
  * webpage, and the queue of the inputs. One input is sent at a time (they must arrive in order), and what comes in
- * faster is put together: the letters of a word, the steps of the mouse wheel.
+ * faster is put together: the letters of a word, the steps of the mouse wheel. An input stays until the server has it,
+ * so one that got lost on the way is sent again.
  */
 
 import type { SetupInput } from "../src/sources/websiteSetup";
@@ -136,9 +137,18 @@ function merged(last: SetupInput | undefined, next: SetupInput): SetupInput | nu
   return null;
 }
 
+/** An input with its number: the server enters each number once, however often it is sent. */
+export interface NumberedInput {
+  readonly number: number;
+  readonly input: SetupInput;
+}
+
 /** The inputs that wait to be sent. */
 export class InputQueue {
   private readonly waiting: SetupInput[] = [];
+  /** The input that is on its way. Nothing is put together with it: the server may have it already. */
+  private sending: NumberedInput | undefined;
+  private count = 0;
 
   /**
    * Add an input.
@@ -152,10 +162,17 @@ export class InputQueue {
   }
 
   /**
-   * Take the next input.
+   * The input to send now: the same one until {@link sent}.
    * @returns the input, undefined when none waits
    */
-  take(): SetupInput | undefined {
-    return this.waiting.shift();
+  next(): NumberedInput | undefined {
+    const input = this.sending === undefined ? this.waiting.shift() : undefined;
+    if (input !== undefined) this.sending = { number: ++this.count, input };
+    return this.sending;
+  }
+
+  /** The server has the input that was on its way. */
+  sent(): void {
+    this.sending = undefined;
   }
 }

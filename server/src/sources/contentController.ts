@@ -128,12 +128,13 @@ export class ContentController {
   }
 
   /**
-   * A secret of a source was stored or deleted: the source starts again when it is on the display, or when it is
-   * the one the settings ask for and the display shows something else only because it could not start before.
-   * @param mode the source whose secret changed
+   * Something a source depends on changed beside the settings (its secret, the login of the webpage): it starts again
+   * when it is on the display, or when it is the one the settings ask for and the display shows something else only
+   * because it could not start before.
+   * @param mode the source
    * @returns what was put on the display
    */
-  secretChanged(mode: ServerScreenMode): Promise<ApplyOutcome> {
+  startAgain(mode: ServerScreenMode): Promise<ApplyOutcome> {
     return this.enqueue(async () => {
       const settings = this.options.settings();
       const current = this.options.sources.current;

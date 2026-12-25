@@ -7,9 +7,11 @@
 import * as z from "zod";
 import type { UpdateCheck } from "../../../src/core/updateCheck";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
+import type { WebsiteScroll } from "../../../src/shared/settings";
 import type { DisplayEngine } from "../engine/displayEngine";
 import type { ApplyOutcome, ContentController } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
+import { checkWebsiteAddress } from "../sources/websiteAddress";
 import { SetupInputSchema } from "../sources/websiteSetup";
 import type { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
@@ -23,7 +25,7 @@ export interface ApiRoutesDeps {
   readonly store: Pick<SettingsStore, "get" | "update">;
   readonly controller: {
     applyChange: ContentController["applyChange"];
-    secretChanged(mode: ServerScreenMode): Promise<ApplyOutcome>;
+    startAgain(mode: ServerScreenMode): Promise<ApplyOutcome>;
   };
   readonly display: Pick<DisplayEngine, "startRetention" | "stopRetention">;
   readonly updates: Pick<UpdateCheck, "setAutomatic" | "check">;
@@ -51,6 +53,8 @@ export interface ApiRoutes {
   readonly update: (body: unknown) => Promise<ApiResult>;
   /** Set up the webpage on the display: `{ action }`, with the `id` of the setup for all but `open`. */
   readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
+  /** The end of a setup, no route: keep the scroll position (null: unknown) and load the webpage again. */
+  readonly leaveWebsiteSetup: (scroll: WebsiteScroll | null) => Promise<void>;
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
 }
 
@@ -66,7 +70,12 @@ const SetupIdSchema = z.string().max(64);
 const WebsiteSetupSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("open") }),
   z.strictObject({ action: z.literal("look"), id: SetupIdSchema }),
-  z.strictObject({ action: z.literal("input"), id: SetupIdSchema, input: SetupInputSchema }),
+  z.strictObject({
+    action: z.literal("input"),
+    id: SetupIdSchema,
+    number: z.number().int().min(1),
+    input: SetupInputSchema,
+  }),
   z.strictObject({ action: z.literal("close"), id: SetupIdSchema }),
 ]);
 
@@ -156,8 +165,21 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
         return { status: 200, body: { ok: true, picture: encoded } };
       }
       const done =
-        data.action === "input" ? await setup.input(data.id, data.input) : await setup.close(data.id);
+        data.action === "input"
+          ? await setup.input(data.id, data.number, data.input)
+          : await setup.close(data.id);
       return done ? { status: 200, body: { ok: true } } : ended;
+    },
+    leaveWebsiteSetup: async (scroll) => {
+      if (deps.stopping()) return;
+      // Only the position is saved, never the source: another one may have been picked meanwhile, or the rotation
+      // shows the webpage.
+      if (scroll !== null) {
+        const url = checkWebsiteAddress(deps.store.get().websiteUrl);
+        await deps.store.update({ websiteScroll: { ...scroll, url } });
+      }
+      await deps.controller.startAgain("website");
+      deps.publish("state");
     },
     call: async (channel, body) => {
       if (!deps.sourcesReady()) return notRunning;
@@ -175,7 +197,7 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
           invoke: deps.invoke,
           // A form shows its source right after its secret. Starting it here as well would send a wrong login twice,
           // and AdGuard Home blocks an address after five.
-          secretChanged: async (mode) => (form ? { shown: null } : deps.controller.secretChanged(mode)),
+          secretChanged: async (mode) => (form ? { shown: null } : deps.controller.startAgain(mode)),
           changed: () => deps.publish("state"),
           log: deps.log,
         },

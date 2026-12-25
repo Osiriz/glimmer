@@ -53,9 +53,9 @@ export function mountWebsiteSetup(
   const run = async (setup: NonNullable<typeof running>): Promise<void> => {
     let waitMs = LOOK_MS;
     while (running === setup) {
-      const input = setup.queue.take();
+      const entered = setup.queue.next();
       const answer =
-        input === undefined ? await api.lookAtSetup(setup.id) : await api.enterInSetup(setup.id, input);
+        entered === undefined ? await api.lookAtSetup(setup.id) : await api.enterInSetup(setup.id, entered);
       if (running !== setup) return;
       status.textContent = answer.ok ? "" : failure(answer.problem);
       if (!answer.ok && answer.problem.kind !== "network") {
@@ -65,10 +65,13 @@ export function mountWebsiteSetup(
         return;
       }
       if (answer.ok && answer.value !== null) image.src = `data:image/png;base64,${answer.value}`;
-      if (input !== undefined && answer.ok) {
+      if (entered !== undefined && answer.ok) {
+        setup.queue.sent();
         waitMs = LOOK_SOON_MS;
         continue;
       }
+      // What was entered while the picture was on its way does not wait. Without an answer the input is sent again later.
+      if (answer.ok && setup.queue.next() !== undefined) continue;
       await pause(waitMs);
       waitMs = LOOK_MS;
     }
