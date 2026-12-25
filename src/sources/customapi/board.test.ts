@@ -125,6 +125,21 @@ describe("planBoard: the division", () => {
     expect(plan(card, { width: 700, height: 1200 }).scale).toBeGreaterThan(plan(card).scale);
   });
 
+  it("gives real heights also where not even the first values fit", () => {
+    for (const room of [
+      { width: 140, height: 40 },
+      { width: 300, height: 120 },
+      { width: 220, height: 190 },
+    ]) {
+      const { rows, cards: plans } = plan([values([bar()]), list(3), values([small()])], room);
+      expect(plans).toHaveLength(3);
+      expect(rows.every(Number.isFinite)).toBe(true);
+    }
+    // Nothing but first values, and even they are too high.
+    for (const card of [values([small()]), values([bar()]), values([graph()]), list(1)])
+      expect(plan([card], { width: 140, height: 5 }).rows.every(Number.isFinite)).toBe(true);
+  });
+
   it("does not fail without a card", () => {
     expect(plan([]).cards).toEqual([]);
   });

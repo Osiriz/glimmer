@@ -1,12 +1,8 @@
 /** What the Custom API card writes. Without zod, because the card page bundles this file. */
 
-import { formatClock, PLACEHOLDER } from "../../sourcekit/format";
+import { formatClock, PLACEHOLDER, relativeText } from "../../sourcekit/format";
 import type { UsageLevel } from "../../sourcekit/format";
 import type { CardData, CustomapiData, DotTone, GraphReading, Reading } from "./model";
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 
 /** A graph; the lines are in {@link PLOT_VIEWBOX}. */
 export interface GraphView {
@@ -85,24 +81,6 @@ const PLAIN: ValueView = {
 export function withUnit(text: string, unit: string): string {
   if (unit === "") return text;
   return /^[%°]/.test(unit) ? text + unit : `${text} ${unit}`;
-}
-
-/**
- * How far a moment is away, in its largest unit.
- * @param at the moment
- * @param now the present
- * @returns for example "just now", "3 h ago" or "in 2 d"
- */
-export function relativeText(at: number, now: number): string {
-  const distance = Math.abs(now - at);
-  if (distance < MINUTE_MS) return "just now";
-  const text =
-    distance < HOUR_MS
-      ? `${Math.floor(distance / MINUTE_MS)} min`
-      : distance < DAY_MS
-        ? `${Math.floor(distance / HOUR_MS)} h`
-        : `${Math.floor(distance / DAY_MS)} d`;
-  return at > now ? `in ${text}` : `${text} ago`;
 }
 
 /**

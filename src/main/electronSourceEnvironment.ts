@@ -31,14 +31,20 @@ function dialogOptions(request: PathPickRequest): OpenDialogOptions {
 /**
  * Request through Chromium's network stack, so the system's proxy settings apply. Cancelling the body of a `net.fetch`
  * response leaves its connection open (Electron 45, found by `npm run test:electron`), only an abort closes it: a
- * body that is dropped ends its request here, as it does with Node's `fetch`.
+ * body that is dropped ends its request here, as it does with Node's `fetch`. Like there, nothing comes from a cache (an
+ * old answer would look like a fresh one) and no cookies are kept or sent (a login is only what the source sends).
  * @param url the address
  * @param init the request options
  * @returns the response
  */
 async function fetchThroughChromium(url: string, init: FetchInit): Promise<FetchResponse> {
   const dropped = new AbortController();
-  const response = await net.fetch(url, { ...init, signal: AbortSignal.any([init.signal, dropped.signal]) });
+  const response = await net.fetch(url, {
+    ...init,
+    cache: "no-store",
+    credentials: "omit",
+    signal: AbortSignal.any([init.signal, dropped.signal]),
+  });
   const { body } = response;
   return {
     ok: response.ok,

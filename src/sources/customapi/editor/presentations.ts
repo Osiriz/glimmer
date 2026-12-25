@@ -4,7 +4,7 @@ import type { DataValue } from "../answer";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
 import type { Display, NumberFormat } from "../model";
 import { scalarText } from "../paths";
-import { numberOf } from "../values";
+import { numberOf, PLAIN_FIGURE } from "../values";
 
 export type NumberDisplay = Extract<Display, { kind: "number" }>;
 
@@ -21,16 +21,6 @@ export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number]
 /** The formats of a number, in the order of the dropdown. */
 export const FORMATS = ["plain", "bytes", "bytesPerSecond", "ms", "s", "min", "h"] as const;
 export type FormatName = (typeof FORMATS)[number];
-
-/** The start of a number with a unit. */
-const PLAIN_NUMBER_DISPLAY: NumberDisplay = {
-  kind: "number",
-  show: "figure",
-  format: { type: "plain", unit: "", factor: 1, decimals: null },
-  min: null,
-  max: null,
-  alert: { when: "above", warn: null, critical: null },
-};
 
 /**
  * The look of a display.
@@ -78,7 +68,7 @@ export function withPresentation(
     case "graph": {
       if (display.kind === "number") return { ...display, show: look };
       const format: NumberFormat = { type: "plain", unit: unitIn(value), factor: 1, decimals: null };
-      return { ...PLAIN_NUMBER_DISPLAY, show: look, format };
+      return { ...PLAIN_FIGURE, show: look, format };
     }
     case "good":
     case "bad":
@@ -114,7 +104,7 @@ export function formatName(format: NumberFormat): FormatName {
  * @returns the format
  */
 export function formatOf(name: FormatName): NumberFormat {
-  if (name === "plain") return PLAIN_NUMBER_DISPLAY.format;
+  if (name === "plain") return PLAIN_FIGURE.format;
   if (name === "bytes" || name === "bytesPerSecond") {
     return { type: "bytes", perSecond: name === "bytesPerSecond" };
   }

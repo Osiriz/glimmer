@@ -76,6 +76,16 @@ const axis = (values: number[], format = plain(), min: number | null = null, max
   axisOf(values, format, min, max);
 
 describe("axisOf", () => {
+  it("writes the ends of a huge axis in short", () => {
+    const { labels } = axisOf(
+      [1e300, -1e299],
+      { type: "plain", unit: "", factor: 1, decimals: null },
+      null,
+      null,
+    );
+    for (const label of labels) expect(label.length).toBeLessThanOrEqual(9);
+  });
+
   it("starts at zero with round labels", () => {
     expect(axis([600, 2900])).toMatchObject({ bottom: 0, top: 4000, labels: ["4,000", "2,000", "0"] });
   });

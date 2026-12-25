@@ -93,7 +93,7 @@ import {
   applyMediaplayerPriority,
   wireMediaplayerPriority,
 } from "../../sources/mediaplayer/options/priority";
-import { holdContent } from "../contentHold";
+import { holdContent, releaseContent } from "../contentHold";
 import { restartSourceSwitcher, wireSourceSwitcher } from "../sourceSwitcher";
 import { state } from "../state";
 import { setCardConnected } from "../../sourcekit/options/templateCard";
@@ -286,9 +286,9 @@ describe("wireScreenModeControls", () => {
   });
 
   it("lets the priority and the switcher catch up when the editor of a source is closed", () => {
-    holdContent(true);
+    holdContent(vi.fn());
     expect(applyMediaplayerPriority).not.toHaveBeenCalled();
-    holdContent(false);
+    releaseContent();
     expect(applyMediaplayerPriority).toHaveBeenCalledTimes(1);
     expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
   });
@@ -352,6 +352,17 @@ describe("wireScreenModeControls", () => {
       await settle();
       expect(prepareGallery).toHaveBeenCalledTimes(1);
       expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the open editor for another mode from the tray, not for the one on the display", async () => {
+      state.screenMode = "clock";
+      const close = vi.fn(releaseContent);
+      holdContent(close);
+      wiredTray?.(state.screenMode);
+      expect(close).not.toHaveBeenCalled();
+      wiredTray?.("gallery");
+      expect(close).toHaveBeenCalledTimes(1);
+      await settle();
     });
 
     it("logs a failing tray switch", async () => {

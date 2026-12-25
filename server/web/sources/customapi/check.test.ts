@@ -13,17 +13,18 @@ describe("the form of the Custom API", () => {
       customapiHue: 11,
       customapiHue2: 12,
     } as const;
-    expect(checkCustomapi({ ...DEFAULT_SETTINGS, ...look, customapiSetup: SETUP }, true)).toEqual({
+    expect(checkCustomapi({ ...DEFAULT_SETTINGS, ...look }, SETUP)).toEqual({
       ok: true,
       patch: look,
       secrets: [],
     });
   });
 
-  it("says that nothing is set up without an address or without cards", () => {
-    const missing = { ok: false, errors: { setup: "customapi.notSetUp" } };
-    expect(checkCustomapi({ ...DEFAULT_SETTINGS, customapiSetup: SETUP }, false)).toEqual(missing);
-    expect(checkCustomapi(DEFAULT_SETTINGS, true)).toEqual(missing);
+  it("says that nothing is set up without cards", () => {
+    expect(checkCustomapi(DEFAULT_SETTINGS, null)).toEqual({
+      ok: false,
+      errors: { setup: "customapi.notSetUp" },
+    });
   });
 });
 

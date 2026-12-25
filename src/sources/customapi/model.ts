@@ -151,7 +151,7 @@ export const CustomapiStatusSchema = z.object({ hasKey: z.boolean(), encryptionA
 export type CustomapiStatus = z.infer<typeof CustomapiStatusSchema>;
 
 /** The largest setup in bytes: with the other settings it has to fit into one request of the configuration page. */
-export const CUSTOMAPI_SETUP_MAX_BYTES = 40_000;
+const CUSTOMAPI_SETUP_MAX_BYTES = 40_000;
 
 /**
  * Whether a setup is small enough to be saved (only very long paths make it larger).

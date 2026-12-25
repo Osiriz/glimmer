@@ -189,6 +189,8 @@ export function axisOf(
   }
   const { size, suffix } = axisUnit(format, Math.max(Math.abs(bottom), Math.abs(top)));
   const label = (value: number): string => {
+    // Written out it would be longer than the graph is wide.
+    if (Math.abs(value) >= EXPONENT_FROM) return value.toExponential(1);
     const number = Number((value / size).toPrecision(4));
     return number === 0 ? "0" : `${number.toLocaleString("en-US", { maximumFractionDigits: 3 })}${suffix}`;
   };

@@ -25,7 +25,7 @@ vi.mock("./form", () => ({
 }));
 vi.mock("./picture", () => ({ mountDisplayPicture: vi.fn() }));
 vi.mock("../editor/dialog", () => ({ openCustomapiEditor: vi.fn() }));
-vi.mock("../../../renderer/contentHold", () => ({ holdContent: vi.fn() }));
+vi.mock("../../../renderer/contentHold", () => ({ holdContent: vi.fn(), releaseContent: vi.fn() }));
 vi.mock("../../../renderer/elements", () => ({
   connectedBadge: { hidden: false },
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -46,7 +46,7 @@ vi.mock("../../../sourcekit/options/templateCard", async (original) => ({
 vi.mock("../../../renderer/scene", () => ({}));
 vi.mock("../../../renderer/website", () => ({}));
 
-import { holdContent } from "../../../renderer/contentHold";
+import { holdContent, releaseContent } from "../../../renderer/contentHold";
 import { logger } from "../../../renderer/elements";
 import { saveSettings } from "../../../renderer/settings";
 import { setSecretStored } from "../../../renderer/trayModes";
@@ -165,6 +165,7 @@ describe("the form", () => {
       remove: removeCustomapi,
       mountPicture: mountDisplayPicture,
       onOpen: holdContent,
+      onClose: releaseContent,
     });
     expect(host?.displaySize()).toEqual({ width: 480, height: 320 });
     Object.assign(customapiState, { setup: SETUP, hasConnection: true });

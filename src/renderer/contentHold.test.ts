@@ -1,16 +1,28 @@
 import { expect, it, vi } from "vitest";
-import { holdContent, onContentReleased } from "./contentHold";
+import { closeEditor, holdContent, onContentReleased, releaseContent } from "./contentHold";
 import { state } from "./state";
 
 it("holds the content while an editor is open and lets the rest catch up when it is closed", () => {
   // Nobody waits yet.
-  holdContent(false);
+  releaseContent();
   const release = vi.fn();
   onContentReleased(release);
-  holdContent(true);
+  holdContent(vi.fn());
   expect(state.editorOpen).toBe(true);
   expect(release).not.toHaveBeenCalled();
-  holdContent(false);
+  releaseContent();
   expect(state.editorOpen).toBe(false);
   expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("closes the open editor, and nothing when there is none", () => {
+  const close = vi.fn();
+  closeEditor();
+  holdContent(close);
+  expect(close).not.toHaveBeenCalled();
+  closeEditor();
+  expect(close).toHaveBeenCalledTimes(1);
+  releaseContent();
+  closeEditor();
+  expect(close).toHaveBeenCalledTimes(1);
 });

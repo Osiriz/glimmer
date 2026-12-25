@@ -130,6 +130,62 @@ function rowsElement(fields: readonly FieldView[], block: Extract<BlockPlan, { t
 }
 
 /**
+ * Small values side by side.
+ * @param fields the values of the card
+ * @param block where they stand
+ * @returns the boxes
+ */
+function tilesElement(
+  fields: readonly FieldView[],
+  block: Extract<BlockPlan, { type: "tiles" }>,
+): HTMLElement {
+  const tiles = copyOf("tiles");
+  tiles.style.setProperty("--columns", String(block.columns));
+  for (const { field, span } of block.tiles) {
+    const view = fields[field];
+    if (!view) continue;
+    const tile = copyOf("tile");
+    tile.dataset["level"] = view.level;
+    tile.style.gridColumn = `span ${span}`;
+    part(tile, ".tile-label").textContent = view.label;
+    writeValue(part(tile, ".tile-value"), view);
+    tiles.append(tile);
+  }
+  return tiles;
+}
+
+/**
+ * A value with its name.
+ * @param view the value
+ * @param block where it stands
+ * @returns the element
+ */
+function namedElement(
+  view: FieldView,
+  block: Extract<BlockPlan, { type: "figure" | "line" | "prose" }>,
+): HTMLElement {
+  const element = copyOf(block.type);
+  const label = part(element, ".label");
+  label.textContent = view.label;
+  if (view.label === "") label.remove();
+  element.dataset["level"] = view.level;
+  switch (block.type) {
+    case "line":
+      writeValue(part(element, ".value"), view);
+      return element;
+    case "figure":
+      element.toggleAttribute("data-alone", block.alone);
+      element.style.setProperty("--size", `${block.size}px`);
+      part(element, ".figure-value").textContent = view.text;
+      return element;
+    case "prose":
+      element.style.setProperty("--lines", String(block.lines));
+      part(element, ".prose-text").textContent = view.text;
+      return element;
+  }
+}
+
+/**
  * One part of a card.
  * @param fields the values of the card
  * @param block where the part stands
@@ -137,40 +193,17 @@ function rowsElement(fields: readonly FieldView[], block: Extract<BlockPlan, { t
  */
 function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLElement | null {
   if (block.type === "rows") return rowsElement(fields, block);
-  if (block.type === "tiles") {
-    const tiles = copyOf("tiles");
-    tiles.style.setProperty("--columns", String(block.columns));
-    for (const { field, span } of block.tiles) {
-      const view = fields[field];
-      if (!view) continue;
-      const tile = copyOf("tile");
-      tile.dataset["level"] = view.level;
-      tile.style.gridColumn = `span ${span}`;
-      part(tile, ".tile-label").textContent = view.label;
-      writeValue(part(tile, ".tile-value"), view);
-      tiles.append(tile);
-    }
-    return tiles;
-  }
+  if (block.type === "tiles") return tilesElement(fields, block);
   const view = fields[block.field];
   if (!view) return null;
-  if (block.type === "bar") return barElement(view);
-  if (block.type === "plot") return plotElement(view);
-  const element = copyOf(block.type);
-  const label = part(element, ".label");
-  label.textContent = view.label;
-  if (view.label === "") label.remove();
-  element.dataset["level"] = view.level;
-  if (block.type === "line") writeValue(part(element, ".value"), view);
-  else if (block.type === "figure") {
-    element.toggleAttribute("data-alone", block.alone);
-    element.style.setProperty("--size", `${block.size}px`);
-    part(element, ".figure-value").textContent = view.text;
-  } else if (block.type === "prose") {
-    element.style.setProperty("--lines", String(block.lines));
-    part(element, ".prose-text").textContent = view.text;
+  switch (block.type) {
+    case "bar":
+      return barElement(view);
+    case "plot":
+      return plotElement(view);
+    default:
+      return namedElement(view, block);
   }
-  return element;
 }
 
 /**

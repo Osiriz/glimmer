@@ -7,12 +7,12 @@ import { formCheck, type FormCheck, pick } from "../../formCheck";
 /**
  * Check the form.
  * @param draft the settings of the controls
- * @param stored whether the server holds an address
+ * @param setup the cards the server holds, null without any or without an address
  * @returns the settings to send, or the text that nothing is set up
  */
-export function checkCustomapi(draft: AppSettings, stored: boolean): FormCheck {
+export function checkCustomapi(draft: AppSettings, setup: CustomapiSetup | null): FormCheck {
   return formCheck(
-    { setup: stored && draft.customapiSetup !== null ? null : "customapi.notSetUp" },
+    { setup: setup === null ? "customapi.notSetUp" : null },
     pick(draft, ["customapiTheme", "customapiUseAppColors", "customapiHue", "customapiHue2"]),
   );
 }

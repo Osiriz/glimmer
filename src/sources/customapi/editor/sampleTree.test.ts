@@ -10,6 +10,9 @@ import {
   listOf,
   pathsInEntries,
   pathText,
+  rowKey,
+  rowPaths,
+  rowValueOf,
   stepsTo,
   treeRows,
 } from "./sampleTree";
@@ -31,6 +34,10 @@ const DATA: DataValue = {
   rooms: ROOMS,
   empty: {},
 };
+// A sample with two objects around as many values.
+const large = (count: number): DataValue => ({
+  outer: { inner: Object.fromEntries(Array.from({ length: count }, (_, index) => [`v${index}`, index])) },
+});
 const CLOSED = new Map<string, boolean>();
 const byName = (name: string): Path[number] => ({ step: "match", key: "name", value: name });
 const humidityOf = (step: Path[number]): Path => [...pathOf("rooms"), step, ...pathOf("humidity")];
@@ -106,6 +113,27 @@ describe("treeRows", () => {
       "2 humidity number 58",
     ]);
     expect(treeRows(DATA, CLOSED, "nowhere")).toEqual([]);
+  });
+
+  it("finds values by what they are, but not a list by the number of its entries", () => {
+    expect(outline(treeRows(DATA, CLOSED, "ECO"))).toEqual(["0 inverter object", "1 mode text eco"]);
+    expect(outline(treeRows({ rooms: ROOMS, other: 2 }, CLOSED, "2"))).toEqual(["0 other number 2"]);
+  });
+
+  it("offers no opening and closing while a search decides it", () => {
+    const toggled = new Map([[rowOf(DATA, "rooms").key, false]]);
+    expect(treeRows(DATA, toggled, "bath").map(({ open }) => open)).toEqual([null, null, null, null]);
+  });
+
+  it("opens only the outermost objects of a large sample", () => {
+    // The answer itself and the two objects count as well.
+    expect(treeRows(large(297), CLOSED, "")).toHaveLength(299);
+    const closed = treeRows(large(298), CLOSED, "");
+    expect(closed.map(({ name, open }) => [name, open])).toEqual([
+      ["outer", true],
+      ["inner", false],
+    ]);
+    expect(treeRows(large(298), new Map([[closed[1]!.key, true]]), "")).toHaveLength(300);
   });
 
   it("shows an answer that is no object as a row of its own", () => {
@@ -236,5 +264,43 @@ describe("listChoices", () => {
     ]);
     expect(listChoices(humidityOf(byName("Attic")), DATA)).toEqual([{ at: 1, steps: [byName("Attic")] }]);
     expect(listChoices(humidityOf(at(0)), null)).toEqual([{ at: 1, steps: [at(0)] }]);
+  });
+
+  it("offers no other entry that has the same value", () => {
+    expect(listChoices([at(2)], [0, 0, 0])).toEqual([{ at: 0, steps: [at(2)] }]);
+  });
+});
+
+describe("rowKey", () => {
+  it("is the same for every way to an entry, and that of the row", () => {
+    const { key } = rowOf(DATA, "rooms[name = Bath].humidity");
+    expect(rowKey(humidityOf(byName("Bath")), DATA)).toBe(key);
+    expect(rowKey(humidityOf(at(1)), DATA)).toBe(key);
+    expect(rowKey(humidityOf(at(0)), DATA)).not.toBe(key);
+  });
+
+  it("is the path itself when the sample does not have the entry", () => {
+    for (const path of [humidityOf(at(7)), humidityOf(byName("Attic")), pathOf("a", "b")])
+      expect(rowKey(path, DATA)).toBe(JSON.stringify(path));
+    expect(rowKey(humidityOf(at(1)), null)).toBe(JSON.stringify(humidityOf(at(1))));
+  });
+});
+
+describe("the value of a row", () => {
+  const found = pathsInEntries(ROOMS);
+
+  it("can be every value of the entries, and the saved one also when the sample lacks it", () => {
+    expect(rowPaths(found, null)).toEqual([pathOf("name"), pathOf("humidity")]);
+    expect(rowPaths(found, pathOf("humidity"))).toEqual([pathOf("name"), pathOf("humidity")]);
+    expect(rowPaths(found, pathOf("gone"))).toEqual([pathOf("gone"), pathOf("name"), pathOf("humidity")]);
+    expect(rowPaths([], null)).toEqual([]);
+  });
+
+  it("starts with the display that suits it", () => {
+    expect(rowValueOf(found, JSON.stringify(pathOf("humidity")))).toMatchObject({
+      path: pathOf("humidity"),
+      display: { kind: "number" },
+    });
+    expect(rowValueOf(found, "")).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import {
   formatClock,
   formatCount,
   formatInteger,
+  relativeText,
   formatPercent,
   formatQuantity,
   formatTemp,
@@ -86,5 +87,25 @@ describe("formatQuantity", () => {
     expect(one).not.toContain("Disks");
     expect(many).toContain("Disks");
     expect(formatQuantity(0, "Disk", "Disks")).toContain("Disks");
+  });
+});
+
+describe("relativeText", () => {
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  it.each([
+    [0, "just now"],
+    [1 - MINUTE, "just now"],
+    [-MINUTE, "1 min ago"],
+    [1 - HOUR, "59 min ago"],
+    [-HOUR, "1 h ago"],
+    [1 - 24 * HOUR, "23 h ago"],
+    [-24 * HOUR, "1 d ago"],
+    [-50 * HOUR, "2 d ago"],
+    [MINUTE - 1, "just now"],
+    [90 * MINUTE, "in 1 h"],
+  ])("writes %j ms from now as %s", (distance, text) => {
+    const now = Date.UTC(2026, 11, 25, 12);
+    expect(relativeText(now + distance, now)).toBe(text);
   });
 });

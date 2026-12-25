@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CustomapiData, Reading } from "./model";
-import { pageView, relativeText, valueView, withUnit } from "./view";
+import { pageView, valueView, withUnit } from "./view";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 const MINUTE = 60_000;
@@ -12,18 +12,6 @@ describe("withUnit", () => {
     expect(withUnit("76", "%")).toBe("76%");
     expect(withUnit("21", "°C")).toBe("21°C");
     expect(withUnit("5", "")).toBe("5");
-  });
-});
-
-describe("relativeText", () => {
-  it.each([
-    [0, "just now"],
-    [-12 * MINUTE, "12 min ago"],
-    [-3 * 60 * MINUTE, "3 h ago"],
-    [-50 * 60 * MINUTE, "2 d ago"],
-    [90 * MINUTE, "in 1 h"],
-  ])("writes %j ms from now as %s", (distance, text) => {
-    expect(relativeText(NOW + distance, NOW)).toBe(text);
   });
 });
 

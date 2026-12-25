@@ -75,22 +75,24 @@ export function registerCustomapiIpc(
     },
   });
 
-  let running: AbortController | null = null;
-  shared.handle("customapi:sample", async (text): Promise<SampleAnswer> => {
-    // One request at a time: a new one ends the one before.
-    running?.abort();
-    const abort = new AbortController();
-    running = abort;
+  const ask = async (text: string | null): Promise<SampleAnswer> => {
     const connection = text === null ? await stored() : readConnection(text, env.allowLoopback);
     if (connection === null || typeof connection === "string") return noSample(connection ?? "address");
     try {
-      const { format, data } = await requestAnswer(env.fetchFn, connection, abort.signal);
+      const { format, data } = await requestAnswer(env.fetchFn, connection, new AbortController().signal);
       if (text === null) service.loginAccepted();
       return { ok: true, host: new URL(connection.address).host, format, ...shortened(data) };
     } catch (error) {
       if (!(error instanceof CustomapiError)) throw error;
       return noSample(isCertificateFailure(error) ? "certificate" : error.kind, error.status);
     }
+  };
+  // One request at a time, in turn: two pages can have an editor open. Each ends by itself after its timeout.
+  let turn: Promise<unknown> = Promise.resolve();
+  shared.handle("customapi:sample", (text): Promise<SampleAnswer> => {
+    const answer = turn.then(() => ask(text));
+    turn = answer.catch(() => undefined);
+    return answer;
   });
 
   shared.handle("customapi:start", async (setup, hue, hue2, theme) => {

@@ -36,7 +36,7 @@ export interface SourceSecret {
   readonly variable: string;
   /** Whether the source also works without it. */
   readonly optional: boolean;
-  /** Only for a source whose address the user types; the others talk to a fixed one. */
+  /** Only for a source whose address is a setting; null when it is fixed or a part of the secret. */
   readonly address: BoundAddress | null;
 }
 

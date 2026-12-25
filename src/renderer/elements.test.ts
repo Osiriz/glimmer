@@ -5,7 +5,7 @@ import { LOG_MESSAGE_MAX_CHARS, tryParseIpcArgs } from "../shared/ipc";
 import type { LogLevel } from "../shared/diagnostics/logger";
 import { RSS_DEFAULT_PAGE_SECONDS, RSS_PAGE_SECONDS } from "../sources/rss/model";
 import { ScreenModeSchema } from "../shared/settings";
-import { appPage } from "../../scripts/source-pages.mjs";
+import { appPage, appStyles } from "../../scripts/source-pages.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SOURCES = fileURLToPath(new URL("../sources", import.meta.url));
@@ -193,4 +193,10 @@ describe("the preview canvas context", () => {
     await load();
     expect(contextRequests).toEqual([["2d", { willReadFrequently: true }]]);
   });
+});
+
+it("the style sheet holds the styles of the app first, then those of the editors", () => {
+  const styles = appStyles(ROOT);
+  expect(styles.indexOf(".form-status")).toBeGreaterThan(-1);
+  expect(styles.indexOf(".capi-dialog")).toBeGreaterThan(styles.indexOf(".form-status"));
 });

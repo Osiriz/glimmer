@@ -62,6 +62,7 @@ export function button(text: string, onClick: () => void, props: Props = {}): HT
  * @param label what it does, for the tooltip and the screen reader
  * @param onClick what a click does
  * @param focusKey finds it again after the pane was drawn anew
+ * @param isOpen for a button that opens and closes something: whether it is open
  * @returns the button
  */
 export function signButton(
@@ -69,12 +70,23 @@ export function signButton(
   label: string,
   onClick: () => void,
   focusKey: string,
+  isOpen?: boolean,
 ): HTMLButtonElement {
+  const attrs = { "aria-label": label, title: label, "data-focus": focusKey };
   return button(sign, onClick, {
     class: "capi-sign",
     text: sign,
-    attrs: { "aria-label": label, title: label, "data-focus": focusKey },
+    attrs: isOpen === undefined ? attrs : { ...attrs, "aria-expanded": String(isOpen) },
   });
+}
+
+/**
+ * Write a text that a screen reader announces: only when it is another one, else it would be read again.
+ * @param node where it goes
+ * @param text the text
+ */
+export function announce(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
 }
 
 /** A text field. */
@@ -198,22 +210,29 @@ export function labelled(label: string, control: HTMLElement, info: readonly Mes
 }
 
 /**
- * Draw a part of the editor anew and put the focus back on the control that had it.
+ * Draw a part of the editor anew. The focus goes back to the control that had it, or to the one that took its place;
+ * a number that cannot be used stays in its field, still marked.
  * @param host the part
  * @param nodes its new content
  */
 export function redraw(host: HTMLElement, nodes: readonly Node[]): void {
-  const { activeElement } = document;
-  const key =
-    activeElement instanceof HTMLElement && host.contains(activeElement)
-      ? activeElement.dataset["focus"]
-      : undefined;
+  const controls = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>("[data-focus]")];
+  const before = controls();
+  const place = before.findIndex((each) => each === document.activeElement);
+  const key = before[place]?.dataset["focus"];
+  const wrong = [...host.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]')];
   const scroll = host.scrollTop;
   host.replaceChildren(...nodes);
   host.scrollTop = scroll;
+  const after = controls();
+  const find = (name: string | undefined): HTMLElement | undefined =>
+    after.find((each) => each.dataset["focus"] === name);
+  for (const input of wrong) {
+    const again = find(input.dataset["focus"]);
+    if (!(again instanceof HTMLInputElement)) continue;
+    again.value = input.value;
+    markInvalid(again, true);
+  }
   if (key === undefined) return;
-  const again = [...host.querySelectorAll<HTMLElement>("[data-focus]")].find(
-    (each) => each.dataset["focus"] === key,
-  );
-  again?.focus({ preventScroll: true });
+  (find(key) ?? after[Math.min(place, after.length - 1)])?.focus({ preventScroll: true });
 }

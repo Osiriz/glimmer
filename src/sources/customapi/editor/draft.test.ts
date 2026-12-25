@@ -13,6 +13,7 @@ import {
   removeCard,
   setupOf,
   toggleField,
+  usedRows,
 } from "./draft";
 import type { Draft } from "./draft";
 
@@ -37,7 +38,7 @@ const ROOMS: ListSetup = {
  * @returns the new draft
  */
 function withField(draft: Draft, added: Field): Draft {
-  const result = toggleField(draft, 0, added);
+  const result = toggleField(draft, 0, added, null);
   if ("problem" in result) throw new Error(result.problem);
   return result.draft;
 }
@@ -95,19 +96,36 @@ describe("the fields of a card", () => {
 
   it("are refused on a card with a list, on a full one and when they are too deep", () => {
     const list = { ...NEW_DRAFT, cards: [ROOMS] };
-    expect(toggleField(list, 0, field("power"))).toEqual({ problem: "list" });
-    expect(toggleField(NEW_DRAFT, 9, field("power"))).toEqual({ problem: "list" });
+    expect(toggleField(list, 0, field("power"), null)).toEqual({ problem: "list" });
+    expect(toggleField(NEW_DRAFT, 9, field("power"), null)).toEqual({ problem: "list" });
     const full = names(CUSTOMAPI_MAX_FIELDS).reduce(
       (draft, name) => withField(draft, field(name)),
       NEW_DRAFT,
     );
-    expect(toggleField(full, 0, field("power"))).toEqual({ problem: "full" });
+    expect(toggleField(full, 0, field("power"), null)).toEqual({ problem: "full" });
     // One of a full card can still be taken off.
     expect(withField(full, field("v0")).cards[0]).toMatchObject({
       fields: { length: CUSTOMAPI_MAX_FIELDS - 1 },
     });
     expect(withField(NEW_DRAFT, field(...names(CUSTOMAPI_MAX_STEPS))).cards).toHaveLength(1);
-    expect(toggleField(NEW_DRAFT, 0, field(...names(CUSTOMAPI_MAX_STEPS + 1)))).toEqual({ problem: "deep" });
+    expect(toggleField(NEW_DRAFT, 0, field(...names(CUSTOMAPI_MAX_STEPS + 1)), null)).toEqual({
+      problem: "deep",
+    });
+  });
+
+  it("are taken off also when the card names the entry in another way", () => {
+    const data = { rooms: [{ name: "Cellar" }, { name: "Bath" }] };
+    const step = { step: "match", key: "name", value: "Bath" } as const;
+    const byPlace = { ...field("rooms"), path: [...pathOf("rooms"), { step: "index", index: 1 } as const] };
+    const draft = withField(NEW_DRAFT, byPlace);
+    const row = { ...byPlace, path: [...pathOf("rooms"), step] };
+    expect(toggleField(draft, 0, row, data)).toEqual({ draft: NEW_DRAFT });
+    expect([...usedRows(draft.cards[0], data)]).toEqual([JSON.stringify(row.path)]);
+  });
+
+  it("are marked in the sample: the list of a card with a list, nothing without a card", () => {
+    expect([...usedRows(ROOMS, null)]).toEqual([JSON.stringify(pathOf("rooms"))]);
+    expect([...usedRows(undefined, null)]).toEqual([]);
   });
 
   it("do not exist on a card with a list", () => {

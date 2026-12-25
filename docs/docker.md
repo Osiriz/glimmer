@@ -276,6 +276,7 @@ plain `http` a password you type there travels unencrypted from your browser to 
 
 **What the page shows to everyone who reaches it.** `/api/state` returns the settings, including the addresses of the webpage source and
 the RSS feeds. Keep no token in such an address (`?token=...`) unless the page is closed to others. Secrets are not part of it.
+The cards of the Custom API are part of it (names, paths, and the values that entries are found by or compared with); its address and login are not.
 The addresses and files of the calendars count as secrets: the page shows only their names (which come from the calendar or its file), but the picture of the display shows the events.
 `/api/report` returns the end of the log, which holds no secrets, addresses or names.
 

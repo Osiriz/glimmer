@@ -31,6 +31,9 @@ const GENERIC_NAME = /^(?:value|val|state|status|reading|current|#text|@value)$/
 /** What stands in a row: an object, a list or a value of a type. */
 export type RowType = "object" | "list" | "number" | "boolean" | "text" | "time" | "none";
 
+/** With more values than this only the outermost objects start open. */
+const MANY_VALUES = 300;
+
 /** One row of the tree. */
 export interface TreeRow {
   /** Identifies the row, also after the sample was loaded again. */
@@ -43,7 +46,7 @@ export interface TreeRow {
   /** The value, or the number of entries of a list. */
   readonly text: string;
   readonly value: DataValue;
-  /** Whether the rows below are shown, null when there are none. */
+  /** Whether the rows below are shown, null when there are none or when a search decides it. */
   readonly open: boolean | null;
 }
 
@@ -120,6 +123,22 @@ function bestStep(steps: readonly PathStep[]): PathStep {
 }
 
 /**
+ * The ways to the entry a path goes through.
+ * @param path the path
+ * @param at the place of the step that chooses the entry
+ * @param data the sample, null without one
+ * @returns the steps, none when the sample has no such entry
+ */
+function waysTo(path: Path, at: number, data: DataValue): readonly PathStep[] {
+  const step = path[at] as PathStep;
+  const list = valueAt(data, path.slice(0, at));
+  const entry = valueAt(data, path.slice(0, at + 1));
+  if (!Array.isArray(list) || entry === undefined) return [];
+  // Two entries can have the same value, so the place is taken from the path where it says it.
+  return stepsTo(list, step.step === "index" ? step.index : list.indexOf(entry));
+}
+
+/**
  * How a step reads in the editor.
  * @param step the step
  * @returns for example "power", "[2]" or "[name = Cellar]"
@@ -167,10 +186,41 @@ function childrenOf(value: DataValue): readonly { readonly step: PathStep; reado
 }
 
 /**
+ * The key of the row a path leads to. A path can name an entry in another way than the tree does.
+ * @param path the path
+ * @param data the sample, null without one
+ * @returns the key of the row
+ */
+export function rowKey(path: Path, data: DataValue): string {
+  return JSON.stringify(
+    path.map((step, at) => {
+      const ways = step.step === "key" ? [] : waysTo(path, at, data);
+      return ways.length === 0 ? step : bestStep(ways);
+    }),
+  );
+}
+
+/**
+ * Whether a sample has more than a number of values.
+ * @param data the sample
+ * @param limit the number
+ * @returns true when it has more
+ */
+function hasMoreThan(data: DataValue, limit: number): boolean {
+  let left = limit;
+  const visit = (value: DataValue): boolean => {
+    left -= 1;
+    if (left < 0) return true;
+    return value !== null && typeof value === "object" && Object.values(value).some(visit);
+  };
+  return visit(data);
+}
+
+/**
  * The rows of the tree.
  * @param data the sample
  * @param toggled the rows the user opened or closed: objects start open, lists closed
- * @param search what the user looks for: only rows with it in their path, and what they are in
+ * @param search what the user looks for: only rows with it in their path or their value, and what they are in
  * @returns the rows from top to bottom
  */
 export function treeRows(
@@ -179,18 +229,24 @@ export function treeRows(
   search: string,
 ): readonly TreeRow[] {
   const wanted = search.trim().toLowerCase();
+  const many = hasMoreThan(data, MANY_VALUES);
   const rowsOf = (value: DataValue, path: Path, depth: number): readonly TreeRow[] => {
     const step = path.at(-1);
     const name = step === undefined ? "" : stepText(step);
     const type = typeOf(step?.step === "key" ? step.key : "", value);
     const key = JSON.stringify(path);
     const children = childrenOf(value);
-    const open = children.length === 0 ? null : wanted !== "" || (toggled.get(key) ?? type !== "list");
+    const open =
+      children.length === 0
+        ? null
+        : wanted !== "" || (toggled.get(key) ?? (type !== "list" && (!many || depth === 0)));
     const below =
       open === true ? children.flatMap((child) => rowsOf(child.value, [...path, child.step], depth + 1)) : [];
-    if (wanted !== "" && below.length === 0 && !pathText(path).toLowerCase().includes(wanted)) return [];
-    const text = Array.isArray(value) ? String(value.length) : (scalarText(value) ?? "");
-    return [{ key, path, depth, name, type, text, value, open }, ...below];
+    const own = scalarText(value) ?? "";
+    const isWanted = [pathText(path), own].some((text) => text.toLowerCase().includes(wanted));
+    if (below.length === 0 && !isWanted) return [];
+    const text = Array.isArray(value) ? String(value.length) : own;
+    return [{ key, path, depth, name, type, text, value, open: wanted === "" ? open : null }, ...below];
   };
   // The answer itself is only a row when it is no object: then it can be a list or a value.
   if (!isDataObject(data)) return rowsOf(data, [], 0);
@@ -296,11 +352,32 @@ export interface ListChoice {
 export function listChoices(path: Path, data: DataValue): readonly ListChoice[] {
   return path.flatMap((step, at) => {
     if (step.step === "key") return [];
-    const list = valueAt(data, path.slice(0, at));
-    const entry = valueAt(data, path.slice(0, at + 1));
-    const index = Array.isArray(list) && entry !== undefined ? list.indexOf(entry) : -1;
-    const steps = index === -1 ? [] : stepsTo(list as readonly DataValue[], index);
+    const steps = waysTo(path, at, data);
     const known = steps.some((each) => JSON.stringify(each) === JSON.stringify(step));
     return [{ at, steps: known ? steps : [step, ...steps] }];
   });
+}
+
+/**
+ * What a dropdown for a value in the entries of a list offers.
+ * @param found the values of the sample
+ * @param path the path that is set, null for none
+ * @returns the paths of the sample, before them the one that is set when the sample does not have it
+ */
+export function rowPaths(found: ReturnType<typeof pathsInEntries>, path: Path | null): readonly Path[] {
+  const paths = found.map((each) => each.path);
+  const known = path === null || paths.some((each) => JSON.stringify(each) === JSON.stringify(path));
+  return known ? paths : [path, ...paths];
+}
+
+/**
+ * The value of a row for a picked path.
+ * @param found the values of the sample
+ * @param picked the path as JSON, empty for none
+ * @returns the value with the display it starts with, null for none
+ */
+export function rowValueOf(found: ReturnType<typeof pathsInEntries>, picked: string): ListSetup["value"] {
+  const value = found.find(({ path }) => JSON.stringify(path) === picked);
+  const display = value && detectDisplay(lastName(value.path), value.value);
+  return value && display ? { path: value.path, display } : null;
 }

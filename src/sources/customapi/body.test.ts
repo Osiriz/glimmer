@@ -62,6 +62,9 @@ describe("buildBody: numbers", () => {
     expect(fillOf(20, { min: 10, max: 30 })).toBe(50);
     // Limits that leave no room between them.
     expect(fillOf(10, { min: 10, max: 10 })).toBe(0);
+    expect(fillOf(11, { min: 10, max: 10 })).toBe(100);
+    expect(fillOf(150, { min: 100 })).toBe(100);
+    expect(fillOf(15, { min: 20, max: 10 })).toBe(0);
     expect(fillOf("much")).toBe(0);
   });
 
@@ -148,6 +151,22 @@ describe("buildBody: graphs", () => {
     recordGraphs(history, limited, { power: 1e9 }, NOW - INTERVAL);
     recordGraphs(history, limited, { power: -1e9 }, NOW);
     expect(() => bodyOf(limited, { power: 1 }, history)).not.toThrow();
+  });
+
+  it("leaves out numbers beyond all bounds, which no axis could hold", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    const format = { type: "plain", unit: "", factor: 10, decimals: null } as const;
+    const large = valuesSetup([
+      { label: "a", path: pathOf("power"), display: numberDisplay("graph", { format }) },
+    ]);
+    for (const [index, power] of [1e299, 1e308, -1e299].entries())
+      recordGraphs(history, large, { power }, NOW - (2 - index) * INTERVAL);
+    const [card] = bodyOf(large, { power: 1 }, history).cards;
+    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    if (reading?.kind !== "graph") throw new Error("expected a graph");
+    expect(reading.runs.flat()).toHaveLength(2);
+    expect(reading.runs.flat(2).every(Number.isFinite)).toBe(true);
+    expect(reading.axis.join("")).not.toMatch(/NaN|∞/);
   });
 
   it("is empty before the first value and without one", () => {

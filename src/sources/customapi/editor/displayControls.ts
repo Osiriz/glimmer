@@ -81,6 +81,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     value: number | null,
     apply: (value: number | null) => boolean | void,
     placeholder = "",
+    info: readonly MessageKey[] = [],
   ): HTMLElement =>
     labelled(
       t(label),
@@ -95,6 +96,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
           return typed === undefined ? false : apply(typed);
         },
       }),
+      info,
     );
   const pick = (
     label: MessageKey,
@@ -134,6 +136,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
         format.factor === 1 ? null : format.factor,
         (value) => plain({ factor: value ?? 1 }),
         "1",
+        ["customapi.factorInfo"],
       ),
       pick(
         "customapi.decimals",

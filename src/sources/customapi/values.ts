@@ -14,8 +14,11 @@ const MAX_TIME = Date.UTC(2100, 0, 1);
 const UNIX_MS_FROM = 1e11;
 
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d{1,3})?$/i;
-/** A number at the start of a text with a unit behind it; a comma may be the decimal separator. */
-const LEADING_NUMBER = /^([+-]?\d{1,15})(?:([.,])(\d{1,15}))?(?=$|[^\d.,])/;
+/**
+ * A number at the start of a text with a unit behind it; a comma may be the decimal separator. Not the start of something
+ * longer such as "1 234", "12:30" or "2026-12-25".
+ */
+const LEADING_NUMBER = /^([+-]?\d{1,15})(?:([.,])(\d{1,15}))?(?=$|[^\d.,])(?![\s'’:/-]?\d)/;
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?\s?(?:Z|[+-]\d{2}:?\d{2})?)?$/i;
 const MAIL_TIME = /^(?:[a-z]{3}, )?\d{1,2} [a-z]{3} \d{4} \d{2}:\d{2}/i;
@@ -83,7 +86,7 @@ export function timeOf(value: DataValue | undefined): number | null {
 }
 
 /** A number as it is, the display a detected number starts with. */
-const PLAIN_FIGURE: Display = {
+export const PLAIN_FIGURE: Extract<Display, { kind: "number" }> = {
   kind: "number",
   show: "figure",
   format: { type: "plain", unit: "", factor: 1, decimals: null },

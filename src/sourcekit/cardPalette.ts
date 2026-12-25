@@ -1,5 +1,5 @@
 /**
- * Colours of the cards with one look (LibreHardwareMonitor, RSS): the accent picked with the colour
+ * Colours of the cards with one look (LibreHardwareMonitor, RSS, Calendar, Uptime Kuma, Custom API): the accent picked with the colour
  * slider (one of 256 positions on the colour wheel) and the light or dark theme
  * picked in the dropdown give every CSS colour of the template.
  *

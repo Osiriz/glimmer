@@ -143,7 +143,7 @@ export class CustomapiService {
     run.abort.abort();
   }
 
-  /** Forget the last answer and a refused login (the setup was saved again): the next start asks at once. */
+  /** Forget the last answer and a refused login (the address and the login were saved again or deleted): the next start asks at once. */
   forget(): void {
     this.memo = null;
   }
@@ -223,7 +223,7 @@ export class CustomapiService {
   }
 }
 
-/** Shown from a refused login until the setup is saved again. */
+/** Shown from a refused login until the connection is saved again or a sample of the stored one was answered. */
 const REFUSED = messageCard(
   "unauthorized",
   "Login refused",

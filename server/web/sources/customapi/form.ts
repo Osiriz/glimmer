@@ -5,6 +5,7 @@
 
 import { t } from "../../../../src/shared/i18n/translate";
 import { openCustomapiEditor } from "../../../../src/sources/customapi/editor/dialog";
+import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import { setupSummary } from "../../../../src/sources/customapi/summary";
 import { sendForm } from "../../formCheck";
@@ -12,6 +13,9 @@ import type { Context } from "../../ui/context";
 import { button, byId, el } from "../../ui/dom";
 import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
 import { checkCustomapi, editorSave } from "./check";
+
+/** The id of the button that opens the editor. */
+const OPEN_ID = "customapi-open";
 
 /** The server is told this often that the editor is still open (it waits for a minute). */
 const STILL_OPEN_MS = 20_000;
@@ -40,8 +44,9 @@ function mountPicture(place: HTMLElement): () => void {
 /**
  * Open the editor.
  * @param ctx the shared parts of the page
+ * @param onChanged called when the setup was saved or deleted
  */
-function openEditor(ctx: Context): void {
+function openEditor(ctx: Context, onChanged: () => void): void {
   let timer: ReturnType<typeof setInterval> | undefined;
   openCustomapiEditor({
     // Others can open this page: the server never asks itself.
@@ -58,6 +63,7 @@ function openEditor(ctx: Context): void {
       const answer = await sendForm(ctx.api, editorSave(setup, connection), "customapi");
       ctx.notify("customapi", "", false);
       await ctx.refresh();
+      onChanged();
       return answer.ok ? answer.value.startError : failure(answer.problem);
     },
     remove: async () => {
@@ -65,14 +71,20 @@ function openEditor(ctx: Context): void {
       const saved = cleared.ok ? await ctx.api.saveSettings({ customapiSetup: null }) : cleared;
       ctx.notify("customapi", saved.ok ? t("customapi.deleted") : "", false);
       await ctx.refresh();
+      onChanged();
       return saved.ok ? null : failure(saved.problem);
     },
     displaySize: () => ctx.state().display,
     mountPicture,
-    onOpen: (open) => {
+    onOpen: () => {
+      void ctx.api.setEditor(true);
+      timer = setInterval(() => void ctx.api.setEditor(true), STILL_OPEN_MS);
+    },
+    onClose: () => {
       clearInterval(timer);
-      void ctx.api.setEditor(open);
-      if (open) timer = setInterval(() => void ctx.api.setEditor(true), STILL_OPEN_MS);
+      void ctx.api.setEditor(false);
+      // Saving can build the form anew: then the button that had the focus before is gone.
+      if (document.activeElement === document.body) document.getElementById(OPEN_ID)?.focus();
     },
   });
 }
@@ -83,7 +95,17 @@ function openEditor(ctx: Context): void {
  * @returns the fields and their check
  */
 export function customapiForm(kit: FormKit): SourceForm {
-  const { customapiSetup } = kit.draft;
+  // The editor saves on its own, and a form with changed colours is not built anew: the setup is read each time.
+  const setup = (): CustomapiSetup | null => kit.ctx.state().settings.customapiSetup;
+  const summary = el("p");
+  const showSummary = (): void => {
+    summary.textContent = setupSummary(kit.hasSecret ? setup() : null);
+  };
+  showSummary();
+  const open = button(t("customapi.open"), () => openEditor(kit.ctx, showSummary), {
+    class: "btn-primary btn-block",
+  });
+  open.id = OPEN_ID;
   const problem = el("p", { class: "form-status form-status-error", attrs: { role: "alert" } });
   kit.named("setup", {
     root: problem,
@@ -97,9 +119,9 @@ export function customapiForm(kit: FormKit): SourceForm {
         "div",
         { class: "info-card" },
         el("p", { text: t("customapi.intro") }),
-        el("p", { text: setupSummary(kit.hasSecret ? customapiSetup : null) }),
+        summary,
       ),
-      button(t("customapi.open"), () => openEditor(kit.ctx), { class: "btn-primary btn-block" }),
+      open,
       problem,
       kit.theme("customapiTheme"),
       ...kit.colors({
@@ -108,6 +130,6 @@ export function customapiForm(kit: FormKit): SourceForm {
         secondary: "customapiHue2",
       }),
     ],
-    check: () => checkCustomapi(kit.draft, kit.hasSecret),
+    check: () => checkCustomapi(kit.draft, kit.hasSecret ? setup() : null),
   };
 }

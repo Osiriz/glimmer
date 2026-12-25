@@ -1,6 +1,6 @@
 /** Makes the content of the card from the answer, the setup and the history of the graphs. */
 
-import { clampPercent, PLACEHOLDER } from "../../sourcekit/format";
+import { clampPercent, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
 import type {
@@ -23,6 +23,8 @@ type NumberDisplay = Extract<Display, { kind: "number" }>;
 /** The ends of a bar without limits of its own. */
 const BAR_MIN = 0;
 const BAR_MAX = 100;
+/** A larger number is taken for unknown: with it, the axis of a graph could leave the range of numbers. */
+const LARGEST = 1e300;
 
 /**
  * A text of the answer in one line.
@@ -47,8 +49,8 @@ function lineOf(value: DataValue | undefined): string {
  */
 function scaledNumber(value: DataValue | undefined, display: NumberDisplay): number | null {
   const number = numberOf(value);
-  const result = number === null ? Number.NaN : scaled(number, display.format);
-  return Number.isFinite(result) ? result : null;
+  const result = number === null ? null : scaled(number, display.format);
+  return result !== null && Math.abs(result) <= LARGEST ? result : null;
 }
 
 /**
@@ -68,6 +70,19 @@ interface GraphSource {
 }
 
 /**
+ * How full a bar is.
+ * @param number the number, null when it is not known
+ * @param from the number of an empty bar
+ * @param to the number of a full one
+ * @returns the percentage; with limits that leave nothing between them the bar is empty or full
+ */
+function barFill(number: number | null, from: number, to: number): number {
+  if (number === null) return 0;
+  if (to <= from) return number > from ? 100 : 0;
+  return Math.round(clampPercent(((number - from) / (to - from)) * 100) * 10) / 10;
+}
+
+/**
  * A number on the card.
  * @param value the value of the answer
  * @param display how it is shown
@@ -84,9 +99,12 @@ function numberReading(
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
   if (display.show === "graph" && graph !== null) {
     const { history, now } = graph;
-    const runs = history
-      .runs(graph.path)
-      .map((run) => run.map((point) => ({ at: point.at, value: scaled(point.value, format) })));
+    const runs = history.runs(graph.path).map((run) =>
+      run.flatMap((point) => {
+        const height = scaledNumber(point.value, display);
+        return height === null ? [] : [{ at: point.at, value: height }];
+      }),
+    );
     const axis = axisOf(
       runs.flat().map((point) => point.value),
       format,
@@ -106,10 +124,14 @@ function numberReading(
       span: durationText(history.spanMs / 1000),
     };
   }
-  if (display.show === "figure") return { kind: "figure", ...figure };
-  const from = min ?? BAR_MIN;
-  const share = number === null ? 0 : ((number - from) / ((max ?? BAR_MAX) - from)) * 100;
-  return { kind: "bar", ...figure, fill: Math.round(clampPercent(share) * 10) / 10 };
+  switch (display.show) {
+    case "figure":
+      return { kind: "figure", ...figure };
+    // A list has no graphs: a bar is the nearest to it.
+    case "graph":
+    case "bar":
+      return { kind: "bar", ...figure, fill: barFill(number, min ?? BAR_MIN, max ?? BAR_MAX) };
+  }
 }
 
 /**
@@ -141,7 +163,7 @@ function readingOf(value: DataValue | undefined, display: Display, graph: GraphS
       const count = entriesOf(value)?.length;
       return {
         kind: "figure",
-        text: count === undefined ? PLACEHOLDER : count.toLocaleString("en-US"),
+        text: count === undefined ? PLACEHOLDER : formatInteger(count),
         unit: "",
         level: "normal",
       };

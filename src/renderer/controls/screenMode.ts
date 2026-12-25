@@ -1,6 +1,6 @@
 /** Content-mode selection (test pattern / website / gallery) and the website URL form. */
 
-import { onContentReleased } from "../contentHold";
+import { closeEditor, onContentReleased } from "../contentHold";
 import {
   logger,
   screenModeSelect,
@@ -152,6 +152,8 @@ export function wireScreenModeControls(): void {
   wireSourceSwitcher(activateMode);
   wireMediaplayerPriority(activateMode);
   wireTrayModes((mode) => {
+    // The editor of a source belongs to the mode on the display; its changes are kept.
+    if (mode !== state.screenMode) closeEditor();
     activateMode(mode).catch((error: unknown) =>
       logger.error(`Mode switch from the tray menu failed: ${error}`),
     );

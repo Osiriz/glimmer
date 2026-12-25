@@ -2,7 +2,9 @@
 
 import { CUSTOMAPI_DEFAULT_INTERVAL_S } from "../intervals";
 import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS, fitsSettings } from "../model";
-import type { CustomapiSetup, Field, ListSetup, Path } from "../model";
+import type { CustomapiSetup, Field, ListSetup } from "../model";
+import type { DataValue } from "../answer";
+import { rowKey } from "./sampleTree";
 
 /** A card with single values, maybe none yet. */
 export interface ValuesDraft {
@@ -27,16 +29,6 @@ export const NEW_DRAFT: Draft = {
   intervalS: CUSTOMAPI_DEFAULT_INTERVAL_S,
   cards: [EMPTY_CARD],
 };
-
-/**
- * Compare two paths.
- * @param a a path
- * @param b another one
- * @returns whether they are the same
- */
-export function samePath(a: Path, b: Path): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
 
 /**
  * Change one card.
@@ -133,20 +125,31 @@ export function moved<T>(entries: readonly T[], from: number, to: number): reado
 export type ToggleResult = { readonly draft: Draft } | { readonly problem: "full" | "list" | "deep" };
 
 /**
+ * The rows of the sample that are on a card.
+ * @param card the card, undefined when there is none
+ * @param data the sample, null without one
+ * @returns the keys of the rows
+ */
+export function usedRows(card: CardDraft | undefined, data: DataValue): ReadonlySet<string> {
+  if (card === undefined) return new Set();
+  const paths = card.type === "list" ? [card.path] : card.fields.map(({ path }) => path);
+  return new Set(paths.map((path) => rowKey(path, data)));
+}
+
+/**
  * Put a value on a card, or take it off again.
  * @param draft the draft
  * @param index the place of the open card
  * @param field the field for the value
+ * @param data the sample: it tells which paths lead to the same value
  * @returns the new draft, or why the value cannot be on the card
  */
-export function toggleField(draft: Draft, index: number, field: Field): ToggleResult {
+export function toggleField(draft: Draft, index: number, field: Field, data: DataValue): ToggleResult {
   const card = draft.cards[index];
   if (card?.type !== "values") return { problem: "list" };
-  if (card.fields.some(({ path }) => samePath(path, field.path))) {
-    return {
-      draft: changeFields(draft, index, (fields) => fields.filter(({ path }) => !samePath(path, field.path))),
-    };
-  }
+  const key = rowKey(field.path, data);
+  const others = card.fields.filter(({ path }) => rowKey(path, data) !== key);
+  if (others.length < card.fields.length) return { draft: changeFields(draft, index, () => others) };
   if (card.fields.length >= CUSTOMAPI_MAX_FIELDS) return { problem: "full" };
   if (field.path.length > CUSTOMAPI_MAX_STEPS) return { problem: "deep" };
   return { draft: changeFields(draft, index, (fields) => [...fields, field]) };

@@ -10,13 +10,24 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH } from "../connection";
-import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
+import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { CustomapiSetup } from "../model";
 import type { Sample, SampleAnswer } from "../sample";
 import { cardPane } from "./cardPane";
-import { checkConnection, LOGIN_TYPES } from "./connectionForm";
+import { checkConnection, LOGIN_FIELDS, LOGIN_TYPES } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
-import { button, dropdown, el, labelled, markInvalid, newId, redraw, signButton, textField } from "./dom";
+import {
+  announce,
+  button,
+  dropdown,
+  el,
+  labelled,
+  markInvalid,
+  newId,
+  redraw,
+  signButton,
+  textField,
+} from "./dom";
 import {
   addCard,
   addList,
@@ -24,9 +35,9 @@ import {
   moved,
   NEW_DRAFT,
   removeCard,
-  samePath,
   setupOf,
   toggleField,
+  usedRows,
 } from "./draft";
 import type { Draft } from "./draft";
 import { previewOf } from "./preview";
@@ -65,9 +76,19 @@ export interface EditorHost {
    * @returns ends it
    */
   readonly mountPicture: (place: HTMLElement) => () => void;
-  /** Called when the dialog opens (true) and when it is closed (false): the content of the display stays meanwhile. */
-  readonly onOpen: (open: boolean) => void;
+  /**
+   * Called when the dialog opens: until it is closed, the content of the display stays.
+   * @param close closes it; unsaved changes are there again the next time
+   */
+  readonly onOpen: (close: () => void) => void;
+  readonly onClose: () => void;
 }
+
+/** The fields of all kinds of login. */
+const ALL_LOGIN_FIELDS = LOGIN_TYPES.flatMap((type) => LOGIN_FIELDS[type]);
+
+/** The numbers the texts of the problems name. */
+const LIMITS = { full: CUSTOMAPI_MAX_FIELDS, cardsFull: CUSTOMAPI_MAX_CARDS } as const;
 
 /** The intervals of the dropdown, in seconds. */
 const INTERVALS = [10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
@@ -99,6 +120,9 @@ export function openCustomapiEditor(host: EditorHost): void {
   kept = null;
   let active = 0;
   let sample: Sample | null = null;
+  // The connection the sample came from (null: the stored one), and the host of the stored one once it is known.
+  let sampleFrom: string | null = null;
+  let storedHost: string | null = null;
   let search = "";
   let busy = false;
   let discarded = false;
@@ -112,7 +136,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     class: "capi-dialog",
     attrs: { "aria-labelledby": title.id, closedby: "none" },
   });
-  const state = el("p", { class: "capi-state", attrs: { role: "status" } });
+  const state = el("p", { class: "capi-state", attrs: { role: "status", id: newId() } });
   const tree = el("ul", { class: "capi-tree", attrs: { "aria-label": t("customapi.values") } });
   const tabs = el("div", {
     class: "capi-tabs",
@@ -124,12 +148,47 @@ export function openCustomapiEditor(host: EditorHost): void {
   const footer = el("div", { class: "capi-footer" });
   const message = el("p", { class: "form-status", attrs: { role: "status" } });
 
+  /** What the draft was before something was removed. */
+  let before: { readonly draft: Draft; readonly active: number } | null = null;
+  const undo = button(t("customapi.undo"), () => {
+    if (before === null) return;
+    ({ active } = before);
+    change(before.draft, true);
+    pane.querySelector("input")?.focus();
+  });
   const say = (text: string, failed = false): void => {
-    message.textContent = text;
+    announce(message, text);
     message.classList.toggle("form-status-error", failed);
+    before = null;
+    undo.hidden = true;
+  };
+  // About the address or the sample: right below the address, where it is seen on a phone as well.
+  const tell = (text: string, failed = false): void => {
+    announce(state, text);
+    state.classList.toggle("form-status-error", failed);
+  };
+  const tellSample = (): void =>
+    tell(
+      sample === null
+        ? ""
+        : [
+            t("customapi.detected", { format: sample.format.toUpperCase() }),
+            sample.host,
+            ...(sample.cut ? [t("customapi.cut")] : []),
+          ].join(" · "),
+    );
+  // A number of the open card that cannot be used.
+  const wrongNumber = (): HTMLElement | null => pane.querySelector<HTMLElement>('[aria-invalid="true"]');
+  // Such a number would be lost with another card: the open one stays, and the field gets the focus.
+  const mustStay = (): boolean => {
+    const wrong = wrongNumber();
+    if (wrong === null) return false;
+    wrong.focus();
+    say(t("customapi.numberInvalid"), true);
+    return true;
   };
   const isDirty = (): boolean =>
-    JSON.stringify(draft) !== savedText || connection.address.value.trim() !== "";
+    JSON.stringify(draft) !== savedText || typed("address").trim() !== "" || wrongNumber() !== null;
 
   // ---- the address and the login ----
   const typed = (name: ConnectionField): string => connection[name].value;
@@ -145,6 +204,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       maxLength,
       focusKey: "",
       onInput: () => {
+        if (state.classList.contains("form-status-error")) tellSample();
         showConnection();
         showDirty();
       },
@@ -166,12 +226,12 @@ export function openCustomapiEditor(host: EditorHost): void {
     header: connectionField(t("customapi.header"), 64, { placeholder: "X-API-Key" }),
     token: connectionField(t("customapi.token"), CUSTOMAPI_TOKEN_MAX_LENGTH, { type: "password" }),
   };
-  const boxes = {
+  const boxes: Readonly<Record<ConnectionField, HTMLElement>> = {
     address: labelled(t("customapi.address"), connection.address, [
       "customapi.addressInfo1",
       "customapi.addressInfo2",
     ]),
-    login: labelled(t("customapi.login"), login),
+    login: labelled(t("customapi.login"), login, ["customapi.loginStored"]),
     user: labelled(t("common.userName"), connection.user),
     password: labelled(t("common.password"), connection.password),
     header: labelled(t("customapi.header"), connection.header, ["customapi.headerInfo"]),
@@ -193,15 +253,17 @@ export function openCustomapiEditor(host: EditorHost): void {
   /** Show the fields of the login; one belongs to an address, so it needs a typed one. */
   const showConnection = (): void => {
     const hasAddress = typed("address").trim() !== "";
-    const type: string = hasAddress ? login.value : "none";
+    const isStored = host.hasConnection();
     login.disabled = !hasAddress;
-    login.title = hasAddress || !host.hasConnection() ? "" : t("customapi.loginStored");
-    boxes.user.hidden = boxes.password.hidden = type !== "basic";
-    boxes.header.hidden = boxes.token.hidden = type !== "header";
+    // The first entry is "None", but a stored login is not none.
+    const [none] = login.options;
+    if (none) none.textContent = t(`customapi.login.${isStored && !hasAddress ? "unchanged" : "none"}`);
+    const shown = hasAddress ? LOGIN_FIELDS[login.value as LoginType] : [];
+    for (const name of ALL_LOGIN_FIELDS) boxes[name].hidden = !shown.includes(name);
     const { address } = connection;
-    if (address instanceof HTMLInputElement && host.hasConnection()) {
-      address.placeholder =
-        sample === null ? t("customapi.addressStored") : `${sample.host} · ${t("customapi.addressStored")}`;
+    if (address instanceof HTMLInputElement && isStored) {
+      const known = storedHost === null ? "" : `${storedHost} · `;
+      address.placeholder = known + t("customapi.addressStored");
     }
   };
 
@@ -211,7 +273,10 @@ export function openCustomapiEditor(host: EditorHost): void {
    */
   const readTyped = (): string | null | undefined => {
     const fields = Object.keys(connection) as ConnectionField[];
-    for (const name of fields) markInvalid(connection[name], false);
+    for (const name of fields) {
+      markInvalid(connection[name], false);
+      connection[name].removeAttribute("aria-describedby");
+    }
     if (typed("address").trim() === "" && host.hasConnection()) return null;
     const values: TypedConnection = {
       address: typed("address"),
@@ -227,8 +292,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     for (const name of wrong) markInvalid(connection[name], true);
     const [first] = wrong;
     if (first !== undefined) {
+      tell(t(checked.errors[first] as MessageKey), true);
+      connection[first].setAttribute("aria-describedby", state.id);
       connection[first].focus();
-      say(t(checked.errors[first] as MessageKey), true);
     }
     return undefined;
   };
@@ -237,52 +303,51 @@ export function openCustomapiEditor(host: EditorHost): void {
   const loadSample = async (): Promise<void> => {
     const text = readTyped();
     if (text === undefined || busy) return;
-    say("");
     setBusy(true);
-    state.textContent = t("customapi.loading");
+    tell(t("customapi.loading"));
     const answer = await host.loadSample(text);
     if (!dialog.open) return;
     setBusy(false);
-    if (typeof answer === "string") {
-      state.textContent = "";
-      say(answer, true);
-      return;
-    }
-    if (!answer.ok) {
-      state.textContent = "";
-      say(t(`customapi.problem.${answer.problem}`, { status: answer.status }), true);
+    if (typeof answer === "string" || !answer.ok) {
+      const problem =
+        typeof answer === "string"
+          ? answer
+          : t(`customapi.problem.${answer.problem}`, { status: answer.status });
+      tell(problem, true);
       return;
     }
     sample = answer;
-    const { format, host: name, cut } = answer;
-    state.textContent = [
-      t("customapi.detected", { format: format.toUpperCase() }),
-      name,
-      ...(cut ? [t("customapi.cut")] : []),
-    ].join(" · ");
+    sampleFrom = text;
+    if (text === null) storedHost = answer.host;
+    tellSample();
     showConnection();
     drawTree();
     drawCard();
   };
 
   // ---- the values of the sample ----
+  // What the list shows of the open card: its type and the rows that are on it.
+  const marksOf = (): string => {
+    const card = draft.cards[active];
+    return JSON.stringify([card?.type, ...usedRows(card, sample?.data ?? null)]);
+  };
+  let marks = "";
+
   /** Draw the list of the values. */
   const drawTree = (): void => {
+    marks = marksOf();
     if (sample === null) {
-      redraw(tree, [el("li", { class: "capi-empty", text: t("customapi.noSample") })]);
+      const text = t(host.hasConnection() ? "customapi.noSampleStored" : "customapi.noSample");
+      redraw(tree, [el("li", { class: "capi-empty", text })]);
       return;
     }
-    const card = draft.cards[active];
-    const used = (row: TreeRow): boolean =>
-      card?.type === "list"
-        ? row.type === "list" && samePath(card.path, row.path)
-        : card?.fields.some(({ path }) => samePath(path, row.path)) === true;
+    const used = usedRows(draft.cards[active], sample.data);
     const rows = treeRows(sample.data, toggled, search);
     redraw(
       tree,
       rows.length === 0
         ? [el("li", { class: "capi-empty", text: t("customapi.nothingFound") })]
-        : rows.map((row) => treeRow(row, used(row))),
+        : rows.map((row) => treeRow(row, used.has(row.key))),
     );
   };
 
@@ -293,8 +358,9 @@ export function openCustomapiEditor(host: EditorHost): void {
    * @returns the row
    */
   const treeRow = (row: TreeRow, isUsed: boolean): HTMLElement => {
-    const name = row.name || t("customapi.answer");
-    const node = el("li", { class: "capi-row", attrs: { title: pathText(row.path) } });
+    // The buttons name the whole path: many rows have the same name.
+    const name = pathText(row.path) || t("customapi.answer");
+    const node = el("li", { class: "capi-row", attrs: { title: name } });
     node.style.setProperty("--depth", String(row.depth));
     node.classList.toggle("is-used", isUsed);
     const { open } = row;
@@ -303,14 +369,15 @@ export function openCustomapiEditor(host: EditorHost): void {
         ? el("span", { class: "capi-fold" })
         : signButton(
             open ? "▾" : "▸",
-            t(open ? "customapi.collapse" : "customapi.expand", { name }),
+            t("customapi.expand", { name }),
             () => {
               toggled.set(row.key, !open);
               drawTree();
             },
             `fold ${row.key}`,
+            open,
           ),
-      el("span", { class: "capi-name", text: name }),
+      el("span", { class: "capi-name", text: row.name || name }),
     );
     if (row.type !== "none")
       node.append(el("span", { class: "capi-chip", text: t(`customapi.type.${row.type}`) }));
@@ -319,10 +386,12 @@ export function openCustomapiEditor(host: EditorHost): void {
       node.append(signButton("☰", t("customapi.addList", { name }), () => putList(row), `list ${row.key}`));
     }
     if (row.type !== "object") {
+      const isField = isUsed && draft.cards[active]?.type === "values";
+      const add = row.type === "list" ? "customapi.addCount" : "customapi.addField";
       node.append(
         signButton(
-          isUsed && draft.cards[active]?.type === "values" ? "✓" : "+",
-          t(isUsed ? "customapi.takeOff" : "customapi.addField", { name }),
+          isField ? "✓" : "+",
+          t(isField ? "customapi.takeOff" : add, { name }),
           () => toggle(row),
           `add ${row.key}`,
         ),
@@ -337,13 +406,12 @@ export function openCustomapiEditor(host: EditorHost): void {
    */
   const toggle = (row: TreeRow): void => {
     const field = fieldOf(row);
-    if (field === null) return;
-    const result = toggleField(draft, active, field);
-    if ("problem" in result) say(t(`customapi.${result.problem}`), true);
-    else {
-      say("");
-      change(result.draft, true);
-    }
+    if (field === null || sample === null) return;
+    const wasUsed = usedRows(draft.cards[active], sample.data).has(row.key);
+    const result = toggleField(draft, active, field, sample.data);
+    if ("problem" in result) say(t(`customapi.${result.problem}`, { max: LIMITS.full }), true);
+    else if (wasUsed) takeAway(result.draft, field.label);
+    else change(result.draft, true);
   };
 
   /**
@@ -351,13 +419,12 @@ export function openCustomapiEditor(host: EditorHost): void {
    * @param row the list
    */
   const putList = (row: TreeRow): void => {
-    if (sample === null) return;
+    if (sample === null || mustStay()) return;
     const result = addList(draft, active, listOf(row.path, sample.data));
     if (result === null) {
-      say(t("customapi.cardsFull"), true);
+      say(t("customapi.cardsFull", { max: LIMITS.cardsFull }), true);
       return;
     }
-    say("");
     active = result.index;
     change(result.draft, true);
   };
@@ -373,6 +440,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       data: () => sample?.data ?? null,
       hasSample: () => sample !== null,
       change,
+      remove: takeAway,
       expanded,
       redraw: drawCard,
     });
@@ -386,6 +454,7 @@ export function openCustomapiEditor(host: EditorHost): void {
    * @param index its place
    */
   const openCard = (index: number): void => {
+    if (mustStay()) return;
     active = index;
     drawTree();
     drawCard();
@@ -418,6 +487,7 @@ export function openCustomapiEditor(host: EditorHost): void {
         button(
           `+ ${t("customapi.card")}`,
           () => {
+            if (mustStay()) return;
             active = draft.cards.length;
             change(addCard(draft), true);
           },
@@ -438,8 +508,8 @@ export function openCustomapiEditor(host: EditorHost): void {
         t("customapi.removeCard"),
         () => {
           const next = removeCard(draft, active);
-          active = Math.min(active, next.cards.length - 1);
-          change(next, true);
+          const name = draft.cards[active]?.title || t("customapi.cardNumber", { number: active + 1 });
+          takeAway(next, name, Math.min(active, next.cards.length - 1));
         },
         "card remove",
       ),
@@ -455,20 +525,35 @@ export function openCustomapiEditor(host: EditorHost): void {
     if (open) showValues?.(open);
     const hidden = previews.reduce((sum, each) => sum + each.hidden, 0);
     const filled = previews.some(({ fields }) => fields.length > 0);
-    fits.textContent = !filled
-      ? ""
-      : hidden === 0
-        ? t("customapi.fits")
-        : t("customapi.fitsNot", { count: hidden });
+    const text = hidden === 0 ? t("customapi.fits") : t("customapi.fitsNot", { count: hidden });
+    announce(fits, filled ? text : "");
     fits.classList.toggle("capi-fits-not", hidden > 0);
     showDirty();
   };
 
   const change = (next: Draft, again: boolean): void => {
     draft = next;
+    // What was said before is about an older draft.
+    say("");
     if (!again) return showPreview();
-    drawTree();
+    // A long list takes a moment, and most changes do not concern it.
+    if (marks !== marksOf()) drawTree();
     drawCard();
+  };
+
+  /**
+   * Take a draft in which something is missing now, and offer to undo it.
+   * @param next the draft
+   * @param name what was removed
+   * @param open the card to show
+   */
+  const takeAway = (next: Draft, name: string, open = active): void => {
+    const last = { draft, active };
+    active = open;
+    change(next, true);
+    say(t("customapi.removed", { name }));
+    before = last;
+    undo.hidden = false;
   };
 
   // ---- the picture of the display ----
@@ -500,13 +585,7 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   /** Save the setup and show it. */
   const saveAll = async (): Promise<void> => {
-    if (busy) return;
-    const wrong = [...pane.querySelectorAll<HTMLElement>('[aria-invalid="true"]')][0];
-    if (wrong) {
-      wrong.focus();
-      say(t("customapi.numberInvalid"), true);
-      return;
-    }
+    if (busy || mustStay()) return;
     const sent = draft;
     const result = setupOf(sent);
     if ("problem" in result) {
@@ -530,13 +609,23 @@ export function openCustomapiEditor(host: EditorHost): void {
       draft = result.setup;
       active = Math.min(active, draft.cards.length - 1);
     }
-    for (const name of ["address", "user", "password", "header", "token"] as const)
-      connection[name].value = "";
+    connection.address.value = "";
+    for (const name of ALL_LOGIN_FIELDS) connection[name].value = "";
     login.value = "none";
+    const isNew = text !== null && text !== sampleFrom;
+    if (text !== null) storedHost = isNew ? null : (sample?.host ?? null);
+    if (isNew) sample = null;
+    showErase();
     showConnection();
+    drawTree();
     change(draft, true);
     say(t("customapi.savedAndShown"));
+    // The values listed until now were those of another address.
+    if (isNew) await loadSample();
   };
+
+  /** Takes the question back while one is shown. */
+  let goOn: (() => void) | null = null;
 
   /**
    * Ask before something is lost, in place of the buttons.
@@ -545,10 +634,11 @@ export function openCustomapiEditor(host: EditorHost): void {
    * @param action what it does
    */
   const ask = (question: string, yes: string, action: () => void): void => {
-    const no = button(t("customapi.goOn"), () => {
+    goOn = () => {
       showButtons();
       save.focus();
-    });
+    };
+    const no = button(t("customapi.goOn"), goOn);
     footer.replaceChildren(
       el("p", { class: "capi-question", text: question, attrs: { role: "alert" } }),
       no,
@@ -581,13 +671,18 @@ export function openCustomapiEditor(host: EditorHost): void {
     dialog.close();
   };
 
+  const erase = button(t("customapi.remove"), () =>
+    ask(t("customapi.askRemove"), t("customapi.remove"), () => void remove()),
+  );
+  const showErase = (): void => {
+    erase.hidden = !host.hasConnection() && host.saved() === null;
+  };
+
   /** Show the buttons at the bottom. */
   const showButtons = (): void => {
-    const erase = button(t("customapi.remove"), () =>
-      ask(t("customapi.askRemove"), t("customapi.remove"), () => void remove()),
-    );
-    erase.hidden = !host.hasConnection() && host.saved() === null;
-    footer.replaceChildren(erase, message, button(t("common.close"), close), save);
+    goOn = null;
+    showErase();
+    footer.replaceChildren(erase, message, undo, button(t("common.close"), close), save);
   };
 
   // ---- together ----
@@ -608,10 +703,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     { class: "capi-source", attrs: { novalidate: "" } },
     boxes.address,
     boxes.login,
-    boxes.user,
-    boxes.password,
-    boxes.header,
-    boxes.token,
+    ...ALL_LOGIN_FIELDS.map((name) => boxes[name]),
     labelled(t("customapi.interval"), interval),
     load,
   );
@@ -624,11 +716,16 @@ export function openCustomapiEditor(host: EditorHost): void {
     el(
       "div",
       { class: "capi-columns" },
-      el("section", { class: "capi-pane capi-pane-tree" }, find, tree),
-      el("section", { class: "capi-pane capi-pane-card" }, tabs, pane),
       el(
         "section",
-        { class: "capi-pane capi-pane-display" },
+        { class: "capi-pane capi-pane-tree", attrs: { "aria-label": t("customapi.values") } },
+        find,
+        tree,
+      ),
+      el("section", { class: "capi-pane", attrs: { "aria-label": t("customapi.cards") } }, tabs, pane),
+      el(
+        "section",
+        { class: "capi-pane capi-pane-display", attrs: { "aria-label": t("customapi.onDisplay") } },
         heading,
         el("p", { class: "field-label", text: t("customapi.onDisplay") }),
         picture,
@@ -646,7 +743,8 @@ export function openCustomapiEditor(host: EditorHost): void {
   const onKey = (event: KeyboardEvent): void => {
     if (event.key !== "Escape" || dialog.querySelector(":popover-open") !== null) return;
     event.preventDefault();
-    close();
+    if (goOn === null) close();
+    else goOn();
   };
   document.addEventListener("keydown", onKey);
   dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -656,14 +754,15 @@ export function openCustomapiEditor(host: EditorHost): void {
     endPicture();
     if (!discarded && JSON.stringify(draft) !== savedText) kept = { draft, saved: savedText };
     dialog.remove();
-    host.onOpen(false);
+    host.onClose();
   });
+  say("");
   showButtons();
   showConnection();
   drawTree();
   drawCard();
   dialog.showModal();
-  host.onOpen(true);
+  host.onOpen(() => dialog.close());
   if (host.hasConnection()) void loadSample();
   else connection.address.focus();
 }

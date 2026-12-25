@@ -348,7 +348,8 @@ describe("the editor of the Custom API", () => {
       await open.click();
       await dialog.locator(".capi-address input").fill(api.url);
       await load.click();
-      await eventually(async () => expect(await message.textContent()).not.toBe(""));
+      // Refused: said right below the address.
+      await dialog.locator(".capi-state.form-status-error").waitFor();
       await dialog.locator(".capi-source select").first().selectOption("header");
       const login = dialog.locator(".capi-source .field:not([hidden]) input");
       await login.nth(1).fill("X-API-Key");
@@ -376,8 +377,11 @@ describe("the editor of the Custom API", () => {
       await dialog.locator('[data-focus="card 0 name"]').fill("Changed");
       await page.keyboard.press("Escape");
       await dialog.locator(".capi-question").waitFor();
+      // Esc takes the question back, it does not answer it.
       await page.keyboard.press("Escape");
+      await dialog.locator(".capi-question").waitFor({ state: "detached" });
       expect(await dialog.count()).toBe(1);
+      await page.keyboard.press("Escape");
       await dialog.locator(".capi-danger").click();
       await dialog.waitFor({ state: "detached" });
       expect((await stateOf()).settings.customapiSetup?.cards[0]?.title).toBe("");

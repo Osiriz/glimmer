@@ -8,7 +8,7 @@
  * new card (no polling).
  */
 
-import { holdContent } from "../../../renderer/contentHold";
+import { holdContent, releaseContent } from "../../../renderer/contentHold";
 import { logger } from "../../../renderer/elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { frameSize } from "../../../renderer/sceneCore";
@@ -63,7 +63,7 @@ export async function refreshCustomapiStatus(): Promise<CustomapiStatus | null> 
  * capture.
  * @param setup the cards
  */
-export async function loadCustomapi(setup: CustomapiSetup): Promise<void> {
+async function loadCustomapi(setup: CustomapiSetup): Promise<void> {
   await startTemplateCard({
     mode: "customapi",
     label: "Custom API",
@@ -154,6 +154,7 @@ function openEditor(): void {
     },
     mountPicture: mountDisplayPicture,
     onOpen: holdContent,
+    onClose: releaseContent,
   });
 }
 

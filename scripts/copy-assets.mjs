@@ -2,7 +2,7 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appPage, cardPages } from "./source-pages.mjs";
+import { appPage, appStyles, cardPages } from "./source-pages.mjs";
 import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -12,8 +12,8 @@ const rendererOut = path.join(root, "dist", "renderer");
 mkdirSync(rendererOut, { recursive: true });
 writeFileSync(path.join(rendererOut, "index.html"), appPage(root));
 console.log("[copy-assets] renderer/index.html with the options of the sources → dist/renderer/index.html");
-copyFileSync(path.join(root, "src", "renderer", "styles.css"), path.join(rendererOut, "styles.css"));
-console.log("[copy-assets] renderer/styles.css → dist/renderer/styles.css");
+writeFileSync(path.join(rendererOut, "styles.css"), appStyles(root));
+console.log("[copy-assets] renderer/styles.css with the editors of the sources → dist/renderer/styles.css");
 
 // Static files of the HTML templates (the page scripts are bundled by build.mjs).
 for (const { name, dir } of cardPages(root)) {

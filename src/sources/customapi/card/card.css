@@ -1,7 +1,7 @@
 /* Custom API card, designed for the 320x480 smart screen. It has the look of the LibreHardwareMonitor, RSS and Uptime
    Kuma cards (header, badge, panels, palette, bars with a gradient). What stands where and how large it is comes from
    board.ts: it sets the grid of the cards, the height of every block and the text size (--s, a zoom of the board). The
-   heights and font sizes below are written down there too: change both.
+   heights and font sizes below are written down there too: change both (markup.test.ts compares them).
    On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout;
    in portrait --extra is the extra height of the page. --hair is the width of a 1 px line.
    Static page: no animations and no transitions (every changed pixel costs serial bandwidth).
@@ -18,12 +18,9 @@
   --glow: hsl(185.6 100% 51% / 0.55);
   --glow-soft: hsl(185.6 100% 51% / 0.08);
   --surface: hsl(219.6 60% 5%);
-  --surface-low: hsl(217.6 55% 9%);
   --surface-high: hsl(213.6 52% 18%);
-  --icon-box: hsl(215.6 52% 13%);
   --outline: hsl(209.6 56% 21%);
   --on-surface: hsl(205.6 100% 95%);
-  --on-surface-variant: hsl(207.6 45% 71%);
   --badge-bg: hsl(212.6 61% 18%);
   --badge-text: hsl(200.6 94% 86%);
 

@@ -8,7 +8,7 @@
  * card are left out and counted, never cut.
  *
  * All sizes are layout pixels of the 3.5" display at text size 1; the page enlarges them by {@link BoardPlan.scale}.
- * The heights are those of card.css: change both.
+ * The heights are those of card.css: change both (card/markup.test.ts compares them).
  */
 
 import { displayScale } from "../../shared/display/displayScale";
@@ -44,7 +44,8 @@ export type BlockPlan =
       readonly size: number;
       readonly alone: boolean;
     }
-  | { readonly type: "line" | "bar" | "plot"; readonly field: number; readonly height: number }
+  | { readonly type: "line"; readonly field: number; readonly height: number }
+  | { readonly type: "bar" | "plot"; readonly field: number; readonly height: number }
   | { readonly type: "prose"; readonly field: number; readonly height: number; readonly lines: number }
   | {
       readonly type: "tiles";
@@ -104,13 +105,13 @@ const PLOT_MAX_SHARE = 2;
 const CARD_MIN_WIDTH = 150;
 /** From this width on the sections of a card stand in two columns, with this space between them. */
 const TWO_COLUMNS_FROM = 460;
-export const COLUMN_GAP = 18;
+const COLUMN_GAP = 18;
 
 const TITLE_HEIGHT = 18;
 /** Between two sections (it grows up to the second one when there is room) and inside of one. */
 const SECTION_GAP = 6;
 const SECTION_GAP_MAX = 12;
-export const BLOCK_GAP = 3;
+const BLOCK_GAP = 3;
 
 const FIGURE_HEIGHT = 30;
 const FIGURE_SIZE = 26;
@@ -127,7 +128,7 @@ const PROSE_LINE = 17;
 const PROSE_MAX_LINES = 3;
 
 const TILE_HEIGHT = 34;
-export const TILE_GAP = 6;
+const TILE_GAP = 6;
 const TILE_MIN_WIDTH = 78;
 const TILE_MAX_COLUMNS = 4;
 /** How much higher a tile gets when there is room. */
@@ -139,7 +140,7 @@ const TILE_PAD_X = 14;
 /** A row of a list, with and without a bar, and the space to the next one. */
 const ROW_HEIGHT = 18;
 const ROW_BAR_HEIGHT = 27;
-export const ROW_GAP = 4;
+const ROW_GAP = 4;
 /** How much higher a row gets when there is room. */
 const ROW_STRETCH = 1.4;
 const ROW_MIN_WIDTH = 200;
@@ -711,7 +712,9 @@ function rowHeights(tried: Attempt, height: number): number[] {
     );
     const rest = Math.max(0, height - stacked(base, CARD_GAP));
     const missing = sum(needs) - sum(base);
-    return base.map((each, row) => Math.floor(each + (rest * ((needs[row] as number) - each)) / missing));
+    // Nothing is missing when the first values alone are too much already.
+    const share = missing === 0 ? 0 : rest / missing;
+    return base.map((each, row) => Math.floor(each + share * ((needs[row] as number) - each)));
   }
   const heights = [...needs];
   for (const wish of [(box: CardBox) => wishOf(box, fit), plotWish]) {

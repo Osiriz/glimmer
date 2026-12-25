@@ -3,10 +3,9 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { BasicPasswordSchema, BasicUserSchema } from "../../../sourcekit/basicLogin";
 import { connectionText, LoginSchema, parseApiAddress } from "../connection";
+import type { Login } from "../connection";
 
-/** The kinds of login, in the order of the dropdown. */
-export const LOGIN_TYPES = ["none", "basic", "header"] as const;
-export type LoginType = (typeof LOGIN_TYPES)[number];
+export type LoginType = Login["type"];
 
 /** The fields. */
 export interface TypedConnection {
@@ -18,6 +17,14 @@ export interface TypedConnection {
   readonly token: string;
 }
 export type ConnectionField = keyof TypedConnection;
+
+/** The kinds of login in the order of the dropdown, and the fields each one has. */
+export const LOGIN_FIELDS: Readonly<Record<LoginType, readonly ConnectionField[]>> = {
+  none: [],
+  basic: ["user", "password"],
+  header: ["header", "token"],
+};
+export const LOGIN_TYPES = Object.keys(LOGIN_FIELDS) as readonly LoginType[];
 
 /**
  * Check what was typed.

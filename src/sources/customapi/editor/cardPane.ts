@@ -11,9 +11,8 @@ import type { DisplayEditing } from "./displayControls";
 import { dropdown, el, labelled, signButton, textField } from "./dom";
 import { changeCard, changeFields, moved } from "./draft";
 import type { Draft, ValuesDraft } from "./draft";
-import { detectDisplay } from "../values";
 import type { CardPreview } from "./preview";
-import { lastName, listChoices, pathsInEntries, pathText, stepText } from "./sampleTree";
+import { listChoices, pathsInEntries, pathText, rowPaths, rowValueOf, stepText } from "./sampleTree";
 
 /** What the pane works with. */
 export interface CardPaneDeps {
@@ -27,6 +26,11 @@ export interface CardPaneDeps {
    * @param redraw whether the pane has to be drawn anew
    */
   readonly change: (draft: Draft, redraw: boolean) => void;
+  /**
+   * Take a draft in which something is missing now, and offer to undo it.
+   * @param name what was removed
+   */
+  readonly remove: (draft: Draft, name: string) => void;
   /** The fields whose details are open, by their path. */
   readonly expanded: Set<string>;
   readonly redraw: () => void;
@@ -79,6 +83,44 @@ function entryControls(
 }
 
 /**
+ * The values of the open card.
+ * @param deps the editor
+ * @returns the values, none for a list
+ */
+function fieldsOf(deps: CardPaneDeps): readonly Field[] {
+  const card = deps.draft().cards[deps.active()];
+  return card?.type === "values" ? card.fields : [];
+}
+
+/**
+ * The buttons that move a value: dragging needs a mouse, and the arrow keys a keyboard.
+ * @param name the name of the value
+ * @param focusKey finds a button again
+ * @param index the place of the value
+ * @param last the last place
+ * @param onMove called with the new place
+ * @returns the labelled buttons
+ */
+function orderControls(
+  name: string,
+  focusKey: string,
+  index: number,
+  last: number,
+  onMove: (to: number) => void,
+): HTMLElement {
+  const up = signButton("↑", t("customapi.moveUp", { name }), () => onMove(index - 1), `${focusKey}up`);
+  const down = signButton("↓", t("customapi.moveDown", { name }), () => onMove(index + 1), `${focusKey}down`);
+  up.disabled = index === 0;
+  down.disabled = index === last;
+  return el(
+    "div",
+    { class: "field" },
+    el("span", { class: "field-label", text: t("customapi.order") }),
+    el("div", { class: "capi-order" }, up, down),
+  );
+}
+
+/**
  * One value of a card.
  * @param deps the editor
  * @param field the value
@@ -120,6 +162,8 @@ function fieldRow(
       update((each) => ({ ...each, path }), true);
     }),
   ];
+  const last = fieldsOf(deps).length - 1;
+  if (last > 0) details.push(orderControls(field.label, focusKey, index, last, (to) => move(index, to)));
   const open = deps.expanded.has(key) && details.length > 0;
 
   const grip = signButton(
@@ -158,21 +202,22 @@ function fieldRow(
         ? el("span")
         : signButton(
             open ? "▴" : "▾",
-            t(open ? "customapi.lessOptions" : "customapi.moreOptions", { name: field.label }),
+            t("customapi.moreOptions", { name: field.label }),
             () => {
               if (open) deps.expanded.delete(key);
               else deps.expanded.add(key);
               deps.redraw();
             },
             `${focusKey}more`,
+            open,
           ),
       signButton(
         "×",
         t("customapi.removeField", { name: field.label }),
         () =>
-          deps.change(
+          deps.remove(
             changeFields(deps.draft(), active, (fields) => fields.filter((_, at) => at !== index)),
-            true,
+            field.label || pathText(field.path),
           ),
         `${focusKey}remove`,
       ),
@@ -238,19 +283,11 @@ function listPart(
     );
   const entries = entriesOf(valueAt(deps.data(), card.path)) ?? [];
   const found = pathsInEntries(entries);
-  /**
-   * The paths of the sample; a saved one that is not in it stays an entry.
-   * @param path the path now
-   * @returns the entries of the dropdown
-   */
-  const choicesFor = (path: Path): { value: string; text: string }[] => {
-    const paths = found.map((each) => each.path);
-    const known = paths.some((each) => JSON.stringify(each) === JSON.stringify(path));
-    return (known ? paths : [path, ...paths]).map((each) => ({
+  const choicesFor = (path: Path | null): { value: string; text: string }[] =>
+    rowPaths(found, path).map((each) => ({
       value: JSON.stringify(each),
       text: pathText(each) || t("customapi.wholeEntry"),
     }));
-  };
   const nodes = [
     el("code", { class: "capi-path", text: pathText(card.path) || t("customapi.answer") }),
     labelled(
@@ -269,14 +306,10 @@ function listPart(
         t("customapi.rowValue"),
         [
           { choices: [{ value: "", text: t("customapi.noValue") }] },
-          { choices: card.value ? choicesFor(card.value.path) : choicesFor(found[0]?.path ?? []) },
+          { choices: choicesFor(card.value?.path ?? null) },
         ],
         card.value ? JSON.stringify(card.value.path) : "",
-        (value) => {
-          const picked = found.find(({ path }) => JSON.stringify(path) === value);
-          const display = picked && detectDisplay(lastName(picked.path), picked.value);
-          update({ value: picked && display ? { path: picked.path, display } : null }, true);
-        },
+        (picked) => update({ value: rowValueOf(found, picked) }, true),
         "list value",
       ),
     ),

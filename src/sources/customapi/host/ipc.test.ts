@@ -159,17 +159,30 @@ describe("a sample", () => {
     await expect(call("customapi:sample", TEXT)).rejects.toThrow();
   });
 
-  it("ends the request of the one before", async () => {
+  it("asks one after the other: another page does not end the request, nor does a failure stop the next", async () => {
+    const answered = new AbortController();
     fetchFn.mockImplementationOnce(
-      (_url: string, init: { signal: AbortSignal }) =>
+      () =>
         new Promise((_resolve, reject) => {
-          init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+          answered.signal.addEventListener("abort", () => reject(new Error("gone")));
         }),
     );
     const first = call("customapi:sample", TEXT);
+    const second = call("customapi:sample", TEXT);
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
-    expect(await call("customapi:sample", TEXT)).toEqual(sample);
-    expect(await first).toMatchObject({ ok: false });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    answered.abort();
+    expect(await first).toMatchObject({ ok: false, problem: "network" });
+    expect(await second).toEqual(sample);
+  });
+
+  it("goes on after an error of its own", async () => {
+    fetchFn.mockResolvedValueOnce(null);
+    const first = call("customapi:sample", TEXT);
+    const second = call("customapi:sample", TEXT);
+    await expect(first).rejects.toThrow();
+    expect(await second).toEqual(sample);
   });
 });
 

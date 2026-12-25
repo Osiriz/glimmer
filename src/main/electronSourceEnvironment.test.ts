@@ -63,6 +63,8 @@ describe("electronSourceEnvironment", () => {
     const answer = await fetchFn("https://x", init);
     expect(electron.net.fetch).toHaveBeenCalledWith("https://x", {
       ...init,
+      cache: "no-store",
+      credentials: "omit",
       signal: expect.any(AbortSignal),
     });
     expect([answer.ok, answer.status, answer.headers.get("x")]).toEqual([true, 201, "y"]);

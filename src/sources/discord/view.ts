@@ -3,9 +3,10 @@
  * current time (how long an activity runs, how old the newest message is). Pure and DOM-free, so
  * the template page only writes strings into elements and the logic is unit-tested.
  *
- * Imports are type-only, so the template bundle does not pull in zod.
+ * It imports nothing that needs zod, because the template page bundles it.
  */
 
+import { relativeText } from "../../sourcekit/format";
 import type { DiscordActivity, DiscordServerCard, DiscordStatusValue, DiscordVoiceMember } from "./model";
 
 const MINUTE_MS = 60_000;
@@ -86,11 +87,8 @@ export function formatElapsed(ms: number): string {
  * @returns for example "just now", "5 min ago", "3 h ago" or "4 d ago"
  */
 export function formatAgo(at: number, now: number): string {
-  const age = Math.max(0, now - at);
-  if (age < MINUTE_MS) return "just now";
-  if (age < HOUR_MS) return `${Math.floor(age / MINUTE_MS)} min ago`;
-  if (age < DAY_MS) return `${Math.floor(age / HOUR_MS)} h ago`;
-  return `${Math.floor(age / DAY_MS)} d ago`;
+  // The clocks can differ a little: a message is never from the future.
+  return relativeText(Math.min(at, now), now);
 }
 
 /**

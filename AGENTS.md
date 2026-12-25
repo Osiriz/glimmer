@@ -82,7 +82,7 @@ See [docs/architecture.md](docs/architecture.md).
 - `server/` may use `src/shared/`, `src/sourcekit/`, `src/core/` and of a source everything but `options/` and `hostWindows/` (the page also uses `customapi/editor/`, which both variants share); its build fails when it reaches
   `electron`, `src/main/`, `src/renderer/`, `src/main.ts` or a preload (`server/src/build/boundary.ts`). One exception, named file by file: the page bundle
   (`server/web/`) may import `src/renderer/i18n.ts`, `controls/modalDialog.ts` and `controls/badgeList.ts`, and its build puts the app's
-  `src/renderer/styles.css` in front of `server/web/web.css` (D72); everything those files import is still checked. The server reads `LANG` (not a
+  `src/renderer/styles.css` (with the `editor/editor.css` of the sources) in front of `server/web/web.css` (D72); everything those files import is still checked. The server reads `LANG` (not a
   UI language variable) for its own texts; settings of the app belong on the page, `.env` and the compose files hold host details only. Electron changes the server needs are separate changes
   that keep the Electron app working on their own. A new content source also gets a row in `server/src/sources/sourceTable.ts` (available, or
   unavailable with a reason) and, when available, a form in `server/web/sources/<name>/` (it does not compile without one).

@@ -309,16 +309,17 @@ Shows any values of a JSON or XML API on up to four cards, in the look of the Li
 3. Name the card and its values and pick how each one is shown. Every line shows the current value.
 4. Click **Save & show**. The picture on the right is the display itself.
 
-- **Login:** none, user name and password (Basic Auth), or a token in a header, for example `X-API-Key`. For `Authorization` the word `Bearer ` belongs to the token. The address and the login are stored together, encrypted, and never shown again; to change one, enter both.
+- **Login:** none, user name and password (Basic Auth), or a token in a header, for example `X-API-Key`. For `Authorization` the word `Bearer ` belongs to the token. The address and the login are stored together, encrypted, and never shown again; to change one, enter both ("Unchanged" stands for the stored login).
 - **Types** are recognized from the sample and can be changed. A number is a figure, a bar or a graph; yes/no is a dot (green for yes, red for yes, or only on/off); a text can get a dot that is green for one certain text; a time is shown as the time that has passed, the time of day or the date; of a list the number of entries can be shown. The type stays as you set it: a value that no longer fits it is shown as "—".
 - **Numbers** can have a unit, a factor (0.001 turns W into kW), fixed decimals and limits for a warning. Bytes and durations are written by themselves, for example "45.0 GB" and "5 d 4 h". A bar without limits goes from 0 to 100.
 - **Entries of a list** are found by a name where the API gives one ("the one with `name` = Cellar"), so the card shows the right entry when the order changes. The options of the value offer other names or the fixed position.
 - **Graphs** cover the last 120 requests, one hour at the default interval. The history is only in memory: it starts empty and has a gap for the time another source was on the display.
 - **What does not fit** on the display is left out, and the card says how many values are missing ("+4"). The editor says so while you set it up.
+- **Removed by mistake?** **Undo** brings the last removed value or card back.
 - **Limits:** one address, 4 cards, 8 values per card. While the editor is open, the rotation and the priority of the Media Player wait. Closing it with unsaved changes asks first.
 - **Polling** (only while this source is active): every 10 seconds to 60 minutes, 30 seconds by default. Read-only (`GET`), 10 s and 2 MiB at most, redirects are refused. Some devices do something when an address is opened; do not enter such an address.
-- **A refused login ends the polling,** because some servers lock an address out after a few attempts. It goes on when the login is saved again or a sample was loaded.
-- Errors are shown on the card: login refused, nothing at the address, unreachable, untrusted certificate, a web page instead of data, too large, not readable. After 3 failed requests the header says that the card is outdated.
+- **A refused login ends the polling,** because some servers lock an address out after a few attempts. It goes on when the address and the login are saved again, or when a sample with the stored login was loaded (the editor does that once when it opens).
+- Errors are shown on the card: login refused, nothing at the address, unreachable, untrusted certificate, too many requests, an error of the API, a web page instead of data, too large, not readable. After 3 failed requests the header says that the card is outdated.
 - **Not possible:** several addresses, `POST`, GraphQL, OAuth, self-signed certificates, calculating with several values.
 
 All cards are local HTML pages (`src/sources/<name>/card/`) shown in an isolated view without network access; the main process fetches the data and hands it over. More templates can be added the same way.
