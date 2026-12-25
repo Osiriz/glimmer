@@ -1,0 +1,560 @@
+/* Custom API card, designed for the 320x480 smart screen. It has the look of the LibreHardwareMonitor, RSS and Uptime
+   Kuma cards (header, badge, panels, palette, bars with a gradient). What stands where and how large it is comes from
+   board.ts: it sets the grid of the cards, the height of every block and the text size (--s, a zoom of the board). The
+   heights and font sizes below are written down there too: change both.
+   On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout;
+   in portrait --extra is the extra height of the page. --hair is the width of a 1 px line.
+   Static page: no animations and no transitions (every changed pixel costs serial bandwidth).
+   Fonts fall back to system fonts because the template view has no network access. The colours
+   are set by card.ts from the accent sliders and the theme (cardPalette.ts); the values below are
+   the dark default until the first card. */
+:root {
+  --accent: hsl(185.6 100% 51%);
+  --accent-end: hsl(201.6 100% 56%);
+  --ambient: hsl(185.6 100% 51% / 0.12);
+  --ambient-2: hsl(7 100% 50% / 0.08);
+  --icon-2: hsl(7 85% 50%);
+  --subline-2: hsl(7 55% 71%);
+  --glow: hsl(185.6 100% 51% / 0.55);
+  --glow-soft: hsl(185.6 100% 51% / 0.08);
+  --surface: hsl(219.6 60% 5%);
+  --surface-low: hsl(217.6 55% 9%);
+  --surface-high: hsl(213.6 52% 18%);
+  --icon-box: hsl(215.6 52% 13%);
+  --outline: hsl(209.6 56% 21%);
+  --on-surface: hsl(205.6 100% 95%);
+  --on-surface-variant: hsl(207.6 45% 71%);
+  --badge-bg: hsl(212.6 61% 18%);
+  --badge-text: hsl(200.6 94% 86%);
+
+  /* The dark theme looks like the Clock card: a near-black page, tiles of white glass (4 %) with a
+     faint white edge, the soft gradient shining through. */
+  --page: #07090d;
+  --panel: rgba(255, 255, 255, 0.04);
+  --panel-inner: rgba(255, 255, 255, 0.04);
+  --panel-line: rgba(255, 255, 255, 0.16);
+  --chip: rgba(255, 255, 255, 0.08);
+  --chip-line: rgba(255, 255, 255, 0.2);
+
+  --track: rgba(255, 255, 255, 0.14);
+
+  /* What is not fine keeps its colour in every look; each has a lighter end for the gradients. */
+  --warn: #fbbf24;
+  --warn-end: #fde08a;
+  --critical: #ff5247;
+  --critical-end: #ff9a7a;
+  --good: #3ddc84;
+  --neutral: rgba(255, 255, 255, 0.34);
+
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  --page: var(--surface);
+  --panel: rgba(255, 255, 255, 0.6);
+  --panel-inner: rgba(255, 255, 255, 0.5);
+  --panel-line: var(--outline);
+  --chip: var(--badge-bg);
+  --chip-line: var(--outline);
+  --track: var(--surface-high);
+  --warn: #b45309;
+  --warn-end: #d97706;
+  --critical: #c62828;
+  --critical-end: #ef5350;
+  --good: #15803d;
+  --neutral: rgba(0, 0, 0, 0.34);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+
+/* The soft gradient of the page: the accent behind the upper part, the secondary accent at the lower
+   left (a static gradient like the glows of the Clock card, no animation). */
+body {
+  background:
+    radial-gradient(circle at 50% 30%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--ambient-2), transparent 55%), var(--page);
+}
+
+body {
+  font-family: var(--font-display);
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  --pad-extra: min(var(--extra, 0px), 80px);
+  width: 100%;
+  height: 100%;
+  padding: calc(10px + var(--pad-extra) * 0.04) 12px calc(12px + var(--pad-extra) * 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- waiting / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+  box-shadow: 0 0 18px var(--glow-soft);
+}
+.message-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--subline-2);
+}
+.message-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.message-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.message-dots span:nth-child(2) {
+  opacity: 0.6;
+}
+.message-dots span:nth-child(3) {
+  opacity: 0.3;
+}
+.message[data-reason="unauthorized"] .message-mark,
+.message[data-reason="internal"] .message-mark {
+  color: var(--critical);
+}
+
+/* ---- live card ---- */
+.data {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--pad-extra) * 0.04);
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(2px + var(--pad-extra) * 0.04) 4px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+}
+.brand-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  border: var(--hair, 1px) solid var(--chip-line);
+  color: var(--badge-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.data[data-stale] .badge-dot {
+  background: var(--warn);
+}
+
+/* ---- the cards ---- */
+.board {
+  --line-width: calc(var(--hair, 1px) / var(--s, 1));
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.grid {
+  zoom: var(--s, 1);
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-rows: var(--rows);
+  gap: 7px;
+}
+.panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--line-width) solid var(--panel-line);
+}
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  height: 18px;
+  margin-bottom: 6px;
+}
+.panel-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.panel-more {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--subline-2);
+}
+.panel-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 18px;
+}
+.panel-column {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.section > * {
+  flex: none;
+}
+
+/* ---- names and values ---- */
+.label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--subline-2);
+}
+.value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.value-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--neutral);
+}
+.dot[data-tone="good"] {
+  background: var(--good);
+}
+.dot[data-tone="bad"] {
+  background: var(--critical);
+}
+.dot[data-tone="on"] {
+  background: var(--accent);
+}
+.dot[data-tone="unknown"] {
+  background: none;
+  border: 2px solid var(--neutral);
+}
+
+/* The accent, or the colour of a problem. */
+.board {
+  --tone: var(--accent);
+  --tone-end: var(--accent-end);
+}
+[data-level="warn"] {
+  --tone: var(--warn);
+  --tone-end: var(--warn-end);
+}
+[data-level="critical"] {
+  --tone: var(--critical);
+  --tone-end: var(--critical-end);
+}
+:is([data-level="warn"], [data-level="critical"]):is(.figure, .line, .tile) :is(.figure-value, .value) {
+  color: var(--tone);
+}
+
+.figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.figure-value {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--size);
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+/* The only value of a card stands in its middle, with its name below. */
+.figure[data-alone] {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.figure[data-alone] .figure-value {
+  line-height: 1.1;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 18px;
+  line-height: 18px;
+}
+.line .label {
+  flex: 0 1 auto;
+}
+.line .value {
+  flex: 0 1 auto;
+  font-size: 12px;
+}
+
+.bar {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+.bar-fill {
+  width: var(--fill, 0%);
+  height: 100%;
+  border-radius: 999px;
+  /* Like the bars of the LibreHardwareMonitor card: from the accent to a slightly lighter one. */
+  background: linear-gradient(to right, var(--tone), var(--tone-end));
+  box-shadow: 0 0 10px var(--glow);
+}
+:is([data-level="warn"], [data-level="critical"]) .bar-fill {
+  box-shadow: none;
+}
+
+/* ---- the graph, like that of the LibreHardwareMonitor card ---- */
+.plot {
+  display: flex;
+  gap: 4px;
+}
+.axis {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 1px 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 9px;
+  color: var(--subline-2);
+}
+.plot-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--panel-inner);
+  border: var(--line-width) solid var(--panel-line);
+}
+.plot-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.plot-lines path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.plot-midline,
+.plot-grid {
+  stroke: var(--track);
+  stroke-width: var(--line-width);
+}
+.plot-grid {
+  stroke-opacity: 0.5;
+}
+.plot-line {
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+}
+
+/* ---- a longer text ---- */
+.prose .label {
+  display: block;
+  line-height: 14px;
+}
+.prose-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+}
+
+/* ---- small values ---- */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 6px;
+}
+.tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--panel-inner);
+  border: var(--line-width) solid var(--panel-line);
+}
+.tile-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--subline-2);
+}
+.tile-value {
+  font-size: 13px;
+  height: 16px;
+  line-height: 16px;
+}
+
+/* ---- the entries of a list ---- */
+.rows {
+  list-style: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--per-column), var(--row));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 4px 18px;
+}
+.row {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+.row .bar {
+  height: 6px;
+}
+.row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.row .value {
+  flex: 0 1 auto;
+  max-width: 65%;
+}
+.note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--subline-2);
+}

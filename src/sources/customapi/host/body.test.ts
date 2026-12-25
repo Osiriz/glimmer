@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import type { DataValue } from "../answer";
+import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "../model";
+import type { CustomapiSetup, Display, Reading } from "../model";
+import { NO_ALERT, numberDisplay, pathOf, valuesSetup } from "../testData";
+import { buildBody, recordGraphs } from "./body";
+import { CustomapiHistory } from "./history";
+
+const NOW = Date.UTC(2026, 11, 25, 12);
+const INTERVAL = 30_000;
+
+// The content, which always has to be one the card accepts.
+function bodyOf(setup: CustomapiSetup, data: DataValue, history = new CustomapiHistory(INTERVAL)) {
+  return CustomapiDataSchema.parse(buildBody(setup, data, history, NOW, false));
+}
+function readingOf(display: Display, value?: DataValue): Reading {
+  const setup = valuesSetup([{ label: "x", path: pathOf("x"), display }]);
+  const [card] = bodyOf(setup, value === undefined ? {} : { x: value }).cards;
+  if (card?.type !== "values" || !card.fields[0]) throw new Error("expected a value");
+  return card.fields[0].reading;
+}
+
+function fillOf(value: DataValue, limits: { min?: number; max?: number } = {}): number | null {
+  const reading = readingOf(numberDisplay("bar", limits), value);
+  return reading.kind === "bar" ? reading.fill : null;
+}
+function textOf(value?: DataValue): string | null {
+  const reading = readingOf({ kind: "text" }, value);
+  return reading.kind === "text" ? reading.text : null;
+}
+const listSetup = (value: Display | null): CustomapiSetup => ({
+  title: "Home",
+  intervalS: 30,
+  cards: [
+    {
+      type: "list",
+      title: "Rooms",
+      path: pathOf("rooms"),
+      name: pathOf("name"),
+      value: value === null ? null : { path: pathOf("humidity"), display: value },
+    },
+  ],
+});
+
+const listOf = (value: Display | null, data: DataValue) => {
+  const [card] = bodyOf(listSetup(value), data).cards;
+  if (card?.type !== "list") throw new Error("expected a list");
+  return card;
+};
+
+describe("buildBody: numbers", () => {
+  it("writes a number with its unit and its level", () => {
+    const display = numberDisplay("figure", {
+      format: { type: "plain", unit: "kW", factor: 0.001, decimals: null },
+      alert: { when: "above", warn: 2, critical: 5 },
+    });
+    expect(readingOf(display, 2840)).toEqual({ kind: "figure", text: "2.84", unit: "kW", level: "warn" });
+  });
+
+  it("fills a bar between its limits", () => {
+    expect([fillOf(76), fillOf(-5), fillOf(500)]).toEqual([76, 0, 100]);
+    expect(fillOf(20, { min: 10, max: 30 })).toBe(50);
+    // Limits that leave no room between them.
+    expect(fillOf(10, { min: 10, max: 10 })).toBe(0);
+    expect(fillOf("much")).toBe(0);
+  });
+
+  it("does not show a number beyond all bounds", () => {
+    const format = { type: "plain", unit: "W", factor: 1e300, decimals: null } as const;
+    expect(readingOf(numberDisplay("figure", { format }), 1e300)).toMatchObject({ text: "—", unit: "" });
+  });
+});
+
+describe("buildBody: other values", () => {
+  it.each<[DataValue | undefined, "good" | "bad" | "neutral", string]>([
+    [true, "good", "good"],
+    [false, "good", "bad"],
+    [true, "bad", "bad"],
+    [false, "bad", "good"],
+    [true, "neutral", "on"],
+    [false, "neutral", "off"],
+    ["maybe", "good", "unknown"],
+    [undefined, "neutral", "unknown"],
+  ])("shows %j with the meaning %s as %s", (value, meaning, tone) => {
+    expect(readingOf({ kind: "boolean", meaning }, value)).toEqual({ kind: "dot", tone, text: "" });
+  });
+
+  it("compares a status without regard to case", () => {
+    const status: Display = { kind: "status", good: " Online" };
+    expect(readingOf(status, "ONLINE")).toEqual({ kind: "dot", tone: "good", text: "ONLINE" });
+    expect(readingOf(status, "offline")).toMatchObject({ tone: "bad" });
+    expect(readingOf(status)).toMatchObject({ tone: "unknown" });
+  });
+
+  it("counts entries", () => {
+    expect(readingOf({ kind: "count" }, [1, 2, 3])).toMatchObject({ kind: "figure", text: "3" });
+    expect(readingOf({ kind: "count" }, null)).toMatchObject({ text: "0" });
+    expect(readingOf({ kind: "count" })).toMatchObject({ text: "—" });
+  });
+
+  it("passes a time on", () => {
+    expect(readingOf({ kind: "time", show: "date" }, "2026-12-25T12:00:00Z")).toMatchObject({ at: NOW });
+    expect(readingOf({ kind: "time", show: "date" }, "soon")).toMatchObject({ at: null });
+  });
+
+  it("writes a text in one line, cut without half a character", () => {
+    expect(textOf(" a\n\u0007 b\t")).toBe("a b");
+    expect(textOf("")).toBe("—");
+    expect(textOf({ a: 1 })).toBe("—");
+    expect(textOf("<img src=x>")).toBe("<img src=x>");
+    const cut = textOf(`${"a".repeat(CUSTOMAPI_TEXT_MAX_LENGTH - 1)}😀`);
+    expect(cut).toBe("a".repeat(CUSTOMAPI_TEXT_MAX_LENGTH - 1));
+  });
+});
+
+describe("buildBody: graphs", () => {
+  const graph = numberDisplay("graph");
+  const setup = valuesSetup([
+    { label: "a", path: pathOf("power"), display: graph },
+    { label: "b", path: pathOf("power"), display: graph },
+    { label: "c", path: pathOf("load"), display: numberDisplay("figure") },
+  ]);
+
+  it("draws what was recorded, the newest value at the right end", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    for (const [index, power] of [0, 50, 100].entries()) {
+      recordGraphs(history, setup, { power, load: 1 }, NOW - (2 - index) * INTERVAL);
+    }
+    const [card] = bodyOf(setup, { power: 100, load: 1 }, history).cards;
+    if (card?.type !== "values") throw new Error("expected values");
+    const [first, second, third] = card.fields.map(({ reading }) => reading);
+    if (first?.kind !== "graph") throw new Error("expected a graph");
+    expect(first).toEqual(second);
+    expect(third?.kind).toBe("figure");
+    expect(first.runs).toHaveLength(1);
+    expect(first.runs[0]?.at(-1)?.[0]).toBe(1000);
+    const heights = first.runs[0]?.map(([, y]) => y) ?? [];
+    expect(heights).toEqual(heights.toSorted((a, b) => a - b));
+    expect(heights[0]).toBe(0);
+    expect(history.runs(pathOf("load"))).toEqual([]);
+  });
+
+  it("keeps points inside the graph whatever its limits are", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    const limited = valuesSetup([
+      { label: "a", path: pathOf("power"), display: numberDisplay("graph", { min: 10, max: 20 }) },
+    ]);
+    recordGraphs(history, limited, { power: 1e9 }, NOW - INTERVAL);
+    recordGraphs(history, limited, { power: -1e9 }, NOW);
+    expect(() => bodyOf(limited, { power: 1 }, history)).not.toThrow();
+  });
+
+  it("is empty before the first value and without one", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, setup, {}, NOW);
+    const [card] = bodyOf(setup, {}, history).cards;
+    expect(card?.type === "values" && card.fields[0]?.reading).toMatchObject({
+      kind: "graph",
+      runs: [],
+      text: "—",
+    });
+  });
+});
+
+describe("buildBody: lists", () => {
+  it("has a row per entry with its name and its value", () => {
+    const data = { rooms: [{ name: "Cellar", humidity: 71 }, { humidity: "?" }] };
+    const { rows, total } = listOf(numberDisplay("bar", { alert: { ...NO_ALERT, warn: 70 } }), data);
+    expect(total).toBe(2);
+    expect(rows).toMatchObject([
+      { label: "Cellar", reading: { kind: "bar", fill: 71, level: "warn" } },
+      { label: "—", reading: { kind: "bar", text: "—" } },
+    ]);
+    expect(listOf(null, data).rows[0]).toEqual({ label: "Cellar", reading: null });
+  });
+
+  it("has no graphs in its rows", () => {
+    const { rows } = listOf(numberDisplay("graph"), { rooms: [{ name: "a", humidity: 5 }] });
+    expect(rows[0]?.reading?.kind).toBe("bar");
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, listSetup(numberDisplay("graph")), { humidity: 5 }, NOW);
+    expect(history.runs(pathOf("humidity"))).toEqual([]);
+  });
+
+  it("carries a limited number of rows but counts all", () => {
+    const rooms = Array.from({ length: 5000 }, (_value, index) => ({ name: `${index}` }));
+    const { rows, total } = listOf(null, { rooms });
+    expect([rows.length, total]).toEqual([CUSTOMAPI_MAX_ROWS, 5000]);
+  });
+
+  it("tells an empty list from a missing one", () => {
+    expect(listOf(null, { rooms: [] }).total).toBe(0);
+    expect(listOf(null, {}).total).toBeNull();
+  });
+});

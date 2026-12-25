@@ -1,0 +1,224 @@
+/**
+ * Custom API content source: what the user sets up (the cards and their fields) and the card the template renders.
+ *
+ * The source reads one JSON or XML answer of an address the user types. Which values it shows, and how, is up to the
+ * user: a field is a path into the answer, a name and a display. The type of a field is fixed when it is set up; a
+ * value that does not fit it later is shown as unknown, never as something else.
+ *
+ * Everything here is free of Electron/DOM/network access.
+ */
+
+import * as z from "zod";
+import { CardStyleSchema } from "../../shared/appearance/cardStyle";
+import type { CardStyle } from "../../shared/appearance/cardStyle";
+import { MessageCardSchema } from "../../sourcekit/messageCard";
+import {
+  CUSTOMAPI_DEFAULT_INTERVAL_S,
+  CUSTOMAPI_MAX_INTERVAL_S,
+  CUSTOMAPI_MIN_INTERVAL_S,
+} from "./intervals";
+
+/** The most cards on the display. */
+export const CUSTOMAPI_MAX_CARDS = 4;
+/** The most fields of a card. */
+export const CUSTOMAPI_MAX_FIELDS = 8;
+/** The most rows of a list the card carries; the page shows as many as its size holds. */
+export const CUSTOMAPI_MAX_ROWS = 40;
+/** Longest name of a card, a field or the whole source. */
+export const CUSTOMAPI_NAME_MAX_LENGTH = 40;
+/** Longest name or value in a path. */
+export const CUSTOMAPI_KEY_MAX_LENGTH = 200;
+/** The most steps of a path. */
+export const CUSTOMAPI_MAX_STEPS = 12;
+/** Longest unit. */
+export const CUSTOMAPI_UNIT_MAX_LENGTH = 12;
+/** Longest text on the card. */
+export const CUSTOMAPI_TEXT_MAX_LENGTH = 200;
+/** The default look: the default colours of the app, on dark surfaces. */
+export const CUSTOMAPI_DEFAULT_STYLE: CardStyle = { hue: 78, hue2: 140, theme: "dark" };
+
+const Name = z.string().max(CUSTOMAPI_NAME_MAX_LENGTH);
+const Key = z.string().max(CUSTOMAPI_KEY_MAX_LENGTH);
+
+/**
+ * One step of a path into the answer.
+ * - `key`: a value of an object by its name
+ * - `index`: an entry of a list by its position (from 0)
+ * - `match`: the first entry of a list whose value `key` is `value`; it stays the same one when the order changes
+ */
+export const PathStepSchema = z.discriminatedUnion("step", [
+  z.object({ step: z.literal("key"), key: Key }),
+  z.object({ step: z.literal("index"), index: z.number().int().min(0).max(100_000) }),
+  z.object({ step: z.literal("match"), key: Key, value: Key }),
+]);
+export type PathStep = z.infer<typeof PathStepSchema>;
+
+/** Where a value is in the answer; empty for the answer itself. */
+export const PathSchema = z.array(PathStepSchema).max(CUSTOMAPI_MAX_STEPS);
+export type Path = z.infer<typeof PathSchema>;
+
+/**
+ * How a number is written.
+ * - `plain`: multiplied by a factor, with a unit; `decimals` null picks them by the size of the number
+ * - `bytes`: a number of bytes as KB, MB, ... (1 KB = 1024 B), per second if wanted
+ * - `duration`: a number of the given unit as days, hours, minutes and seconds
+ */
+export const NumberFormatSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("plain"),
+    unit: z.string().max(CUSTOMAPI_UNIT_MAX_LENGTH),
+    factor: z.number(),
+    decimals: z.number().int().min(0).max(4).nullable(),
+  }),
+  z.object({ type: z.literal("bytes"), perSecond: z.boolean() }),
+  z.object({ type: z.literal("duration"), unit: z.enum(["ms", "s", "min", "h"]) }),
+]);
+export type NumberFormat = z.infer<typeof NumberFormatSchema>;
+
+/**
+ * When a number is drawn as a warning. The limits, like those of a bar or a graph, are in the unit of the figure for a
+ * plain number, in bytes and in seconds for the others.
+ */
+export const AlertSchema = z.object({
+  /** `below` for a battery, `above` for a disk. */
+  when: z.enum(["above", "below"]),
+  warn: z.number().nullable(),
+  critical: z.number().nullable(),
+});
+export type Alert = z.infer<typeof AlertSchema>;
+
+/** How a value is shown, which also says what type it has to have. */
+export const DisplaySchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("number"),
+    show: z.enum(["figure", "bar", "graph"]),
+    format: NumberFormatSchema,
+    /** The ends of the bar (null: 0 and 100) or of the graph (null: as the values need it). */
+    min: z.number().nullable(),
+    max: z.number().nullable(),
+    alert: AlertSchema,
+  }),
+  /** A dot. `good`: green when true, else red. `bad`: the other way round (a fault). `neutral`: on or off. */
+  z.object({ kind: z.literal("boolean"), meaning: z.enum(["good", "bad", "neutral"]) }),
+  z.object({ kind: z.literal("text") }),
+  /** The text with a dot: green when it is `good`, else red. */
+  z.object({ kind: z.literal("status"), good: Key }),
+  z.object({ kind: z.literal("time"), show: z.enum(["clock", "date", "relative"]) }),
+  /** The number of entries of a list. */
+  z.object({ kind: z.literal("count") }),
+]);
+export type Display = z.infer<typeof DisplaySchema>;
+
+/** One value of a card. */
+export const FieldSchema = z.object({ label: Name, path: PathSchema, display: DisplaySchema });
+export type Field = z.infer<typeof FieldSchema>;
+
+/** A card with single values. */
+const ValuesSetupSchema = z.object({
+  type: z.literal("values"),
+  title: Name,
+  fields: z.array(FieldSchema).min(1).max(CUSTOMAPI_MAX_FIELDS),
+});
+/** A card with one row per entry of a list. The paths of the name and the value start at the entry. */
+const ListSetupSchema = z.object({
+  type: z.literal("list"),
+  title: Name,
+  path: PathSchema,
+  name: PathSchema,
+  /** The value of a row, null for names only. */
+  value: z.object({ path: PathSchema, display: DisplaySchema }).nullable(),
+});
+export const CardSetupSchema = z.discriminatedUnion("type", [ValuesSetupSchema, ListSetupSchema]);
+export type CardSetup = z.infer<typeof CardSetupSchema>;
+export type ListSetup = z.infer<typeof ListSetupSchema>;
+
+/** What the source shows and how often it asks. */
+export const CustomapiSetupSchema = z.object({
+  /** The name in the header of the card. */
+  title: Name,
+  intervalS: z
+    .number()
+    .int()
+    .min(CUSTOMAPI_MIN_INTERVAL_S)
+    .max(CUSTOMAPI_MAX_INTERVAL_S)
+    .default(CUSTOMAPI_DEFAULT_INTERVAL_S),
+  cards: z.array(CardSetupSchema).min(1).max(CUSTOMAPI_MAX_CARDS),
+});
+export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;
+
+const Text = z.string().max(CUSTOMAPI_TEXT_MAX_LENGTH);
+const LevelSchema = z.enum(["normal", "warn", "critical"]);
+/** A number as it is written, its unit apart. */
+const figure = { text: Text, unit: Text, level: LevelSchema };
+/** A place in the graph in thousandths of its width and height, from the lower left. */
+const PointSchema = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)]);
+
+/** The colour of a dot: a state that is good or bad, on or off, or not known. */
+export const DotToneSchema = z.enum(["good", "bad", "on", "off", "unknown"]);
+export type DotTone = z.infer<typeof DotToneSchema>;
+
+/** A value on the card. An unknown one keeps its kind, so that the card keeps its layout. */
+export const ReadingSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("figure"), ...figure }),
+  z.object({ kind: z.literal("bar"), ...figure, fill: z.number().min(0).max(100) }),
+  z.object({
+    kind: z.literal("graph"),
+    ...figure,
+    /** The points without a pause between them, oldest first. */
+    runs: z.array(z.array(PointSchema)),
+    /** The labels of the top, the middle and the bottom. */
+    axis: z.tuple([Text, Text, Text]),
+    /** The time the graph covers, for example "1 h". */
+    span: Text,
+  }),
+  z.object({ kind: z.literal("dot"), tone: DotToneSchema, text: Text }),
+  z.object({ kind: z.literal("text"), text: Text }),
+  z.object({
+    kind: z.literal("time"),
+    show: z.enum(["clock", "date", "relative"]),
+    /** Epoch ms; the page writes the text, because it changes without a new answer. */
+    at: z.number().nullable(),
+  }),
+]);
+export type Reading = z.infer<typeof ReadingSchema>;
+export type GraphReading = Extract<Reading, { kind: "graph" }>;
+
+/** The values of all cards. */
+export const CustomapiDataSchema = z.object({
+  kind: z.literal("data"),
+  title: Name,
+  /** True when the latest requests failed: everything here may be outdated. */
+  stale: z.boolean(),
+  cards: z
+    .array(
+      z.discriminatedUnion("type", [
+        z.object({
+          type: z.literal("values"),
+          title: Name,
+          fields: z
+            .array(z.object({ label: Name, reading: ReadingSchema }))
+            .min(1)
+            .max(CUSTOMAPI_MAX_FIELDS),
+        }),
+        z.object({
+          type: z.literal("list"),
+          title: Name,
+          /** All entries of the list, also those the card does not carry; null when there is no list. */
+          total: z.number().int().min(0).nullable(),
+          rows: z.array(z.object({ label: Text, reading: ReadingSchema.nullable() })).max(CUSTOMAPI_MAX_ROWS),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(CUSTOMAPI_MAX_CARDS),
+});
+export type CustomapiData = z.infer<typeof CustomapiDataSchema>;
+export type CardData = CustomapiData["cards"][number];
+
+/** Everything the template needs: the colours and the content. */
+export const CustomapiCardSchema = z.object({
+  style: CardStyleSchema,
+  body: z.discriminatedUnion("kind", [CustomapiDataSchema, MessageCardSchema]),
+});
+export type CustomapiCard = z.infer<typeof CustomapiCardSchema>;
+export type CustomapiBody = CustomapiCard["body"];
