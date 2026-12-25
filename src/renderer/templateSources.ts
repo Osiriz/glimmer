@@ -5,6 +5,11 @@
  * listed in `TEMPLATE_MODES`.
  */
 
+import {
+  autoLoadAdguardhome,
+  refreshAdguardhomeStatus,
+  wireAdguardhomeControls,
+} from "../sources/adguardhome/options/options";
 import { autoLoadClock, wireClockControls } from "../sources/clock/options/options";
 import {
   autoLoadDiscord,
@@ -82,6 +87,11 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
     autoLoad: autoLoadPihole,
     wire: wirePiholeControls,
     refreshStatus: refreshPiholeStatus,
+  },
+  adguardhome: {
+    autoLoad: autoLoadAdguardhome,
+    wire: wireAdguardhomeControls,
+    refreshStatus: refreshAdguardhomeStatus,
   },
   mediaplayer: {
     autoLoad: autoLoadMediaplayer,

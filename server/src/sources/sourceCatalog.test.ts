@@ -29,6 +29,7 @@ const SET_UP: AppSettings = {
   discordGuildId: "123456789012345678",
   discordChannelId: "223456789012345678",
   piholeUrl: "http://192.168.1.2",
+  adguardhomeUrl: "http://192.168.1.3:3000",
   openrouterBudget: "25",
 };
 
@@ -111,9 +112,12 @@ describe("the source catalog", () => {
       expect(await startCall("steam", SET_UP)).toEqual([["steam:start", "76561198000000000"]]);
     });
 
-    it("unraid and pihole with what the settings hold", async () => {
+    it("unraid, pihole and adguardhome with what the settings hold", async () => {
       expect(await startCall("unraid", SET_UP)).toEqual([["unraid:start", "http://192.168.1.10"]]);
       expect(await startCall("pihole", SET_UP)).toEqual([["pihole:start", "http://192.168.1.2"]]);
+      expect(await startCall("adguardhome", SET_UP)).toEqual([
+        ["adguardhome:start", "http://192.168.1.3:3000"],
+      ]);
     });
 
     it("openrouter with the budget as a number, or none for a text that is no amount", async () => {
@@ -235,6 +239,11 @@ describe("the source catalog", () => {
       expect(ready("weather", SET_UP, false)).toBe(true);
       expect(ready("rss", DEFAULT_SETTINGS, false)).toBe(false);
       expect(ready("rss", SET_UP, false)).toBe(true);
+    });
+
+    it("AdGuard Home by its address, as its login is optional", () => {
+      expect(ready("adguardhome", DEFAULT_SETTINGS, false)).toBe(false);
+      expect(ready("adguardhome", SET_UP, false)).toBe(true);
     });
 
     it("exactly the sources that keep a secret are asked for it", () => {

@@ -25,6 +25,8 @@ import { mediaplayerSettings } from "../sources/mediaplayer/settings";
 import type { MediaplayerSettings } from "../sources/mediaplayer/settings";
 import { openrouterSettings } from "../sources/openrouter/settings";
 import type { OpenrouterSettings } from "../sources/openrouter/settings";
+import { adguardhomeSettings } from "../sources/adguardhome/settings";
+import type { AdguardhomeSettings } from "../sources/adguardhome/settings";
 import { piholeSettings } from "../sources/pihole/settings";
 import type { PiholeSettings } from "../sources/pihole/settings";
 import { rssSettings } from "../sources/rss/settings";
@@ -124,6 +126,7 @@ export const AppSettingsSchema = z.object({
   ...rssSettings,
   ...discordSettings,
   ...piholeSettings,
+  ...adguardhomeSettings,
   ...mediaplayerSettings,
   // Added with the Content Source Switcher: same rule. Off by default; the rotation list starts empty.
   switcherEnabled: z.boolean().default(false),
@@ -162,6 +165,7 @@ export type SourceSettings = ClockSettings &
   RssSettings &
   DiscordSettings &
   PiholeSettings &
+  AdguardhomeSettings &
   MediaplayerSettings;
 
 /** localStorage key of the settings. Kept from the old app name "ts-turing-screen" so saved settings survive the rename to Glimmer. */

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import type { Api } from "./api";
-import { checkSecret, formCheck, pick, saveSecret, sendForm } from "./formCheck";
+import { checkLogin, checkSecret, formCheck, pick, saveLogin, saveSecret, sendForm } from "./formCheck";
 
 describe("formCheck", () => {
   it("answers with the patch and the secrets when no field is wrong", () => {
@@ -42,6 +42,24 @@ describe("secrets", () => {
 
   it("stores nothing when the field stayed empty", () => {
     expect(saveSecret("steam:saveSecret", "")).toEqual([]);
+  });
+});
+
+describe("logins", () => {
+  const texts = { user: "lhm.userInvalid", secret: "lhm.passwordMissing" } as const;
+
+  it("take both fields or none", () => {
+    expect(checkLogin("", "", texts)).toEqual({ user: null, secret: null });
+    expect(checkLogin("admin", "p:w", texts)).toEqual({ user: null, secret: null });
+    expect(checkLogin("admin", "", texts)).toEqual({ user: null, secret: texts.secret });
+    expect(checkLogin("", "pw", texts)).toEqual({ user: texts.user, secret: null });
+    expect(checkLogin("a:b", "pw", texts)).toEqual({ user: texts.user, secret: null });
+  });
+
+  it("are stored only when both fields are filled in", () => {
+    expect(saveLogin("lhm:saveSecret", "u", "p")).toEqual([{ channel: "lhm:saveSecret", args: ["u", "p"] }]);
+    expect(saveLogin("lhm:saveSecret", "u", "")).toEqual([]);
+    expect(saveLogin("lhm:saveSecret", "", "p")).toEqual([]);
   });
 });
 

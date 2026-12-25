@@ -8,7 +8,8 @@
  */
 
 import { PLACEHOLDER } from "../../../sourcekit/format";
-import { buildStatusView, GRAPH_HEIGHT, GRAPH_WIDTH } from "../view";
+import { GRAPH_HEIGHT, GRAPH_WIDTH } from "../../../sourcekit/queryGraph";
+import { buildStatusView } from "../view";
 import type { GraphView, RowView, StatusView, TileView } from "../view";
 import type { PiholeCard } from "../model";
 import {

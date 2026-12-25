@@ -2,19 +2,14 @@
 
 import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
+import { BasicPasswordSchema, BasicUserSchema } from "../../sourcekit/basicLogin";
 import { cardChannels, secretChannels } from "../../sourcekit/ipcSchemas";
-import {
-  LHM_ADDRESS_MAX_LENGTH,
-  LhmLayoutSchema,
-  LhmPasswordSchema,
-  LhmPortSchema,
-  LhmUserSchema,
-} from "./model";
+import { LHM_ADDRESS_MAX_LENGTH, LhmLayoutSchema, LhmPortSchema } from "./model";
 
 export const lhmIpc = {
   ...cardChannels("lhm"),
   // User name and password of the optional Basic Auth login (stored encrypted, never logged).
-  ...secretChannels("lhm", z.tuple([LhmUserSchema, LhmPasswordSchema])),
+  ...secretChannels("lhm", z.tuple([BasicUserSchema, BasicPasswordSchema])),
   // Host, port, the two accent positions, theme and cards. Shape check only; main builds the origin (normalizeLhmEndpoint).
   "lhm:start": z.tuple([
     z.string().max(LHM_ADDRESS_MAX_LENGTH),

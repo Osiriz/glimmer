@@ -7,6 +7,7 @@
  * A name added to `names.ts` does not compile until it has its line here.
  */
 
+import { adguardhomeSource } from "./adguardhome/source";
 import { clockSource } from "./clock/source";
 import { discordSource } from "./discord/source";
 import { lhmSource } from "./lhm/source";
@@ -32,6 +33,7 @@ export const SOURCES = {
   rss: rssSource,
   discord: discordSource,
   pihole: piholeSource,
+  adguardhome: adguardhomeSource,
   mediaplayer: mediaplayerSource,
 } as const satisfies Readonly<Record<TemplateMode, SourceDescriptor>>;
 

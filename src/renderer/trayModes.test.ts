@@ -6,6 +6,7 @@ const { controls, tray } = vi.hoisted(() => ({
     steamIdInput: { value: "" },
     unraidUrlInput: { value: "" },
     piholeUrlInput: { value: "" },
+    adguardhomeUrlInput: { value: "" },
     openrouterBudgetInput: { value: "" },
     lhmHostInput: { value: "localhost" },
     lhmPortInput: { value: "8085" },
@@ -17,6 +18,7 @@ const { controls, tray } = vi.hoisted(() => ({
         "mediaplayerForm",
         "openrouterForm",
         "piholeForm",
+        "adguardhomeForm",
         "rssForm",
         "steamForm",
         "unraidForm",
@@ -48,6 +50,7 @@ vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
+vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
@@ -81,6 +84,7 @@ beforeEach(() => {
   controls.steamIdInput.value = "";
   controls.unraidUrlInput.value = "";
   controls.piholeUrlInput.value = "";
+  controls.adguardhomeUrlInput.value = "";
   controls.lhmPortInput.value = "8085";
   controls.galleryFolderLabel.dataset = {};
 });
@@ -171,6 +175,17 @@ describe("getAvailableModes (Pi-hole)", () => {
     expect(getAvailableModes()).toContain("pihole");
     setSecretStored("pihole", false);
     expect(getAvailableModes()).not.toContain("pihole");
+  });
+});
+
+describe("getAvailableModes (AdGuard Home)", () => {
+  it("offers AdGuard Home with a usable address, also without a login", async () => {
+    const { getAvailableModes } = await load();
+    expect(getAvailableModes()).not.toContain("adguardhome");
+    controls.adguardhomeUrlInput.value = "http://192.168.1.2:3000/login.html";
+    expect(getAvailableModes()).toContain("adguardhome");
+    controls.adguardhomeUrlInput.value = "ftp://x";
+    expect(getAvailableModes()).not.toContain("adguardhome");
   });
 });
 

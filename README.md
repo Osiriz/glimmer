@@ -82,6 +82,7 @@ Windows is the only system the app is tested on. The Docker variant was tested o
 | Steam                | Profile, playtime, friends online                   | your own Web API key                     |
 | Discord              | Voice channels, newest message, members online      | your own bot                             |
 | Pi-hole              | Queries, blocked share, top lists                   | Pi-hole v6 and its password              |
+| AdGuard Home         | Queries, blocked share, threats, top lists          | its address, and its login if it has one |
 | Unraid               | CPU, RAM, array, Docker, VMs                        | a read-only API key                      |
 | OpenRouter           | Costs, tokens, models                               | a management key                         |
 

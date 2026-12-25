@@ -6,6 +6,7 @@ import { secretsToClear, typedForOtherAddress } from "./secretBinding";
 const base: AppSettings = {
   ...DEFAULT_SETTINGS,
   piholeUrl: "http://192.168.1.2",
+  adguardhomeUrl: "http://192.168.1.3:3000",
   unraidUrl: "http://tower.lan",
   lhmHost: "192.168.1.5",
   lhmPort: 8085,
@@ -24,6 +25,7 @@ describe("secretsToClear", () => {
 
   it.each([
     ["piholeUrl", "http://evil.example", "pihole:clearSecret"],
+    ["adguardhomeUrl", "http://evil.example", "adguardhome:clearSecret"],
     ["unraidUrl", "https://tower.lan", "unraid:clearSecret"],
     ["unraidUrl", "", "unraid:clearSecret"],
     ["lhmHost", "evil.example", "lhm:clearSecret"],
@@ -43,6 +45,11 @@ describe("secretsToClear", () => {
 describe("typedForOtherAddress", () => {
   it.each([
     ["pihole:saveSecret", { piholeUrl: "http://192.168.1.2" }, { piholeUrl: "http://evil.example" }],
+    [
+      "adguardhome:saveSecret",
+      { adguardhomeUrl: "192.168.1.3:3000/login.html" },
+      { adguardhomeUrl: "http://192.168.1.3" },
+    ],
     ["unraid:saveSecret", { unraidUrl: "HTTP://TOWER.lan:80" }, { unraidUrl: "https://tower.lan" }],
     ["lhm:saveSecret", { lhmHost: "192.168.1.5", lhmPort: 8085 }, { lhmHost: "192.168.1.5", lhmPort: 9999 }],
   ])("compares the address of %s with the saved one", (channel, same, other) => {

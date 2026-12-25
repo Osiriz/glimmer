@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AdGuard Home</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / error card -->
+      <section id="message" class="message" hidden>
+        <svg class="message-mark" width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 2C9 3.4 6 4 3 4V11.5C3 16.5 7 20 12 22.5C17 20 21 16.5 21 11.5V4C18 4 15 3.4 12 2Z"
+            fill="#67B279"
+          />
+          <path
+            d="M7.8 11.6L11.3 15.3L17 8"
+            stroke="#FFFFFF"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+      </section>
+
+      <!-- Status card -->
+      <div id="status" class="status" hidden>
+        <header class="top">
+          <div class="brand">
+            <svg class="logo" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 2C9 3.4 6 4 3 4V11.5C3 16.5 7 20 12 22.5C17 20 21 16.5 21 11.5V4C18 4 15 3.4 12 2Z"
+                fill="#67B279"
+              />
+              <path
+                d="M7.8 11.6L11.3 15.3L17 8"
+                stroke="#FFFFFF"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="name">AdGuard <span class="name-home">Home</span></span>
+            <span id="badge" class="badge" data-state="ok">
+              <span class="badge-dot"></span>
+              <span id="badge-text"></span>
+            </span>
+            <span id="stale" class="stale" hidden>Stale</span>
+          </div>
+          <div class="top-right">
+            <span id="average" class="average"></span>
+            <span id="clock" class="clock"></span>
+          </div>
+        </header>
+
+        <section class="tiles" aria-label="Key figures">
+          <div class="tile" data-tile="total">
+            <span class="tile-label">DNS queries</span>
+            <span id="total-value" class="tile-value"></span>
+            <span id="total-foot" class="tile-foot"></span>
+          </div>
+          <div class="tile" data-tile="blocked">
+            <span class="tile-label">Blocked by filters</span>
+            <span id="blocked-value" class="tile-value"></span>
+            <span id="blocked-foot" class="tile-foot"></span>
+          </div>
+          <div class="tile" data-tile="threats">
+            <span class="tile-label">Threats</span>
+            <span id="threats-value" class="tile-value"></span>
+            <span id="threats-foot" class="tile-foot"></span>
+          </div>
+          <div class="tile" data-tile="adult">
+            <span class="tile-label">Adult websites</span>
+            <span id="adult-value" class="tile-value"></span>
+            <span id="adult-foot" class="tile-foot"></span>
+          </div>
+        </section>
+
+        <section class="panel graph" aria-label="Queries over time">
+          <div class="graph-head">
+            <div class="legend">
+              <span class="legend-item"><span class="legend-dot" data-series="total"></span>DNS queries</span>
+              <span class="legend-item"><span class="legend-dot" data-series="blocked"></span>Blocked</span>
+            </div>
+            <span id="peak" class="peak"></span>
+          </div>
+          <div id="graph-plot" class="plot">
+            <svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="0" y1="11" x2="300" y2="11" class="grid" />
+              <line x1="0" y1="27" x2="300" y2="27" class="grid" />
+              <line x1="75" y1="0" x2="75" y2="44" class="grid" />
+              <line x1="150" y1="0" x2="150" y2="44" class="grid" />
+              <line x1="225" y1="0" x2="225" y2="44" class="grid" />
+              <path id="total-area" class="area" data-series="total" d="" />
+              <polyline id="total-line" class="line" data-series="total" points="" />
+              <path id="blocked-area" class="area" data-series="blocked" d="" />
+              <polyline id="blocked-line" class="line" data-series="blocked" points="" />
+            </svg>
+            <span id="peak-mark" class="peak-mark"></span>
+          </div>
+          <div id="graph-axis" class="axis">
+            <span id="axis-0"></span>
+            <span id="axis-1"></span>
+            <span id="axis-2"></span>
+            <span id="axis-3"></span>
+            <span id="axis-4"></span>
+          </div>
+        </section>
+
+        <section class="lists" aria-label="Top lists">
+          <article class="panel list" data-list="blocked">
+            <h2 class="list-title">Top blocked</h2>
+            <ul id="list-blocked" class="rows"></ul>
+          </article>
+          <article class="panel list" data-list="queried">
+            <h2 class="list-title">Top queried</h2>
+            <ul id="list-queried" class="rows"></ul>
+          </article>
+          <article class="panel list" data-list="clients">
+            <h2 class="list-title">Top clients</h2>
+            <ul id="list-clients" class="rows"></ul>
+          </article>
+          <article class="panel list" data-list="upstreams">
+            <h2 class="list-title">Top upstreams</h2>
+            <ul id="list-upstreams" class="rows"></ul>
+          </article>
+        </section>
+      </div>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

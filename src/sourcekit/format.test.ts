@@ -3,6 +3,8 @@ import { digitGroups } from "../testUtils";
 import {
   PLACEHOLDER,
   clampPercent,
+  formatClock,
+  formatCount,
   formatInteger,
   formatPercent,
   formatQuantity,
@@ -56,6 +58,21 @@ describe("formatInteger", () => {
   it("groups the thousands of a count", () => {
     expect(digitGroups(formatInteger(1234))).toEqual(["1", "234"]);
     expect(digitGroups(formatInteger(101))).toEqual(["101"]);
+  });
+});
+
+describe("formatCount", () => {
+  it("groups the thousands and gets compact when the figure is long", () => {
+    expect(digitGroups(formatCount(9_999_999))).toEqual(["9", "999", "999"]);
+    expect(digitGroups(formatCount(12_345_678))).toEqual(["12", "3"]);
+  });
+});
+
+describe("formatClock", () => {
+  it("is a 24 hour clock time", () => {
+    const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+    expect(formatClock(now)).toMatch(/^\d\d:\d\d$/);
+    expect(formatClock(now + 60_000)).not.toBe(formatClock(now));
   });
 });
 

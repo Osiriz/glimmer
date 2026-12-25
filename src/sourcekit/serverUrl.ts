@@ -1,5 +1,5 @@
 /**
- * The rules for the address of a server the user types (Unraid, Pi-hole, LibreHardwareMonitor). Free of Electron/DOM
+ * The rules for the address of a server the user types (Unraid, Pi-hole, AdGuard Home, LibreHardwareMonitor). Free of Electron/DOM
  * access.
  */
 

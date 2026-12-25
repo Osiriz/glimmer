@@ -43,6 +43,7 @@ describe("the source table", () => {
       "rss",
       "discord",
       "pihole",
+      "adguardhome",
     ]);
   });
 

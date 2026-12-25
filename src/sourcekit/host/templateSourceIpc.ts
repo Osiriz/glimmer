@@ -1,5 +1,5 @@
 /**
- * The IPC every template-card content source (Steam, OpenRouter, Unraid, Weather, LHM, RSS, Discord, Pi-hole,
+ * The IPC every template-card content source (Steam, OpenRouter, Unraid, Weather, LHM, RSS, Discord, Pi-hole, AdGuard Home,
  * Media player, Clock)
  * shares: authorization, the start flow that survives a racing stop, stop,
  * frame capture and the "card painted" relay. What differs per

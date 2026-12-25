@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPlayerCard } from "./model";
 import type { MediaSession, PlayerCard } from "./model";
-import { UNKNOWN_TITLE, badgeText, buildPlayerView, formatClock, formatTrackTime } from "./view";
+import { UNKNOWN_TITLE, badgeText, buildPlayerView, formatTrackTime } from "./view";
 import { digitGroups } from "../../testUtils";
 
 const NOW = 1_800_000_000_000;
@@ -40,12 +40,6 @@ describe("formatTrackTime", () => {
     [-5000, "00:00"],
   ])("writes %s ms as %s", (ms, text) => {
     expect(formatTrackTime(ms)).toBe(text);
-  });
-});
-
-describe("formatClock", () => {
-  it("is a 24 hour time with two digit hours and minutes", () => {
-    expect(formatClock(NOW)).toMatch(/^\d{2}:\d{2}$/);
   });
 });
 

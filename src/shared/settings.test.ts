@@ -266,6 +266,7 @@ describe("select value parsers", () => {
     expect(parseScreenMode("rss")).toBe("rss");
     expect(parseScreenMode("discord")).toBe("discord");
     expect(parseScreenMode("pihole")).toBe("pihole");
+    expect(parseScreenMode("adguardhome")).toBe("adguardhome");
     expect(parseScreenMode("mediaplayer")).toBe("mediaplayer");
     expect(parseScreenMode("hologram")).toBe("clock");
   });
@@ -483,6 +484,13 @@ describe("hasCompleteSettings", () => {
     expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
   });
 
+  it("settings saved before the AdGuard Home source existed are still complete", () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy["adguardhomeUrl"];
+    expect(hasCompleteSettings(legacy)).toBe(true);
+    expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+  });
+
   it("settings saved before the OpenRouter source existed are still complete", () => {
     const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
     delete legacy["openrouterBudget"];
@@ -514,6 +522,13 @@ describe("hasCompleteSettings", () => {
       piholeUrl: "http://pi.hole",
     });
     expect(parseSettings({ ...DEFAULT_SETTINGS, piholeUrl: 42 })).toMatchObject({ piholeUrl: "" });
+  });
+
+  it("keeps a saved AdGuard Home address and falls back for an invalid one", () => {
+    expect(parseSettings({ ...DEFAULT_SETTINGS, adguardhomeUrl: "http://192.168.1.2:3000" })).toMatchObject({
+      adguardhomeUrl: "http://192.168.1.2:3000",
+    });
+    expect(parseSettings({ ...DEFAULT_SETTINGS, adguardhomeUrl: 42 })).toMatchObject({ adguardhomeUrl: "" });
   });
 
   it("keeps valid Discord IDs and falls back per field for invalid ones", () => {
@@ -558,6 +573,7 @@ describe("availableScreenModes", () => {
       "rss",
       "discord",
       "pihole",
+      "adguardhome",
       "mediaplayer",
     ]);
     expect(
@@ -602,6 +618,7 @@ describe("what the saved settings accept", () => {
       "rss",
       "discord",
       "pihole",
+      "adguardhome",
       "mediaplayer",
     ]);
     expect(TEMPLATE_MODES).toEqual(
@@ -656,6 +673,7 @@ describe("what the saved settings accept", () => {
       ["steamId", 32],
       ["unraidUrl", 2048],
       ["piholeUrl", 2048],
+      ["adguardhomeUrl", 2048],
       ["lhmHost", LHM_ADDRESS_MAX_LENGTH],
       ["openrouterBudget", OPENROUTER_BUDGET_INPUT_MAX_LENGTH],
     ];
@@ -688,6 +706,7 @@ describe("what the saved settings accept", () => {
       discordGuildId: "",
       discordChannelId: "",
       piholeUrl: "",
+      adguardhomeUrl: "",
       openrouterBudget: "",
       appUseWindowColors: false,
       clockUseAppColors: true,

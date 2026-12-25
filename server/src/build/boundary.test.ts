@@ -175,12 +175,20 @@ describe("boundaryPlugin", () => {
     },
   );
 
-  it.each(["clock", "discord", "lhm", "openrouter", "pihole", "rss", "steam", "unraid", "weather"])(
-    "lets the host part of the source %s through",
-    async (name) => {
-      expect(await bundle(`export * from "../../src/sources/${name}/host/ipc";`)).toEqual([]);
-    },
-  );
+  it.each([
+    "adguardhome",
+    "clock",
+    "discord",
+    "lhm",
+    "openrouter",
+    "pihole",
+    "rss",
+    "steam",
+    "unraid",
+    "weather",
+  ])("lets the host part of the source %s through", async (name) => {
+    expect(await bundle(`export * from "../../src/sources/${name}/host/ipc";`)).toEqual([]);
+  });
 
   it.each(["sources/pihole/options/loginHint", "sourcekit/options/templateCard"])(
     "keeps the window code %s out",

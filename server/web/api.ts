@@ -77,7 +77,8 @@ export interface Api {
   checkForUpdate(): Promise<UpdateCheckResult>;
   /**
    * Call a channel of a source module (store a secret, search a location, check a feed). With `settings`, the ones a
-   * secret was typed for, the server refuses to store it when the address was changed meanwhile.
+   * secret was typed for, the server refuses to store it when the address was changed meanwhile, and leaves showing
+   * the source to the save that follows.
    */
   call(
     channel: string,

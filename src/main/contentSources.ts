@@ -1,6 +1,6 @@
 /**
  * The template-based content sources (Steam, OpenRouter, Unraid, Weather, LibreHardwareMonitor, RSS, Discord,
- * Pi-hole, Media player, Clock). Every
+ * Pi-hole, AdGuard Home, Media player, Clock). Every
  * source has the same shape: a template view (its own host) plus an IPC module
  * that stores its secret, runs its polling service and feeds the host.
  * What a source is made of is in the shared table (src/sources/registry.ts); here is only which module runs it.
@@ -8,6 +8,7 @@
 
 import type { BrowserWindow } from "electron";
 import { TEMPLATE_PRELOAD_PATH, templateIndexPath } from "./appInfo";
+import { registerAdguardhomeIpc } from "../sources/adguardhome/host/ipc";
 import { registerClockIpc } from "../sources/clock/host/ipc";
 import { registerDiscordIpc } from "../sources/discord/host/ipc";
 import type { IsMainRenderer } from "../core/ipcAuth";
@@ -45,6 +46,7 @@ const REGISTER: Readonly<Record<TemplateMode, RegisterSource>> = {
   rss: registerRssIpc,
   discord: registerDiscordIpc,
   pihole: registerPiholeIpc,
+  adguardhome: registerAdguardhomeIpc,
   mediaplayer: registerMediaplayerIpc,
 };
 

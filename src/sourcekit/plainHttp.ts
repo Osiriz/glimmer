@@ -1,6 +1,6 @@
 /**
  * Whether a login travels unencrypted: the sources that send a secret to a server of the user
- * (Unraid key, Pi-hole password, LibreHardwareMonitor login) warn about it in their form. Free of
+ * (Unraid key, Pi-hole password, AdGuard Home and LibreHardwareMonitor login) warn about it in their form. Free of
  * Electron/DOM access so the rule is unit-tested in Node.
  */
 

@@ -15,6 +15,7 @@ export const TEMPLATE_MODES = [
   "rss",
   "discord",
   "pihole",
+  "adguardhome",
   "mediaplayer",
 ] as const;
 export type TemplateMode = (typeof TEMPLATE_MODES)[number];

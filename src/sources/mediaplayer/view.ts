@@ -8,6 +8,7 @@
  */
 
 import type { PlayerCard, PlayerStatus } from "./model";
+import { formatClock } from "../../sourcekit/format";
 
 /** The page when nothing is known about the title or the artist. */
 export const UNKNOWN_TITLE = "Unknown title";
@@ -46,15 +47,6 @@ export function currentPositionMs(card: PlayerCard, nowMs: number): number {
   const running = card.status === "playing" ? Math.max(0, nowMs - card.asOfMs) : 0;
   const position = card.positionMs + running;
   return card.durationMs > 0 ? Math.min(position, card.durationMs) : position;
-}
-
-/**
- * A clock time.
- * @param ms the time in epoch ms
- * @returns "HH:mm" in the local time zone, 24 hour clock
- */
-export function formatClock(ms: number): string {
-  return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 /**

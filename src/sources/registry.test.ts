@@ -24,6 +24,7 @@ const SET_UP: AppSettings = {
   rssFeeds: ["https://feed.example.test/rss.xml"],
   discordGuildId: "123456789012345678",
   piholeUrl: "http://192.168.1.2",
+  adguardhomeUrl: "http://192.168.1.3:3000",
 };
 
 /**
@@ -32,7 +33,10 @@ const SET_UP: AppSettings = {
  * @param patch the settings that differ from {@link SET_UP}
  * @returns its origin, or null
  */
-function origin(mode: "unraid" | "lhm" | "pihole", patch: Partial<AppSettings>): string | null {
+function origin(
+  mode: "unraid" | "lhm" | "pihole" | "adguardhome",
+  patch: Partial<AppSettings>,
+): string | null {
   return SOURCES[mode].secret.address.origin({ ...SET_UP, ...patch });
 }
 
@@ -79,6 +83,7 @@ describe("the secrets", () => {
       ["lhm", "lhm-login.bin", "LHM_LOGIN", "lhm-origin.txt", true],
       ["discord", "discord-token.bin", "DISCORD_BOT_TOKEN", null, false],
       ["pihole", "pihole-password.bin", "PIHOLE_PASSWORD", "pihole-origin.txt", false],
+      ["adguardhome", "adguardhome-login.bin", "ADGUARDHOME_LOGIN", "adguardhome-origin.txt", true],
     ]);
   });
 
@@ -95,6 +100,10 @@ describe("the secrets", () => {
     expect(origin("unraid", { unraidUrl: "" })).toBeNull();
     expect(origin("pihole", { piholeUrl: "http://192.168.1.2/admin/" })).toBe("http://192.168.1.2");
     expect(origin("pihole", { piholeUrl: "" })).toBeNull();
+    expect(origin("adguardhome", { adguardhomeUrl: "192.168.1.3:3000/login.html" })).toBe(
+      "http://192.168.1.3:3000",
+    );
+    expect(origin("adguardhome", { adguardhomeUrl: "" })).toBeNull();
     expect(origin("lhm", { lhmHost: "192.168.1.5", lhmPort: 8086 })).toBe("http://192.168.1.5:8086");
     expect(origin("lhm", { lhmHost: "not a host!" })).toBeNull();
   });
@@ -102,7 +111,15 @@ describe("the secrets", () => {
 
 describe("ready", () => {
   /** The sources that the default settings do not set up. */
-  const NEEDS_SETTINGS = new Set<string>(["steam", "unraid", "weather", "rss", "discord", "pihole"]);
+  const NEEDS_SETTINGS = new Set<string>([
+    "steam",
+    "unraid",
+    "weather",
+    "rss",
+    "discord",
+    "pihole",
+    "adguardhome",
+  ]);
 
   it.each(TEMPLATE_MODES)("%s: set up with its settings and its secret, and not without them", (mode) => {
     const { ready, secret } = TABLE[mode];
@@ -116,6 +133,7 @@ describe("ready", () => {
     expect(SOURCES.steam.ready({ ...SET_UP, steamId: " 76561198000000000 " }, true)).toBe(true);
     expect(SOURCES.unraid.ready({ ...SET_UP, unraidUrl: "not a url ::" }, true)).toBe(false);
     expect(SOURCES.pihole.ready({ ...SET_UP, piholeUrl: "not a url ::" }, true)).toBe(false);
+    expect(SOURCES.adguardhome.ready({ ...SET_UP, adguardhomeUrl: "not a url ::" })).toBe(false);
     expect(SOURCES.lhm.ready({ ...SET_UP, lhmHost: "not a host!" })).toBe(false);
   });
 });

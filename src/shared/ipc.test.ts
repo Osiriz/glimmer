@@ -428,3 +428,23 @@ describe("GalleryFolderSchema", () => {
     expect(GalleryFolderSchema.safeParse({ folder: "C:/Bilder", files: [42] }).success).toBe(false);
   });
 });
+
+describe("adguardhome channels", () => {
+  it("accepts a login, an address and the plain channels", () => {
+    expect(parseIpcArgs("adguardhome:saveSecret", ["admin", "p:ä w"])).toEqual(["admin", "p:ä w"]);
+    expect(parseIpcArgs("adguardhome:start", ["192.168.1.2:3000"])).toEqual(["192.168.1.2:3000"]);
+    for (const channel of ["status", "clearSecret", "capture"] as const) {
+      expect(parseIpcArgs(`adguardhome:${channel}`, [])).toEqual([]);
+    }
+    expect(tryParseIpcArgs("adguardhome:stop", [])).toEqual([]);
+  });
+
+  it("refuses malformed logins and addresses", () => {
+    expect(() => parseIpcArgs("adguardhome:saveSecret", ["admin"])).toThrow();
+    expect(() => parseIpcArgs("adguardhome:saveSecret", ["a:b", "pw"])).toThrow();
+    expect(() => parseIpcArgs("adguardhome:saveSecret", ["admin", "line\nbreak"])).toThrow();
+    expect(() => parseIpcArgs("adguardhome:start", ["h".repeat(2049)])).toThrow();
+    expect(() => parseIpcArgs("adguardhome:start", [])).toThrow();
+    expect(tryParseIpcArgs("adguardhome:stop", ["extra"])).toBeNull();
+  });
+});

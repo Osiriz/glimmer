@@ -87,7 +87,7 @@ vi.mock("./service", () => ({
   },
 }));
 
-import { LHM_LOGIN_PATTERN } from "../model";
+import { BASIC_LOGIN_PATTERN } from "../../../sourcekit/basicLogin";
 import * as path from "node:path";
 import { registerLhmIpc } from "./ipc";
 
@@ -133,7 +133,7 @@ describe("registerLhmIpc", () => {
   it("keeps the login encrypted in the environment's data folder, checked against the login pattern", () => {
     expect(String(keyStoreArgs[0]![0])).toContain("lhm-login.bin");
     expect(keyStoreArgs[0]![1]).toBe(env.safeStorage);
-    expect(keyStoreArgs[0]![3]).toBe(LHM_LOGIN_PATTERN);
+    expect(keyStoreArgs[0]![3]).toBe(BASIC_LOGIN_PATTERN);
   });
 
   it("registers its channels", () => {
