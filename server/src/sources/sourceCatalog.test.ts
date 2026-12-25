@@ -26,6 +26,7 @@ const SET_UP: AppSettings = {
     timeZone: "Europe/London",
   },
   rssFeeds: ["https://feed.example.test/rss.xml"],
+  calendarList: [{ id: "0123456789abcdef0123456789abcdef", kind: "url", name: "Family" }],
   discordGuildId: "123456789012345678",
   discordChannelId: "223456789012345678",
   piholeUrl: "http://192.168.1.2",
@@ -158,13 +159,23 @@ describe("the source catalog", () => {
 
     it("the cards that have colours: the app's while the box is ticked, else their own", async () => {
       const colours = { appHuePrimary: 11, appHueSecondary: 22 };
-      const own = { clockHuePrimary: 1, clockHueSecondary: 2, lhmHue: 3, lhmHue2: 4, rssHue: 5, rssHue2: 6 };
+      const own = {
+        clockHuePrimary: 1,
+        clockHueSecondary: 2,
+        lhmHue: 3,
+        lhmHue2: 4,
+        rssHue: 5,
+        rssHue2: 6,
+        calendarHue: 7,
+        calendarHue2: 8,
+      };
       const followed = { ...SET_UP, ...colours, ...own };
       const free = {
         ...followed,
         clockUseAppColors: false,
         lhmUseAppColors: false,
         rssUseAppColors: false,
+        calendarUseAppColors: false,
       };
       expect((await startCall("clock", followed))[0]).toEqual(["clock:start", 11, 22, followed.clockMinimal]);
       expect((await startCall("clock", free))[0]).toEqual(["clock:start", 1, 2, free.clockMinimal]);
@@ -172,6 +183,8 @@ describe("the source catalog", () => {
       expect((await startCall("lhm", free))[0]?.slice(3, 5)).toEqual([3, 4]);
       expect((await startCall("rss", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
       expect((await startCall("rss", free))[0]?.slice(2, 4)).toEqual([5, 6]);
+      expect((await startCall("calendar", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
+      expect((await startCall("calendar", free))[0]?.slice(2, 4)).toEqual([7, 8]);
     });
 
     describe("recolours a card that is shown", () => {
@@ -182,6 +195,9 @@ describe("the source catalog", () => {
         expect(restyleCall("clock", settings)).toEqual([["clock:setStyle", 11, 22, settings.clockMinimal]]);
         expect(restyleCall("lhm", settings)).toEqual([["lhm:setStyle", 11, 22, settings.lhmTheme]]);
         expect(restyleCall("rss", settings)).toEqual([["rss:setStyle", 11, 22, settings.rssTheme]]);
+        expect(restyleCall("calendar", settings)).toEqual([
+          ["calendar:setStyle", 11, 22, settings.calendarTheme],
+        ]);
       });
 
       it("a card with colours of its own gets nothing, so the display is not redrawn for nothing", () => {
@@ -191,13 +207,15 @@ describe("the source catalog", () => {
           clockUseAppColors: false,
           lhmUseAppColors: false,
           rssUseAppColors: false,
+          calendarUseAppColors: false,
         };
-        for (const mode of ["clock", "lhm", "rss"] as const) expect(restyleCall(mode, free)).toEqual([]);
+        for (const mode of ["clock", "lhm", "rss", "calendar"] as const)
+          expect(restyleCall(mode, free)).toEqual([]);
       });
 
       it("only the sources that have colours of the app have a way to be recoloured", () => {
         const recolourable = MODES.filter((mode) => catalog[mode].spec.restyle !== undefined);
-        expect(recolourable.toSorted()).toEqual(["clock", "lhm", "rss"]);
+        expect(recolourable.toSorted()).toEqual(["calendar", "clock", "lhm", "rss"]);
       });
     });
 
@@ -225,6 +243,18 @@ describe("the source catalog", () => {
         ],
       ]);
     });
+
+    it("the calendar with its list and theme", async () => {
+      expect(await startCall("calendar", SET_UP)).toEqual([
+        [
+          "calendar:start",
+          SET_UP.calendarList,
+          SET_UP.appHuePrimary,
+          SET_UP.appHueSecondary,
+          SET_UP.calendarTheme,
+        ],
+      ]);
+    });
   });
 
   describe("knows when a source is set up", () => {
@@ -239,6 +269,8 @@ describe("the source catalog", () => {
       expect(ready("weather", SET_UP, false)).toBe(true);
       expect(ready("rss", DEFAULT_SETTINGS, false)).toBe(false);
       expect(ready("rss", SET_UP, false)).toBe(true);
+      expect(ready("calendar", DEFAULT_SETTINGS, false)).toBe(false);
+      expect(ready("calendar", SET_UP, false)).toBe(true);
     });
 
     it("AdGuard Home by its address, as its login is optional", () => {

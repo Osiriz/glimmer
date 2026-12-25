@@ -29,6 +29,8 @@ describe("WEB_CHANNELS", () => {
     "steam:capture",
     "lhm:setStyle",
     "clock:start",
+    "calendar:start",
+    "calendar:setStyle",
     "app:restart",
     "website:load",
     "log:append",
@@ -69,6 +71,21 @@ describe("callChannel", () => {
       body: { ok: false, error: "invalidArguments" },
     });
     expect(d.invoke).not.toHaveBeenCalled();
+  });
+
+  it("stores and deletes a calendar without starting a source: the page saves the list right after", async () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    const added = { ok: false, reason: "duplicate" };
+    const d = deps({ "calendar:add": added, "calendar:import": added });
+    const answer = { status: 200, body: { ok: true, result: added } };
+    expect(await callChannel(d, "calendar:add", ["https://a.example/c.ics", [id]])).toEqual(answer);
+    expect(await callChannel(d, "calendar:import", ["a.ics", "x", []])).toEqual(answer);
+    expect(await callChannel(d, "calendar:remove", [id])).toEqual({
+      status: 200,
+      body: { ok: true, result: null },
+    });
+    expect((await callChannel(d, "calendar:remove", ["../secret.key"])).status).toBe(400);
+    expect(d.secretChanged).not.toHaveBeenCalled();
   });
 
   it("passes valid arguments on and answers with the result", async () => {

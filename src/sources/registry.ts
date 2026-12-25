@@ -8,6 +8,7 @@
  */
 
 import { adguardhomeSource } from "./adguardhome/source";
+import { calendarSource } from "./calendar/source";
 import { clockSource } from "./clock/source";
 import { discordSource } from "./discord/source";
 import { lhmSource } from "./lhm/source";
@@ -31,6 +32,7 @@ export const SOURCES = {
   weather: weatherSource,
   lhm: lhmSource,
   rss: rssSource,
+  calendar: calendarSource,
   discord: discordSource,
   pihole: piholeSource,
   adguardhome: adguardhomeSource,

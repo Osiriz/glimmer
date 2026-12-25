@@ -1290,6 +1290,7 @@ dialog::backdrop {
   font-size: var(--text-sm);
 }
 .feed-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

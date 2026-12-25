@@ -95,6 +95,21 @@ describe("the routes of the page", () => {
     expect((await ready.updateSettings({ piholeUrl: "http://other.example" })).status).toBe(200);
   });
 
+  it("tells the calendars the saved list, not the one of the page", async () => {
+    const id = "a".repeat(32);
+    const calendarList = [{ id, kind: "file" as const, name: "Waste" }];
+    const { routes, store, invoke } = setup();
+    store.get.mockReturnValue({ ...DEFAULT_SETTINGS, calendarList });
+    await routes.call("calendar:import", ["a.ics", "x", []]);
+    await routes.call("calendar:add", ["https://a.example/", ["b".repeat(32)]]);
+    await routes.call("calendar:remove", [id]);
+    expect(invoke.mock.calls).toEqual([
+      ["calendar:import", "a.ics", "x", [id]],
+      ["calendar:add", "https://a.example/", [id]],
+      ["calendar:remove", id],
+    ]);
+  });
+
   it("answers the state", async () => {
     const { routes } = setup();
     expect(await routes.state()).toEqual({ version: "1" });

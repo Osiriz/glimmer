@@ -1,0 +1,88 @@
+<form id="calendar-form" class="form-row form-row--stack" hidden>
+  <div class="form-row">
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="calendar-url" data-i18n="calendar.urlLabel"></label>
+        <button
+          type="button"
+          class="info-btn"
+          aria-expanded="false"
+          aria-controls="info-calendar"
+          data-i18n-attrs="aria-label=calendar.infoLabel"
+        >
+          i
+        </button>
+      </div>
+      <div id="info-calendar" class="info-panel" role="note" popover>
+        <p data-i18n-rich="calendar.info1"></p>
+        <p data-i18n="calendar.info2"></p>
+        <p data-i18n="calendar.info3"></p>
+      </div>
+      <input
+        id="calendar-url"
+        name="calendar-url"
+        type="text"
+        maxlength="2048"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="https://example.org/calendar.ics"
+        aria-describedby="calendar-status"
+      />
+    </div>
+    <button id="calendar-add" class="btn-secondary btn-block" type="button" data-i18n="common.add"></button>
+    <input id="calendar-file" type="file" accept=".ics,text/calendar" hidden />
+    <button
+      id="calendar-import"
+      class="btn-secondary btn-block"
+      type="button"
+      data-i18n="calendar.import"
+    ></button>
+  </div>
+  <ul id="calendar-list" class="feed-list" data-i18n-attrs="aria-label=calendar.list"></ul>
+  <div class="field">
+    <label class="field-label" for="calendar-theme" data-i18n="common.theme"></label>
+    <select id="calendar-theme" name="calendar-theme">
+      <option value="dark" data-i18n="common.themeDark"></option>
+      <option value="light" data-i18n="common.themeLight"></option>
+    </select>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="calendar-app-colors" name="calendar-app-colors" checked />
+    <label for="calendar-app-colors" data-i18n="common.useAppColors"></label>
+  </div>
+  <div class="field">
+    <label class="field-label" for="calendar-hue" data-i18n="common.primaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="calendar-hue"
+        name="calendar-hue"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="calendar-swatch" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="calendar-hue2" data-i18n="common.secondaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="calendar-hue2"
+        name="calendar-hue2"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="calendar-swatch2" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="button-row">
+    <button id="calendar-load" class="btn-secondary" type="submit" disabled data-i18n="common.load"></button>
+  </div>
+  <p id="calendar-status" class="form-status" role="status"></p>
+</form>

@@ -28,6 +28,10 @@ vi.mock("../sources/lhm/options/options", () => ({
   refreshLhmStatus: vi.fn(),
 }));
 vi.mock("../sources/rss/options/options", () => ({ autoLoadRss: vi.fn(), wireRssControls: vi.fn() }));
+vi.mock("../sources/calendar/options/options", () => ({
+  autoLoadCalendar: vi.fn(),
+  wireCalendarControls: vi.fn(),
+}));
 vi.mock("../sources/discord/options/options", () => ({
   autoLoadDiscord: vi.fn(),
   wireDiscordControls: vi.fn(),
@@ -53,6 +57,7 @@ import { SECRET_MODES } from "../sources/registry";
 import { showLhmCards } from "../sources/lhm/options/cards";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import * as adguardhome from "../sources/adguardhome/options/options";
+import * as calendar from "../sources/calendar/options/options";
 import * as clock from "../sources/clock/options/options";
 import * as discord from "../sources/discord/options/options";
 import * as lhm from "../sources/lhm/options/options";
@@ -73,6 +78,7 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   weather,
   lhm,
   rss,
+  calendar,
   discord,
   pihole,
   adguardhome,

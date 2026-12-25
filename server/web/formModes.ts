@@ -12,7 +12,7 @@ export type FormMode = Exclude<ServerScreenMode, "mediaplayer">;
 /** The groups of the content dropdown, like the Windows app's; a source that is not offered is left out. */
 export const SOURCE_GROUPS: readonly { readonly label: MessageKey; readonly modes: readonly FormMode[] }[] = [
   { label: "web.groupThisServer", modes: ["clock", "gallery", "lhm"] },
-  { label: "content.groupWeb", modes: ["website", "weather", "rss"] },
+  { label: "content.groupWeb", modes: ["website", "weather", "rss", "calendar"] },
   { label: "content.groupAccounts", modes: ["steam", "discord", "openrouter"] },
   { label: "content.groupHomeNetwork", modes: ["unraid", "pihole", "adguardhome"] },
 ];

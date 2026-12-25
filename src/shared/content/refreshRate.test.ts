@@ -7,6 +7,7 @@ import { ADGUARDHOME_POLL_INTERVAL_MS } from "../../sources/adguardhome/interval
 import { MEDIAPLAYER_TICK_MS } from "../../sources/mediaplayer/intervals";
 import { OPENROUTER_POLL_INTERVAL_MS } from "../../sources/openrouter/intervals";
 import { PIHOLE_POLL_INTERVAL_MS } from "../../sources/pihole/intervals";
+import { CALENDAR_POLL_INTERVAL_MS } from "../../sources/calendar/intervals";
 import { RSS_POLL_INTERVAL_MS } from "../../sources/rss/intervals";
 import { STEAM_FAST_INTERVAL_MS, STEAM_SLOW_INTERVAL_MS } from "../../sources/steam/intervals";
 import { UNRAID_POLL_INTERVAL_MS } from "../../sources/unraid/intervals";
@@ -55,6 +56,7 @@ describe("describeRefresh", () => {
     expect(describeRefresh("lhm", 30).value).toBe(`every ${formatInterval(LHM_POLL_INTERVAL_MS)}`);
     expect(describeRefresh("rss", 30).value).toBe(`every ${formatInterval(RSS_POLL_INTERVAL_MS)}`);
     expect(digitGroups(describeRefresh("rss", 30).value)).toEqual(["5"]);
+    expect(describeRefresh("calendar", 30).value).toBe(`every ${formatInterval(CALENDAR_POLL_INTERVAL_MS)}`);
     expect(describeRefresh("openrouter", 30).value).toBe(
       `every ${formatInterval(OPENROUTER_POLL_INTERVAL_MS)}`,
     );

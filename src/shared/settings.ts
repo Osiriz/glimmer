@@ -29,6 +29,8 @@ import { adguardhomeSettings } from "../sources/adguardhome/settings";
 import type { AdguardhomeSettings } from "../sources/adguardhome/settings";
 import { piholeSettings } from "../sources/pihole/settings";
 import type { PiholeSettings } from "../sources/pihole/settings";
+import { calendarSettings } from "../sources/calendar/settings";
+import type { CalendarSettings } from "../sources/calendar/settings";
 import { rssSettings } from "../sources/rss/settings";
 import type { RssSettings } from "../sources/rss/settings";
 import { steamSettings } from "../sources/steam/settings";
@@ -124,6 +126,7 @@ export const AppSettingsSchema = z.object({
   ...weatherSettings,
   ...lhmSettings,
   ...rssSettings,
+  ...calendarSettings,
   ...discordSettings,
   ...piholeSettings,
   ...adguardhomeSettings,
@@ -163,6 +166,7 @@ export type SourceSettings = ClockSettings &
   WeatherSettings &
   LhmSettings &
   RssSettings &
+  CalendarSettings &
   DiscordSettings &
   PiholeSettings &
   AdguardhomeSettings &

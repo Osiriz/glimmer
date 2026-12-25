@@ -7,6 +7,8 @@
 import type { AppStyle } from "../shared/appearance/appTheme";
 import { TEMPLATE_MODES } from "../shared/settings";
 import type { SourceSettings, TemplateMode } from "../shared/settings";
+import { calendarForm } from "../sources/calendar/options/elements";
+import { readCalendarSettings, showCalendarSettings } from "../sources/calendar/options/form";
 import { clockForm } from "../sources/clock/options/elements";
 import { readClockSettings, showClockSettings } from "../sources/clock/options/form";
 import { discordForm } from "../sources/discord/options/elements";
@@ -61,6 +63,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   weather: { section: weatherForm, read: readWeatherSettings, show: showWeatherSettings },
   lhm: { section: lhmForm, read: readLhmSettings, show: showLhmSettings, offered: isLhmOffered },
   rss: { section: rssForm, read: readRssSettings, show: showRssSettings },
+  calendar: { section: calendarForm, read: readCalendarSettings, show: showCalendarSettings },
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
   pihole: { section: piholeForm, read: readPiholeSettings, show: showPiholeSettings },
   adguardhome: { section: adguardhomeForm, read: readAdguardhomeSettings, show: showAdguardhomeSettings },

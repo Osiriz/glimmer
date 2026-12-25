@@ -79,6 +79,7 @@ Windows is the only system the app is tested on. The Docker variant was tested o
 | LibreHardwareMonitor | CPU, GPU, RAM, drives, network                      | LibreHardwareMonitor with its web server |
 | Media Player         | What Windows is playing (Windows app only)          | nothing                                  |
 | RSS                  | The newest entries of up to eight feeds             | the feed addresses                       |
+| Calendar             | The next events of up to eight calendars            | ICS addresses or files                   |
 | Steam                | Profile, playtime, friends online                   | your own Web API key                     |
 | Discord              | Voice channels, newest message, members online      | your own bot                             |
 | Pi-hole              | Queries, blocked share, top lists                   | Pi-hole v6 and its password              |

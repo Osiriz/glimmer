@@ -15,6 +15,8 @@ import type { LhmCard, LhmCardId } from "../../src/sources/lhm/model";
 import { CLOCK_DEFAULT_STYLE } from "../../src/sources/clock/model";
 import type { ClockCard } from "../../src/sources/clock/model";
 import type { DiscordCard } from "../../src/sources/discord/model";
+import { CALENDAR_DEFAULT_STYLE } from "../../src/sources/calendar/model";
+import type { CalendarCard, CalendarEvent } from "../../src/sources/calendar/model";
 import type { OpenrouterCard } from "../../src/sources/openrouter/model";
 import type { PiholeCard } from "../../src/sources/pihole/model";
 import { RSS_DEFAULT_STYLE } from "../../src/sources/rss/model";
@@ -209,6 +211,48 @@ const rss: RssCard = {
   },
 };
 
+/**
+ * An event of the calendar card: of one whole day, with what the example changes.
+ * @param title the title
+ * @param startDay the first day
+ * @param rest the other fields that differ
+ * @returns the event
+ */
+const event = (title: string, startDay: string, rest: Partial<CalendarEvent> = {}): CalendarEvent => ({
+  title,
+  location: "",
+  calendar: "Private",
+  startDay,
+  endDay: startDay,
+  startTime: null,
+  endTime: null,
+  running: false,
+  ...rest,
+});
+
+const calendar: CalendarCard = {
+  style: CALENDAR_DEFAULT_STYLE,
+  body: {
+    kind: "agenda",
+    today: "2026-06-17",
+    calendars: 2,
+    stale: false,
+    events: [
+      event("Paper bin", "2026-06-18", { calendar: "Waste collection" }),
+      event("Dentist", "2026-06-18", { startTime: "09:30", endTime: "10:15", location: "Example Street 1" }),
+      event("Team lunch with everybody from the project", "2026-06-19", {
+        startTime: "12:00",
+        endTime: "13:00",
+        location: "Berlin",
+      }),
+      event("Residual waste", "2026-06-23", { calendar: "Waste collection" }),
+      event("Summer holidays", "2026-07-06", { endDay: "2026-07-17" }),
+      event("Garden waste", "2026-07-20", { calendar: "Waste collection" }),
+      event("Concert", "2026-07-25", { startTime: "20:00", endTime: "22:30", location: "City hall" }),
+    ],
+  },
+};
+
 const discord: DiscordCard = {
   kind: "server",
   name: "Example Server",
@@ -341,6 +385,7 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   },
   { name: "weather", mode: "weather", card: weather },
   { name: "rss", mode: "rss", card: rss },
+  { name: "calendar", mode: "calendar", card: calendar },
   { name: "discord", mode: "discord", card: discord },
   { name: "pihole", mode: "pihole", card: pihole },
   { name: "adguardhome", mode: "adguardhome", card: adguardhome },

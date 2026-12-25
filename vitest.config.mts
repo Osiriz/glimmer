@@ -32,6 +32,8 @@ export default defineConfig({
         // The feed list of the RSS form: element creation and event delegation. The text of a row
         // is `feedLabel` (rss/model.ts, covered); the decisions are in options.ts (covered).
         "src/sources/rss/options/feedList.ts",
+        // The list of calendars in the calendar form, likewise; the decisions are in options.ts (covered).
+        "src/sources/calendar/options/calendarList.ts",
         // The server and channel dropdowns of the Discord form: option elements only. Which entries
         // and which choice are decided in options.ts (covered).
         "src/sources/discord/options/selects.ts",

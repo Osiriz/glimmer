@@ -3,16 +3,15 @@
  * sources of the catalog, the gallery and the website are registered.
  */
 
-import * as path from "node:path";
 import { deleteRemovedSourceFiles } from "../../../src/core/removedSources";
 import type { Logger } from "../../../src/shared/diagnostics/logger";
+import { CALENDAR_FILE_NAME } from "../../../src/sources/calendar/host/store";
 import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
 import type { DataLayout } from "../config/dataDir";
 import type { ServerConfig } from "../config/env";
 import type { RunningCardBrowser } from "../render/chromiumBrowser";
 import { createFileSafeStorage } from "../secrets/fileSafeStorage";
 import { seedSecrets } from "../secrets/secretSeed";
-import type { SeedFs } from "../secrets/secretSeed";
 import type { HostSensors } from "../sensors/hostSensors";
 import { buildHostTree } from "../sensors/lhmTree";
 import type { ServerDeps } from "../serverDeps";
@@ -46,21 +45,15 @@ export interface CreateSourcesOptions {
 }
 
 /**
- * Whether the data folder holds an encrypted secret of a source.
+ * Whether the data folder holds an encrypted secret of a source or a stored calendar.
  * @param dataDir the data folder
  * @param fs the file system
  * @returns true when there is at least one
  */
-async function hasStoredSecrets(dataDir: string, fs: Pick<SeedFs, "stat">): Promise<boolean> {
-  const found = await Promise.all(
-    SECRET_MODES.map((mode) =>
-      fs.stat(path.join(dataDir, SOURCES[mode].secret.file)).then(
-        () => true,
-        () => false,
-      ),
-    ),
-  );
-  return found.includes(true);
+async function hasStoredSecrets(dataDir: string, fs: Pick<ServerDeps["fs"], "readdir">): Promise<boolean> {
+  const secrets = new Set<string>(SECRET_MODES.map((mode) => SOURCES[mode].secret.file));
+  const names = await fs.readdir(dataDir).catch(() => []);
+  return names.some((name) => secrets.has(name) || CALENDAR_FILE_NAME.test(name));
 }
 
 /**

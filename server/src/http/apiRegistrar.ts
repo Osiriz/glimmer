@@ -28,11 +28,15 @@ const SECRET_CHANNELS: ReadonlyMap<string, SecretMode> = new Map(
   ]),
 );
 
-/** The channels that only read or ask. */
+/** The channels that ask something, and those of the calendars, which answer like a question. */
 const QUERY_CHANNELS: readonly IpcChannel[] = [
   ...SECRET_MODES.map((mode) => `${mode}:status` as const),
   "weather:search",
   "rss:check",
+  // They store or delete the address or file of one calendar; the page saves the list right after.
+  "calendar:add",
+  "calendar:import",
+  "calendar:remove",
   "discord:guilds",
   "discord:channels",
 ];

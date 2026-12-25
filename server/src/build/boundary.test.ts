@@ -177,6 +177,7 @@ describe("boundaryPlugin", () => {
 
   it.each([
     "adguardhome",
+    "calendar",
     "clock",
     "discord",
     "lhm",

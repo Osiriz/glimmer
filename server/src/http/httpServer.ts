@@ -159,8 +159,17 @@ function isChangePath(pathname: string): pathname is keyof typeof CHANGE_ROUTES 
 /** A channel path: `/api/<name>:<action>`. */
 const CHANNEL_PATH = /^\/api\/([a-z]+:[A-Za-z]+)$/;
 
-/** The largest request body (a list of feed addresses is the biggest thing the page sends). */
+/** The largest request body, except for an imported file (a list of feed addresses is the biggest thing a form sends). */
 export const MAX_BODY_BYTES = 64 * 1024;
+
+/**
+ * The largest body with a calendar file. The file may have 2 MiB; JSON escapes its line breaks, quotes and backslashes,
+ * and a file that is not UTF-8 grows when it is sent as UTF-8.
+ */
+export const MAX_IMPORT_BODY_BYTES = 5 * 1024 * 1024;
+
+/** The only path that takes a file. */
+const IMPORT_PATH = "/api/calendar:import";
 
 /** A request handler of node:http. */
 export type RequestHandler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -250,11 +259,12 @@ type BodyResult =
  * away, so that the connection can end cleanly (a client that is cut off while it still sends sees a reset instead of
  * the answer).
  * @param request the request
+ * @param limit the largest accepted body in bytes
  * @returns the parsed value, or why it could not be read
  */
-function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
+function readJsonBody(request: IncomingMessage, limit: number): Promise<BodyResult> {
   const declared = Number(request.headers["content-length"] ?? 0);
-  if (declared > MAX_BODY_BYTES) return Promise.resolve({ ok: false, status: 413 });
+  if (declared > limit) return Promise.resolve({ ok: false, status: 413 });
   // Only the first outcome counts: a promise ignores every later `resolve`. After a 413 the `end` or `error` of the
   // rest of the body may come or not (the connection closes after the answer); either way it changes nothing.
   return new Promise((resolve) => {
@@ -262,7 +272,7 @@ function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
     let size = 0;
     request.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) resolve({ ok: false, status: 413 });
+      if (size > limit) resolve({ ok: false, status: 413 });
       else chunks.push(chunk);
     });
     request.on("end", () => {
@@ -341,6 +351,8 @@ function answerRead(
  * @param response the response
  * @param pathname the path without the prefix
  * @param requests the log of the requests
+ * @param imports whether a file is being imported: one at a time, or the large bodies would fill the memory
+ * @param imports.running true while one is
  */
 async function answerChange(
   options: HttpOptions,
@@ -348,6 +360,7 @@ async function answerChange(
   response: ServerResponse,
   pathname: string,
   requests: RequestLog,
+  imports: { running: boolean },
 ): Promise<void> {
   const verdict = options.guard.checkChange(request.headers);
   if (!verdict.ok) {
@@ -355,7 +368,40 @@ async function answerChange(
     sendJson(response, verdict.status, { ok: false, error: "refused", reason: verdict.reason });
     return;
   }
-  const body = await readJsonBody(request);
+  if (pathname !== IMPORT_PATH) {
+    await answerBody(options, request, response, pathname, MAX_BODY_BYTES);
+    return;
+  }
+  if (imports.running) {
+    // The connection ends after the answer; what is still coming is read and discarded until then.
+    sendJson(response, 503, { ok: false, error: "busy" }, { Connection: "close" });
+    request.resume();
+    return;
+  }
+  imports.running = true;
+  try {
+    await answerBody(options, request, response, pathname, MAX_IMPORT_BODY_BYTES);
+  } finally {
+    imports.running = false;
+  }
+}
+
+/**
+ * Read the body of a checked request and answer it with its route.
+ * @param options the routes
+ * @param request the request
+ * @param response the response
+ * @param pathname the path without the prefix
+ * @param limit the largest body in bytes
+ */
+async function answerBody(
+  options: HttpOptions,
+  request: IncomingMessage,
+  response: ServerResponse,
+  pathname: string,
+  limit: number,
+): Promise<void> {
+  const body = await readJsonBody(request, limit);
   if (!body.ok) {
     // The connection ends after the answer; what is still coming is read and discarded until then.
     sendJson(response, body.status, { ok: false, error: "invalidBody" }, { Connection: "close" });
@@ -377,6 +423,7 @@ async function answerChange(
 export function createRequestHandler(options: HttpOptions): RequestHandler {
   const { routes, guard, basePath } = options;
   const requests = createRequestLog(options.log);
+  const imports = { running: false };
   const answer: RequestHandler = (request, response) => {
     const host = guard.checkHost(request.headers);
     if (!host.ok) {
@@ -417,7 +464,7 @@ export function createRequestHandler(options: HttpOptions): RequestHandler {
       return;
     }
     if (change) {
-      void answerChange(options, request, response, pathname, requests).catch((error: unknown) => {
+      void answerChange(options, request, response, pathname, requests, imports).catch((error: unknown) => {
         requests.failed(pathname, error);
         sendJson(response, 500, { ok: false, error: "failed" });
       });

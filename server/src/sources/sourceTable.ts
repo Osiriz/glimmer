@@ -50,6 +50,7 @@ export const SOURCE_TABLE: Readonly<Record<ServerScreenMode, SourceRow>> = {
   weather: card("weather"),
   lhm: card("lhm"),
   rss: card("rss"),
+  calendar: card("calendar"),
   discord: card("discord"),
   pihole: card("pihole"),
   adguardhome: card("adguardhome"),

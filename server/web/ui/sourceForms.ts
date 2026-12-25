@@ -8,6 +8,7 @@ import { lhmForm } from "../sources/lhm/form";
 import { openrouterForm } from "../sources/openrouter/form";
 import { adguardhomeForm } from "../sources/adguardhome/form";
 import { piholeForm } from "../sources/pihole/form";
+import { calendarForm } from "../sources/calendar/form";
 import { rssForm } from "../sources/rss/form";
 import { steamForm } from "../sources/steam/form";
 import { unraidForm } from "../sources/unraid/form";
@@ -25,6 +26,7 @@ export const SOURCE_FORMS: Readonly<Record<FormMode, BuildSourceForm>> = {
   weather: weatherForm,
   lhm: lhmForm,
   rss: rssForm,
+  calendar: calendarForm,
   discord: discordForm,
   pihole: piholeForm,
   adguardhome: adguardhomeForm,

@@ -34,6 +34,7 @@ const { controls, galleryBridge } = vi.hoisted(() => {
     "weatherForm",
     "lhmForm",
     "rssForm",
+    "calendarForm",
     "discordForm",
     "piholeForm",
     "adguardhomeForm",
@@ -77,6 +78,16 @@ vi.mock("../sources/rss/options/form", () => ({
   })),
   showRssSettings: vi.fn(),
 }));
+vi.mock("../sources/calendar/options/form", () => ({
+  readCalendarSettings: vi.fn(() => ({
+    calendarList: [{ id: "0123456789abcdef0123456789abcdef", kind: "url", name: "Family" }],
+    calendarHue: 31,
+    calendarHue2: 41,
+    calendarTheme: "light",
+    calendarUseAppColors: false,
+  })),
+  showCalendarSettings: vi.fn(),
+}));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
 vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
@@ -86,6 +97,7 @@ vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
 vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
+vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
@@ -144,6 +156,7 @@ import { state } from "./state";
 import { syncTrayModes } from "./trayModes";
 import { showWeatherPlaces } from "../sources/weather/options/places";
 import { showLhmSettings } from "../sources/lhm/options/form";
+import { showCalendarSettings } from "../sources/calendar/options/form";
 import { showRssSettings } from "../sources/rss/options/form";
 import { showDiscordSelection } from "../sources/discord/options/selects";
 import { showClockSettings } from "../sources/clock/options/form";
@@ -369,6 +382,11 @@ describe("saveSettings", () => {
       rssHue2: 40,
       rssTheme: "light",
       rssPageSeconds: 60,
+      calendarList: [{ id: "0123456789abcdef0123456789abcdef", kind: "url", name: "Family" }],
+      calendarHue: 31,
+      calendarHue2: 41,
+      calendarTheme: "light",
+      calendarUseAppColors: false,
       discordGuildId: "123456789012345678",
       discordChannelId: "223456789012345678",
       piholeUrl: "pi.hole",
@@ -557,7 +575,7 @@ describe("applySettings", () => {
     // The cards take over what the window shows (the colours of Windows here), not the user's own colours.
     const appStyle = { primary: 150, secondary: 60 };
     // Every form gets the saved settings; what it shows of them is tested with the form.
-    for (const show of [showLhmSettings, showRssSettings, showClockSettings]) {
+    for (const show of [showLhmSettings, showRssSettings, showCalendarSettings, showClockSettings]) {
       expect(show).toHaveBeenCalledWith(loadSettings(), appStyle);
     }
     expect(showAppTheme).toHaveBeenCalledWith(

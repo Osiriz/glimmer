@@ -19,6 +19,7 @@
     "!src/sources/lhm/options/cards.ts",
     "!src/sources/mediaplayer/hostWindows/worker.ts",
     "!src/sources/rss/options/feedList.ts",
+    "!src/sources/calendar/options/calendarList.ts",
     "!src/sources/discord/options/selects.ts",
     "!src/renderer/controls/infoHints.ts",
     "!src/renderer/controls/transferChart.ts",

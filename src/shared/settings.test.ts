@@ -151,7 +151,12 @@ describe("settings schema", () => {
 
   it("the Windows colours are off and the sources follow the app colours by default", () => {
     expect(DEFAULT_SETTINGS.appUseWindowColors).toBe(false);
-    for (const key of ["clockUseAppColors", "lhmUseAppColors", "rssUseAppColors"] as const) {
+    for (const key of [
+      "clockUseAppColors",
+      "lhmUseAppColors",
+      "rssUseAppColors",
+      "calendarUseAppColors",
+    ] as const) {
       expect(DEFAULT_SETTINGS[key]).toBe(true);
     }
   });
@@ -470,6 +475,36 @@ describe("hasCompleteSettings", () => {
     ).toEqual(["https://a.example/feed"]);
   });
 
+  it("settings saved before the calendar source existed are still complete", () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    for (const key of Object.keys(legacy)) if (key.startsWith("calendar")) delete legacy[key];
+    expect(hasCompleteSettings(legacy)).toBe(true);
+    expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS.calendarList).toEqual([]);
+  });
+
+  it("keeps valid calendar fields and falls back per field for invalid ones", () => {
+    const valid = {
+      calendarList: [{ id: "0123456789abcdef0123456789abcdef", kind: "url", name: "Family" }],
+      calendarHue: 0,
+      calendarHue2: 255,
+      calendarTheme: "light",
+      calendarUseAppColors: false,
+    };
+    expect(parseSettings({ ...DEFAULT_SETTINGS, ...valid })).toMatchObject(valid);
+    expect(
+      parseSettings({
+        ...DEFAULT_SETTINGS,
+        brightness: 20,
+        calendarList: [{ id: "../x", kind: "url", name: "Family" }],
+        calendarHue: 256,
+        calendarHue2: 1.5,
+        calendarTheme: "neon",
+        calendarUseAppColors: "no",
+      }),
+    ).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
+  });
+
   it("settings saved before the Discord source existed are still complete", () => {
     const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
     for (const key of ["discordGuildId", "discordChannelId"]) delete legacy[key];
@@ -571,6 +606,7 @@ describe("availableScreenModes", () => {
       "weather",
       "lhm",
       "rss",
+      "calendar",
       "discord",
       "pihole",
       "adguardhome",
@@ -616,6 +652,7 @@ describe("what the saved settings accept", () => {
       "weather",
       "lhm",
       "rss",
+      "calendar",
       "discord",
       "pihole",
       "adguardhome",

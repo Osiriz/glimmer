@@ -177,6 +177,25 @@ if yours do), are never logged, and the source appears in the tray menu and the 
   within its 5 minutes.
 - Entries without a date are listed after the dated ones; a date in the future counts as now. Feeds in ISO-8859-1 and other encodings that the XML declaration names are read correctly. The card uses no network (the main process reads the feeds), no images and no web fonts.
 
+## Calendar card
+
+Shows the next events of up to 8 calendars together, the soonest first, up to 12 months ahead. The next event is shown large, the ones after it as rows with their day, time, place and (with several calendars) the name of their calendar. Whole-day events that began before today (holidays, a trip) come after those of today and tomorrow.
+A small display shows the first few events, a large one up to 30; rows that do not fit are left out. The card never changes pages.
+
+**Setup:** pick **Calendar** and add calendars in either of two ways, mixed as you like, then click **Load**:
+
+- **An address:** paste the ICS address of a calendar and click **Add**. `https://`, `http://` and `webcal://` work. It is asked again every 15 minutes. Where to find it, for example: Google Calendar › settings of the calendar › _Secret address in iCal format_; Nextcloud › share the calendar by link › copy the subscription link; Outlook on the web › Settings › Calendar › Shared calendars › publish › ICS link.
+- **A file:** click **Import file** and pick an `.ics` file of up to 2 MB, for example the waste collection calendar of your town. The file is **copied**: the original may be moved or deleted, but a new version of it (the next year) has to be imported again, and the old one removed.
+
+A calendar is checked before it is added: the server has to answer, and the answer or file has to be a calendar. Otherwise the form says why. Adding and removing applies at once, also on the display.
+
+**The addresses and files are treated like passwords.** The secret address of a calendar opens the whole calendar. They are stored encrypted, are never shown again and never logged; the list shows only a name and the kind. To change an address, remove the calendar and add it again.
+
+- **What is shown:** single and repeating events (daily, weekly, monthly, yearly, with exceptions and moved or cancelled dates), events of whole or several days. A whole-day event, such as a waste collection, stays until midnight. An event that has begun stays until its end. Times are those of the time zone of this PC (Docker: of the container, set `TZ`).
+- **Theme and colour:** the same controls as the RSS card.
+- **Polling** (only while this source is active): every address on its own timer, once every 15 minutes, at most 8 MiB, with a time limit of 15 s; redirects are followed. Files are not asked for. The first card appears when every calendar was read or failed once. A failing calendar keeps its events and is retried after 30 s, doubling up to 15 minutes (one hour after HTTP 429). The badge changes its dot when a calendar may be out of date. Rotating with the Content Source Switcher asks nobody again within the 15 minutes.
+- **Not supported:** calendars behind a login (CalDAV, an address with a user name in it), reminders and tasks. A series that repeats hourly or more often shows only its first date, and a change to "this and all following events" applies only to the one date it names if the calendar program writes it that way (most write a new series instead).
+
 ## Discord server card
 
 Shows one Discord server live, in Discord's colours: its name and icon with the number of members online, the **active voice channels** with the avatars of the people in them (muted or deafened ones are marked, a red

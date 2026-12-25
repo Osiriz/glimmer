@@ -34,7 +34,12 @@ export interface ServerDeps {
   /** The operating system for the problem report, for example "linux 6.12.0 x64". */
   readonly system: string;
   /** The file system: the data folder, the settings, the simulated display's PNG and the secrets. */
-  readonly fs: DataDirFs & SettingsFs & SettingsWriteFs & PngFileFs & SeedFs & KeyFileFs;
+  readonly fs: DataDirFs &
+    SettingsFs &
+    SettingsWriteFs &
+    PngFileFs &
+    SeedFs &
+    KeyFileFs & { readdir(folder: string): Promise<string[]> };
   /** The file system of the choice for the update check. */
   readonly startupFs: StartupFs;
   /** The network of the update check. */
