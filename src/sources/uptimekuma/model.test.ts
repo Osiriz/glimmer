@@ -107,7 +107,9 @@ describe("UptimekumaCardSchema", () => {
     stale: false,
     counts: { up: 1, down: 0, pending: 0, maintenance: 0, unknown: 0 },
     uptime: 99.99,
+    lowestUptime: 99.99,
     pingMs: 5,
+    slowestPingMs: 5,
     monitors: [monitor],
   };
   const accepts = (patch: object) =>
@@ -116,7 +118,7 @@ describe("UptimekumaCardSchema", () => {
 
   it("takes a status and a message", () => {
     expect(accepts({})).toBe(true);
-    expect(accepts({ uptime: null, pingMs: null })).toBe(true);
+    expect(accepts({ uptime: null, lowestUptime: null, pingMs: null, slowestPingMs: null })).toBe(true);
     const message = { kind: "message", reason: "idle", title: "a", detail: "b" };
     expect(UptimekumaCardSchema.safeParse({ style: UPTIMEKUMA_DEFAULT_STYLE, body: message }).success).toBe(
       true,

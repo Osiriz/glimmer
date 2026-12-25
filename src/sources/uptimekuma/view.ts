@@ -152,10 +152,8 @@ function uptimeTone(uptime: number | null): Tone {
  * @returns up, uptime and response
  */
 function tileViews(status: UptimekumaStatus, total: number): TileView[] {
-  const { counts, uptime, pingMs, monitors } = status;
+  const { counts, uptime, lowestUptime, pingMs, slowestPingMs } = status;
   const worst = NOT_UP.find(({ state }) => counts[state] > 0);
-  const lowest = Math.min(...monitors.map((monitor) => monitor.uptime ?? 100));
-  const slowest = Math.max(...monitors.map(({ state, pingMs: ping }) => (state === "up" ? (ping ?? 0) : 0)));
   return [
     {
       label: "Monitors up",
@@ -168,7 +166,7 @@ function tileViews(status: UptimekumaStatus, total: number): TileView[] {
     {
       label: "Uptime 24 h",
       figure: uptime === null ? PLACEHOLDER : formatUptime(uptime),
-      note: uptime === null ? "" : `min ${formatUptime(lowest)}`,
+      note: lowestUptime === null ? "" : `min ${formatUptime(lowestUptime)}`,
       fill: uptime ?? 0,
       tone: uptimeTone(uptime),
     },
@@ -176,8 +174,8 @@ function tileViews(status: UptimekumaStatus, total: number): TileView[] {
       // The bar is the mean on a scale up to the slowest monitor, which the note names.
       label: "Response",
       figure: pingMs === null ? PLACEHOLDER : formatPing(pingMs),
-      note: pingMs === null ? "" : `max ${formatPing(Math.max(slowest, pingMs))}`,
-      fill: pingMs === null ? 0 : clampPercent((100 * pingMs) / Math.max(slowest, pingMs, 1)),
+      note: slowestPingMs === null ? "" : `max ${formatPing(slowestPingMs)}`,
+      fill: clampPercent((100 * (pingMs ?? 0)) / Math.max(slowestPingMs ?? 0, 1)),
       tone: "normal",
     },
   ];

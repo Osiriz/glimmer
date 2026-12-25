@@ -408,7 +408,9 @@ const uptimekuma: UptimekumaCard = {
     stale: false,
     counts: { up: 9, down: 1, pending: 1, maintenance: 1, unknown: 0 },
     uptime: 99.61,
+    lowestUptime: 97.22,
     pingMs: 27,
+    slowestPingMs: 120,
     monitors: [
       monitor("Mail", 0, {
         state: "down",
