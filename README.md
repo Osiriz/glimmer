@@ -11,6 +11,8 @@ Glimmer turns a **Turing Smart Screen** or a similar USB display into a small se
 
 ![Six of the cards: clock, PC sensors, weather, Steam, Pi-hole and Unraid](docs/images/cards.png)
 
+![Three more cards: Uptime Kuma, a custom API with solar and humidity values, and the media player](docs/images/cards-more.jpg)
+
 - **Free and open source** (GPL-3.0-or-later): no account, no subscription, no telemetry, no ads.
 - **Private by design:** only the services you set up yourself are contacted, and saved keys are stored encrypted. The one exception is a daily look for a new version on GitHub, which can be turned off ([details](docs/privacy.md#the-update-check)).
 - **Runs unattended:** starts with Windows, finds the display, reconnects on its own and can rotate through the contents you pick.
