@@ -6,6 +6,7 @@
 
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
@@ -159,14 +160,16 @@ async function loginPage(): Promise<{ url: string; users: string[]; close: () =>
     .find((entry) => entry.family === "IPv4" && !isBlockedWebsiteHost(entry.address))?.address;
   if (address === undefined) throw new Error("This machine has no address in a network.");
   const users: string[] = [];
+  // Cookies do not tell ports apart: the login of one test must not count in the next one.
+  const login = `login-${randomUUID()}=yes`;
   const http = createHttpServer((request, response) => {
     const user = new URL(request.url ?? "/", "http://localhost").searchParams.get("user");
     if (user !== null) {
       users.push(user);
-      response.writeHead(302, { "set-cookie": "login=yes; Max-Age=600", location: "/" }).end();
+      response.writeHead(302, { "set-cookie": `${login}; Max-Age=600`, location: "/" }).end();
       return;
     }
-    const known = request.headers.cookie?.includes("login=yes") === true;
+    const known = request.headers.cookie?.includes(login) === true;
     const form =
       '<form><input name="user" style="position:absolute;left:0;top:0;width:200px;height:40px"></form>';
     response.writeHead(200, { "content-type": "text/html" });
@@ -182,6 +185,47 @@ async function loginPage(): Promise<{ url: string; users: string[]; close: () =>
     users,
     close: () => void http.close(),
   };
+}
+
+/**
+ * Put a webpage on the display and open its setup.
+ * @param page the page
+ * @param url the address of the webpage
+ */
+async function openSetup(page: Page, url: string): Promise<void> {
+  await choose(page, "website");
+  await page.getByLabel(t("website.url"), { exact: true }).fill(url);
+  await page.getByRole("button", { name: t("website.setup") }).click();
+  const picture = page.locator("#website-setup-picture");
+  await eventually(async () => expect((await picture.getAttribute("src")) ?? "").toMatch(/^data:/));
+}
+
+/**
+ * End the setup and wait until the server lets the next one begin.
+ * @param page the page with the open setup
+ */
+async function closeSetup(page: Page): Promise<void> {
+  const closed = page.waitForResponse(
+    (response) => response.request().postData()?.includes('"action":"close"') === true,
+  );
+  await page.locator("#website-setup-close").click();
+  await closed;
+}
+
+/**
+ * @param page the page with the open setup
+ * @returns red, green and blue of the last pixel of the picture
+ */
+async function cornerColour(page: Page): Promise<unknown> {
+  return page.evaluate(`(() => {
+    const image = document.getElementById("website-setup-picture");
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data.slice(0, 3)];
+  })()`);
 }
 
 /**
@@ -678,27 +722,76 @@ describe("the setup of the webpage", () => {
     const site = await loginPage();
     try {
       const { page, problems } = await openPage();
-      await choose(page, "website");
-      await page.getByLabel(t("website.url"), { exact: true }).fill(site.url);
-      await page.getByRole("button", { name: t("website.setup") }).click();
+      await openSetup(page, site.url);
       const picture = page.locator("#website-setup-picture");
-      await eventually(async () => expect((await picture.getAttribute("src")) ?? "").toMatch(/^data:/));
       await picture.click({ position: { x: 50, y: 20 } });
       await page.keyboard.type("anna@example");
       await page.keyboard.press("Enter");
       await eventually(() => expect(site.users).toEqual(["anna@example"]));
+      // The page behind the login is green. What is entered before it is there is lost with the page of the login.
+      await eventually(async () => expect(await cornerColour(page)).toEqual([0, 255, 0]));
       await picture.hover();
       await page.mouse.wheel(0, 200);
       await page.locator("#website-setup-text").fill("more");
       await page.locator("#website-setup-form button").click();
       await page.waitForTimeout(1500);
-      await page.locator("#website-setup-close").click();
+      await closeSetup(page);
       await eventually(async () =>
         expect((await stateOf()).settings.websiteScroll).toEqual({ x: 0, y: 200, url: site.url }),
       );
       await eventually(async () => expect((await stateOf()).mode).toBe("website"));
       expect(output).not.toContain("anna");
       expect(problems).toEqual([]);
+    } finally {
+      site.close();
+    }
+  });
+
+  it("does not hold back what is entered while a picture is on its way", async () => {
+    const site = await loginPage();
+    try {
+      const { page } = await openPage();
+      await openSetup(page, site.url);
+      let enteredAt = 0;
+      let sentAt = 0;
+      await page.route("**/api/website-setup", async (route) => {
+        const { action } = route.request().postDataJSON() as { action: string };
+        if (action === "input" && sentAt === 0) sentAt = performance.now();
+        if (action === "look" && enteredAt === 0) {
+          await page.keyboard.press("Tab");
+          enteredAt = performance.now();
+        }
+        await route.continue();
+      });
+      await eventually(() => expect(sentAt).toBeGreaterThan(0));
+      // The page waits a second between two pictures.
+      expect(sentAt - enteredAt).toBeLessThan(700);
+      await closeSetup(page);
+    } finally {
+      site.close();
+    }
+  });
+
+  it("enters everything once when the connection fails before and after the server has an input", async () => {
+    const site = await loginPage();
+    try {
+      const { page } = await openPage();
+      await openSetup(page, site.url);
+      await page.locator("#website-setup-picture").click({ position: { x: 50, y: 20 } });
+      let inputs = 0;
+      await page.route("**/api/website-setup", async (route) => {
+        const { action } = route.request().postDataJSON() as { action: string };
+        if (action !== "input") return route.continue();
+        inputs += 1;
+        // The first one never arrives; of the second one only the answer gets lost.
+        if (inputs === 2) await route.fetch();
+        return inputs <= 2 ? route.abort() : route.continue();
+      });
+      await page.keyboard.type("anna");
+      await page.keyboard.press("Enter");
+      await eventually(() => expect(site.users).toEqual(["anna"]));
+      expect(inputs).toBeGreaterThan(2);
+      await closeSetup(page);
     } finally {
       site.close();
     }

@@ -8,7 +8,7 @@
 
 import * as z from "zod";
 import { type UpdateCheckResult, UpdateCheckResultSchema } from "../../src/shared/app/update";
-import type { SetupInput } from "../src/sources/websiteSetup";
+import type { NumberedInput } from "./setupInput";
 import { type PageState, StateSchema } from "./state";
 
 /** The `fetch` the calls use. */
@@ -67,8 +67,8 @@ export interface Api {
   openSetup(): Promise<Result<string>>;
   /** The webpage as PNG in base64; null while there is no picture. */
   lookAtSetup(id: string): Promise<Result<string | null>>;
-  /** Enter something into the webpage. */
-  enterInSetup(id: string, input: SetupInput): Promise<Result<null>>;
+  /** Enter something into the webpage; an input that is sent again is entered once. */
+  enterInSetup(id: string, entered: NumberedInput): Promise<Result<null>>;
   /** End the setup. */
   closeSetup(id: string): Promise<Result<null>>;
   /** Read the problem report; null when it could not be read. */
@@ -232,7 +232,7 @@ export function createApi(send: FetchFn): Api {
       const answer = await ask("api/website-setup", { action: "look", id }, SetupPictureSchema);
       return answer.ok ? { ok: true, value: answer.value.picture } : answer;
     },
-    enterInSetup: (id, input) => change("api/website-setup", { action: "input", id, input }),
+    enterInSetup: (id, entered) => change("api/website-setup", { action: "input", id, ...entered }),
     closeSetup: (id) => change("api/website-setup", { action: "close", id }),
     async report() {
       try {

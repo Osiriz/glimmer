@@ -233,27 +233,27 @@ describe("ContentController.applyChange", () => {
   });
 });
 
-describe("ContentController.secretChanged", () => {
+describe("ContentController.startAgain", () => {
   it("starts the source again when it is on the display", async () => {
     const { controller, show } = setup({}, "steam");
-    expect(await controller.secretChanged("steam")).toEqual({ shown: "steam" });
+    expect(await controller.startAgain("steam")).toEqual({ shown: "steam" });
     expect(show).toHaveBeenCalledWith("steam");
   });
 
   it("brings up the source the settings ask for when the display shows something else", async () => {
     const { controller } = setup({ screenMode: "steam" }, "clock");
-    expect(await controller.secretChanged("steam")).toEqual({ shown: "steam" });
+    expect(await controller.startAgain("steam")).toEqual({ shown: "steam" });
   });
 
   it("does not take the display from another source while the rotation runs", async () => {
     const { controller, show } = setup({ screenMode: "steam", switcherEnabled: true }, "clock");
-    expect(await controller.secretChanged("steam")).toEqual({ shown: null });
+    expect(await controller.startAgain("steam")).toEqual({ shown: null });
     expect(show).not.toHaveBeenCalled();
   });
 
   it("does nothing for a source nobody asks for", async () => {
     const { controller, show } = setup({ screenMode: "clock" }, "clock");
-    expect(await controller.secretChanged("steam")).toEqual({ shown: null });
+    expect(await controller.startAgain("steam")).toEqual({ shown: null });
     expect(show).not.toHaveBeenCalled();
   });
 });

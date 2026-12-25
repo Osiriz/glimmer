@@ -20,7 +20,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
   };
   const controller = {
     applyChange: vi.fn(async () => ({ shown: null })),
-    secretChanged: vi.fn(async () => ({ shown: null })),
+    startAgain: vi.fn(async () => ({ shown: null })),
   };
   const display = { startRetention: vi.fn(() => true), stopRetention: vi.fn() };
   const updates = { setAutomatic: vi.fn(), check: vi.fn(async () => "current" as const) };
@@ -220,7 +220,7 @@ describe("the routes of the page", () => {
     const { routes, invoke, controller, publish } = setup();
     const answer = await routes.call("steam:clearSecret", []);
     expect(invoke).toHaveBeenCalledWith("steam:clearSecret");
-    expect(controller.secretChanged).toHaveBeenCalledWith("steam");
+    expect(controller.startAgain).toHaveBeenCalledWith("steam");
     expect(publish).toHaveBeenCalledWith("state");
     expect(answer.status).toBe(200);
   });
@@ -247,10 +247,10 @@ describe("the routes of the page", () => {
       status: 200,
       body: { ok: true, outcome: { shown: null } },
     });
-    expect(controller.secretChanged).not.toHaveBeenCalled();
+    expect(controller.startAgain).not.toHaveBeenCalled();
     expect(publish).toHaveBeenCalledWith("state");
     await routes.call("pihole:saveSecret", ["typed"]);
-    expect(controller.secretChanged).toHaveBeenCalledWith("pihole");
+    expect(controller.startAgain).toHaveBeenCalledWith("pihole");
   });
 
   it.each([null, "x", { other: 1 }])("refuses a call whose body holds no arguments (%j)", async (body) => {
@@ -353,13 +353,13 @@ describe("the setup of the webpage", () => {
   it("passes the input on and closes", async () => {
     const { routes, websiteSetup } = setup();
     const input = { type: "click", x: 3, y: 4 };
-    expect((await routes.websiteSetup({ action: "input", id: "s1", input })).status).toBe(200);
-    expect(websiteSetup.input).toHaveBeenCalledWith("s1", input);
+    expect((await routes.websiteSetup({ action: "input", id: "s1", number: 1, input })).status).toBe(200);
+    expect(websiteSetup.input).toHaveBeenCalledWith("s1", 1, input);
     expect(websiteSetup.close).not.toHaveBeenCalled();
     expect((await routes.websiteSetup({ action: "close", id: "s1" })).status).toBe(200);
     expect(websiteSetup.close).toHaveBeenCalledWith("s1");
     websiteSetup.input.mockResolvedValue(false);
-    expect(await routes.websiteSetup({ action: "input", id: "s1", input })).toEqual(ENDED);
+    expect(await routes.websiteSetup({ action: "input", id: "s1", number: 1, input })).toEqual(ENDED);
   });
 
   it.each([
@@ -367,10 +367,12 @@ describe("the setup of the webpage", () => {
     { action: "reset" },
     { action: "look" },
     { action: "input", id: "s1" },
-    { action: "input", id: "s1", input: { type: "key", key: "F12" } },
-    { action: "input", id: "s1", input: { type: "text", text: "a\nb" } },
-    { action: "input", id: "s1", input: { type: "text", text: "" } },
-    { action: "input", id: "s1", input: { type: "click", x: -1, y: 0 } },
+    { action: "input", id: "s1", input: { type: "key", key: "Tab" } },
+    { action: "input", id: "s1", number: 0, input: { type: "key", key: "Tab" } },
+    { action: "input", id: "s1", number: 1, input: { type: "key", key: "F12" } },
+    { action: "input", id: "s1", number: 1, input: { type: "text", text: "a\nb" } },
+    { action: "input", id: "s1", number: 1, input: { type: "text", text: "" } },
+    { action: "input", id: "s1", number: 1, input: { type: "click", x: -1, y: 0 } },
   ])("refuses %j", async (body) => {
     const { routes, websiteSetup } = setup();
     expect(await routes.websiteSetup(body)).toEqual({
@@ -384,6 +386,31 @@ describe("the setup of the webpage", () => {
     const { routes, websiteSetup } = setup({ stopping: () => true });
     expect((await routes.websiteSetup({ action: "open" })).status).toBe(503);
     expect(websiteSetup.open).not.toHaveBeenCalled();
+  });
+
+  it("keeps the scroll position at the end and leaves the picked source alone", async () => {
+    const { routes, store, controller, publish } = setup();
+    vi.mocked(store.get).mockReturnValue({ ...DEFAULT_SETTINGS, websiteUrl: "https://example.com" });
+    await routes.leaveWebsiteSetup({ x: 1, y: 2 });
+    expect(store.update).toHaveBeenCalledExactlyOnceWith({
+      websiteScroll: { x: 1, y: 2, url: "https://example.com/" },
+    });
+    expect(controller.startAgain).toHaveBeenCalledExactlyOnceWith("website");
+    expect(publish).toHaveBeenCalledWith("state");
+  });
+
+  it("only loads the webpage again when the position is not known", async () => {
+    const { routes, store, controller } = setup();
+    await routes.leaveWebsiteSetup(null);
+    expect(store.update).not.toHaveBeenCalled();
+    expect(controller.startAgain).toHaveBeenCalledWith("website");
+  });
+
+  it("starts no webpage when a setup ends while the server stops", async () => {
+    const { routes, store, controller } = setup({ stopping: () => true });
+    await routes.leaveWebsiteSetup({ x: 1, y: 2 });
+    expect(store.update).not.toHaveBeenCalled();
+    expect(controller.startAgain).not.toHaveBeenCalled();
   });
 });
 

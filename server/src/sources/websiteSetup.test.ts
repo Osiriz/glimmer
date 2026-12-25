@@ -51,8 +51,30 @@ describe("WebsiteSetup", () => {
     const { setup, remote, holdRotation, id } = opened();
     expect(holdRotation.mock.calls).toEqual([[true]]);
     expect(await setup.look(id)).toBe(PICTURE);
-    expect(await setup.input(id, ENTER)).toBe(true);
+    expect(await setup.input(id, 1, ENTER)).toBe(true);
     expect(remote.input).toHaveBeenCalledWith(ENTER);
+  });
+
+  it("enters an input once that is sent again, and answers when it is entered", async () => {
+    const { setup, remote, id } = opened();
+    let done!: () => void;
+    remote.input.mockReturnValueOnce(new Promise<void>((resolve) => (done = resolve)));
+    const settled = vi.fn();
+    void setup.input(id, 1, ENTER);
+    void setup.input(id, 1, ENTER).then(settled);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(remote.input).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+    done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toHaveBeenCalledWith(true);
+    await setup.input(id, 2, ENTER);
+    expect(remote.input).toHaveBeenCalledTimes(2);
+    // The next setup counts from the start.
+    await setup.close(id);
+    setup.open();
+    await setup.input("id-2", 1, ENTER);
+    expect(remote.input).toHaveBeenCalledTimes(3);
   });
 
   it("begins only for a webpage on the display, and one at a time", () => {
@@ -74,7 +96,7 @@ describe("WebsiteSetup", () => {
     expect(holdRotation).toHaveBeenLastCalledWith(false);
     expect(await setup.close(id)).toBe(false);
     expect(await setup.look(id)).toBe("ended");
-    expect(await setup.input(id, ENTER)).toBe(false);
+    expect(await setup.input(id, 1, ENTER)).toBe(false);
     expect(leave).toHaveBeenCalledTimes(1);
     expect(setup.open()).toEqual({ id: "id-2" });
     expect(await setup.look("id-2")).toBe(PICTURE);
@@ -99,7 +121,7 @@ describe("WebsiteSetup", () => {
   it("refuses an id that is not its own", async () => {
     const { setup, remote } = opened();
     expect(await setup.look("other")).toBe("ended");
-    expect(await setup.input("other", ENTER)).toBe(false);
+    expect(await setup.input("other", 1, ENTER)).toBe(false);
     expect(await setup.close("other")).toBe(false);
     expect(remote.picture).not.toHaveBeenCalled();
     expect(remote.input).not.toHaveBeenCalled();
@@ -111,7 +133,7 @@ describe("WebsiteSetup", () => {
     await vi.advanceTimersByTimeAsync(SETUP_GONE_MS - 1);
     await setup.look(id);
     await vi.advanceTimersByTimeAsync(SETUP_GONE_MS - 1);
-    await setup.input(id, ENTER);
+    await setup.input(id, 1, ENTER);
     await vi.advanceTimersByTimeAsync(SETUP_GONE_MS - 1);
     expect(leave).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -135,7 +157,7 @@ describe("WebsiteSetup", () => {
       return last;
     };
     expect(await watch(SETUP_IDLE_MS - 10_000)).toBe(PICTURE);
-    await setup.input(id, ENTER);
+    await setup.input(id, 1, ENTER);
     expect(await watch(SETUP_IDLE_MS - 10_000)).toBe(PICTURE);
     expect(leave).not.toHaveBeenCalled();
     expect(await watch(10_000)).toBe("ended");
@@ -163,7 +185,7 @@ describe("WebsiteSetup", () => {
     const { setup, shown, remote, leave, id } = opened();
     shown.remote = "loading";
     expect(await setup.look(id)).toBeNull();
-    expect(await setup.input(id, ENTER)).toBe(true);
+    expect(await setup.input(id, 1, ENTER)).toBe(true);
     expect(setup.open()).toBe("busy");
     shown.remote = remote;
     expect(remote.input).not.toHaveBeenCalled();
@@ -189,7 +211,7 @@ describe("WebsiteSetup", () => {
   it("does not wait for a webpage that hangs, and goes on after one that fails", async () => {
     const { setup, remote, leave, id } = opened();
     remote.input.mockReturnValue(new Promise(() => undefined));
-    const entering = setup.input(id, ENTER);
+    const entering = setup.input(id, 1, ENTER);
     const settled = vi.fn();
     void entering.then(settled);
     await vi.advanceTimersByTimeAsync(SETUP_ANSWER_MS - 1);

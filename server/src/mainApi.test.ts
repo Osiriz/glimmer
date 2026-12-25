@@ -13,6 +13,7 @@ import type { LogRecord } from "../../src/shared/diagnostics/logger";
 import { SimulatedPanel } from "./display/simulatedPanel";
 import type { NodePort } from "./display/nodeSerialLink";
 import { startHttpServer } from "./http/httpServer";
+import { ContentController } from "./sources/contentController";
 import { ContentRuntime } from "./sources/contentRuntime";
 import { startServer } from "./main";
 import type { RunningServer } from "./main";
@@ -741,9 +742,15 @@ describe("the setup of the webpage", () => {
     expect(id).toMatch(/^[0-9a-f]{32}$/);
     expect((await act({ action: "open" })).json).toEqual({ ok: false, error: "setupBusy" });
     expect((await act({ action: "look", id })).json.picture).toBe(Buffer.from(picture).toString("base64"));
-    await act({ action: "input", id, input: { type: "text", text: "pass phrase" } });
+    await act({ action: "input", id, number: 1, input: { type: "text", text: "pass phrase" } });
     expect(inputs).toEqual([{ type: "text", text: "pass phrase" }]);
     expect(load).toHaveBeenCalledTimes(1);
+    // Another source is picked, but not on the display yet, when the setup ends.
+    const applyChange = vi
+      .spyOn(ContentController.prototype, "applyChange")
+      .mockResolvedValueOnce({ shown: null });
+    await api(server, "POST", "/api/settings", { screenMode: "clock" });
+    applyChange.mockRestore();
     expect((await act({ action: "close", id })).json).toEqual({ ok: true });
     expect(holdRotation.mock.calls).toEqual([[true], [false]]);
     holdRotation.mockRestore();
@@ -752,7 +759,7 @@ describe("the setup of the webpage", () => {
     expect((await api(server, "GET", "/api/state")).json).toMatchObject({
       mode: "website",
       websiteRetrying: false,
-      settings: { websiteScroll: { x: 0, y: 250, url: websiteUrl } },
+      settings: { screenMode: "clock", websiteScroll: { x: 0, y: 250, url: websiteUrl } },
     });
     expect(JSON.stringify(records)).not.toContain("pass phrase");
   });

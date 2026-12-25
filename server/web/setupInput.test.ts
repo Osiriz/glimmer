@@ -88,7 +88,11 @@ describe("pagePoint", () => {
 function pass(...inputs: Parameters<InputQueue["add"]>[0][]) {
   const queue = new InputQueue();
   for (const input of inputs) queue.add(input);
-  return inputs.concat(inputs[0]!).flatMap(() => queue.take() ?? []);
+  return inputs.concat(inputs[0]!).flatMap(() => {
+    const next = queue.next();
+    queue.sent();
+    return next?.input ?? [];
+  });
 }
 
 describe("InputQueue", () => {
@@ -112,6 +116,21 @@ describe("InputQueue", () => {
       { type: "wheel", x: 2, y: 3, dx: 3, dy: 30 },
       { type: "click", x: 5, y: 5 },
     ]);
+  });
+
+  it("gives out the same input until it was sent, and puts nothing together with it", () => {
+    const queue = new InputQueue();
+    expect(queue.next()).toBeUndefined();
+    queue.add({ type: "text", text: "a" });
+    const first = { number: 1, input: { type: "text", text: "a" } };
+    expect(queue.next()).toEqual(first);
+    queue.add({ type: "text", text: "b" });
+    queue.add({ type: "text", text: "c" });
+    expect(queue.next()).toEqual(first);
+    queue.sent();
+    expect(queue.next()).toEqual({ number: 2, input: { type: "text", text: "bc" } });
+    queue.sent();
+    expect(queue.next()).toBeUndefined();
   });
 
   it("stays within what the server takes", () => {

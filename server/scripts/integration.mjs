@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 
 const IMAGE = "glimmer:integration";
 const CONTAINER = "glimmer-integration";
+// A network without a way out: no test reaches the internet, but the container has an address that is not loopback,
+// which the test of the webpage setup needs (the website mode refuses loopback addresses).
+const NETWORK = "glimmer-integration";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const update = process.argv.includes("--update");
 
@@ -32,6 +35,9 @@ if (!process.argv.includes("--no-build")) {
 
 const target = path.join(root, "integration", update ? "references" : "output");
 rmSync(path.join(root, "integration", "output"), { recursive: true, force: true });
+// One that an aborted run left behind.
+spawnSync("docker", ["network", "rm", NETWORK]);
+if (docker("network", "create", "--internal", NETWORK) !== 0) process.exit(1);
 let status = 1;
 try {
   status = docker(
@@ -40,7 +46,7 @@ try {
       "--name",
       CONTAINER,
       "--network",
-      "none",
+      NETWORK,
       "--init",
       "--shm-size",
       "512m",
@@ -60,5 +66,6 @@ try {
   }
 } finally {
   spawnSync("docker", ["rm", "-f", CONTAINER]);
+  spawnSync("docker", ["network", "rm", NETWORK]);
 }
 process.exit(status);
