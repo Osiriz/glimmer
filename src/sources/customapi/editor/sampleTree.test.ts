@@ -172,6 +172,31 @@ describe("stepsTo", () => {
   });
 });
 
+describe("the names an entry is known by", () => {
+  it.each([
+    "title",
+    "label",
+    "friendly_name",
+    "displayName",
+    "hostname",
+    "host",
+    "id",
+    "entity_id",
+    "key",
+    "slug",
+    "uuid",
+    "serial",
+    "@name",
+    "@id",
+  ])("takes %s before an unknown one", (name) => {
+    const entries = [
+      { other: "x", [name]: "a" },
+      { other: "y", [name]: "b" },
+    ];
+    expect(stepsTo(entries, 0)[0]).toEqual({ step: "match", key: name, value: "a" });
+  });
+});
+
 describe("a click on a value", () => {
   it("chooses an entry by a well-known name, else by its place", () => {
     expect(fieldOf(rowOf(DATA, "rooms[name = Bath].humidity"))).toMatchObject({
@@ -194,6 +219,12 @@ describe("the name of a value", () => {
     [pathOf("battery_level"), "Battery level"],
     [pathOf("freeBytes"), "Free bytes"],
     [pathOf("@version"), "Version"],
+    [pathOf("a@b"), "A@b"],
+    [pathOf("free__disk space "), "Free disk space"],
+    [pathOf("LEDs"), "LEDs"],
+    [pathOf("battery", "values"), "Values"],
+    [pathOf("battery", "min_value"), "Min value"],
+    [[...pathOf("rooms"), at(0)], "Rooms"],
     [pathOf("battery", "value"), "Battery"],
     [[...pathOf("rooms"), byName("Cellar"), ...pathOf("state")], "Cellar"],
     [[at(0), ...pathOf("value")], "Value"],
@@ -227,6 +258,12 @@ describe("a card for a list", () => {
     expect(listOf([], states).value).toMatchObject({ path: pathOf("state") });
     expect(listOf([], [{ name: "a" }]).value).toBeNull();
     expect(listOf([], ["a", "b"])).toMatchObject({ name: [], value: null });
+  });
+
+  it("leaves out lists in the entries, and prefers the name of the entry itself", () => {
+    const entries = [{ owner: { name: "x" }, tags: ["t"], name: "a", power: 5 }];
+    expect(listOf([], entries)).toMatchObject({ name: pathOf("name"), value: { path: pathOf("power") } });
+    expect(listOf([], [{ name: "a", tags: ["t"] }]).value).toBeNull();
   });
 
   it("needs no identity and no entries", () => {

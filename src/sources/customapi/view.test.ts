@@ -11,6 +11,7 @@ describe("withUnit", () => {
     expect(withUnit("2.84", "kW")).toBe("2.84 kW");
     expect(withUnit("76", "%")).toBe("76%");
     expect(withUnit("21", "°C")).toBe("21°C");
+    expect(withUnit("5", "kW/°C")).toBe("5 kW/°C");
     expect(withUnit("5", "")).toBe("5");
   });
 });
@@ -29,7 +30,11 @@ describe("valueView", () => {
     expect(valueView({ kind: "time", show: "clock", at }, NOW).text).toBe("08:05");
     expect(valueView({ kind: "time", show: "date", at }, NOW).text).toBe("25 Dec 2026");
     expect(valueView({ kind: "time", show: "relative", at: NOW - MINUTE }, NOW).text).toBe("1 min ago");
-    expect(valueView({ kind: "time", show: "clock", at: null }, NOW).text).toBe("—");
+    expect(valueView({ kind: "time", show: "clock", at: null }, NOW)).toMatchObject({
+      text: "—",
+      level: "normal",
+      prose: false,
+    });
   });
 
   it("draws one line per run and a dot for a single point", () => {

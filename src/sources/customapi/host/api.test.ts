@@ -71,6 +71,7 @@ describe("requestAnswer", () => {
     [404, "notFound"],
     [410, "notFound"],
     [429, "rate"],
+    [300, "server"],
     [302, "server"],
     [500, "server"],
     [199, "server"],

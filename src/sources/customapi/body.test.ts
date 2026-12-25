@@ -96,7 +96,12 @@ describe("buildBody: other values", () => {
   });
 
   it("counts entries", () => {
-    expect(readingOf({ kind: "count" }, [1, 2, 3])).toMatchObject({ kind: "figure", text: "3" });
+    expect(readingOf({ kind: "count" }, [1, 2, 3])).toEqual({
+      kind: "figure",
+      text: "3",
+      unit: "",
+      level: "normal",
+    });
     expect(readingOf({ kind: "count" }, null)).toMatchObject({ text: "0" });
     expect(readingOf({ kind: "count" })).toMatchObject({ text: "—" });
   });
@@ -136,10 +141,13 @@ describe("buildBody: graphs", () => {
     expect(first).toEqual(second);
     expect(third?.kind).toBe("figure");
     expect(first.runs).toHaveLength(1);
-    expect(first.runs[0]?.at(-1)?.[0]).toBe(1000);
-    const heights = first.runs[0]?.map(([, y]) => y) ?? [];
-    expect(heights).toEqual(heights.toSorted((a, b) => a - b));
-    expect(heights[0]).toBe(0);
+    // Two of 120 intervals, on an axis from 0 to 100.
+    expect(first.runs[0]).toEqual([
+      [983, 0],
+      [992, 500],
+      [1000, 1000],
+    ]);
+    expect(first).toMatchObject({ axis: ["100", "50", "0"], span: "1 h" });
     expect(history.runs(pathOf("load"))).toEqual([]);
   });
 
@@ -151,6 +159,10 @@ describe("buildBody: graphs", () => {
     recordGraphs(history, limited, { power: 1e9 }, NOW - INTERVAL);
     recordGraphs(history, limited, { power: -1e9 }, NOW);
     expect(() => bodyOf(limited, { power: 1 }, history)).not.toThrow();
+    recordGraphs(history, limited, { power: 12 }, NOW);
+    const [card] = bodyOf(limited, { power: 1 }, history).cards;
+    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    expect(reading?.kind === "graph" && reading.runs.flat().map(([, y]) => y)).toEqual([1000, 0, 200]);
   });
 
   it("leaves out numbers beyond all bounds, which no axis could hold", () => {

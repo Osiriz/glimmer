@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_GAP, planBoard } from "./board";
+import { boardOf, CARD_GAP, planBoard } from "./board";
 import type { BlockPlan, BoardPlan, CardPlan, Room } from "./board";
 import type { CardView, FieldView, ListView, ValuesView } from "./view";
 
@@ -238,5 +238,275 @@ describe("planBoard: a list", () => {
     const [card] = plan([list(0, { bars: false, note: "Nothing" })]).cards;
     expect(card?.hidden).toBe(0);
     expect(blocksOf(card)[0]).toMatchObject({ type: "rows", shown: 0 });
+  });
+});
+
+// One block in short: what it is, its value, its height and what else decides how it looks.
+function describeBlock(block: BlockPlan): string {
+  switch (block.type) {
+    case "figure":
+      return `figure ${block.field} ${block.height} ${block.size}${block.alone ? " alone" : ""}`;
+    case "prose":
+      return `prose ${block.field} ${block.height} ${block.lines}`;
+    case "tiles":
+      return `tiles ${block.height} ${block.columns}(${block.tiles.map(({ field, span }) => `${field}x${span}`).join()})`;
+    case "rows":
+      return `rows ${block.shown}/${block.columns}x${block.perColumn}x${block.rowHeight}=${block.height}`;
+    default:
+      return `${block.type} ${block.field} ${block.height}`;
+  }
+}
+
+// A plan in short: text size, columns and heights of the rows, then a line per card.
+function describePlan({ scale, columns, rows, cards }: BoardPlan): string[] {
+  const lines = cards.map((card) => {
+    const content = card.columns.map((sections) =>
+      sections.map(({ blocks }) => blocks.map(describeBlock).join(", ")).join(" ; "),
+    );
+    return `${card.column}/${card.row}/${card.rowSpan} gap ${card.gap} hidden ${card.hidden}: ${content.join(" || ")}`;
+  });
+  return [`${scale} | ${columns} | ${rows.join(" ")}`, ...lines];
+}
+
+// What is decided by calculation, to the pixel. When a change of the layout is wanted, look at the pictures of the
+// cards first, then take the new plans.
+const PLANS: readonly [string, CardView[], Room, string[]][] = [
+  [
+    "single",
+    [values([small()])],
+    { width: 460, height: 270 },
+    ["1.85 | 1 | 145", "0/0/1 gap 6 hidden 0: figure 0 101 58 alone"],
+  ],
+  [
+    "single wide text, no names",
+    [values([small({ label: "", text: "76% of 100 MW" })], "")],
+    { width: 300, height: 430 },
+    ["1.2 | 1 | 358", "0/0/1 gap 6 hidden 0: figure 0 338 25 alone"],
+  ],
+  [
+    "graph and tiles",
+    [values([graph(), small(), dot(), small()])],
+    { width: 300, height: 430 },
+    [
+      "1.5 | 1 | 286",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 129 ; tiles 34 2(1x1,2x1) ; tiles 34 2(3x2)",
+    ],
+  ],
+  [
+    "wide tiles",
+    [
+      values([
+        bar(),
+        small({ label: "Status", text: "charging slowly" }),
+        small(),
+        small({ label: "A rather long name here" }),
+        dot(),
+        small(),
+      ]),
+    ],
+    { width: 300, height: 300 },
+    [
+      "1.1 | 1 | 272",
+      "0/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9 ; tiles 48 3(1x2,2x1) ; tiles 48 3(3x2,4x1) ; tiles 48 3(5x3)",
+    ],
+  ],
+  [
+    "prose",
+    [values([prose(LONG), prose("x".repeat(50)), prose("short")])],
+    { width: 300, height: 430 },
+    ["1.5 | 1 | 286", "0/0/1 gap 12 hidden 0: prose 0 65 3 ; prose 1 65 3 ; tiles 48 1(2x1)"],
+  ],
+  [
+    "prose no label",
+    [values([small({ label: "", text: "y".repeat(60), prose: true }), small()], "")],
+    { width: 300, height: 200 },
+    ["1.65 | 1 | 121", "0/0/1 gap 6 hidden 0: prose 0 51 3 ; tiles 44 1(1x1)"],
+  ],
+  [
+    "long name",
+    [values([small({ label: "Energy of the whole house today", text: "1,234 kWh" }), bar()])],
+    { width: 300, height: 130 },
+    ["1 | 1 | 130", "0/0/1 gap 12 hidden 0: figure 0 30 26 ; line 1 18, bar 1 9"],
+  ],
+  [
+    "first prose medium",
+    [values([prose("medium long text"), bar()])],
+    { width: 300, height: 130 },
+    ["1.1 | 1 | 118", "0/0/1 gap 12 hidden 0: prose 0 31 1 ; line 1 18, bar 1 9"],
+  ],
+  [
+    "dot alone",
+    [values([dot()])],
+    { width: 460, height: 270 },
+    ["1.85 | 1 | 145", "0/0/1 gap 12 hidden 0: tiles 48 1(0x1)"],
+  ],
+  [
+    "four in a row",
+    [values([bar(), small(), small(), small(), small()])],
+    { width: 400, height: 120 },
+    ["1 | 1 | 120", "0/0/1 gap 6 hidden 0: line 0 18, bar 0 9 ; tiles 40 4(1x1,2x1,3x1,4x1)"],
+  ],
+  [
+    "five tiles",
+    [values([bar(), small(), small(), small(), small(), small()])],
+    { width: 300, height: 180 },
+    [
+      "1 | 1 | 180",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, bar 0 9 ; tiles 41 3(1x1,2x1,3x1) ; tiles 41 3(4x1,5x2)",
+    ],
+  ],
+  [
+    "two columns",
+    [EVERYTHING],
+    { width: 1000, height: 400 },
+    [
+      "1.35 | 1 | 296",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 183 ; line 1 18, bar 1 9 || line 2 18, plot 2 84 ; line 3 18, bar 3 9 ; prose 6 65 3 ; tiles 34 3(4x1,5x1,7x1)",
+    ],
+  ],
+  [
+    "two columns low",
+    [EVERYTHING],
+    { width: 780, height: 160 },
+    [
+      "1 | 1 | 160",
+      "0/0/1 gap 6 hidden 4: figure 0 30 26, plot 0 47 ; line 1 18, bar 1 9 || line 2 18, plot 2 59 ; line 3 18, bar 3 9",
+    ],
+  ],
+  [
+    "two columns from",
+    [values([bar(), bar(), bar(), bar()])],
+    { width: 486, height: 100 },
+    ["1 | 1 | 100", "0/0/1 gap 12 hidden 2: figure 0 30 26, bar 0 9 || line 1 18, bar 1 9"],
+  ],
+  [
+    "untitled low",
+    [{ ...EVERYTHING, title: "" }],
+    { width: 300, height: 160 },
+    ["1 | 1 | 160", "0/0/1 gap 6 hidden 6: figure 0 30 26, plot 0 47 ; line 1 18, bar 1 9"],
+  ],
+  [
+    "list wide",
+    [list(20)],
+    { width: 1900, height: 420 },
+    ["1.85 | 1 | 227", "0/0/1 gap 6 hidden 0: rows 20/4x5x33=181"],
+  ],
+  [
+    "list low",
+    [list(30)],
+    { width: 460, height: 120 },
+    ["1 | 1 | 120", "0/0/1 gap 6 hidden 26: rows 4/2x2x36=76"],
+  ],
+  [
+    "list untitled fits",
+    [list(3, { title: "" })],
+    { width: 300, height: 120 },
+    ["1.1 | 1 | 109", "0/0/1 gap 6 hidden 0: rows 3/1x3x27=89"],
+  ],
+  [
+    "two high",
+    [values([graph(), bar()]), list(10)],
+    { width: 300, height: 430 },
+    [
+      "1 | 1 | 177 246",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 64 ; line 1 18, bar 1 9",
+      "0/1/1 gap 6 hidden 4: rows 6/1x6x30=200",
+    ],
+  ],
+  [
+    "three",
+    [values([graph(), bar()]), list(10), values([small(), dot(), small()])],
+    { width: 780, height: 430 },
+    [
+      "1.1 | 3 | 390",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 277 ; line 1 18, bar 1 9",
+      "1/0/1 gap 6 hidden 0: rows 10/1x10x31=346",
+      "2/0/1 gap 12 hidden 0: figure 0 30 26 ; tiles 48 2(1x1,2x1)",
+    ],
+  ],
+  [
+    "three high",
+    [values([graph(), bar(), graph(), bar()]), values([bar()]), values([small()])],
+    { width: 700, height: 1200 },
+    [
+      "1.85 | 1 | 474 86 74",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 149 ; line 1 18, bar 1 9 ; line 2 18, plot 2 149 ; line 3 18, bar 3 9",
+      "0/1/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
+      "0/2/1 gap 12 hidden 0: figure 0 30 26",
+    ],
+  ],
+  [
+    "three left",
+    [EVERYTHING, values([bar()]), values([small()])],
+    { width: 460, height: 400 },
+    [
+      "1 | 2 | 202 190",
+      "0/0/2 gap 6 hidden 0: line 0 18, plot 0 42 ; line 1 18, bar 1 9 ; line 2 18, plot 2 42 ; line 3 18, bar 3 9 ; prose 6 65 3 ; tiles 34 2(4x1,5x1) ; tiles 34 2(7x2)",
+      "1/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
+      "1/1/1 gap 6 hidden 0: figure 0 146 72 alone",
+    ],
+  ],
+  [
+    "mixed low",
+    [EVERYTHING, values([bar()]), list(5)],
+    { width: 460, height: 200 },
+    [
+      "1 | 2 | 105 87",
+      "0/0/2 gap 6 hidden 5: line 0 18, plot 0 35 ; line 1 18, bar 1 9 ; line 2 18, plot 2 35",
+      "1/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
+      "1/1/1 gap 6 hidden 4: rows 1/1x1x37=37",
+    ],
+  ],
+  [
+    "list and value",
+    [list(12, { bars: false }), values([bar()])],
+    { width: 300, height: 430 },
+    [
+      "1.2 | 1 | 265 86",
+      "0/0/1 gap 6 hidden 2: rows 10/1x10x18=216",
+      "0/1/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
+    ],
+  ],
+  [
+    "squeezed",
+    [EVERYTHING, EVERYTHING, EVERYTHING, EVERYTHING],
+    { width: 300, height: 90 },
+    [
+      "1 | 1 | 93 93 93 93",
+      "0/0/1 gap 12 hidden 7: line 0 18, plot 0 28",
+      "0/1/1 gap 12 hidden 7: line 0 18, plot 0 28",
+      "0/2/1 gap 12 hidden 7: line 0 18, plot 0 28",
+      "0/3/1 gap 12 hidden 7: line 0 18, plot 0 28",
+    ],
+  ],
+  [
+    "two high displays",
+    [values([graph(), small()]), values([small(), small(), dot()])],
+    { width: 700, height: 2480 },
+    [
+      "1.85 | 1 | 1219 114",
+      "0/0/1 gap 12 hidden 0: figure 0 30 26, plot 0 744 ; tiles 34 1(1x1)",
+      "0/1/1 gap 6 hidden 0: figure 0 30 26 ; tiles 34 2(1x1,2x1)",
+    ],
+  ],
+];
+
+describe("planBoard: the exact plan", () => {
+  it.each(PLANS)("%s", (_name, cards, room, expected) => {
+    expect(describePlan(plan(cards, room))).toEqual(expected);
+  });
+});
+
+describe("boardOf", () => {
+  it.each([
+    [320, 480, 296, 416, false],
+    [480, 320, 456, 256, true],
+    [600, 480, 456, 320, true],
+    [800, 2560, 376, 1200, false],
+  ])("leaves the room below the header of %i x %i", (width, height, roomWidth, roomHeight, landscape) => {
+    const board = boardOf(width, height);
+    expect(board.room.width).toBeCloseTo(roomWidth);
+    expect(board.room.height).toBeCloseTo(roomHeight);
+    expect(board.landscape).toBe(landscape);
   });
 });

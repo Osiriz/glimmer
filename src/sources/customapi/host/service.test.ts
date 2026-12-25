@@ -211,6 +211,19 @@ describe("the change between content sources", () => {
     expect(data(s.cards.at(-1)).stale).toBe(true);
   });
 
+  it("does not call an answer outdated that is not much older than the interval", async () => {
+    const slow = { ...SETUP, intervalS: 600 };
+    start({}, slow);
+    await pass(0);
+    s.service.stop();
+    await pass(1_000_000);
+    s.world.answer = down;
+    start({}, slow);
+    await pass(0);
+    expect(s.cards).toHaveLength(2);
+    expect(data(s.cards.at(-1)).stale).toBe(false);
+  });
+
   it("starts anew with another address, login or interval and after a save", async () => {
     start();
     await pass(0);
@@ -272,6 +285,20 @@ describe("failures", () => {
     await pass(0);
     expect(s.requests).toHaveLength(2);
     expect(powerOf(s.cards.at(-1))).toBe("100");
+  });
+
+  it("goes on at once when the login is accepted while the refusal is on the display", async () => {
+    s.world.answer = () => answerOf(403);
+    start();
+    await pass(0);
+    s.world.answer = null;
+    s.service.loginAccepted();
+    await pass(0);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
+    // Without a refusal there is nothing to do.
+    s.service.loginAccepted();
+    await pass(0);
+    expect(s.requests).toHaveLength(2);
   });
 
   it("replaces the values when the login is refused later", async () => {
@@ -354,6 +381,32 @@ describe("failures", () => {
     expect(s.requests).toHaveLength(1);
     await pass(1);
     expect(s.requests).toHaveLength(2);
+  });
+
+  it("waits the whole interval after too many requests when it is longer", async () => {
+    s.world.answer = () => answerOf(429);
+    start({}, { ...SETUP, intervalS: 600 });
+    await pass(599_999);
+    expect(s.requests).toHaveLength(1);
+    await pass(1);
+    expect(s.requests).toHaveLength(2);
+  });
+
+  it("marks the values with the third failure in a row, and counts anew after an answer", async () => {
+    start();
+    await pass(0);
+    s.world.answer = down;
+    await pass(INTERVAL + RETRY_BASE_MS);
+    expect(s.requests).toHaveLength(3);
+    s.world.answer = null;
+    await pass(RETRY_BASE_MS * 2);
+    s.world.answer = down;
+    await pass(INTERVAL + RETRY_BASE_MS);
+    expect(s.requests).toHaveLength(6);
+    expect(data(s.cards.at(-1)).stale).toBe(false);
+    await pass(RETRY_BASE_MS * 2);
+    expect(s.requests).toHaveLength(7);
+    expect(data(s.cards.at(-1)).stale).toBe(true);
   });
 
   it("keeps the values and marks them after some failures", async () => {

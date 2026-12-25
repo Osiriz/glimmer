@@ -25,6 +25,8 @@ describe("CustomapiHistory", () => {
 
   it("bridges one missing request, not a longer pause", () => {
     expect(valuesOf(filled([0, 1, 3, 4]))).toEqual([[0, 1, 2, 3]]);
+    expect(valuesOf(filled([0, 2.5]))).toEqual([[0, 1]]);
+    expect(valuesOf(filled([0, 2.6]))).toEqual([[0], [1]]);
     expect(valuesOf(filled([0, 1, 4, 5]))).toEqual([
       [0, 1],
       [2, 3],
@@ -38,6 +40,7 @@ describe("CustomapiHistory", () => {
 
   it("starts anew when the clock was set back", () => {
     expect(valuesOf(filled([10, 11, 2, 3]))).toEqual([[2, 3]]);
+    expect(valuesOf(filled([10, 11, 13, 12]))).toEqual([[3]]);
   });
 
   it("does not grow without end when it is refreshed out of turn", () => {

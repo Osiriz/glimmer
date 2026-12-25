@@ -33,7 +33,8 @@ describe("the looks of a value", () => {
   });
 
   it.each([
-    ["24.6 °C", "°C"],
+    [" 24.6 °C", "°C"],
+    ["5 m3", "m3"],
     ["-3,5e2 kWh", "kWh"],
     ["12", ""],
     ["eco", ""],
@@ -61,6 +62,13 @@ describe("the looks of a value", () => {
 describe("the formats of a number", () => {
   it.each(FORMATS)("%s is found again", (name) => {
     expect(formatName(formatOf(name))).toBe(name);
+  });
+
+  it("are what the card reads", () => {
+    expect(formatOf("plain")).toEqual({ type: "plain", unit: "", factor: 1, decimals: null });
+    expect(formatOf("bytes")).toEqual({ type: "bytes", perSecond: false });
+    expect(formatOf("bytesPerSecond")).toEqual({ type: "bytes", perSecond: true });
+    expect(formatOf("min")).toEqual({ type: "duration", unit: "min" });
   });
 });
 

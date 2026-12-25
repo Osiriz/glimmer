@@ -207,11 +207,24 @@ describe("the card", () => {
     fetchFn.mockResolvedValueOnce(answerOf(401, ""));
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("message"));
+    // Nothing real is on the card.
+    expect(sent).not.toContainEqual(["customapi:connected", true]);
     // A sample with other data says nothing about the stored one.
     await call("customapi:sample", TEXT);
     await call("customapi:start", ...START);
     expect(cards.at(-1)?.body.kind).toBe("message");
+    expect(fetchFn).toHaveBeenCalledTimes(2);
     await call("customapi:sample", null);
+    await call("customapi:start", ...START);
+    await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("data"));
+  });
+
+  it("asks again after a refused login once the connection was saved again", async () => {
+    await call("customapi:saveSecret", TEXT);
+    fetchFn.mockResolvedValueOnce(answerOf(401, ""));
+    await call("customapi:start", ...START);
+    await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("message"));
+    await call("customapi:saveSecret", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("data"));
   });

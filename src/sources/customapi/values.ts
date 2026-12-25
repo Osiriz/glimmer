@@ -78,7 +78,9 @@ export function timeOf(value: DataValue | undefined): number | null {
     time = unix < UNIX_MS_FROM ? unix * 1000 : unix;
   } else if (ISO_TIME.test(text)) {
     // A date alone means the day here, not midnight in Greenwich.
-    time = Date.parse(text.length === 10 ? `${text}T00:00:00` : text.replace(" ", "T").replace(/\s/, ""));
+    // ISO 8601 also allows a comma before the fraction of a second, Date.parse does not.
+    const iso = text.replace(" ", "T").replace(/\s/, "").replace(",", ".");
+    time = Date.parse(text.length === 10 ? `${text}T00:00:00` : iso);
   } else if (MAIL_TIME.test(text)) {
     time = Date.parse(text);
   }

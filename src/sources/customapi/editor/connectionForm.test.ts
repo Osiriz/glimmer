@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readConnection } from "../connection";
-import { checkConnection } from "./connectionForm";
+import { checkConnection, LOGIN_FIELDS } from "./connectionForm";
 import type { TypedConnection } from "./connectionForm";
 
 const TYPED: TypedConnection = {
@@ -21,6 +21,12 @@ function check(changes: Partial<TypedConnection>): unknown {
   const checked = checkConnection({ ...TYPED, ...changes }, false);
   return checked.ok ? readConnection(checked.text, false) : checked.errors;
 }
+
+describe("LOGIN_FIELDS", () => {
+  it("has the fields each kind of login needs", () => {
+    expect(LOGIN_FIELDS).toEqual({ none: [], basic: ["user", "password"], header: ["header", "token"] });
+  });
+});
 
 describe("checkConnection", () => {
   it("accepts every kind of login", () => {

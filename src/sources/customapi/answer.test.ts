@@ -60,6 +60,9 @@ describe("readAnswer: XML", () => {
   it("tells a web page, broken XML and too complex XML apart", () => {
     expect(failureOf("<!DOCTYPE html><html><body>Login</body></html>")).toBe("html");
     expect(failureOf("<!-- x --><html lang='en'>")).toBe("html");
+    expect(failureOf('<?xml version="1.0"?>\n\n<!-- a -->\n <!-- b -->\n<!doctype  HTML>')).toBe("html");
+    expect(readAnswer("<page><html >x</html ></page>").data).toEqual({ html: "x" });
+    expect(readAnswer("<htmlish>x</htmlish>").data).toBe("x");
     expect(failureOf("<a><b></a>")).toBe("unreadable");
     expect(failureOf("<!-- nothing -->")).toBe("unreadable");
     expect(failureOf("<a>".repeat(40))).toBe("too-complex");

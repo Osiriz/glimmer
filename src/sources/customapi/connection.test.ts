@@ -16,6 +16,8 @@ describe("parseApiAddress", () => {
     [" api.example.com/v1 ", "http://api.example.com/v1"],
     ["192.0.2.1:8080/x", "http://192.0.2.1:8080/x"],
     ["HTTPS://API.example.com", "https://api.example.com/"],
+    // An address inside of the address is not its start.
+    ["api.example.com/?next=ftp://x.example", "http://api.example.com/?next=ftp://x.example"],
     ["https://api.example.com/x#part", "https://api.example.com/x"],
     ["http://[2001:db8::1]:81/", "http://[2001:db8::1]:81/"],
   ])("takes %s", (input, address) => {
@@ -34,6 +36,8 @@ describe("parseApiAddress", () => {
     "http:\\\\api.example.com",
     "http://user:secret@api.example.com",
     "http://user@api.example.com",
+    "http://:secret@api.example.com",
+    "xhttp://api.example.com",
     "http://api.example.com:99999",
     `http://api.example.com/${"a".repeat(CUSTOMAPI_ADDRESS_MAX_LENGTH)}`,
     // Within the limit as typed, beyond it once encoded.
@@ -65,6 +69,9 @@ describe("LoginSchema", () => {
   it("takes a header with a token", () => {
     expect(header("X-API-Key", "abc")).toBe(true);
     expect(header("Authorization", "Bearer abc.def")).toBe(true);
+    // Names that only contain a reserved one.
+    expect(header("Accept-Version", "2")).toBe(true);
+    expect(header("X-Host", "x")).toBe(true);
     expect(header("X-API-Key", "a".repeat(CUSTOMAPI_TOKEN_MAX_LENGTH))).toBe(true);
   });
 
@@ -98,6 +105,8 @@ describe("the stored connection", () => {
     const text = connectionText(connection);
     expect(text).toMatch(CONNECTION_PATTERN);
     expect(readConnection(text, false)).toEqual(connection);
+    expect(`x${text}`).not.toMatch(CONNECTION_PATTERN);
+    expect(`${text}x`).not.toMatch(CONNECTION_PATTERN);
   });
 
   it("matches the pattern at its longest", () => {

@@ -37,6 +37,13 @@ describe("shortened", () => {
     expect(countInside(data)).toBe(SAMPLE_MAX_VALUES);
   });
 
+  it("leaves out the last values of an object that is too large itself", () => {
+    const names = Array.from({ length: SAMPLE_MAX_VALUES + 5 }, (_, index) => `k${index}`);
+    const { data, cut } = shortened(Object.fromEntries(names.map((name) => [name, 1])));
+    expect(cut).toBe(true);
+    expect(Object.keys(data as object)).toEqual(names.slice(0, SAMPLE_MAX_VALUES));
+  });
+
   it("ends where a path ends", () => {
     let deep: DataValue = 1;
     for (let step = 0; step < CUSTOMAPI_MAX_STEPS; step += 1) deep = { a: deep };
@@ -45,8 +52,8 @@ describe("shortened", () => {
   });
 
   it("leaves out names no path can hold, and takes __proto__ as a name like any other", () => {
-    const long = "k".repeat(CUSTOMAPI_KEY_MAX_LENGTH + 1);
-    expect(shortened({ [long]: 1, a: 2 })).toEqual({ data: { a: 2 }, cut: true });
+    const longest = "k".repeat(CUSTOMAPI_KEY_MAX_LENGTH);
+    expect(shortened({ [`${longest}k`]: 1, [longest]: 2 })).toEqual({ data: { [longest]: 2 }, cut: true });
     const { data } = shortened(JSON.parse('{"__proto__":{"x":1}}') as DataValue);
     expect(JSON.stringify(data)).toBe('{"__proto__":{"x":1}}');
   });
@@ -56,6 +63,7 @@ describe("SampleAnswerSchema", () => {
   it("accepts a sample, also one that is null, but none without data", () => {
     const sample = { ok: true, host: "api.example", format: "json", cut: false };
     expect(SampleAnswerSchema.safeParse({ ...sample, data: null }).success).toBe(true);
+    expect(SampleAnswerSchema.safeParse({ ...sample, format: "xml", data: 1 }).success).toBe(true);
     expect(SampleAnswerSchema.safeParse(sample).success).toBe(false);
   });
 });

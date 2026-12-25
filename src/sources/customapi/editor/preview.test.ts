@@ -37,6 +37,13 @@ describe("previewOf", () => {
     expect(cards.every(({ hidden }) => hidden === 0)).toBe(true);
   });
 
+  it("draws the value of now in a graph", () => {
+    const card: CardDraft = { ...VALUES, fields: [{ ...POWER, display: numberDisplay("graph") }] };
+    const [shown] = previewOf({ ...NEW_DRAFT, cards: [card] }, DATA, SIZE, 0);
+    expect(shown?.fields[0]?.graph?.line).toMatch(/^M1000 /);
+    expect(shown?.fields[0]?.label).toBe("Power · 1 h");
+  });
+
   it("counts what has no place on a small display", () => {
     const card: CardDraft = { ...VALUES, fields: Array.from({ length: 8 }, () => POWER) };
     const draft = { ...NEW_DRAFT, cards: [card, card, card, card] };

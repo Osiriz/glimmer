@@ -8,6 +8,7 @@ describe("isLoopbackHostname", () => {
   it.each([
     "http://localhost/",
     "http://LOCALHOST./",
+    "http://localhost../",
     "http://app.localhost/",
     "http://127.0.0.1/",
     "http://127.9.8.7/",
@@ -39,6 +40,11 @@ describe("other hosts", () => {
   it.each([
     "http://192.168.1.10/",
     "http://169.253.0.1/",
+    "http://192.254.0.1/",
+    "http://127.0.0.1.example.org/",
+    "http://169.254.1.1.example.org/",
+    "http://[2001:db8::fe80:1]/",
+    "http://[1::ffff:7f00:1]/",
     "http://10.169.254.1/",
     "http://[fec0::1]/",
     "http://[fd00::1]/",
