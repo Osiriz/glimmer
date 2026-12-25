@@ -1115,6 +1115,8 @@ describe("the update check and the problem report", () => {
       expect(await page.locator("#update-open-dialog").textContent()).toContain("99.0.0"),
     );
     expect(await page.locator("#update-open").textContent()).toContain("99.0.0");
+    // The page may just be reading the state again: closing it in the middle of the answer would be an error.
+    await page.unrouteAll({ behavior: "wait" });
   });
 
   it("saves the report as a file where the browser has no clipboard", async () => {
