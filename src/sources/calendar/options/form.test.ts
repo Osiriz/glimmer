@@ -49,24 +49,24 @@ beforeEach(() => {
   controls.calendarSwatch2.style.background = "";
 });
 
-describe("readCalendarStyle", () => {
+describe("calendarColors.shown", () => {
   it("reads slider and theme, with the calendar defaults for unreadable values", async () => {
-    const { readCalendarStyle } = await load();
+    const { calendarColors } = await load();
     controls.calendarHueRange.value = "10";
     controls.calendarHue2Range.value = "40";
     controls.calendarThemeSelect.value = "light";
-    expect(readCalendarStyle()).toEqual({ hue: 10, hue2: 40, theme: "light" });
+    expect(calendarColors.shown()).toEqual({ hue: 10, hue2: 40, theme: "light" });
     controls.calendarHueRange.value = "999";
     controls.calendarHue2Range.value = "-3";
     controls.calendarThemeSelect.value = "neon";
-    expect(readCalendarStyle()).toEqual(CALENDAR_DEFAULT_STYLE);
+    expect(calendarColors.shown()).toEqual(CALENDAR_DEFAULT_STYLE);
   });
 });
 
-describe("updateCalendarSwatch", () => {
+describe("calendarColors.paint", () => {
   it("paints the swatch in the accent colour of the picked look", async () => {
-    const { updateCalendarSwatch } = await load();
-    updateCalendarSwatch();
+    const { calendarColors } = await load();
+    calendarColors.paint();
     const palette = cardPalette(CALENDAR_DEFAULT_STYLE);
     expect(controls.calendarSwatch.style.background).toBe(palette["--accent"]);
     expect(controls.calendarSwatch2.style.background).toBe(palette["--accent-2"]);
@@ -92,13 +92,13 @@ describe("showCalendarSettings", () => {
   });
 
   it("shows the colours of the app and locks the sliders while the card follows the app", async () => {
-    const { showCalendarSettings, readCalendarStyle } = await load();
+    const { showCalendarSettings, calendarColors } = await load();
     showCalendarSettings(
       { ...SAVED, calendarHue: 0, calendarHue2: 40, calendarTheme: "light", calendarUseAppColors: true },
       APP,
     );
     expect(controls.calendarAppColorsCheckbox.checked).toBe(true);
-    expect(readCalendarStyle()).toEqual({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
+    expect(calendarColors.shown()).toEqual({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
     expect(controls.calendarHueRange.disabled).toBe(true);
     expect(controls.calendarHue2Range.disabled).toBe(true);
     const palette = cardPalette({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
@@ -107,48 +107,47 @@ describe("showCalendarSettings", () => {
   });
 });
 
-describe("readCalendarSavedStyle", () => {
+describe("calendarColors.saved", () => {
   it("saves the user's own colours while the colours of the app are shown, and the theme", async () => {
-    const { showCalendarSettings, readCalendarSavedStyle } = await load();
+    const { showCalendarSettings, calendarColors } = await load();
     showCalendarSettings(
       { ...SAVED, calendarHue: 7, calendarHue2: 40, calendarTheme: "light", calendarUseAppColors: true },
       APP,
     );
-    expect(readCalendarSavedStyle()).toEqual({ hue: 7, hue2: 40, theme: "light" });
+    expect(calendarColors.saved()).toEqual({ hue: 7, hue2: 40, theme: "light" });
   });
 
   it("saves what the slider shows while the card does not follow the app", async () => {
-    const { showCalendarSettings, readCalendarSavedStyle } = await load();
+    const { showCalendarSettings, calendarColors } = await load();
     showCalendarSettings(
       { ...SAVED, calendarHue: 7, calendarHue2: 40, calendarTheme: "dark", calendarUseAppColors: false },
       APP,
     );
     controls.calendarHueRange.value = "99";
     controls.calendarHue2Range.value = "98";
-    expect(readCalendarSavedStyle()).toEqual({ hue: 99, hue2: 98, theme: "dark" });
+    expect(calendarColors.saved()).toEqual({ hue: 99, hue2: 98, theme: "dark" });
   });
 });
 
-describe("syncCalendarColors and readCalendarFollowsApp", () => {
+describe("calendarColors.sync and followsApp", () => {
   it("follows the app while the box is ticked and brings the own colours back when it is not", async () => {
-    const { showCalendarSettings, syncCalendarColors, readCalendarStyle, readCalendarFollowsApp } =
-      await load();
+    const { showCalendarSettings, calendarColors } = await load();
     showCalendarSettings(
       { ...SAVED, calendarHue: 7, calendarHue2: 40, calendarTheme: "dark", calendarUseAppColors: false },
       APP,
     );
-    expect(readCalendarFollowsApp()).toBe(false);
+    expect(calendarColors.followsApp()).toBe(false);
 
     controls.calendarAppColorsCheckbox.checked = true;
-    expect(readCalendarFollowsApp()).toBe(true);
-    syncCalendarColors(APP);
-    expect(readCalendarStyle()).toMatchObject({ hue: APP.primary, hue2: APP.secondary });
-    syncCalendarColors({ primary: 1, secondary: 2 });
-    expect(readCalendarStyle()).toMatchObject({ hue: 1, hue2: 2 });
+    expect(calendarColors.followsApp()).toBe(true);
+    calendarColors.sync(APP);
+    expect(calendarColors.shown()).toMatchObject({ hue: APP.primary, hue2: APP.secondary });
+    calendarColors.sync({ primary: 1, secondary: 2 });
+    expect(calendarColors.shown()).toMatchObject({ hue: 1, hue2: 2 });
 
     controls.calendarAppColorsCheckbox.checked = false;
-    syncCalendarColors({ primary: 1, secondary: 2 });
-    expect(readCalendarStyle()).toMatchObject({ hue: 7, hue2: 40 });
+    calendarColors.sync({ primary: 1, secondary: 2 });
+    expect(calendarColors.shown()).toMatchObject({ hue: 7, hue2: 40 });
     expect(controls.calendarHueRange.disabled).toBe(false);
     expect(controls.calendarHue2Range.disabled).toBe(false);
   });

@@ -16,37 +16,25 @@
 
 import { wireLhmCards } from "./cards";
 import { t } from "../../../shared/i18n/translate";
-import { onAppStyleChange, readAppStyle } from "../../../renderer/appThemeForm";
 import { logger } from "../../../renderer/elements";
 import { lhm } from "./bridge";
 import {
-  lhmAppColorsCheckbox,
   lhmClearLoginBtn,
   lhmForm,
   lhmHistoryCheckbox,
   lhmHostInput,
-  lhmHue2Range,
-  lhmHueRange,
   lhmLoadBtn,
   lhmPasswordInput,
   lhmPortInput,
   lhmStatus,
-  lhmThemeSelect,
   lhmUserInput,
 } from "./elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
-import {
-  lhmOrigin,
-  readLhmFollowsApp,
-  readLhmPort,
-  readLhmStyle,
-  syncLhmColors,
-  updateLhmLoginHint,
-  updateLhmSwatch,
-} from "./form";
+import { lhmColors, lhmOrigin, readLhmPort, updateLhmLoginHint } from "./form";
 import { saveSettings } from "../../../renderer/settings";
 import { state } from "../../../renderer/state";
 import { saveEnteredLogin } from "../../../sourcekit/options/basicLogin";
+import { wireCardColors } from "../../../sourcekit/options/cardColorsWiring";
 import { startTemplateCard, wireCardSignals } from "../../../sourcekit/options/templateCard";
 import { LhmStatusSchema } from "../model";
 import type { LhmStatus } from "../model";
@@ -113,7 +101,7 @@ export async function loadLhm(endpoint: LhmEndpoint): Promise<void> {
     loadButton: lhmLoadBtn,
     setStatus,
     start: () => {
-      const style = readLhmStyle();
+      const style = lhmColors.shown();
       return lhm.start(
         endpoint.host,
         endpoint.port,
@@ -185,18 +173,6 @@ async function removeLogin(): Promise<void> {
   if (endpoint) await loadLhm(endpoint);
 }
 
-/** Send the picked colours to the card (no new request). */
-function sendStyle(): void {
-  const style = readLhmStyle();
-  lhm.setStyle(style.hue, style.hue2, style.theme);
-}
-
-/** Send the picked colours to the card (no new request) and save them. */
-function applyStyle(): void {
-  sendStyle();
-  saveSettings();
-}
-
 /** Wire the form, the colour controls and the "card painted" signal of the template view. */
 export function wireLhmControls(): void {
   wireLhmCards();
@@ -209,34 +185,12 @@ export function wireLhmControls(): void {
   lhmUserInput.addEventListener("input", () => lhmUserInput.setCustomValidity(""));
   lhmPasswordInput.addEventListener("input", () => lhmPasswordInput.setCustomValidity(""));
   lhmClearLoginBtn.addEventListener("click", () => void removeLogin());
-  // Dragging only previews the colour; the card is recoloured on release (every repaint
-  // of the whole screen costs about two seconds on the serial link).
-  lhmHueRange.addEventListener("input", updateLhmSwatch);
-  lhmHueRange.addEventListener("change", applyStyle);
-  lhmHue2Range.addEventListener("input", updateLhmSwatch);
-  lhmHue2Range.addEventListener("change", applyStyle);
-  lhmThemeSelect.addEventListener("change", () => {
-    updateLhmSwatch();
-    applyStyle();
-  });
-  // The box shows the colours of the app (locked) or brings the picked ones back; the card follows.
-  lhmAppColorsCheckbox.addEventListener("change", () => {
-    syncLhmColors(readAppStyle());
-    applyStyle();
-  });
+  wireCardColors(lhmColors, lhm);
   // The switch turns the history graphs on or off at once (no new request); off also drops the recorded points.
   lhmHistoryCheckbox.addEventListener("change", () => {
     lhmState.history = lhmHistoryCheckbox.checked;
     lhm.setHistory(lhmState.history);
     saveSettings();
-  });
-  // The colours of the app changed (a slider, Windows, the default colours): follow them while the box is ticked.
-  // A step of the colour cycle only recolours the card, nothing is saved at its pace (D73).
-  onAppStyleChange((appStyle, cycleStep) => {
-    if (!readLhmFollowsApp()) return;
-    syncLhmColors(appStyle);
-    if (cycleStep) sendStyle();
-    else applyStyle();
   });
   wireCardSignals("lhm", lhm);
 }

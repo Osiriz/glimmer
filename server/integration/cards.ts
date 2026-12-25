@@ -26,6 +26,8 @@ import type { TemplateMode } from "../../src/shared/settings";
 import { messageCard } from "../../src/sourcekit/messageCard";
 import type { SteamCard } from "../../src/sources/steam/model";
 import type { UnraidCard } from "../../src/sources/unraid/model";
+import { UPTIMEKUMA_DEFAULT_STYLE, UPTIMEKUMA_MAX_CHECKS } from "../../src/sources/uptimekuma/model";
+import type { Check, Monitor, UptimekumaCard } from "../../src/sources/uptimekuma/model";
 import type { WeatherCard } from "../../src/sources/weather/model";
 import { encodePng } from "../src/render/pngFrame";
 
@@ -369,6 +371,78 @@ const adguardhome: AdguardhomeCard = {
   topUpstreams: [{ label: "dns.example.net", averageMs: 21 }],
 };
 
+/**
+ * A monitor that is up, with checks around its response time.
+ * @param name the name
+ * @param pingMs the response time
+ * @param rest the other fields that differ
+ * @returns the monitor
+ */
+const monitor = (name: string, pingMs: number, rest: Partial<Monitor> = {}): Monitor => ({
+  name,
+  state: "up",
+  uptime: 100,
+  pingMs,
+  sinceMinutes: null,
+  sinceAtLeast: false,
+  checks: Array.from({ length: UPTIMEKUMA_MAX_CHECKS }, (_, i): Check => {
+    const wave = 1 + 0.3 * Math.sin(i / 2 + pingMs) + (i % 17 === 9 ? 0.9 : 0);
+    return { state: "up", pingMs: i === UPTIMEKUMA_MAX_CHECKS - 1 ? pingMs : Math.round(pingMs * wave) };
+  }),
+  ...rest,
+});
+
+/**
+ * The checks of a monitor whose latest ones did not succeed.
+ * @param state the state of the latest checks
+ * @param count how many they are
+ * @returns the checks
+ */
+const failing = (state: Check["state"], count: number): Check[] =>
+  monitor("", 40).checks.map((check, i, all) => (i < all.length - count ? check : { state, pingMs: null }));
+
+const uptimekuma: UptimekumaCard = {
+  style: UPTIMEKUMA_DEFAULT_STYLE,
+  body: {
+    kind: "status",
+    stale: false,
+    counts: { up: 9, down: 1, pending: 1, maintenance: 1, unknown: 0 },
+    uptime: 99.61,
+    pingMs: 27,
+    monitors: [
+      monitor("Mail", 0, {
+        state: "down",
+        uptime: 97.22,
+        pingMs: null,
+        sinceMinutes: 14,
+        checks: failing("down", 14),
+      }),
+      monitor("Backup", 0, {
+        state: "pending",
+        pingMs: null,
+        sinceMinutes: 2,
+        checks: failing("pending", 2),
+      }),
+      monitor("Wiki", 0, {
+        state: "maintenance",
+        pingMs: null,
+        sinceMinutes: 95,
+        sinceAtLeast: true,
+        checks: failing("maintenance", 30),
+      }),
+      monitor("Router", 2),
+      monitor("Webserver with a name that has to be cut", 23, { uptime: 99.82 }),
+      monitor("NAS", 5, { checks: monitor("", 5).checks.slice(-12) }),
+      monitor("DNS", 4),
+      monitor("Photo library", 61, { uptime: 98.4 }),
+      monitor("Home automation", 17),
+      monitor("Printer", 120, { uptime: 99.93 }),
+      monitor("Database", 9),
+      monitor("Proxy", 6),
+    ],
+  },
+};
+
 /** Every picture. */
 export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "clock", mode: "clock", card: clock(false) },
@@ -389,4 +463,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "discord", mode: "discord", card: discord },
   { name: "pihole", mode: "pihole", card: pihole },
   { name: "adguardhome", mode: "adguardhome", card: adguardhome },
+  { name: "uptimekuma", mode: "uptimekuma", card: uptimekuma },
 ];

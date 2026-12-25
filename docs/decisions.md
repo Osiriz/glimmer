@@ -112,6 +112,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D103. The older gaps of the Docker variant are closed (2026-12-24)](#d103-the-older-gaps-of-the-docker-variant-are-closed-2026-12-24)
 - [D104. AdGuard Home: the figures of its dashboard, read-only, with an optional login (2026-12-24)](#d104-adguard-home-the-figures-of-its-dashboard-read-only-with-an-optional-login-2026-12-24)
 - [D105. Calendar: ICS addresses and imported files, an own reader, stored like secrets (2026-12-25)](#d105-calendar-ics-addresses-and-imported-files-an-own-reader-stored-like-secrets-2026-12-25)
+- [D106. Uptime Kuma: the public data of a status page, in our own look (2026-12-25)](#d106-uptime-kuma-the-public-data-of-a-status-page-in-our-own-look-2026-12-25)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1378,3 +1379,16 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not built:** CalDAV and logins, reminders, tasks, the colours of a calendar, renaming a calendar.
 - **Same identity, different event:** some programs give every event of a file the same UID. Events with the same UID and SEQUENCE are therefore all kept when their beginning or title differs. The price: two versions of one event with different titles and the same SEQUENCE both show.
 - **Limits:** a series that repeats hourly or more often shows only its first date, and `RANGE=THISANDFUTURE` changes only the date it names.
+
+## D106. Uptime Kuma: the public data of a status page, in our own look (2026-12-25)
+
+- **Goal:** see at a glance whether a monitored service is down, in both variants (D99).
+- **A status page instead of the API key.** An API key of Uptime Kuma opens only `/metrics`, which has no history and, in 1.23 and 2.0, no uptime; the first key also switches the login of `/metrics` off for good. The Socket.IO interface of the dashboard needs the full login. The JSON behind a status page has the latest checks and the uptime, needs no secret, and the user picks and orders the monitors there. The price: the page is public to everyone who reaches Uptime Kuma, and its cache delays a failure by up to a minute.
+- **One field:** the address of the page as the browser shows it. Only the origin and the slug are used; the guide for creating the page is behind the "i" of the field.
+- **Never up when in doubt.** Uptime Kuma goes on answering with the last state of a paused monitor, and a status page does not say that it is paused. A monitor whose latest check is much older than its usual gap is therefore shown without a state ("No check"). The same happens to the monitors of an outdated card after a few minutes. Ages are measured with the clock of the server.
+- **An unknown page in 1.23** gets no answer at all (later versions send 404). A page request that times out next to an empty but successful list of checks counts as "not found", so that the card does not blame the network.
+- **Look:** the design language of the LibreHardwareMonitor, RSS and Calendar cards, not that of Uptime Kuma. The strip of checks follows the thread strip of the CPU card and shows the response times. The accent can be any colour, also red while the colour cycle runs, so problems have fixed colours, a full cell and a text.
+- **Shared code:** the colour part of the forms was nearly the same in three sources and moved to `sourcekit/options/cardColors.ts` instead of being copied a fourth time.
+- **D25:** own server that answers from a cache, so nothing is remembered over `stop()`/`start()`.
+- **Not built:** several status pages, incidents, maintenance notes, the expiry of certificates, self-signed certificates (like Unraid, D21).
+- **Limits:** the answer of about 500 monitors with 100 checks each fits into the size limit. A new monitor with an interval of more than a few minutes is unknown until its second check.

@@ -52,17 +52,17 @@ beforeEach(() => {
   controls.rssSwatch2.style.background = "";
 });
 
-describe("readRssStyle", () => {
+describe("rssColors.shown", () => {
   it("reads slider and theme, with the RSS defaults for unreadable values", async () => {
-    const { readRssStyle } = await load();
+    const { rssColors } = await load();
     controls.rssHueRange.value = "10";
     controls.rssHue2Range.value = "40";
     controls.rssThemeSelect.value = "light";
-    expect(readRssStyle()).toEqual({ hue: 10, hue2: 40, theme: "light" });
+    expect(rssColors.shown()).toEqual({ hue: 10, hue2: 40, theme: "light" });
     controls.rssHueRange.value = "999";
     controls.rssHue2Range.value = "-3";
     controls.rssThemeSelect.value = "neon";
-    expect(readRssStyle()).toEqual(RSS_DEFAULT_STYLE);
+    expect(rssColors.shown()).toEqual(RSS_DEFAULT_STYLE);
   });
 });
 
@@ -80,10 +80,10 @@ describe("readRssPageSeconds", () => {
   });
 });
 
-describe("updateRssSwatch", () => {
+describe("rssColors.paint", () => {
   it("paints the swatch in the accent colour of the picked look", async () => {
-    const { updateRssSwatch } = await load();
-    updateRssSwatch();
+    const { rssColors } = await load();
+    rssColors.paint();
     const palette = cardPalette(RSS_DEFAULT_STYLE);
     expect(controls.rssSwatch.style.background).toBe(palette["--accent"]);
     expect(controls.rssSwatch2.style.background).toBe(palette["--accent-2"]);
@@ -110,13 +110,13 @@ describe("showRssSettings", () => {
   });
 
   it("shows the colours of the app and locks the sliders while the card follows the app", async () => {
-    const { showRssSettings, readRssStyle } = await load();
+    const { showRssSettings, rssColors } = await load();
     showRssSettings(
       { ...SAVED, rssHue: 0, rssHue2: 40, rssTheme: "light", rssPageSeconds: 100, rssUseAppColors: true },
       APP,
     );
     expect(controls.rssAppColorsCheckbox.checked).toBe(true);
-    expect(readRssStyle()).toEqual({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
+    expect(rssColors.shown()).toEqual({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
     expect(controls.rssHueRange.disabled).toBe(true);
     expect(controls.rssHue2Range.disabled).toBe(true);
     const palette = cardPalette({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
@@ -125,47 +125,47 @@ describe("showRssSettings", () => {
   });
 });
 
-describe("readRssSavedStyle", () => {
+describe("rssColors.saved", () => {
   it("saves the user's own colours while the colours of the app are shown, and the theme", async () => {
-    const { showRssSettings, readRssSavedStyle } = await load();
+    const { showRssSettings, rssColors } = await load();
     showRssSettings(
       { ...SAVED, rssHue: 7, rssHue2: 40, rssTheme: "light", rssPageSeconds: 30, rssUseAppColors: true },
       APP,
     );
-    expect(readRssSavedStyle()).toEqual({ hue: 7, hue2: 40, theme: "light" });
+    expect(rssColors.saved()).toEqual({ hue: 7, hue2: 40, theme: "light" });
   });
 
   it("saves what the slider shows while the card does not follow the app", async () => {
-    const { showRssSettings, readRssSavedStyle } = await load();
+    const { showRssSettings, rssColors } = await load();
     showRssSettings(
       { ...SAVED, rssHue: 7, rssHue2: 40, rssTheme: "dark", rssPageSeconds: 30, rssUseAppColors: false },
       APP,
     );
     controls.rssHueRange.value = "99";
     controls.rssHue2Range.value = "98";
-    expect(readRssSavedStyle()).toEqual({ hue: 99, hue2: 98, theme: "dark" });
+    expect(rssColors.saved()).toEqual({ hue: 99, hue2: 98, theme: "dark" });
   });
 });
 
-describe("syncRssColors and readRssFollowsApp", () => {
+describe("rssColors.sync and followsApp", () => {
   it("follows the app while the box is ticked and brings the own colours back when it is not", async () => {
-    const { showRssSettings, syncRssColors, readRssStyle, readRssFollowsApp } = await load();
+    const { showRssSettings, rssColors } = await load();
     showRssSettings(
       { ...SAVED, rssHue: 7, rssHue2: 40, rssTheme: "dark", rssPageSeconds: 30, rssUseAppColors: false },
       APP,
     );
-    expect(readRssFollowsApp()).toBe(false);
+    expect(rssColors.followsApp()).toBe(false);
 
     controls.rssAppColorsCheckbox.checked = true;
-    expect(readRssFollowsApp()).toBe(true);
-    syncRssColors(APP);
-    expect(readRssStyle()).toMatchObject({ hue: APP.primary, hue2: APP.secondary });
-    syncRssColors({ primary: 1, secondary: 2 });
-    expect(readRssStyle()).toMatchObject({ hue: 1, hue2: 2 });
+    expect(rssColors.followsApp()).toBe(true);
+    rssColors.sync(APP);
+    expect(rssColors.shown()).toMatchObject({ hue: APP.primary, hue2: APP.secondary });
+    rssColors.sync({ primary: 1, secondary: 2 });
+    expect(rssColors.shown()).toMatchObject({ hue: 1, hue2: 2 });
 
     controls.rssAppColorsCheckbox.checked = false;
-    syncRssColors({ primary: 1, secondary: 2 });
-    expect(readRssStyle()).toMatchObject({ hue: 7, hue2: 40 });
+    rssColors.sync({ primary: 1, secondary: 2 });
+    expect(rssColors.shown()).toMatchObject({ hue: 7, hue2: 40 });
     expect(controls.rssHueRange.disabled).toBe(false);
     expect(controls.rssHue2Range.disabled).toBe(false);
   });

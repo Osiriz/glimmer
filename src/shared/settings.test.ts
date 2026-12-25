@@ -156,6 +156,7 @@ describe("settings schema", () => {
       "lhmUseAppColors",
       "rssUseAppColors",
       "calendarUseAppColors",
+      "uptimekumaUseAppColors",
     ] as const) {
       expect(DEFAULT_SETTINGS[key]).toBe(true);
     }
@@ -272,6 +273,7 @@ describe("select value parsers", () => {
     expect(parseScreenMode("discord")).toBe("discord");
     expect(parseScreenMode("pihole")).toBe("pihole");
     expect(parseScreenMode("adguardhome")).toBe("adguardhome");
+    expect(parseScreenMode("uptimekuma")).toBe("uptimekuma");
     expect(parseScreenMode("mediaplayer")).toBe("mediaplayer");
     expect(parseScreenMode("hologram")).toBe("clock");
   });
@@ -526,6 +528,35 @@ describe("hasCompleteSettings", () => {
     expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
   });
 
+  it("settings saved before the Uptime Kuma source existed are still complete", () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    for (const key of Object.keys(legacy)) if (key.startsWith("uptimekuma")) delete legacy[key];
+    expect(hasCompleteSettings(legacy)).toBe(true);
+    expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keeps valid Uptime Kuma fields and falls back per field for invalid ones", () => {
+    const valid = {
+      uptimekumaUrl: "http://192.168.1.10:3001/status/home",
+      uptimekumaHue: 0,
+      uptimekumaHue2: 255,
+      uptimekumaTheme: "light",
+      uptimekumaUseAppColors: false,
+    };
+    expect(parseSettings({ ...DEFAULT_SETTINGS, ...valid })).toMatchObject(valid);
+    expect(
+      parseSettings({
+        ...DEFAULT_SETTINGS,
+        brightness: 20,
+        uptimekumaUrl: 42,
+        uptimekumaHue: 256,
+        uptimekumaHue2: 1.5,
+        uptimekumaTheme: "neon",
+        uptimekumaUseAppColors: "no",
+      }),
+    ).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
+  });
+
   it("settings saved before the OpenRouter source existed are still complete", () => {
     const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
     delete legacy["openrouterBudget"];
@@ -610,6 +641,7 @@ describe("availableScreenModes", () => {
       "discord",
       "pihole",
       "adguardhome",
+      "uptimekuma",
       "mediaplayer",
     ]);
     expect(
@@ -656,6 +688,7 @@ describe("what the saved settings accept", () => {
       "discord",
       "pihole",
       "adguardhome",
+      "uptimekuma",
       "mediaplayer",
     ]);
     expect(TEMPLATE_MODES).toEqual(
@@ -711,6 +744,7 @@ describe("what the saved settings accept", () => {
       ["unraidUrl", 2048],
       ["piholeUrl", 2048],
       ["adguardhomeUrl", 2048],
+      ["uptimekumaUrl", 2048],
       ["lhmHost", LHM_ADDRESS_MAX_LENGTH],
       ["openrouterBudget", OPENROUTER_BUDGET_INPUT_MAX_LENGTH],
     ];

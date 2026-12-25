@@ -1,0 +1,512 @@
+/* Uptime Kuma card, designed for the 320x480 smart screen; in landscape (480x320) the measurements stand beside the
+   monitors instead of above them. It has the look of the LibreHardwareMonitor, RSS and Calendar cards (header, badge,
+   panels, palette, bars with a gradient). card.ts divides the room (boardLayout) and sets the form and the text size
+   (--scale) of the monitors; the least heights of a tile and of a monitor are written down in view.ts too: change both.
+   On a bigger panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout;
+   in portrait --extra is the extra height of the page: a small share of it goes to the paddings and gaps, the rest to
+   the content. --hair is the width of a 1 px line.
+   Static page: no animations and no transitions (every changed pixel costs serial bandwidth).
+   Fonts fall back to system fonts because the template view has no network access. The colours
+   are set by card.ts from the accent sliders and the theme (cardPalette.ts); the values below are
+   the dark default until the first card. */
+:root {
+  --accent: hsl(185.6 100% 51%);
+  --accent-end: hsl(201.6 100% 56%);
+  --ambient: hsl(185.6 100% 51% / 0.12);
+  --ambient-2: hsl(7 100% 50% / 0.08);
+  --icon-2: hsl(7 85% 50%);
+  --subline-2: hsl(7 55% 71%);
+  --glow: hsl(185.6 100% 51% / 0.55);
+  --glow-soft: hsl(185.6 100% 51% / 0.08);
+  --surface: hsl(219.6 60% 5%);
+  --surface-low: hsl(217.6 55% 9%);
+  --surface-high: hsl(213.6 52% 18%);
+  --icon-box: hsl(215.6 52% 13%);
+  --outline: hsl(209.6 56% 21%);
+  --on-surface: hsl(205.6 100% 95%);
+  --on-surface-variant: hsl(207.6 45% 71%);
+  --badge-bg: hsl(212.6 61% 18%);
+  --badge-text: hsl(200.6 94% 86%);
+
+  /* The dark theme looks like the Clock card: a near-black page, tiles of white glass (4 %) with a
+     faint white edge, the soft gradient shining through. */
+  --page: #07090d;
+  --panel: rgba(255, 255, 255, 0.04);
+  --panel-inner: rgba(255, 255, 255, 0.04);
+  --panel-line: rgba(255, 255, 255, 0.16);
+  --chip: rgba(255, 255, 255, 0.08);
+  --chip-line: rgba(255, 255, 255, 0.2);
+
+  --track: rgba(255, 255, 255, 0.14);
+
+  /* What is not fine keeps its colour in every look; each has a lighter end for the gradients. */
+  --warn: #fbbf24;
+  --warn-end: #fde08a;
+  --critical: #ff5247;
+  --critical-end: #ff9a7a;
+  --neutral: rgba(255, 255, 255, 0.34);
+  --neutral-end: rgba(255, 255, 255, 0.5);
+
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  --page: var(--surface);
+  --panel: rgba(255, 255, 255, 0.6);
+  --panel-inner: rgba(255, 255, 255, 0.5);
+  --panel-line: var(--outline);
+  --chip: var(--badge-bg);
+  --chip-line: var(--outline);
+  --track: var(--surface-high);
+  --warn: #b45309;
+  --warn-end: #d97706;
+  --critical: #c62828;
+  --critical-end: #ef5350;
+  --neutral: rgba(0, 0, 0, 0.34);
+  --neutral-end: rgba(0, 0, 0, 0.24);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+
+/* The soft gradient of the page: the accent behind the upper part, the secondary accent at the lower
+   left (a static gradient like the glows of the Clock card, no animation). */
+body {
+  background:
+    radial-gradient(circle at 50% 30%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--ambient-2), transparent 55%), var(--page);
+}
+
+body {
+  font-family: var(--font-display);
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  --pad-extra: min(var(--extra, 0px), 80px);
+  width: 100%;
+  height: 100%;
+  padding: calc(10px + var(--pad-extra) * 0.04) 12px calc(12px + var(--pad-extra) * 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- waiting / error card ---- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+  box-shadow: 0 0 18px var(--glow-soft);
+}
+.message-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--subline-2);
+}
+.message-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.message-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.message-dots span:nth-child(2) {
+  opacity: 0.6;
+}
+.message-dots span:nth-child(3) {
+  opacity: 0.3;
+}
+.message[data-reason="unauthorized"] .message-mark,
+.message[data-reason="internal"] .message-mark {
+  color: var(--critical);
+}
+
+/* ---- live card (portrait) ---- */
+.status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--pad-extra) * 0.04);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(2px + var(--pad-extra) * 0.04) 4px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+  color: var(--icon-2);
+}
+.brand-title {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  border: var(--hair, 1px) solid var(--chip-line);
+  color: var(--badge-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* ---- the colour of a part: the accent, or that of a problem ---- */
+.status {
+  --tone: var(--accent);
+  --tone-end: var(--accent-end);
+}
+[data-tone="warn"] {
+  --tone: var(--warn);
+  --tone-end: var(--warn-end);
+}
+[data-tone="critical"] {
+  --tone: var(--critical);
+  --tone-end: var(--critical-end);
+}
+[data-tone="neutral"] {
+  --tone: var(--neutral);
+  --tone-end: var(--neutral-end);
+}
+
+.board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + var(--pad-extra) * 0.04);
+}
+.board[data-tiles="side"] {
+  flex-direction: row;
+}
+.more {
+  flex: none;
+  height: 15px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 15px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--subline-2);
+}
+
+/* ---- the measurements ---- */
+.tiles {
+  flex: none;
+  height: var(--tiles);
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: inherit;
+  list-style: none;
+}
+.board:is([data-tiles="side"], [data-tiles="stack"]) .tiles {
+  grid-auto-flow: row;
+}
+.board[data-tiles="side"] .tiles {
+  width: var(--tiles);
+  height: auto;
+}
+/* All tiles have one size, and --chars is the longest figure of the three: so they get the same head, and their bars
+   stand at the same height. */
+.tile {
+  container-type: size;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+}
+.tile > * {
+  flex: none;
+}
+.tile-label {
+  /* The width limits it too: the longest label is as wide as seven times its size. */
+  font-size: clamp(10px, min(13cqh, 13.5cqw), 20px);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--subline-2);
+}
+.tile-figure {
+  font-family: var(--font-mono);
+  font-size: min(100cqw / (var(--chars) * 0.6), 31cqh, 72px);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.bar {
+  height: clamp(8px, 9cqh, 18px);
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+.bar-fill {
+  width: var(--fill, 0%);
+  height: 100%;
+  border-radius: 999px;
+  /* Like the bars of the LibreHardwareMonitor card: from the accent to a slightly lighter one. */
+  background: linear-gradient(to right, var(--tone), var(--tone-end));
+  box-shadow: 0 0 10px var(--glow);
+}
+[data-tone]:not([data-tone="normal"]) .bar-fill {
+  box-shadow: none;
+}
+.tile-note {
+  height: 1.3em;
+  margin-top: max(2px, 3cqh);
+  font-family: var(--font-mono);
+  font-size: clamp(10px, min(12cqh, 13cqw), 18px);
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--subline-2);
+}
+
+/* ---- the monitors ---- */
+.monitors {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: inherit;
+  list-style: none;
+}
+.monitor {
+  --s: var(--scale, 1);
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: calc(8px * var(--s));
+  row-gap: calc(3px * var(--s));
+  padding: calc(4px * var(--s)) calc(11px * var(--s)) calc(6px * var(--s));
+  border-radius: 12px;
+  background: var(--panel);
+  border: var(--hair, 1px) solid var(--panel-line);
+}
+.monitor:is([data-tone="warn"], [data-tone="critical"]) {
+  border-color: color-mix(in srgb, var(--tone) 65%, transparent);
+  background: color-mix(in srgb, var(--tone) 9%, var(--panel));
+}
+.monitor-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--s));
+}
+.dot {
+  flex: none;
+  width: calc(7px * var(--s));
+  height: calc(7px * var(--s));
+  border-radius: 50%;
+  background: var(--tone);
+}
+.monitor-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(14px * var(--s));
+  line-height: calc(17px * var(--s));
+  font-weight: 600;
+}
+.monitor-reading {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--s));
+  line-height: calc(17px * var(--s));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.monitor-side {
+  color: var(--subline-2);
+}
+.monitor-side:empty {
+  display: none;
+}
+/* The figures of rows below each other end at the same places. */
+.monitor[data-state="up"] .monitor-side {
+  width: 7ch;
+  text-align: right;
+}
+.monitor:not([data-state="up"]) .monitor-side::before {
+  content: " · ";
+  white-space: pre;
+}
+.monitor:is([data-tone="warn"], [data-tone="critical"]) .monitor-main {
+  color: var(--tone);
+}
+.monitor-scale {
+  display: none;
+}
+
+/* The latest checks: one cell each, as high as the response time. */
+.strip {
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: var(--cell-gap, 2px);
+}
+.cell {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 2px;
+  /* The gradient ends at the height of the cell: the light end is the top of every bar. The dark end is toned down,
+     so that a tall strip is no wall of colour. */
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--tone) 50%, var(--page)),
+    var(--tone-end) var(--fill),
+    var(--track) var(--fill)
+  );
+}
+
+.cell[data-state="down"] {
+  --tone: var(--critical);
+  --tone-end: var(--critical-end);
+}
+.cell[data-state="pending"] {
+  --tone: var(--warn);
+  --tone-end: var(--warn-end);
+}
+.cell:is([data-state="maintenance"], [data-state="unknown"]) {
+  --tone: var(--neutral);
+  --tone-end: var(--neutral-end);
+}
+.cell[data-state="up"] {
+  --tone: var(--accent);
+  --tone-end: var(--accent-end);
+}
+
+/* ---- a monitor with a large figure ---- */
+.monitors[data-form="panel"] .monitor {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  row-gap: 0;
+  padding: calc(7px * var(--s)) calc(12px * var(--s)) calc(7px * var(--s));
+}
+.monitors[data-form="panel"] .monitor-head {
+  height: calc(18px * var(--s));
+}
+.monitors[data-form="panel"] .monitor-reading {
+  justify-content: space-between;
+  gap: calc(8px * var(--s));
+  height: calc(32px * var(--s));
+  line-height: calc(32px * var(--s));
+}
+.monitors[data-form="panel"] .monitor-main {
+  font-size: calc(24px * var(--s));
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+/* A state is a word, not a figure, and the longest one has to fit beside its duration. */
+.monitors[data-form="panel"] .monitor:not([data-state="up"]) .monitor-main {
+  font-family: var(--font-display);
+  font-size: calc(20px * var(--s));
+  letter-spacing: 0;
+}
+.monitors[data-form="panel"] .monitor-side {
+  width: auto;
+  font-size: calc(14px * var(--s));
+}
+.monitors[data-form="panel"] .monitor-side::before {
+  content: none;
+}
+.monitors[data-form="panel"] .monitor-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(3px * var(--s));
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--s));
+  line-height: calc(13px * var(--s));
+  color: var(--subline-2);
+}

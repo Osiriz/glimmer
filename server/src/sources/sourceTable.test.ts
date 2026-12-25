@@ -45,6 +45,7 @@ describe("the source table", () => {
       "discord",
       "pihole",
       "adguardhome",
+      "uptimekuma",
     ]);
   });
 

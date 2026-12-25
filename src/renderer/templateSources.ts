@@ -30,6 +30,7 @@ import { autoLoadPihole, refreshPiholeStatus, wirePiholeControls } from "../sour
 import { autoLoadRss, wireRssControls } from "../sources/rss/options/options";
 import { autoLoadSteam, refreshSteamStatus, wireSteamControls } from "../sources/steam/options/options";
 import { autoLoadUnraid, refreshUnraidStatus, wireUnraidControls } from "../sources/unraid/options/options";
+import { autoLoadUptimekuma, wireUptimekumaControls } from "../sources/uptimekuma/options/options";
 import { autoLoadWeather, wireWeatherControls } from "../sources/weather/options/options";
 import type { TemplateMode } from "../shared/settings";
 
@@ -97,6 +98,10 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
     autoLoad: autoLoadAdguardhome,
     wire: wireAdguardhomeControls,
     refreshStatus: refreshAdguardhomeStatus,
+  },
+  uptimekuma: {
+    autoLoad: autoLoadUptimekuma,
+    wire: wireUptimekumaControls,
   },
   mediaplayer: {
     autoLoad: autoLoadMediaplayer,

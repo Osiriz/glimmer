@@ -9,6 +9,7 @@ import { OPENROUTER_POLL_INTERVAL_MS } from "../../sources/openrouter/intervals"
 import { PIHOLE_POLL_INTERVAL_MS } from "../../sources/pihole/intervals";
 import { CALENDAR_POLL_INTERVAL_MS } from "../../sources/calendar/intervals";
 import { RSS_POLL_INTERVAL_MS } from "../../sources/rss/intervals";
+import { UPTIMEKUMA_POLL_INTERVAL_MS } from "../../sources/uptimekuma/intervals";
 import { STEAM_FAST_INTERVAL_MS, STEAM_SLOW_INTERVAL_MS } from "../../sources/steam/intervals";
 import { UNRAID_POLL_INTERVAL_MS } from "../../sources/unraid/intervals";
 import { WEATHER_POLL_INTERVAL_MS } from "../../sources/weather/intervals";
@@ -67,6 +68,9 @@ describe("describeRefresh", () => {
       `every ${formatInterval(ADGUARDHOME_POLL_INTERVAL_MS)}`,
     );
     expect(digitGroups(describeRefresh("adguardhome", 30).value)).toEqual(["30"]);
+    expect(describeRefresh("uptimekuma", 30).value).toBe(
+      `every ${formatInterval(UPTIMEKUMA_POLL_INTERVAL_MS)}`,
+    );
     expect(describeRefresh("mediaplayer", 30).value).toContain(formatInterval(MEDIAPLAYER_TICK_MS));
     expect(digitGroups(describeRefresh("mediaplayer", 30).value)).toEqual(["1"]);
     expect(describeRefresh("discord", 30).value).toContain(formatInterval(DISCORD_UPDATE_MIN_MS));

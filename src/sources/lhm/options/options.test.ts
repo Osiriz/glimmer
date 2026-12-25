@@ -62,13 +62,21 @@ vi.mock("../../../sourcekit/options/templateCard", () => ({
 vi.mock("../../../renderer/settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("./cards", () => ({ wireLhmCards: vi.fn() }));
 vi.mock("./form", () => ({
+  lhmColors: {
+    controls: {
+      hueRange: controls.lhmHueRange,
+      hue2Range: controls.lhmHue2Range,
+      themeSelect: controls.lhmThemeSelect,
+      appColorsCheckbox: controls.lhmAppColorsCheckbox,
+    },
+    shown: vi.fn(() => ({ hue: 10, hue2: 40, theme: "light" })),
+    followsApp: form.followsApp,
+    sync: form.syncColors,
+    paint: vi.fn(),
+  },
   lhmOrigin: form.origin,
   readLhmPort: form.port,
-  readLhmStyle: vi.fn(() => ({ hue: 10, hue2: 40, theme: "light" })),
-  readLhmFollowsApp: form.followsApp,
-  syncLhmColors: form.syncColors,
   updateLhmLoginHint: vi.fn(),
-  updateLhmSwatch: vi.fn(),
 }));
 vi.mock("../../../renderer/appThemeForm", () => ({
   readAppStyle: vi.fn(() => app.style),
@@ -81,7 +89,7 @@ vi.mock("../../../renderer/appThemeForm", () => ({
 
 import { logger } from "../../../renderer/elements";
 import { autoLoadLhm, loadLhm, parseLhmEndpoint, refreshLhmStatus, wireLhmControls } from "./options";
-import { updateLhmLoginHint, updateLhmSwatch } from "./form";
+import { lhmColors, updateLhmLoginHint } from "./form";
 import { saveSettings } from "../../../renderer/settings";
 import { state } from "../../../renderer/state";
 import { startTemplateCard, wireCardSignals } from "../../../sourcekit/options/templateCard";
@@ -312,7 +320,7 @@ describe("removing the login", () => {
 describe("the colours", () => {
   it("previews while dragging and recolours the card on release", () => {
     controls.lhmHueRange.dispatchEvent(new Event("input"));
-    expect(updateLhmSwatch).toHaveBeenCalledTimes(1);
+    expect(lhmColors.paint).toHaveBeenCalledTimes(1);
     expect(bridge.setStyle).not.toHaveBeenCalled();
     controls.lhmHueRange.dispatchEvent(new Event("change"));
     expect(bridge.setStyle).toHaveBeenCalledWith(10, 40, "light");
@@ -321,7 +329,7 @@ describe("the colours", () => {
 
   it("does the same for the secondary colour", () => {
     controls.lhmHue2Range.dispatchEvent(new Event("input"));
-    expect(updateLhmSwatch).toHaveBeenCalledTimes(1);
+    expect(lhmColors.paint).toHaveBeenCalledTimes(1);
     expect(bridge.setStyle).not.toHaveBeenCalled();
     controls.lhmHue2Range.dispatchEvent(new Event("change"));
     expect(bridge.setStyle).toHaveBeenCalledWith(10, 40, "light");
@@ -330,7 +338,7 @@ describe("the colours", () => {
 
   it("recolours the card when the theme changes", () => {
     controls.lhmThemeSelect.dispatchEvent(new Event("change"));
-    expect(updateLhmSwatch).toHaveBeenCalledTimes(1);
+    expect(lhmColors.paint).toHaveBeenCalledTimes(1);
     expect(bridge.setStyle).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });

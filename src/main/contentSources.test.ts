@@ -29,6 +29,7 @@ for (const [name, module] of [
   ["discord", "../sources/discord/host/ipc"],
   ["pihole", "../sources/pihole/host/ipc"],
   ["adguardhome", "../sources/adguardhome/host/ipc"],
+  ["uptimekuma", "../sources/uptimekuma/host/ipc"],
   ["mediaplayer", "../sources/mediaplayer/hostWindows/ipc"],
   ["clock", "../sources/clock/host/ipc"],
 ] as const) {
@@ -64,7 +65,7 @@ beforeEach(() => {
 describe("registerContentSources", () => {
   it("creates one template host per source, each on its own template page", () => {
     registerContentSources(options);
-    expect(hosts).toHaveLength(12);
+    expect(hosts).toHaveLength(13);
     const pages = hosts.map((host) => String(host.options["indexPath"]).replaceAll("\\", "/"));
     expect(pages.map((page) => page.split("/").at(-2))).toEqual([
       "clock",
@@ -78,6 +79,7 @@ describe("registerContentSources", () => {
       "discord",
       "pihole",
       "adguardhome",
+      "uptimekuma",
       "mediaplayer",
     ]);
   });
@@ -111,6 +113,7 @@ describe("registerContentSources", () => {
       "discord",
       "pihole",
       "adguardhome",
+      "uptimekuma",
       "mediaplayer",
     ]);
     for (const [index, registration] of [...registrations.values()].entries()) {

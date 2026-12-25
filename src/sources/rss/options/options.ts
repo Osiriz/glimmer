@@ -12,27 +12,23 @@
 
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t, tn } from "../../../shared/i18n/translate";
-import { onAppStyleChange, readAppStyle } from "../../../renderer/appThemeForm";
 import { logger } from "../../../renderer/elements";
 import { rss } from "./bridge";
 import {
   rssAddBtn,
-  rssAppColorsCheckbox,
   rssFeedInput,
   rssFeedList,
   rssForm,
-  rssHue2Range,
-  rssHueRange,
   rssLoadBtn,
   rssPageSecondsSelect,
   rssStatus,
-  rssThemeSelect,
 } from "./elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { removedFeed, showRssFeeds } from "./feedList";
-import { readRssFollowsApp, readRssPageSeconds, readRssStyle, syncRssColors, updateRssSwatch } from "./form";
+import { rssColors, readRssPageSeconds } from "./form";
 import { saveSettings } from "../../../renderer/settings";
 import { state } from "../../../renderer/state";
+import { wireCardColors } from "../../../sourcekit/options/cardColorsWiring";
 import {
   removeStoredSecret,
   startTemplateCard,
@@ -79,7 +75,7 @@ export async function loadRss(): Promise<void> {
     loadButton: rssLoadBtn,
     setStatus,
     start: () => {
-      const style = readRssStyle();
+      const style = rssColors.shown();
       return rss.start(rssState.feeds, style.hue, style.hue2, style.theme, readRssPageSeconds());
     },
     keepLoadButtonDisabled: () => rssState.feeds.length === 0,
@@ -160,18 +156,6 @@ async function removeFeed(url: string): Promise<void> {
   await applyFeedChange();
 }
 
-/** Send the picked colours to the card (no new request). */
-function sendStyle(): void {
-  const style = readRssStyle();
-  rss.setStyle(style.hue, style.hue2, style.theme);
-}
-
-/** Send the picked colours to the card (no new request) and save them. */
-function applyStyle(): void {
-  sendStyle();
-  saveSettings();
-}
-
 /** Send the picked time per page to the card (no new request) and save it. */
 function applyPageSeconds(): void {
   rss.setPageSeconds(readRssPageSeconds());
@@ -195,29 +179,7 @@ export function wireRssControls(): void {
     const url = removedFeed(event);
     if (url !== null) void removeFeed(url);
   });
-  // Dragging only previews the colour; the card is recoloured on release (every repaint
-  // of the whole screen costs about two seconds on the serial link).
-  rssHueRange.addEventListener("input", updateRssSwatch);
-  rssHueRange.addEventListener("change", applyStyle);
-  rssHue2Range.addEventListener("input", updateRssSwatch);
-  rssHue2Range.addEventListener("change", applyStyle);
-  rssThemeSelect.addEventListener("change", () => {
-    updateRssSwatch();
-    applyStyle();
-  });
-  // The box shows the colours of the app (locked) or brings the picked ones back; the card follows.
-  rssAppColorsCheckbox.addEventListener("change", () => {
-    syncRssColors(readAppStyle());
-    applyStyle();
-  });
-  // The colours of the app changed (a slider, Windows, the default colours): follow them while the box is ticked.
-  // A step of the colour cycle only recolours the card, nothing is saved at its pace (D73).
-  onAppStyleChange((appStyle, cycleStep) => {
-    if (!readRssFollowsApp()) return;
-    syncRssColors(appStyle);
-    if (cycleStep) sendStyle();
-    else applyStyle();
-  });
+  wireCardColors(rssColors, rss);
   rssPageSecondsSelect.addEventListener("change", applyPageSeconds);
   wireCardSignals("rss", rss);
 }

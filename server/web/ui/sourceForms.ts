@@ -12,6 +12,7 @@ import { calendarForm } from "../sources/calendar/form";
 import { rssForm } from "../sources/rss/form";
 import { steamForm } from "../sources/steam/form";
 import { unraidForm } from "../sources/unraid/form";
+import { uptimekumaForm } from "../sources/uptimekuma/form";
 import { weatherForm } from "../sources/weather/form";
 import { websiteForm } from "../sources/website/form";
 import type { BuildSourceForm } from "./formKit";
@@ -30,4 +31,5 @@ export const SOURCE_FORMS: Readonly<Record<FormMode, BuildSourceForm>> = {
   discord: discordForm,
   pihole: piholeForm,
   adguardhome: adguardhomeForm,
+  uptimekuma: uptimekumaForm,
 };

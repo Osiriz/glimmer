@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Uptime Kuma</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / waiting / error card -->
+      <section id="message" class="message" hidden>
+        <span class="message-mark" aria-hidden="true">
+          <svg
+            width="40"
+            height="40"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M7.7 4.3c2.3-1.8 7-1.1 9.6 1.7 2.3 2.5 3.6 6.4 3.5 9.4-.1 3.6-3.8 5.4-8.8 5.4s-8.8-1.7-8.8-5.4c0-3.5 1.7-9 4.5-11.1z"
+            />
+            <path d="M6.6 13.8h2.7l1.6-3.4 2.5 5.6 1.5-2.2h2.5" />
+          </svg>
+        </span>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+        <p id="message-dots" class="message-dots" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </p>
+      </section>
+
+      <!-- Live card -->
+      <div id="status" class="status" hidden>
+        <header class="top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M7.7 4.3c2.3-1.8 7-1.1 9.6 1.7 2.3 2.5 3.6 6.4 3.5 9.4-.1 3.6-3.8 5.4-8.8 5.4s-8.8-1.7-8.8-5.4c0-3.5 1.7-9 4.5-11.1z"
+                />
+                <path d="M6.6 13.8h2.7l1.6-3.4 2.5 5.6 1.5-2.2h2.5" />
+              </svg>
+            </span>
+            <h1 class="brand-title">Uptime Kuma</h1>
+          </div>
+          <span id="badge" class="badge" role="status" data-state="live">
+            <span class="badge-dot"></span>
+            <span id="badge-text" class="badge-text"></span>
+          </span>
+        </header>
+
+        <!-- The measurements and the monitors; card.ts divides the room between them. -->
+        <div id="board" class="board">
+          <ul id="tiles" class="tiles"></ul>
+          <ol id="monitors" class="monitors"></ol>
+        </div>
+        <p id="more" class="more" hidden></p>
+      </div>
+
+      <template id="tile">
+        <li class="tile">
+          <h2 class="tile-label"></h2>
+          <p class="tile-figure"></p>
+          <div class="bar"><div class="bar-fill"></div></div>
+          <p class="tile-note"></p>
+        </li>
+      </template>
+
+      <template id="monitor">
+        <li class="monitor">
+          <div class="monitor-head">
+            <span class="dot"></span>
+            <h3 class="monitor-name"></h3>
+          </div>
+          <p class="monitor-reading">
+            <span class="monitor-main"></span>
+            <span class="monitor-side"></span>
+          </p>
+          <div class="strip"></div>
+          <p class="monitor-scale">
+            <span class="strip-checks"></span>
+            <span class="strip-peak"></span>
+          </p>
+        </li>
+      </template>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

@@ -22,6 +22,7 @@ import { lhmIpc } from "../sources/lhm/ipc";
 import { mediaplayerIpc } from "../sources/mediaplayer/ipc";
 import { openrouterIpc } from "../sources/openrouter/ipc";
 import { adguardhomeIpc } from "../sources/adguardhome/ipc";
+import { uptimekumaIpc } from "../sources/uptimekuma/ipc";
 import { piholeIpc } from "../sources/pihole/ipc";
 import { rssIpc } from "../sources/rss/ipc";
 import { steamIpc } from "../sources/steam/ipc";
@@ -106,6 +107,7 @@ export const IpcArgsSchemas = {
   ...discordIpc,
   ...piholeIpc,
   ...adguardhomeIpc,
+  ...uptimekumaIpc,
   ...mediaplayerIpc,
   // Sent by a template page itself (not the main renderer) after it painted.
   "template:rendered": z.tuple([]),

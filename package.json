@@ -1,7 +1,7 @@
 {
   "name": "glimmer",
   "version": "0.17.0",
-  "description": "Electron + TypeScript: detects a Turing Smart Screen 3.5\" (Rev. A) and uses it as a live display for a clock, webpages, an image gallery and status cards for Steam, Unraid, weather, LibreHardwareMonitor, RSS feeds, calendars, Discord, Pi-hole, AdGuard Home and the Windows media player",
+  "description": "Electron + TypeScript: detects a Turing Smart Screen 3.5\" (Rev. A) and uses it as a live display for a clock, webpages, an image gallery and status cards for Steam, Unraid, weather, LibreHardwareMonitor, RSS feeds, calendars, Discord, Pi-hole, AdGuard Home, Uptime Kuma and the Windows media player",
   "author": "Leonard Flake",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/Osiriz/glimmer#readme",

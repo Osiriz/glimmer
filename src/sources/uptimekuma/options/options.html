@@ -1,0 +1,82 @@
+<form id="uptimekuma-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="uptimekuma-url" data-i18n="uptimekuma.urlLabel"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-uptimekuma-url"
+        data-i18n-attrs="aria-label=uptimekuma.urlInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-uptimekuma-url" class="info-panel" role="note" popover>
+      <p data-i18n-rich="uptimekuma.urlInfo1"></p>
+      <p data-i18n-rich="uptimekuma.urlInfo2"></p>
+      <p data-i18n-rich="uptimekuma.urlInfo3"></p>
+      <p data-i18n-rich="uptimekuma.urlInfo4"></p>
+      <p data-i18n-rich="uptimekuma.urlInfo5"></p>
+      <p data-i18n-rich="uptimekuma.urlInfo6"></p>
+      <p data-i18n-rich="uptimekuma.urlInfo7"></p>
+    </div>
+    <input
+      id="uptimekuma-url"
+      name="uptimekuma-url"
+      type="text"
+      required
+      maxlength="2048"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      placeholder="http://192.168.1.10:3001/status/home"
+      aria-describedby="uptimekuma-status"
+    />
+  </div>
+  <div class="field">
+    <label class="field-label" for="uptimekuma-theme" data-i18n="common.theme"></label>
+    <select id="uptimekuma-theme" name="uptimekuma-theme">
+      <option value="dark" data-i18n="common.themeDark"></option>
+      <option value="light" data-i18n="common.themeLight"></option>
+    </select>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="uptimekuma-app-colors" name="uptimekuma-app-colors" checked />
+    <label for="uptimekuma-app-colors" data-i18n="common.useAppColors"></label>
+  </div>
+  <div class="field">
+    <label class="field-label" for="uptimekuma-hue" data-i18n="common.primaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="uptimekuma-hue"
+        name="uptimekuma-hue"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="uptimekuma-swatch" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="uptimekuma-hue2" data-i18n="common.secondaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="uptimekuma-hue2"
+        name="uptimekuma-hue2"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="uptimekuma-swatch2" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="button-row">
+    <button id="uptimekuma-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+  </div>
+  <p id="uptimekuma-status" class="form-status" role="status"></p>
+</form>

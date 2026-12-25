@@ -16,6 +16,7 @@ import { registerPiholeIpc } from "../../../src/sources/pihole/host/ipc";
 import { registerRssIpc } from "../../../src/sources/rss/host/ipc";
 import { registerSteamIpc } from "../../../src/sources/steam/host/ipc";
 import { registerUnraidIpc } from "../../../src/sources/unraid/host/ipc";
+import { registerUptimekumaIpc } from "../../../src/sources/uptimekuma/host/ipc";
 import { registerWeatherIpc } from "../../../src/sources/weather/host/ipc";
 import { parseBudget } from "../../../src/sources/openrouter/model";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
@@ -192,6 +193,26 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       name: "AdGuard Home card",
       register: registerAdguardhomeIpc,
       start: (ipc, settings) => ipc.invoke("adguardhome:start", settings.adguardhomeUrl),
+    },
+    uptimekuma: {
+      name: "Uptime Kuma card",
+      register: registerUptimekumaIpc,
+      start: (ipc, settings) => {
+        const [hue, hue2] = accents(settings.uptimekumaUseAppColors, settings, [
+          settings.uptimekumaHue,
+          settings.uptimekumaHue2,
+        ]);
+        return ipc.invoke("uptimekuma:start", settings.uptimekumaUrl, hue, hue2, settings.uptimekumaTheme);
+      },
+      restyle: (ipc, settings) => {
+        if (!settings.uptimekumaUseAppColors) return;
+        ipc.send(
+          "uptimekuma:setStyle",
+          settings.appHuePrimary,
+          settings.appHueSecondary,
+          settings.uptimekumaTheme,
+        );
+      },
     },
   };
 }

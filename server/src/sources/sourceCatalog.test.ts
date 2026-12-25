@@ -31,6 +31,7 @@ const SET_UP: AppSettings = {
   discordChannelId: "223456789012345678",
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
+  uptimekumaUrl: "http://192.168.1.10:3001/status/home",
   openrouterBudget: "25",
 };
 
@@ -168,6 +169,8 @@ describe("the source catalog", () => {
         rssHue2: 6,
         calendarHue: 7,
         calendarHue2: 8,
+        uptimekumaHue: 9,
+        uptimekumaHue2: 10,
       };
       const followed = { ...SET_UP, ...colours, ...own };
       const free = {
@@ -176,6 +179,7 @@ describe("the source catalog", () => {
         lhmUseAppColors: false,
         rssUseAppColors: false,
         calendarUseAppColors: false,
+        uptimekumaUseAppColors: false,
       };
       expect((await startCall("clock", followed))[0]).toEqual(["clock:start", 11, 22, followed.clockMinimal]);
       expect((await startCall("clock", free))[0]).toEqual(["clock:start", 1, 2, free.clockMinimal]);
@@ -185,6 +189,8 @@ describe("the source catalog", () => {
       expect((await startCall("rss", free))[0]?.slice(2, 4)).toEqual([5, 6]);
       expect((await startCall("calendar", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
       expect((await startCall("calendar", free))[0]?.slice(2, 4)).toEqual([7, 8]);
+      expect((await startCall("uptimekuma", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
+      expect((await startCall("uptimekuma", free))[0]?.slice(2, 4)).toEqual([9, 10]);
     });
 
     describe("recolours a card that is shown", () => {
@@ -198,6 +204,9 @@ describe("the source catalog", () => {
         expect(restyleCall("calendar", settings)).toEqual([
           ["calendar:setStyle", 11, 22, settings.calendarTheme],
         ]);
+        expect(restyleCall("uptimekuma", settings)).toEqual([
+          ["uptimekuma:setStyle", 11, 22, settings.uptimekumaTheme],
+        ]);
       });
 
       it("a card with colours of its own gets nothing, so the display is not redrawn for nothing", () => {
@@ -208,14 +217,15 @@ describe("the source catalog", () => {
           lhmUseAppColors: false,
           rssUseAppColors: false,
           calendarUseAppColors: false,
+          uptimekumaUseAppColors: false,
         };
-        for (const mode of ["clock", "lhm", "rss", "calendar"] as const)
+        for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma"] as const)
           expect(restyleCall(mode, free)).toEqual([]);
       });
 
       it("only the sources that have colours of the app have a way to be recoloured", () => {
         const recolourable = MODES.filter((mode) => catalog[mode].spec.restyle !== undefined);
-        expect(recolourable.toSorted()).toEqual(["calendar", "clock", "lhm", "rss"]);
+        expect(recolourable.toSorted()).toEqual(["calendar", "clock", "lhm", "rss", "uptimekuma"]);
       });
     });
 
@@ -255,6 +265,18 @@ describe("the source catalog", () => {
         ],
       ]);
     });
+
+    it("Uptime Kuma with the address as typed and the theme", async () => {
+      expect(await startCall("uptimekuma", SET_UP)).toEqual([
+        [
+          "uptimekuma:start",
+          SET_UP.uptimekumaUrl,
+          SET_UP.appHuePrimary,
+          SET_UP.appHueSecondary,
+          SET_UP.uptimekumaTheme,
+        ],
+      ]);
+    });
   });
 
   describe("knows when a source is set up", () => {
@@ -271,6 +293,13 @@ describe("the source catalog", () => {
       expect(ready("rss", SET_UP, false)).toBe(true);
       expect(ready("calendar", DEFAULT_SETTINGS, false)).toBe(false);
       expect(ready("calendar", SET_UP, false)).toBe(true);
+    });
+
+    it("Uptime Kuma by the address of a status page", () => {
+      expect(ready("uptimekuma", DEFAULT_SETTINGS, false)).toBe(false);
+      expect(ready("uptimekuma", SET_UP, false)).toBe(true);
+      const dashboard = { ...SET_UP, uptimekumaUrl: "http://192.168.1.10:3001/dashboard" };
+      expect(ready("uptimekuma", dashboard, false)).toBe(false);
     });
 
     it("AdGuard Home by its address, as its login is optional", () => {
