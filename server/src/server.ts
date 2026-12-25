@@ -29,13 +29,19 @@ import type { UsbDeviceLike } from "../../src/shared/display/usb/usbBulkLink";
 declare const GLIMMER_SERVER_VERSION: string | undefined;
 
 /**
- * Read the three files of the configuration page, built next to this bundle (scripts/build.mjs).
+ * Read the files of the configuration page and of its login window, built next to this bundle (scripts/build.mjs).
  * @param dir the folder `dist/web`
  * @returns the files as text
  */
 function readWebAssets(dir: string): WebAssets {
   const read = (name: string): string => nodeFs.readFileSync(path.join(dir, name), "utf8");
-  return { html: read("index.html"), script: read("web.js"), styles: read("web.css") };
+  return {
+    html: read("index.html"),
+    script: read("web.js"),
+    styles: read("web.css"),
+    loginHtml: read("login.html"),
+    loginScript: read("login.js"),
+  };
 }
 
 // Files the server creates are private: the data folder holds the encrypted secrets.

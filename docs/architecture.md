@@ -357,6 +357,10 @@ source modules and the card pages with the Electron app; a build check fails if 
   **secret store** (AES-256-GCM files; secrets from `<NAME>` or `<NAME>_FILE` replace stored ones at the start).
 - **Start and stop:** `startServer` (`main.ts`) is the order of the steps. `http/serverApi.ts` joins the API with the running parts, `sources/createSources.ts`
   prepares the secrets and registers the sources, `sources/contentRuntime.ts` holds the sources, the switcher and the colour cycle (D86).
+- **Login** (`server/src/auth/`, D107): `PageLogin` answers `POST /login` and holds the PIN (`pinHash.ts`, stored through `KeyStore`), the sessions in memory
+  (`sessions.ts`), the wait after wrong entries (`attemptLock.ts`) and the setup code (`setupCode.ts`), which `setupCodeView.ts` puts on the display as an
+  overlay of the engine. `httpServer.ts` answers everything else only with a session, before it reads a body. The window is `server/web/login.ts` (tested
+  logic) and `ui/loginWindow.ts`, as a page of its own (`login.html`) and as a cover over the configuration page (`ui/loginOverlay.ts`).
 - **HTTP** (`server/src/http/`): `GET /` and its two assets (the page), `/api/state`, `/api/events` (server-sent events without data),
   `/preview.png`, `/api/diagnostics`, `/api/report`, `POST /api/settings`, `POST /api/retention` (D97), `POST /api/update`, `POST /api/website-setup` (D103), `POST /api/editor` (the rotation waits while an editor is open, for a minute at a time, D108) and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
   checks). Every request passes the host check; every change passes the origin, fetch-metadata and JSON checks (`requestGuard.ts`).

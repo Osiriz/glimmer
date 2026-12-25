@@ -20,6 +20,8 @@ export type Problem =
   | { readonly kind: "network" }
   /** The server refused the request; `reason` is its code (`origin`, `fetchSite`, `contentType`), if it gave one. */
   | { readonly kind: "refused"; readonly reason?: string }
+  /** Nobody is logged in any more. */
+  | { readonly kind: "loginRequired" }
   /** The address of the source changed (in another window) while its secret was typed. */
   | { readonly kind: "addressChanged" }
   /** The server would not take the settings; `names` are the ones it did not accept. */
@@ -150,6 +152,7 @@ function problemOf(status: number, body: unknown): Problem {
   if (!failure.success) return { kind: status === 403 ? "refused" : "other" };
   const { error, invalid, reason } = failure.data;
   if (error === "refused") return reason === undefined ? { kind: "refused" } : { kind: "refused", reason };
+  if (error === "loginRequired") return { kind: "loginRequired" };
   if (error === "addressChanged") return { kind: "addressChanged" };
   if (error === "invalidSettings") return { kind: "invalid", names: invalid ?? [] };
   if (error === "writeFailed") return { kind: "writeFailed" };

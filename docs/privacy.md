@@ -39,4 +39,4 @@ The Windows app and the Docker variant contact only the services you set up as a
 - **What comes back:** only the version number is used. Nothing is downloaded or installed; the hint opens the release page in your browser when you click it.
 - **Turn it off:** settings (gear icon) › **Check for updates automatically**. Then the app only asks when you click **Check now**.
 
-The Docker variant does the same from the container. As its page has no login, **Check now** asks GitHub at most once a minute, whoever presses it.
+The Docker variant does the same from the container. There, **Check now** asks GitHub at most once a minute, however many browsers ask.

@@ -29,7 +29,8 @@ export const MAX_LISTENERS = 16;
 
 /** The open streams. */
 export class EventHub {
-  private readonly streams = new Set<EventStream>();
+  /** The streams and the login each belongs to. */
+  private readonly streams = new Map<EventStream, string>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   /** @returns how many pages listen */
@@ -40,9 +41,10 @@ export class EventHub {
   /**
    * Let a page listen.
    * @param stream the response of the request
+   * @param session the login of the page
    * @returns false when too many pages listen already (nothing was written)
    */
-  subscribe(stream: EventStream): boolean {
+  subscribe(stream: EventStream, session: string): boolean {
     if (this.streams.size >= MAX_LISTENERS) return false;
     stream.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -53,7 +55,7 @@ export class EventHub {
     });
     // The page reconnects after three seconds, and the first line makes proxies pass the headers on.
     stream.write("retry: 3000\n\n");
-    this.streams.add(stream);
+    this.streams.set(stream, session);
     stream.on("close", () => this.drop(stream));
     this.timer ??= setInterval(() => this.broadcast(": heartbeat\n\n"), HEARTBEAT_MS);
     return true;
@@ -68,9 +70,21 @@ export class EventHub {
     this.broadcast(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   }
 
+  /**
+   * End the streams of a login that is over: its pages must learn nothing any more.
+   * @param session the login
+   */
+  endSession(session: string): void {
+    for (const [stream, owner] of this.streams) {
+      if (owner !== session) continue;
+      stream.end();
+      this.drop(stream);
+    }
+  }
+
   /** End every stream (the server stops). */
   close(): void {
-    for (const stream of this.streams) stream.end();
+    for (const stream of this.streams.keys()) stream.end();
     this.streams.clear();
     this.stopTimer();
   }
@@ -80,7 +94,7 @@ export class EventHub {
    * @param text the text of the event
    */
   private broadcast(text: string): void {
-    for (const stream of this.streams) {
+    for (const stream of this.streams.keys()) {
       try {
         stream.write(text);
       } catch {

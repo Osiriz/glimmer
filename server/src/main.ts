@@ -17,6 +17,8 @@
  */
 
 import * as path from "node:path";
+import { KeyStore } from "../../src/core/keyStore";
+import type { SafeStorageLike } from "../../src/core/keyStore";
 import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
 import { UpdateCheck } from "../../src/core/updateCheck";
 import { setLanguage } from "../../src/shared/i18n/translate";
@@ -24,6 +26,10 @@ import { TURING_3_5_SIZE } from "../../src/shared/display/panelDriver";
 import type { Logger } from "../../src/shared/diagnostics/logger";
 import type { AppSettings } from "../../src/shared/settings";
 import { TransferHistory } from "../../src/shared/display/transferHistory";
+import { PageLogin } from "./auth/pageLogin";
+import { PIN_RECORD_PATTERN } from "./auth/pinHash";
+import { CODE_VALID_MS } from "./auth/setupCode";
+import { SetupCodeView } from "./auth/setupCodeView";
 import { prepareDataDir } from "./config/dataDir";
 import type { DataLayout } from "./config/dataDir";
 import { parseDisplayTarget } from "./config/displayTarget";
@@ -36,12 +42,13 @@ import { EventHub } from "./http/eventHub";
 import { startServerApi } from "./http/serverApi";
 import { throttle } from "./http/throttle";
 import type { RunningCardBrowser } from "./render/chromiumBrowser";
+import { createFileSafeStorage } from "./secrets/fileSafeStorage";
 import { createHostSensors } from "./sensors/hostSensors";
 import { HOSTNET_DIR } from "./sensors/readers/network";
 import { DEV_VERSION } from "./serverDeps";
 import type { ServerDeps } from "./serverDeps";
 import { ContentRuntime } from "./sources/contentRuntime";
-import { createSources } from "./sources/createSources";
+import { createSources, hasStoredSecrets } from "./sources/createSources";
 import type { CreateSourcesOptions } from "./sources/createSources";
 import { InProcessIpc } from "./sources/inProcessIpc";
 import { availableModes } from "./sources/sourceTable";
@@ -192,9 +199,57 @@ function createDisplay(
   return { links, engine, history };
 }
 
+/** The login of the page and the setup code on the display. */
+interface LoginParts {
+  readonly login: PageLogin;
+  readonly codeView: SetupCodeView;
+}
+
+/**
+ * Make the login of the page and read the stored PIN.
+ * @param deps what the server needs from the process
+ * @param layout the data folder
+ * @param safeStorage the encryption of the PIN's record
+ * @param engine the display
+ * @param events the live pages
+ * @returns the login and what shows the setup code
+ */
+async function createLogin(
+  deps: ServerDeps,
+  layout: DataLayout,
+  safeStorage: SafeStorageLike,
+  engine: DisplayEngine,
+  events: EventHub,
+): Promise<LoginParts> {
+  const { logger } = deps;
+  const codeView = new SetupCodeView({
+    templatesDir: deps.templatesDir,
+    minutes: CODE_VALID_MS / 60_000,
+    display: engine,
+    log: logger,
+  });
+  const login = new PageLogin({
+    store: new KeyStore(
+      layout.pinFile,
+      safeStorage,
+      deps.fs,
+      PIN_RECORD_PATTERN,
+      "secret.password",
+      (reason) => logger.error(`The stored PIN of the configuration page cannot be read (${reason}).`),
+    ),
+    now: deps.now,
+    randomBytes: deps.randomBytes,
+    showCode: (code) => codeView.show(code),
+    onSessionEnded: (session) => events.endSession(session),
+    log: logger,
+  });
+  await login.load();
+  return { login, codeView };
+}
+
 /**
  * Start Chromium and put the first source on the display. A failure is logged and not thrown: the display and the
- * status page keep running, and the log names the cause.
+ * configuration page keep running, and the log names the cause.
  * @param deps what the server needs from the process
  * @param content takes over the sources
  * @param parts what the sources are made of
@@ -302,14 +357,19 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   const { config, layout, store } = await prepare(deps);
   const settings = (): AppSettings => store.get();
   const events = new EventHub();
-  const { links, engine, history } = createDisplay(
-    deps,
-    config,
-    layout,
-    settings,
-    events,
-    () => void content.redraw(),
-  );
+  const { links, engine, history } = createDisplay(deps, config, layout, settings, events, () => {
+    codeView.redraw();
+    void content.redraw();
+  });
+  // Secrets are encrypted with the key file: SECRET_KEY_FILE, else the data folder's own (D67).
+  const safeStorage = createFileSafeStorage({
+    keyFile: config.SECRET_KEY_FILE ?? layout.secretKeyFile,
+    fs: deps.fs,
+    randomBytes: deps.randomBytes,
+    hasSecrets: () => hasStoredSecrets(layout.root, deps.fs),
+    log: logger,
+  });
+  const { login, codeView } = await createLogin(deps, layout, safeStorage, engine, events);
   const sensors = createHostSensors({
     sys: deps.sysfs,
     statfs: deps.statfs,
@@ -354,6 +414,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     history,
     events,
     content,
+    login,
     ipc,
     sensors,
     galleryRoots,
@@ -361,9 +422,6 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     chromium: () => browser?.version ?? null,
     stopping: () => stopping !== null,
   });
-  logger.warn(
-    "The configuration page has no login: whoever reaches the port can change the settings. Restrict the port mapping (for example 127.0.0.1:8080:8080) or put a reverse proxy with a login in front.",
-  );
   logger.info(`Listening on port ${http.port}. Sources: ${availableModes().join(", ")}.`);
   logger.info(`Display: ${links.description}.`);
 
@@ -378,6 +436,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
         // A browser that is gone already is no failure.
         ["the browser", () => browser?.close().catch(() => undefined)],
         ["the display link", () => links.close()],
+        ["the login", () => login.close()],
         ["the event streams", () => events.close()],
         ["the page", () => http.close()],
       ],
@@ -405,10 +464,13 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   await startContent(
     deps,
     content,
-    { config, layout, ipc, display: engine, sensors, galleryRoots },
+    { config, layout, safeStorage, ipc, display: engine, sensors, galleryRoots },
     settings,
     () => stopping !== null,
-    (started) => (browser = started),
+    (started) => {
+      browser = started;
+      codeView.start(started);
+    },
     onBrowserLost,
   );
 

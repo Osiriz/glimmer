@@ -39,7 +39,7 @@ describe("EventHub", () => {
   it("sends the numbers of a transfer along", () => {
     const hub = new EventHub();
     const page = stream();
-    hub.subscribe(page);
+    hub.subscribe(page, "one");
     hub.publish("transfer", { bytes: 6 });
     expect(page.written.at(-1)).toBe('event: transfer\ndata: {"bytes":6}\n\n');
     hub.close();
@@ -48,7 +48,7 @@ describe("EventHub", () => {
   it("answers with the headers a proxy needs and a first line", () => {
     const hub = new EventHub();
     const page = stream();
-    expect(hub.subscribe(page)).toBe(true);
+    expect(hub.subscribe(page, "one")).toBe(true);
     expect(page.writeHead).toHaveBeenCalledWith(200, expect.any(Object));
     expect(page.headers["Content-Type"]).toContain("text/event-stream");
     expect(page.headers["Cache-Control"]).toContain("no-cache");
@@ -63,8 +63,8 @@ describe("EventHub", () => {
   it("tells every page what changed, without any data", () => {
     const hub = new EventHub();
     const [one, two] = [stream(), stream()];
-    hub.subscribe(one);
-    hub.subscribe(two);
+    hub.subscribe(one, "one");
+    hub.subscribe(two, "one");
     hub.publish("state");
     expect(one.written.at(-1)).toBe("event: state\ndata: {}\n\n");
     expect(two.written.at(-1)).toBe("event: state\ndata: {}\n\n");
@@ -74,7 +74,7 @@ describe("EventHub", () => {
   it("sends a heartbeat every 15 seconds while a page listens, and stops when none does", () => {
     const hub = new EventHub();
     const page = stream();
-    hub.subscribe(page);
+    hub.subscribe(page, "one");
     vi.advanceTimersByTime(HEARTBEAT_MS * 2);
     expect(page.written.filter((chunk) => chunk.startsWith(": heartbeat"))).toHaveLength(2);
     page.hangUp();
@@ -85,8 +85,8 @@ describe("EventHub", () => {
   it("keeps the heartbeat running for the pages that stay when one hangs up", () => {
     const hub = new EventHub();
     const [leaving, staying] = [stream(), stream()];
-    hub.subscribe(leaving);
-    hub.subscribe(staying);
+    hub.subscribe(leaving, "one");
+    hub.subscribe(staying, "one");
     leaving.hangUp();
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(HEARTBEAT_MS);
@@ -96,17 +96,17 @@ describe("EventHub", () => {
 
   it("shares one timer between pages", () => {
     const hub = new EventHub();
-    hub.subscribe(stream());
-    hub.subscribe(stream());
+    hub.subscribe(stream(), "one");
+    hub.subscribe(stream(), "one");
     expect(vi.getTimerCount()).toBe(1);
     hub.close();
   });
 
   it("refuses a page beyond the limit without writing to it", () => {
     const hub = new EventHub();
-    for (let i = 0; i < MAX_LISTENERS; i++) expect(hub.subscribe(stream())).toBe(true);
+    for (let i = 0; i < MAX_LISTENERS; i++) expect(hub.subscribe(stream(), "one")).toBe(true);
     const extra = stream();
-    expect(hub.subscribe(extra)).toBe(false);
+    expect(hub.subscribe(extra, "one")).toBe(false);
     expect(extra.writeHead).not.toHaveBeenCalled();
     hub.close();
   });
@@ -114,8 +114,8 @@ describe("EventHub", () => {
   it("drops a page whose connection broke and keeps the others", () => {
     const hub = new EventHub();
     const [broken, fine] = [stream(), stream()];
-    hub.subscribe(broken);
-    hub.subscribe(fine);
+    hub.subscribe(broken, "one");
+    hub.subscribe(fine, "one");
     broken.failWrites = true;
     hub.publish("frame");
     expect(hub.size).toBe(1);
@@ -126,11 +126,26 @@ describe("EventHub", () => {
   it("ends every stream on close and has no timer left", () => {
     const hub = new EventHub();
     const page = stream();
-    hub.subscribe(page);
+    hub.subscribe(page, "one");
     hub.close();
     expect(page.ended).toBe(true);
     expect(hub.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+    hub.close();
+  });
+
+  it("ends the streams of a login that is over, and no others", () => {
+    const hub = new EventHub();
+    const [first, second, other] = [stream(), stream(), stream()];
+    hub.subscribe(first, "one");
+    hub.subscribe(second, "one");
+    hub.subscribe(other, "two");
+    hub.endSession("one");
+    hub.publish("state");
+    expect([first.ended, second.ended, other.ended]).toEqual([true, true, false]);
+    expect(first.written.at(-1)).not.toContain("event");
+    expect(other.written.at(-1)).toContain("event: state");
+    expect(hub.size).toBe(1);
     hub.close();
   });
 });

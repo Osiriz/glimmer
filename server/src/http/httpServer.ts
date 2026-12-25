@@ -1,8 +1,13 @@
 /**
  * The HTTP server of the configuration page. Every request passes the
  * host check first; a request that changes something must also pass the origin checks and carry JSON (`requestGuard.ts`).
+ * Everything but the health check and the login window needs a session (`auth/pageLogin.ts`, D107); this is decided before
+ * anything of the request's body is read.
  *
- * - `GET /healthz`, `/`, `/preview.png`, `/api/diagnostics`, `/api/report`, `/api/state`: answers, nothing changes.
+ * - `GET /healthz`: only that the server runs. `GET /login.js`, `/web.css`: the files of the login window.
+ * - `GET /`: the page, or the login window for somebody without a session.
+ * - `POST /login`: the login window: log in and out, set up and change the PIN.
+ * - `GET /preview.png`, `/api/diagnostics`, `/api/report`, `/api/state`: answers, nothing changes.
  * - `GET /api/events`: server-sent events (`eventHub.ts`).
  * - The reads of `/api/` answer GET only (a HEAD would build the whole answer, or hold a place of the event stream)
  *   and refuse a foreign page by its `Sec-Fetch-Site`.
@@ -18,7 +23,7 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { DisplayState } from "../engine/connectionLifecycle";
+import type { PageLogin } from "../auth/pageLogin";
 import type { ApiResult } from "./apiRegistrar";
 import type { EventStream } from "./eventHub";
 import { HOST_REFUSED_TEXT, PROTECTION_HEADERS } from "./requestGuard";
@@ -27,20 +32,19 @@ import { limitedLog } from "../log/limitedLog";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 
-/** What the health check reports. A missing display is not unhealthy (no restart loops). */
-export interface HealthReport {
-  readonly status: "ok";
-  readonly version: string;
-  readonly display: DisplayState;
-  /** Whether the content sources run (they do not when Chromium could not start). */
-  readonly sourcesRunning: boolean;
-}
+/**
+ * What the health check reports: that the server answers. Anybody may ask, so it tells nothing else; a missing display is
+ * not unhealthy (no restart loops).
+ */
+const HEALTH = `${JSON.stringify({ status: "ok" })}\n`;
 
-/** The three files of the configuration page, as text (read once at the start). */
+/** The files of the configuration page and of its login window, as text (read once at the start). */
 export interface WebAssets {
   readonly html: string;
   readonly script: string;
   readonly styles: string;
+  readonly loginHtml: string;
+  readonly loginScript: string;
 }
 
 /**
@@ -52,7 +56,6 @@ export const PAGE_CSP =
 
 /** What the routes answer with. */
 export interface HttpRoutes {
-  readonly health: () => HealthReport;
   /** The page. */
   readonly assets: WebAssets;
   /** The preview as PNG; null before the first picture. */
@@ -76,13 +79,14 @@ export interface HttpRoutes {
   /** Call a channel of the source modules. */
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
   /** The server-sent events. */
-  readonly events: { subscribe(stream: EventStream): boolean };
+  readonly events: { subscribe(stream: EventStream, session: string): boolean };
 }
 
 /** What the handler needs. */
 export interface HttpOptions {
   readonly routes: HttpRoutes;
   readonly guard: RequestGuard;
+  readonly login: Pick<PageLogin, "sessionOf" | "use" | "answer">;
   /** `BASE_PATH`: the prefix a reverse proxy may leave on the path, "" for none. */
   readonly basePath: string;
   readonly log: { warn(message: string): void; error(message: string): void };
@@ -130,6 +134,7 @@ const READ_PATHS = new Set([
   "/",
   "/web.js",
   "/web.css",
+  "/login.js",
   "/healthz",
   "/preview.png",
   "/api/diagnostics",
@@ -137,6 +142,15 @@ const READ_PATHS = new Set([
   "/api/state",
   "/api/events",
 ]);
+
+/** What is answered without a session; `/` is the login window then. */
+const OPEN_PATHS = new Set(["/", "/web.css", "/login.js", "/healthz"]);
+
+/** The login window's route. It is at the root of the page, so its cookie is valid for the whole page and nothing else. */
+const LOGIN_PATH = "/login";
+
+/** The largest body of the login window: it sends a few digits, and anybody may send it. */
+export const MAX_LOGIN_BODY_BYTES = 1024;
 
 /** The reads of the API: GET only, and a foreign page is refused (`RequestGuard.checkFetchSite`). */
 const API_READ_PATHS = new Set(["/api/diagnostics", "/api/report", "/api/state", "/api/events"]);
@@ -295,6 +309,7 @@ function readJsonBody(request: IncomingMessage, limit: number): Promise<BodyResu
  * @param request the request
  * @param response the response
  * @param pathname the path without the prefix
+ * @param session the session of the request, null without one (then the path is an open one)
  * @param requests the log of the requests
  */
 function answerRead(
@@ -302,17 +317,21 @@ function answerRead(
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
+  session: string | null,
   requests: RequestLog,
 ): void {
   if (pathname === "/healthz") {
-    sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(routes.health())}\n`);
+    sendBody(request, response, "application/json; charset=utf-8", HEALTH);
   } else if (pathname === "/") {
-    sendBody(request, response, "text/html; charset=utf-8", routes.assets.html, {
+    const { html, loginHtml } = routes.assets;
+    sendBody(request, response, "text/html; charset=utf-8", session === null ? loginHtml : html, {
       "Content-Security-Policy": PAGE_CSP,
       "Referrer-Policy": "no-referrer",
     });
   } else if (pathname === "/web.js") {
     sendBody(request, response, "text/javascript; charset=utf-8", routes.assets.script);
+  } else if (pathname === "/login.js") {
+    sendBody(request, response, "text/javascript; charset=utf-8", routes.assets.loginScript);
   } else if (pathname === "/web.css") {
     sendBody(request, response, "text/css; charset=utf-8", routes.assets.styles);
   } else if (pathname === "/api/diagnostics") {
@@ -337,7 +356,8 @@ function answerRead(
       },
     );
   } else if (pathname === "/api/events") {
-    if (routes.events.subscribe(response)) return;
+    // Not an open path, so there is a session.
+    if (routes.events.subscribe(response, session as string)) return;
     requests.full();
     sendText(response, 503, "Too many pages are open\n");
   } else {
@@ -348,11 +368,58 @@ function answerRead(
 }
 
 /**
- * Answer a request that changes something: the checks, the body, then the route.
+ * Refuse a request whose body has not been read. The connection ends after the answer; what is still coming is read and
+ * thrown away until then.
+ * @param request the request
+ * @param response the response
+ * @param status the HTTP status
+ * @param error the code of the reason
+ */
+function refuseUnread(
+  request: IncomingMessage,
+  response: ServerResponse,
+  status: number,
+  error: string,
+): void {
+  sendJson(response, status, { ok: false, error }, { Connection: "close" });
+  request.resume();
+}
+
+/**
+ * Answer the login window.
+ * @param options the login and the guard
+ * @param request the request, which has passed the guard
+ * @param response the response
+ * @param session the session of the request, null without one
+ */
+async function answerLogin(
+  options: HttpOptions,
+  request: IncomingMessage,
+  response: ServerResponse,
+  session: string | null,
+): Promise<void> {
+  const body = await readJsonBody(request, MAX_LOGIN_BODY_BYTES);
+  if (!body.ok) {
+    refuseUnread(request, response, body.status, "invalidBody");
+    return;
+  }
+  const secure = options.guard.isSecure(request.headers);
+  const answer = await options.login.answer(body.value, session, secure);
+  sendJson(
+    response,
+    answer.status,
+    answer.body,
+    answer.cookie === undefined ? {} : { "Set-Cookie": answer.cookie },
+  );
+}
+
+/**
+ * Answer a request that changes something: the checks, the session, the body, then the route.
  * @param options the routes and the guard
  * @param request the request
  * @param response the response
  * @param pathname the path without the prefix
+ * @param session the session of the request, null without one
  * @param requests the log of the requests
  * @param imports whether a file is being imported: one at a time, or the large bodies would fill the memory
  * @param imports.running true while one is
@@ -362,6 +429,7 @@ async function answerChange(
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
+  session: string | null,
   requests: RequestLog,
   imports: { running: boolean },
 ): Promise<void> {
@@ -371,14 +439,21 @@ async function answerChange(
     sendJson(response, verdict.status, { ok: false, error: "refused", reason: verdict.reason });
     return;
   }
+  if (pathname === LOGIN_PATH) {
+    await answerLogin(options, request, response, session);
+    return;
+  }
+  if (session === null) {
+    refuseUnread(request, response, 401, "loginRequired");
+    return;
+  }
+  options.login.use(session);
   if (pathname !== IMPORT_PATH) {
     await answerBody(options, request, response, pathname, MAX_BODY_BYTES);
     return;
   }
   if (imports.running) {
-    // The connection ends after the answer; what is still coming is read and discarded until then.
-    sendJson(response, 503, { ok: false, error: "busy" }, { Connection: "close" });
-    request.resume();
+    refuseUnread(request, response, 503, "busy");
     return;
   }
   imports.running = true;
@@ -406,9 +481,7 @@ async function answerBody(
 ): Promise<void> {
   const body = await readJsonBody(request, limit);
   if (!body.ok) {
-    // The connection ends after the answer; what is still coming is read and discarded until then.
-    sendJson(response, body.status, { ok: false, error: "invalidBody" }, { Connection: "close" });
-    request.resume();
+    refuseUnread(request, response, body.status, "invalidBody");
     return;
   }
   const { routes } = options;
@@ -420,11 +493,11 @@ async function answerBody(
 
 /**
  * Create the request handler.
- * @param options the routes, the guard and the path prefix
+ * @param options the routes, the guard, the login and the path prefix
  * @returns the handler
  */
 export function createRequestHandler(options: HttpOptions): RequestHandler {
-  const { routes, guard, basePath } = options;
+  const { routes, guard, login, basePath } = options;
   const requests = createRequestLog(options.log);
   const imports = { running: false };
   const answer: RequestHandler = (request, response) => {
@@ -447,7 +520,7 @@ export function createRequestHandler(options: HttpOptions): RequestHandler {
       return;
     }
     if (basePath !== "" && pathname.startsWith(`${basePath}/`)) pathname = pathname.slice(basePath.length);
-    const change = isChangePath(pathname) || CHANNEL_PATH.test(pathname);
+    const change = pathname === LOGIN_PATH || isChangePath(pathname) || CHANNEL_PATH.test(pathname);
     if (!change && !READ_PATHS.has(pathname)) {
       sendText(response, 404, "Not found\n");
       return;
@@ -466,14 +539,22 @@ export function createRequestHandler(options: HttpOptions): RequestHandler {
       sendJson(response, site.status, { ok: false, error: "refused", reason: site.reason });
       return;
     }
+    const session = login.sessionOf(request.headers.cookie);
     if (change) {
-      void answerChange(options, request, response, pathname, requests, imports).catch((error: unknown) => {
-        requests.failed(pathname, error);
-        sendJson(response, 500, { ok: false, error: "failed" });
-      });
-    } else {
-      answerRead(routes, request, response, pathname, requests);
+      void answerChange(options, request, response, pathname, session, requests, imports).catch(
+        (error: unknown) => {
+          requests.failed(pathname, error);
+          sendJson(response, 500, { ok: false, error: "failed" });
+        },
+      );
+      return;
     }
+    if (session === null && !OPEN_PATHS.has(pathname)) {
+      sendJson(response, 401, { ok: false, error: "loginRequired" });
+      return;
+    }
+    if (session !== null && pathname === "/") login.use(session);
+    answerRead(routes, request, response, pathname, session, requests);
   };
   return (request, response) => {
     // An error thrown here would be an uncaught exception and end the process: one request must never do that.

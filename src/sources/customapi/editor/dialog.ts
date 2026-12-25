@@ -757,6 +757,8 @@ export function openCustomapiEditor(host: EditorHost): void {
   // dialog may have the focus.
   const onKey = (event: KeyboardEvent): void => {
     if (event.key !== "Escape" || dialog.querySelector(":popover-open") !== null) return;
+    // Another dialog on top (the login of the server page) has the key for itself.
+    if ([...document.querySelectorAll("dialog:modal")].at(-1) !== dialog) return;
     event.preventDefault();
     if (goOn === null) close();
     else goOn();

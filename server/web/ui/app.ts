@@ -13,6 +13,7 @@ import { setLanguage, t } from "../../../src/shared/i18n/translate";
 import { describeRefresh } from "../../../src/shared/content/refreshRate";
 import { screenModeTitle } from "../../../src/shared/settings";
 import { type FetchFn, type Result, createApi } from "../api";
+import { createLoginApi } from "../login";
 import { type FormMode, SOURCE_GROUPS } from "../formModes";
 import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
@@ -20,6 +21,8 @@ import { displayNeedsAttention, displayText, formSource, problemText } from "../
 import type { Context } from "./context";
 import { byId, el } from "./dom";
 import { secureLinks, wireInfo } from "./info";
+import { type LoginOverlay, createLoginOverlay } from "./loginOverlay";
+import { mountPinChange } from "./pinChange";
 import { mountPreview } from "./preview";
 import { mountReport } from "./report";
 import { mountSettingsDialog } from "./settingsDialog";
@@ -83,7 +86,22 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
     byId<HTMLButtonElement>("about-close"),
   );
 
-  const api = createApi(send);
+  const built: { page: ReturnType<typeof build> | null } = { page: null };
+  const loginApi = createLoginApi(send);
+  const login = createLoginOverlay(
+    loginApi,
+    async () => (await send("api/state").catch(() => null))?.ok === true,
+    () => built.page?.refresh(),
+  );
+  // Whatever the page asks for: an answer that wants a login brings up the login window.
+  const api = createApi(async (input, init) => {
+    const response = await send(input, init);
+    if (response.status === 401) login.show();
+    return response;
+  });
+  byId("log-out").addEventListener("click", () => {
+    void loginApi.logOut().then(() => window.location.reload());
+  });
   mountReport(() => api.report());
   const offline = byId("offline");
   const load = async (): Promise<PageState | null> => {
@@ -97,8 +115,13 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
   };
   const begin = (): void => {
     void load().then((first) => {
-      if (first !== null) build(offline, first, api, load, openEvents);
-      else setTimeout(begin, RETRY_MS);
+      if (first === null) {
+        setTimeout(() => void login.gone().then(begin), RETRY_MS);
+        return;
+      }
+      const page = build(offline, first, api, load, openEvents, login);
+      built.page = page;
+      mountPinChange(loginApi, page.listenAgain);
     });
   };
   begin();
@@ -111,6 +134,8 @@ export function startApp(send: FetchFn, openEvents: (url: string) => EventSource
  * @param api the calls
  * @param load reads the state
  * @param openEvents opens the event stream
+ * @param login the window that covers the page when nobody is logged in any more
+ * @returns how to read everything again, and how to open the event stream again (it belongs to a login)
  */
 function build(
   offline: HTMLElement,
@@ -118,7 +143,8 @@ function build(
   api: ReturnType<typeof createApi>,
   load: () => Promise<PageState | null>,
   openEvents: (url: string) => EventSource,
-): void {
+  login: LoginOverlay,
+): { readonly refresh: () => void; readonly listenAgain: () => void } {
   let state = first;
   let selected: FormMode | null = null;
   let form: FormView | null = null;
@@ -300,20 +326,38 @@ function build(
   };
   document.addEventListener("visibilitychange", showPicture);
 
+  let events: EventSource | null = null;
   const listen = (): void => {
-    const events = openEvents("api/events");
-    events.addEventListener("state", () => void ctx.refresh());
-    events.addEventListener("display", () => void ctx.refresh());
-    events.addEventListener("frame", showPicture);
-    transfers.listen(events);
-    events.addEventListener("open", () => void ctx.refresh());
-    events.addEventListener("error", () => {
+    events?.close();
+    const opened = openEvents("api/events");
+    events = opened;
+    opened.addEventListener("state", () => void ctx.refresh());
+    opened.addEventListener("display", () => void ctx.refresh());
+    opened.addEventListener("frame", showPicture);
+    transfers.listen(opened);
+    opened.addEventListener("open", () => void ctx.refresh());
+    opened.addEventListener("error", () => {
+      if (events !== opened) return;
       offline.textContent = t("web.offline");
       offline.hidden = false;
       // The browser opens a lost connection again by itself, but not a stream that was answered with an HTTP error
-      // (a proxy while the container restarts).
-      if (events.readyState === EventSource.CLOSED) setTimeout(listen, RETRY_MS);
+      // (a proxy while the container restarts, or a login that ended).
+      if (opened.readyState !== EventSource.CLOSED) return;
+      // Asked only for the login window that a 401 brings up: the banner stays until the stream is open again.
+      void api.state();
+      setTimeout(() => {
+        void login.gone().then(() => {
+          if (events === opened) listen();
+        });
+      }, RETRY_MS);
     });
   };
   listen();
+  return {
+    refresh: () => {
+      void ctx.refresh();
+      showPicture();
+    },
+    listenAgain: listen,
+  };
 }

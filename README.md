@@ -125,7 +125,9 @@ cd server/docker
 docker compose up -d --build     # then open http://<host>:8080/
 ```
 
-> **The page has no login and is open to your whole network.** Use it only in a network you trust and never forward the port to the internet.
+At the first visit the display shows a code, and with it you set the PIN (4 to 8 digits) that opens the page from then on.
+
+> **Use the page only in a network you trust and never forward the port to the internet.** A PIN is short, and over plain `http` it travels unencrypted.
 
 Display device, update, backup, sensors of the host and reverse proxy: [docs/docker.md](docs/docker.md).
 

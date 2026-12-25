@@ -7,7 +7,8 @@
  * preview: the sources never know about it. The engine keeps the picture as the source drew it, so that the mode
  * starting or ending (a check once a second, like the loop of the exe) sends the same picture again, darkened or not.
  *
- * While a run against image retention is on (D97), the pictures of the sources are kept but not sent.
+ * While a run against image retention is on (D97), the pictures of the sources are kept but not sent. The same holds while
+ * a picture lies over the content (the code for setting up the PIN, D107).
  *
  * Brightness and orientation come from the settings (read anew for every connection, and applied at once when the
  * settings change); the brightness is clamped to `BRIGHTNESS_MAX` once more right before it reaches the panel.
@@ -80,6 +81,8 @@ export class DisplayEngine {
   private pipeline: FramePipeline | null = null;
   private retention: RetentionRun | null = null;
   private latest: RgbaImage | null = null;
+  /** The picture that lies over the content, null while there is none. */
+  private overlay: RgbaImage | null = null;
   /** The newest picture as it goes to the panel: darkened, or the picture itself while the dark mode is off. */
   private shown: { readonly source: RgbaImage; readonly dark: boolean; readonly image: RgbaImage } | null =
     null;
@@ -189,6 +192,7 @@ export class DisplayEngine {
   /** Forget the pictures: they have the wrong size now. */
   private dropPictures(): void {
     this.latest = null;
+    this.overlay = null;
     this.shown = null;
     this.sent = null;
     this.wrongSizeLogged = false;
@@ -262,11 +266,23 @@ export class DisplayEngine {
    */
   submit(image: RgbaImage): void {
     this.latest = image;
-    this.present(this.presented(image));
+    if (!this.overlay) this.present(this.presented(image));
   }
 
   /**
-   * Send a picture of the content, or keep it for the end of a run against image retention.
+   * Lay a picture over the content until it is taken away; the pictures of the sources are kept meanwhile.
+   * @param image the picture, in the frame size of the current orientation; null for the content again
+   */
+  showOverlay(image: RgbaImage | null): void {
+    if (image === this.overlay) return;
+    this.overlay = image;
+    const { width, height } = this.frameSize();
+    // Without a picture of a source yet, a black one: what lay over the content must not stay.
+    this.present(this.shownFrame() ?? { data: new Uint8Array(width * height * 4), width, height });
+  }
+
+  /**
+   * Send a picture, or keep it for the end of a run against image retention.
    * @param image the picture as it goes to the panel
    */
   private present(image: RgbaImage): void {
@@ -281,7 +297,8 @@ export class DisplayEngine {
    * @returns the picture, null before the first
    */
   private shownFrame(): RgbaImage | null {
-    return this.latest ? this.presented(this.latest) : null;
+    const source = this.overlay ?? this.latest;
+    return source ? this.presented(source) : null;
   }
 
   /**
@@ -346,9 +363,10 @@ export class DisplayEngine {
         ? {}
         : { retryBaseDelayMs: this.options.retryBaseDelayMs }),
     });
-    if (this.latest) {
-      this.sent = this.presented(this.latest);
-      this.pipeline.submit(this.sent);
+    const newest = this.shownFrame();
+    if (newest) {
+      this.sent = newest;
+      this.pipeline.submit(newest);
     }
   }
 

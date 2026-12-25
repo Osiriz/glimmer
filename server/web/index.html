@@ -138,12 +138,33 @@
                 />
               </svg>
             </button>
+            <button
+              id="log-out"
+              class="icon-btn"
+              type="button"
+              data-i18n-attrs="aria-label=web.login.logOut;title=web.login.logOut"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+                <path d="M15 8l4 4-4 4" />
+                <path d="M19 12H9" />
+              </svg>
+            </button>
           </div>
         </div>
       </header>
       <main>
         <p id="offline" class="banner banner-error" role="alert" hidden></p>
-        <p class="banner banner-warning" data-i18n="web.noLogin"></p>
         <div class="cols">
           <section class="col-left" data-i18n-attrs="aria-label=page.configLabel">
             <!-- Card 1: the display the server drives (the Windows app has the port list here) -->
@@ -786,6 +807,68 @@
           </div>
           <p class="help" data-i18n="settings.darkModeHint"></p>
         </fieldset>
+      </section>
+      <hr class="dialog-divider" />
+      <section aria-labelledby="settings-access-title">
+        <h3 id="settings-access-title" class="settings-section-title" data-i18n="web.pin.section"></h3>
+        <div class="settings-row">
+          <div class="label-row">
+            <button
+              id="pin-change-open"
+              class="btn-secondary"
+              type="button"
+              aria-expanded="false"
+              aria-controls="pin-change"
+              data-i18n="web.pin.change"
+            ></button>
+            <button
+              type="button"
+              class="info-btn"
+              aria-expanded="false"
+              aria-controls="info-pin"
+              data-i18n-attrs="aria-label=web.pin.infoLabel"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-pin" class="info-panel" role="note" popover>
+            <p data-i18n="web.pin.info"></p>
+          </div>
+          <form id="pin-change" class="pin-change" novalidate hidden>
+            <div>
+              <label for="pin-current" data-i18n="web.pin.current"></label>
+              <input
+                type="password"
+                id="pin-current"
+                inputmode="numeric"
+                maxlength="8"
+                autocomplete="current-password"
+              />
+            </div>
+            <div>
+              <label for="pin-new" data-i18n="web.login.newPin"></label>
+              <input
+                type="password"
+                id="pin-new"
+                inputmode="numeric"
+                maxlength="8"
+                autocomplete="new-password"
+              />
+            </div>
+            <div>
+              <label for="pin-repeat" data-i18n="web.login.repeatPin"></label>
+              <input
+                type="password"
+                id="pin-repeat"
+                inputmode="numeric"
+                maxlength="8"
+                autocomplete="new-password"
+              />
+            </div>
+            <button class="btn-primary" type="submit" data-i18n="web.login.savePin"></button>
+          </form>
+          <p id="pin-status" class="form-status" role="status"></p>
+        </div>
       </section>
       <p id="settings-error" class="form-status form-status-error" role="alert"></p>
       <div class="dialog-footer dialog-footer-split">

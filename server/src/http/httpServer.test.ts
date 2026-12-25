@@ -2,21 +2,22 @@ import { EventEmitter } from "node:events";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LoginAnswer } from "../auth/pageLogin";
 import type { ApiResult } from "./apiRegistrar";
 import { EventHub, MAX_LISTENERS } from "./eventHub";
 import {
   createRequestHandler,
   MAX_BODY_BYTES,
   MAX_IMPORT_BODY_BYTES,
+  MAX_LOGIN_BODY_BYTES,
   PAGE_CSP,
   startHttpServer,
 } from "./httpServer";
-import type { HealthReport, HttpRoutes, RunningHttpServer } from "./httpServer";
+import type { HttpRoutes, RunningHttpServer } from "./httpServer";
 import { RequestGuard } from "./requestGuard";
 import type { GuardConfig } from "./requestGuard";
 import { eventually } from "../testUtils";
 
-const HEALTH: HealthReport = { status: "ok", version: "1.2.3", display: "missing", sourcesRunning: true };
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 let preview: Uint8Array | null = PNG;
 let diagnostics: () => Promise<string> = async () => '{"kernel":"6.12"}\n';
@@ -30,7 +31,23 @@ const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> =>
   status: 200,
   body: { ok: true, channel, body },
 }));
-const ASSETS = { html: "<!doctype html><title>page</title>", script: "window.page = 1;", styles: "body {}" };
+const ASSETS = {
+  html: "<!doctype html><title>page</title>",
+  script: "window.page = 1;",
+  styles: "body {}",
+  loginHtml: "<!doctype html><title>login</title>",
+  loginScript: "window.login = 1;",
+};
+/** Who the login says a request comes from; null: nobody is logged in. */
+let session: string | null = "session-1";
+const login = {
+  sessionOf: vi.fn((_cookies: string | undefined) => session),
+  use: vi.fn(),
+  answer: vi.fn(async (body: unknown, _session: string | null, _secure: boolean): Promise<LoginAnswer> => ({
+    status: 200,
+    body: { ok: true, body },
+  })),
+};
 const log = { warn: vi.fn(), error: vi.fn() };
 let events = new EventHub();
 let server: RunningHttpServer | null = null;
@@ -38,7 +55,6 @@ let server: RunningHttpServer | null = null;
 /** @returns routes over the test doubles */
 function routes(): HttpRoutes {
   return {
-    health: () => HEALTH,
     assets: ASSETS,
     preview: () => preview,
     diagnostics: () => diagnostics(),
@@ -59,6 +75,10 @@ afterEach(async () => {
   events = new EventHub();
   await server?.close();
   server = null;
+  session = "session-1";
+  login.sessionOf.mockClear();
+  login.use.mockClear();
+  login.answer.mockClear();
   preview = PNG;
   diagnostics = async () => '{"kernel":"6.12"}\n';
   state = async () => ({ version: "1.2.3" });
@@ -87,6 +107,7 @@ interface Answer {
 async function start(guard: Partial<GuardConfig> = {}, basePath = ""): Promise<number> {
   const handler = createRequestHandler({
     log,
+    login,
     routes: routes(),
     guard: new RequestGuard({ allowedHosts: [], trustProxy: false, ...guard }),
     basePath,
@@ -154,7 +175,7 @@ describe("reading", () => {
     expect(answer.headers["cache-control"]).toBe("no-store");
     expect(answer.headers["x-content-type-options"]).toBe("nosniff");
     expect(answer.headers["cross-origin-resource-policy"]).toBe("same-origin");
-    expect(JSON.parse(answer.text)).toEqual(HEALTH);
+    expect(JSON.parse(answer.text)).toEqual({ status: "ok" });
   });
 
   it("answers HEAD without a body and ignores a query", async () => {
@@ -240,6 +261,7 @@ describe("reading", () => {
     const ended: unknown[] = [];
     const handler = createRequestHandler({
       log,
+      login,
       routes: routes(),
       guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
       basePath: "",
@@ -260,6 +282,7 @@ describe("reading", () => {
     const written: { status?: number } = {};
     const handler = createRequestHandler({
       log,
+      login,
       routes: routes(),
       guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
       basePath: "",
@@ -277,14 +300,127 @@ describe("reading", () => {
   });
 });
 
+describe("somebody who is not logged in", () => {
+  it("gets the login window instead of the page, and its files", async () => {
+    const port = await start();
+    session = null;
+    const answer = await send(port, "GET", "/", { Cookie: "a=b" });
+    expect(answer.status).toBe(200);
+    expect(answer.text).toBe(ASSETS.loginHtml);
+    expect(answer.headers["content-security-policy"]).toBe(PAGE_CSP);
+    expect(login.sessionOf).toHaveBeenLastCalledWith("a=b");
+    expect(login.use).not.toHaveBeenCalled();
+    const script = await send(port, "GET", "/login.js");
+    expect(script.headers["content-type"]).toMatch(/^text\/javascript/);
+    expect(script.text).toBe(ASSETS.loginScript);
+    expect((await send(port, "GET", "/web.css")).text).toBe(ASSETS.styles);
+    expect((await send(port, "GET", "/healthz")).status).toBe(200);
+  });
+
+  it.each(["/web.js", "/preview.png", "/api/state", "/api/events", "/api/diagnostics", "/api/report"])(
+    "gets nothing of %s",
+    async (path) => {
+      const port = await start();
+      session = null;
+      const answer = await send(port, "GET", path);
+      expect(answer.status).toBe(401);
+      expect(JSON.parse(answer.text)).toEqual({ ok: false, error: "loginRequired" });
+      expect(events.size).toBe(0);
+    },
+  );
+
+  it.each([
+    "/api/settings",
+    "/api/retention",
+    "/api/update",
+    "/api/website-setup",
+    "/api/steam:saveSecret",
+    "/api/calendar:import",
+  ])("changes nothing through %s, whose body is not even read", async (path) => {
+    session = null;
+    const { incoming, answered } = fakeChange(path);
+    await eventually(() => expect(answered.status).toBe(401));
+    expect(answered.headers?.Connection).toBe("close");
+    expect(incoming.resume).toHaveBeenCalledTimes(1);
+    expect(incoming.listenerCount("data")).toBe(0);
+    for (const route of [updateSettings, setRetention, update, websiteSetup, call])
+      expect(route).not.toHaveBeenCalled();
+    expect(login.use).not.toHaveBeenCalled();
+  });
+});
+
+describe("somebody who is logged in", () => {
+  it("keeps the login alive by opening the page and by changes, not by what the page reads on its own", async () => {
+    const port = await start();
+    for (const path of ["/api/state", "/preview.png", "/web.js", "/healthz"]) await send(port, "GET", path);
+    expect(login.use).not.toHaveBeenCalled();
+    await send(port, "GET", "/");
+    expect(login.use.mock.calls).toEqual([["session-1"]]);
+    await post(port, "/api/settings", "{}");
+    await post(port, "/api/weather:search", '["x"]');
+    expect(login.use).toHaveBeenCalledTimes(3);
+  });
+
+  it("listens under the login, so that its end ends the live updates", async () => {
+    const port = await start();
+    const stream = await listen(port, "/api/events");
+    events.endSession("session-1");
+    expect(events.size).toBe(0);
+    stream.close();
+  });
+});
+
+describe("the login route", () => {
+  it("hands the request to the login and its cookie to the browser", async () => {
+    const port = await start();
+    session = null;
+    login.answer.mockResolvedValueOnce({ status: 200, body: { ok: true }, cookie: "glimmer=1; HttpOnly" });
+    const answer = await post(port, "/login", '{"action":"login","pin":"4711"}');
+    expect(answer.status).toBe(200);
+    expect(answer.headers["set-cookie"]).toEqual(["glimmer=1; HttpOnly"]);
+    expect(login.answer).toHaveBeenCalledWith({ action: "login", pin: "4711" }, null, false);
+    login.answer.mockResolvedValueOnce({ status: 403, body: { ok: false, error: "wrongPin" } });
+    const refused = await post(port, "/login", "{}");
+    expect(refused.status).toBe(403);
+    expect(refused.headers["set-cookie"]).toBeUndefined();
+    expect(JSON.parse(refused.text)).toEqual({ ok: false, error: "wrongPin" });
+  });
+
+  it("tells the login the session, and whether the page was opened over HTTPS", async () => {
+    const port = await start({ publicUrl: "https://glimmer.example.org" }, "/glimmer");
+    await post(port, "/glimmer/login", "{}", { Origin: "https://glimmer.example.org" });
+    expect(login.answer).toHaveBeenLastCalledWith({}, "session-1", true);
+    await post(port, "/login", "{}", { Origin: `http://127.0.0.1:${port}` });
+    expect(login.answer).toHaveBeenLastCalledWith({}, "session-1", false);
+  });
+
+  it("passes the same checks as every change", async () => {
+    const port = await start();
+    expect((await send(port, "GET", "/login")).status).toBe(405);
+    expect((await post(port, "/login", "{}", { Origin: "http://evil.example" })).status).toBe(403);
+    expect((await post(port, "/login", "{}", { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect((await send(port, "POST", "/login", { "Content-Type": "text/plain" }, "{}")).status).toBe(415);
+    expect((await post(port, "/login", "{ nope")).status).toBe(400);
+    expect(login.answer).not.toHaveBeenCalled();
+  });
+
+  it("takes a small body only", async () => {
+    const port = await start();
+    expect((await post(port, "/login", `"${"x".repeat(MAX_LOGIN_BODY_BYTES - 2)}"`)).status).toBe(200);
+    expect((await post(port, "/login", `"${"x".repeat(MAX_LOGIN_BODY_BYTES - 1)}"`)).status).toBe(413);
+    expect(login.answer).toHaveBeenCalledTimes(1);
+  });
+});
+
 /**
  * Run a change request over fakes, so that the events of the body can be driven by hand.
+ * @param url the path
  * @returns the request, what the response got, and the resume spy
  */
-function fakeChange() {
+function fakeChange(url = "/api/settings") {
   const incoming = Object.assign(new EventEmitter(), {
     method: "POST",
-    url: "/api/settings",
+    url,
     headers: { host: "localhost", "content-type": "application/json" },
     resume: vi.fn(),
   });
@@ -300,6 +436,7 @@ function fakeChange() {
   };
   const handler = createRequestHandler({
     log,
+    login,
     routes: routes(),
     guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
     basePath: "",
@@ -816,6 +953,7 @@ describe("the listener", () => {
     const port = await start();
     const handler = createRequestHandler({
       log,
+      login,
       routes: routes(),
       guard: new RequestGuard({ allowedHosts: [], trustProxy: false }),
       basePath: "",
@@ -859,7 +997,7 @@ const failing = (response: object): void => {
       throw new Error("broken");
     },
   } as unknown as RequestGuard;
-  createRequestHandler({ log, routes: routes(), guard, basePath: "" })({} as never, response as never);
+  createRequestHandler({ log, login, routes: routes(), guard, basePath: "" })({} as never, response as never);
 };
 
 describe("a request that must not end the process", () => {

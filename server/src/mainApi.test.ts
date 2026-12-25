@@ -21,11 +21,24 @@ import type { ServerDeps } from "./serverDeps";
 import type { RunningCardBrowser } from "./render/chromiumBrowser";
 import { decodePng, encodePng } from "./render/pngFrame";
 import { imageToRgb565LE } from "../../src/shared/display/rgb565";
-import { eventually, offlineUpdates } from "./testUtils";
+import { eventually, logIn, offlineUpdates, pinFiles } from "./testUtils";
 
 const DATA = path.resolve("glimmer-api-data");
 const STEAM_KEY = "0123456789ABCDEF0123456789ABCDEF";
+const PIN_FILES = await pinFiles(DATA);
 let running: RunningServer | null = null;
+let session = "";
+
+/**
+ * Start a server and log in to it.
+ * @param value its dependencies
+ * @returns the server
+ */
+async function openServer(value: ServerDeps): Promise<RunningServer> {
+  const server = await startServer(value);
+  session = await logIn(server.port);
+  return server;
+}
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -36,7 +49,7 @@ afterEach(async () => {
 
 /** A file system in memory that behaves like the parts of fs/promises the server uses. */
 class MemoryFs {
-  readonly files = new Map<string, Buffer>();
+  readonly files = new Map<string, Buffer>(Object.entries(PIN_FILES));
 
   private missing(): Error {
     return Object.assign(new Error("ENOENT"), { code: "ENOENT" });
@@ -207,7 +220,7 @@ function setup(
     launchBrowser:
       options.browser === false ? () => Promise.reject(new Error("no Chromium")) : async () => browser,
     templatesDir: path.resolve("dist", "templates"),
-    webAssets: { html: "<!doctype html>", script: "", styles: "" },
+    webAssets: { html: "<!doctype html>", script: "", styles: "", loginHtml: "", loginScript: "" },
     launchWebsite: async () => {
       throw new Error("no website browser in this test");
     },
@@ -235,7 +248,11 @@ async function api(
 ): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
   const response = await fetch(`http://127.0.0.1:${server.port}${route}`, {
     method,
-    headers: method === "POST" ? { "Content-Type": "application/json", ...headers } : headers,
+    headers: {
+      Cookie: session,
+      ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
@@ -249,7 +266,7 @@ async function api(
 describe("the language", () => {
   it("is the one of LANG, for the texts of the modules", async () => {
     const { value } = setup(undefined, { env: { LANG: "de_DE.UTF-8" } });
-    running = await startServer(value);
+    running = await openServer(value);
     expect(getLanguage()).toBe("de");
     const state = await api(running, "GET", "/api/state");
     expect(state.json.language).toBe("de");
@@ -259,12 +276,14 @@ describe("the language", () => {
 describe("the preview", () => {
   it("shows exactly what the panel shows", async () => {
     const { value, panel, pages } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(pages).toHaveLength(1));
     (pages[0] as { onRendered: () => void }).onRendered();
     await eventually(() => expect(panel.state().rgb565[0]).not.toBe(0));
     await eventually(() => expect(running!.engine.busy).toBe(false));
-    const response = await fetch(`http://127.0.0.1:${running.port}/preview.png`);
+    const response = await fetch(`http://127.0.0.1:${running.port}/preview.png`, {
+      headers: { Cookie: session },
+    });
     const preview = decodePng(new Uint8Array(await response.arrayBuffer()));
     expect(imageToRgb565LE(preview)).toEqual(panel.state().rgb565);
   });
@@ -273,7 +292,7 @@ describe("the preview", () => {
 describe("the settings API on a running server", () => {
   it("applies a change at once: brightness 100 arrives as 60 % at the panel, and the file is written", async () => {
     const { value, panel, fs } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(running!.engine.state).toBe("connected"));
     expect(panel.state().brightness).toBe(15);
     const answer = await api(running, "POST", "/api/settings", { brightness: 100 });
@@ -292,7 +311,7 @@ describe("the settings API on a running server", () => {
 
   it("draws the content at the size a bigger panel names", async () => {
     const { value, panel, pages } = setup(new MemoryFs(), { fiveInch: true });
-    running = await startServer(value);
+    running = await openServer(value);
     const server = running;
     await eventually(() => {
       (pages.at(-1) as { onRendered: () => void }).onRendered();
@@ -305,7 +324,7 @@ describe("the settings API on a running server", () => {
 
   it("turns the display for a new orientation and reports the new frame size", async () => {
     const { value, panel } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(running!.engine.state).toBe("connected"));
     await api(running, "POST", "/api/settings", { orientation: "landscape" });
     await eventually(() => expect(panel.state().orientation).toBe(Orientation.LANDSCAPE));
@@ -317,10 +336,10 @@ describe("the settings API on a running server", () => {
 
   it("keeps the settings over a restart", async () => {
     const first = setup();
-    running = await startServer(first.value);
+    running = await openServer(first.value);
     await api(running, "POST", "/api/settings", { orientation: "reverse_portrait", clockMinimal: true });
     await running.stop();
-    running = await startServer(setup(first.fs).value);
+    running = await openServer(setup(first.fs).value);
     expect((await api(running, "GET", "/api/state")).json).toMatchObject({
       settings: { orientation: "reverse_portrait", clockMinimal: true },
     });
@@ -328,7 +347,7 @@ describe("the settings API on a running server", () => {
 
   it("starts the shown source again when a setting of it changes", async () => {
     const { value, pages } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(pages).toHaveLength(1));
     await api(running, "POST", "/api/settings", { clockMinimal: true });
     await eventually(() => expect(pages).toHaveLength(2));
@@ -339,7 +358,7 @@ describe("the settings API on a running server", () => {
 
   it("refuses wrong settings with their names and writes nothing", async () => {
     const { value, fs } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     const answer = await api(running, "POST", "/api/settings", {
       brightness: "max",
       appUseWindowColors: true,
@@ -358,7 +377,7 @@ describe("the settings API on a running server", () => {
     fs.open = async () => {
       throw new Error("EROFS");
     };
-    running = await startServer(value);
+    running = await openServer(value);
     expect((await api(running, "POST", "/api/settings", { clockMinimal: true })).json).toEqual({
       ok: false,
       error: "writeFailed",
@@ -371,8 +390,10 @@ describe("secrets through the API", () => {
     // The key store of the modules writes to the real file system, so this test uses a real folder.
     const folder = await nodeFs.mkdtemp(path.join(os.tmpdir(), "glimmer-secrets-"));
     try {
+      for (const [file, content] of Object.entries(await pinFiles(folder)))
+        await nodeFs.writeFile(file, content);
       const { value } = setup(nodeFs, { env: { DATA_DIR: folder } });
-      running = await startServer(value);
+      running = await openServer(value);
       const saved = await api(running, "POST", "/api/steam:saveSecret", [STEAM_KEY]);
       expect(saved.status).toBe(200);
       expect(saved.text).not.toContain(STEAM_KEY);
@@ -405,7 +426,7 @@ describe("secrets through the API", () => {
 
   it("masks the path in the error of a module that could not write", async () => {
     const { value } = setup(new MemoryFs());
-    running = await startServer(value);
+    running = await openServer(value);
     // The module writes to the real file system, where the data folder of this test does not exist.
     const answer = await api(running, "POST", "/api/steam:saveSecret", [STEAM_KEY]);
     expect(answer.status).toBe(422);
@@ -415,7 +436,7 @@ describe("secrets through the API", () => {
 
   it("rejects a key of the wrong shape like the exe's IPC handler does", async () => {
     const { value } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     expect((await api(running, "POST", "/api/steam:saveSecret", ["too short"])).json).toEqual({
       ok: false,
       error: "invalidArguments",
@@ -426,7 +447,7 @@ describe("secrets through the API", () => {
     // The clock and the timers are the test's, so the seconds of the cycle do not take real time.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const { value, pages, cards } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(cards).toHaveLength(1));
     const first = cards[0] as { style: { primary: number; secondary: number } };
     const own = first.style;
@@ -458,14 +479,14 @@ describe("secrets through the API", () => {
 
   it("does not offer what starts or stops a source", async () => {
     const { value } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     expect((await api(running, "POST", "/api/steam:start", ["76561198000000000"])).status).toBe(404);
     expect((await api(running, "POST", "/api/clock:stop", [])).status).toBe(404);
   });
 
   it("starts the shown source again after its secret changed", async () => {
     const { value, pages } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(pages).toHaveLength(1));
     // The clock has no secret: another source's key does not touch it.
     await api(running, "POST", "/api/steam:saveSecret", [STEAM_KEY]);
@@ -476,7 +497,7 @@ describe("secrets through the API", () => {
 describe("the API without sources", () => {
   it("still changes the display, and says the sources do not run", async () => {
     const { value, panel } = setup(new MemoryFs(), { browser: false });
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(running!.engine.state).toBe("connected"));
     expect((await api(running, "POST", "/api/steam:status", [])).json).toEqual({
       ok: false,
@@ -512,7 +533,7 @@ describe("the API without sources", () => {
 describe("who may use the API", () => {
   it("refuses a foreign Host and a foreign Origin", async () => {
     const { value } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     const port = running.port;
     const status = await new Promise<number>((resolve, reject) => {
       const outgoing = request(
@@ -541,7 +562,7 @@ describe("who may use the API", () => {
     const { value } = setup(new MemoryFs(), {
       env: { PUBLIC_URL: "https://glimmer.example.org", ALLOWED_HOSTS: "glimmer.example.org" },
     });
-    running = await startServer(value);
+    running = await openServer(value);
     const port = running.port;
     const status = await new Promise<number>((resolve, reject) => {
       const outgoing = request(
@@ -564,7 +585,7 @@ describe("the reset of a real panel", () => {
     try {
       const { value } = setup(undefined, { env: { RESET_ON_STARTUP: "true" } });
       // The tty stays on the bus: the panel ignored the reset.
-      running = await startServer({
+      running = await openServer({
         ...value,
         sysfs: { readText: () => null, list: () => [], exists: () => true, realpath: () => null },
       });
@@ -595,14 +616,14 @@ describe("what the server starts", () => {
     try {
       const interval = 5 * 60_000;
       const { value } = setup(withSettings({ switcherEnabled: true, switcherIntervalMin: 5 }));
-      running = await startServer(value);
+      running = await openServer(value);
       expect(timers.mock.calls.some(([, ms]) => ms === interval)).toBe(true);
       await running.stop();
       running = null;
 
       timers.mockClear();
       const off = setup();
-      running = await startServer(off.value);
+      running = await openServer(off.value);
       expect(timers.mock.calls.some(([, ms]) => ms === 2 * 60_000)).toBe(false);
       await api(running, "POST", "/api/settings", { switcherEnabled: true, switcherIntervalMin: 2 });
       expect(timers.mock.calls.some(([, ms]) => ms === 2 * 60_000)).toBe(true);
@@ -616,7 +637,7 @@ describe("what the server starts", () => {
     // The next step is at most a second away (a slow start only moves it), and the clock runs on from there.
     const begin = Date.now();
     const { value, cards } = setup(withSettings({ appColorCycleSince: since }));
-    running = await startServer({ ...value, wallClock: () => since + 960 + (Date.now() - begin) });
+    running = await openServer({ ...value, wallClock: () => since + 960 + (Date.now() - begin) });
     await eventually(() => expect(cards.length).toBeGreaterThanOrEqual(2));
   });
 
@@ -625,7 +646,7 @@ describe("what the server starts", () => {
     const timers = vi.spyOn(globalThis, "setTimeout");
     try {
       const { value } = setup(new MemoryFs(), { browser: false });
-      running = await startServer({ ...value, wallClock: () => since + 960 });
+      running = await openServer({ ...value, wallClock: () => since + 960 });
       await api(running, "POST", "/api/settings", { appColorCycleSince: since });
       // The server stamps the start with its own clock, so the first step is due in 1,001 ms; with no source to repaint, running it does nothing (and throws nothing).
       const step = timers.mock.calls.find(([, ms]) => ms === 1001)?.[0] as (() => void) | undefined;
@@ -640,14 +661,17 @@ describe("what the server starts", () => {
 describe("events", () => {
   it("tells a listening page when the state changed", async () => {
     const { value } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     const port = running.port;
     const received: string[] = [];
     const listening = new Promise<() => void>((resolve, reject) => {
-      const outgoing = request({ host: "127.0.0.1", port, path: "/api/events" }, (response) => {
-        response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
-        resolve(() => outgoing.destroy());
-      });
+      const outgoing = request(
+        { host: "127.0.0.1", port, path: "/api/events", headers: { Cookie: session } },
+        (response) => {
+          response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
+          resolve(() => outgoing.destroy());
+        },
+      );
       outgoing.on("error", reject);
       outgoing.end();
     });
@@ -663,13 +687,16 @@ describe("events", () => {
       const { value } = setup(
         withSettings({ switcherEnabled: true, switcherIntervalMin: 5, switcherOrder: ["clock", "lhm"] }),
       );
-      running = await startServer(value);
+      running = await openServer(value);
       await eventually(() => expect(running!.engine.state).toBe("connected"));
       await eventually(() => expect(running!.engine.busy).toBe(false));
       const received: string[] = [];
-      const outgoing = request({ host: "127.0.0.1", port: running.port, path: "/api/events" }, (response) => {
-        response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
-      });
+      const outgoing = request(
+        { host: "127.0.0.1", port: running.port, path: "/api/events", headers: { Cookie: session } },
+        (response) => {
+          response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
+        },
+      );
       outgoing.on("error", () => undefined);
       outgoing.end();
       await eventually(() => expect(received.join("")).toContain("retry"));
@@ -687,13 +714,16 @@ describe("events", () => {
 
   it("tells a listening page when the display changed and when there is a new picture", async () => {
     const { value, pages } = setup();
-    running = await startServer(value);
+    running = await openServer(value);
     const port = running.port;
     await eventually(() => expect(running!.engine.state).toBe("connected"));
     const received: string[] = [];
-    const outgoing = request({ host: "127.0.0.1", port, path: "/api/events" }, (response) => {
-      response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
-    });
+    const outgoing = request(
+      { host: "127.0.0.1", port, path: "/api/events", headers: { Cookie: session } },
+      (response) => {
+        response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
+      },
+    );
     outgoing.on("error", () => undefined);
     outgoing.end();
     await eventually(() => expect(received.join("")).toContain("retry"));
@@ -714,7 +744,7 @@ describe("the setup of the webpage", () => {
     const scrolls: [number, number][] = [];
     const load = vi.fn(async () => undefined);
     const picture = encodePng({ width: 1, height: 1, data: new Uint8Array([1, 2, 3, 255]) });
-    running = await startServer({
+    running = await openServer({
       ...value,
       launchWebsite: async () => ({
         newPage: async () => ({
@@ -773,7 +803,7 @@ describe("the setup of the webpage", () => {
   it("loads the webpage again without a position when the page does not tell one", async () => {
     const { value } = setup();
     const load = vi.fn(async () => undefined);
-    running = await startServer({
+    running = await openServer({
       ...value,
       launchWebsite: async () => ({
         newPage: async () => ({

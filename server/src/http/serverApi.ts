@@ -8,6 +8,7 @@ import { buildReport } from "../../../src/shared/diagnostics/report";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { TransferHistory } from "../../../src/shared/display/transferHistory";
+import type { PageLogin } from "../auth/pageLogin";
 import type { ServerConfig } from "../config/env";
 import type { DisplayEngine } from "../engine/displayEngine";
 import { encodePng } from "../render/pngFrame";
@@ -51,6 +52,7 @@ export interface ServerApiOptions {
   readonly history: TransferHistory;
   readonly events: EventHub;
   readonly content: ContentRuntime;
+  readonly login: PageLogin;
   readonly ipc: InProcessIpc;
   readonly sensors: HostSensors;
   readonly galleryRoots: readonly string[];
@@ -122,17 +124,12 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
       publicUrl: config.PUBLIC_URL,
       trustProxy: config.TRUST_PROXY,
     }),
+    login: options.login,
     basePath: config.BASE_PATH,
     log: deps.logger,
     routes: {
       ...routes,
       events,
-      health: () => ({
-        status: "ok",
-        version: deps.version,
-        display: engine.state,
-        sourcesRunning: content.running,
-      }),
       assets: deps.webAssets,
       preview: createPreview(engine),
       diagnostics: () => diagnosticsText(options),

@@ -1,7 +1,6 @@
 /**
- * The checks every request passes before it reaches a route. The page has no login,
- * and it sets API keys, so a web page of a stranger must not be able to drive it from the browser of someone in the
- * LAN:
+ * The checks every request passes before it reaches a route, the login (`auth/pageLogin.ts`) included. The page sets API
+ * keys, so a web page of a stranger must not be able to drive it from the browser of someone who is logged in:
  *
  * - the `Host` header must be `localhost`, an IP address (DNS rebinding needs a name of the attacker, never an
  *   address), a name of `ALLOWED_HOSTS` or the host of `PUBLIC_URL`;
@@ -142,6 +141,16 @@ export class RequestGuard {
     const proto =
       this.config.trustProxy && first(headers["x-forwarded-proto"]) === "https" ? "https" : "http";
     return `${proto}://${this.host(headers).toLowerCase()}`;
+  }
+
+  /**
+   * Whether the browser opened the page over HTTPS, as the `Origin` of its request says (checked by
+   * {@link checkChange}).
+   * @param headers the request headers
+   * @returns true for an origin with HTTPS
+   */
+  isSecure(headers: GuardHeaders): boolean {
+    return first(headers.origin).toLowerCase().startsWith("https://");
   }
 
   /**
