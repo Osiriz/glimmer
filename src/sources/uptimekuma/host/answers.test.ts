@@ -262,10 +262,18 @@ describe("buildStatus", () => {
     expect(built.uptime).toBe(75);
     // The mean over the 99 that are up: (60 * 10 + 39 * 20) / 99.
     expect(built.pingMs).toBe(14);
+    // Both limits are those of monitors that are not in the list.
+    expect(built).toMatchObject({ lowestUptime: 50, slowestPingMs: 20 });
+    expect(built.monitors.slice(1).every(({ pingMs }) => pingMs === 10)).toBe(true);
   });
 
   it("has no averages when nothing is known", () => {
-    expect(status([entry(1), entry(2)], { 2: beats(DOWN) })).toMatchObject({ uptime: null, pingMs: null });
+    expect(status([entry(1), entry(2)], { 2: beats(DOWN) })).toMatchObject({
+      uptime: null,
+      lowestUptime: null,
+      pingMs: null,
+      slowestPingMs: null,
+    });
   });
 
   it("carries the latest checks only, without their time", () => {
@@ -331,6 +339,28 @@ describe("a monitor that went silent", () => {
     // Gaps of 1, 10 and 10 minutes.
     const slow = [21, 20, 10, 0].map((minutes) => beat(UP, ago + minutes * MINUTE));
     expect(monitor(slow).state).toBe("up");
+  });
+
+  it("follows a changed interval after a few checks, however many old ones are known", () => {
+    const hour = 60 * MINUTE;
+    // Checked every minute before, then hourly; the latest check was 50 minutes ago.
+    const raised = (hourly: number) => [
+      ...Array.from({ length: 90 }, (_, index) =>
+        beat(UP, 50 * MINUTE + hourly * hour + (89 - index) * MINUTE),
+      ),
+      ...Array.from({ length: hourly }, (_, index) => beat(UP, 50 * MINUTE + (hourly - 1 - index) * hour)),
+    ];
+    expect(monitor(raised(2)).state).toBe("unknown");
+    expect(monitor(raised(3)).state).toBe("up");
+  });
+
+  it("does not take the retries before an outage for its rhythm", () => {
+    const outage = [
+      beat(UP, 80 * MINUTE),
+      ...[50, 49, 48, 47, 46, 45].map((minutes) => beat(PENDING, minutes * MINUTE)),
+      beat(DOWN, 44 * MINUTE),
+    ];
+    expect(monitor(outage)).toMatchObject({ state: "down", sinceMinutes: 44 });
   });
 
   it("ignores gaps that cannot be known", () => {

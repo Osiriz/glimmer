@@ -14,6 +14,8 @@ import type { Check, Monitor, MonitorState, UptimekumaStatus } from "../model";
 export const MAX_READ_MONITORS = 1000;
 /** A monitor is not called silent earlier than this, however often it is checked. */
 export const MIN_SILENCE_MS = 300_000;
+/** The rhythm of a monitor is read from this many of its latest gaps, so that a changed interval counts soon. */
+const RHYTHM_GAPS = 5;
 /** Uptime Kuma answers from its cache for this long, so its latest check may be older by as much. */
 export const CACHE_MS = 60_000;
 
@@ -163,13 +165,20 @@ function percent(value: number): number {
 }
 
 /**
- * The mean of the known values.
+ * The mean and the limits of the known values.
  * @param values the values, null for an unknown one
- * @returns the exact mean, null when none is known
+ * @returns the exact mean, the lowest and the highest value, null when none is known
  */
-function mean(values: readonly (number | null)[]): number | null {
+function summary(
+  values: readonly (number | null)[],
+): { readonly mean: number; readonly lowest: number; readonly highest: number } | null {
   const known = values.filter((value) => value !== null);
-  return known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0) / known.length;
+  if (known.length === 0) return null;
+  return {
+    mean: known.reduce((sum, value) => sum + value, 0) / known.length,
+    lowest: Math.min(...known),
+    highest: Math.max(...known),
+  };
 }
 
 /**
@@ -179,8 +188,13 @@ function mean(values: readonly (number | null)[]): number | null {
  */
 function silentAfter(checks: readonly TimedCheck[]): number {
   const gaps = checks
-    .map(({ at }, index) => (at ?? Number.NaN) - (checks[index - 1]?.at ?? Number.NaN))
+    .map(({ at }, index) => {
+      const before = checks[index - 1];
+      // After a pending check comes a retry, which has an interval of its own.
+      return before?.state === "pending" ? Number.NaN : (at ?? Number.NaN) - (before?.at ?? Number.NaN);
+    })
     .filter((gap) => gap > 0)
+    .slice(-RHYTHM_GAPS)
     .toSorted((a, b) => a - b);
   // Of two middle ones the shorter: in doubt a monitor counts as silent.
   const usual = gaps[Math.ceil(gaps.length / 2) - 1] ?? 0;
@@ -240,8 +254,9 @@ export function buildStatus(data: StatusPageData, now: number, stale: boolean): 
   const monitors = data.monitors.map(({ id, name }) => toMonitor(name, data.checks.get(id), now));
   const inState = (state: MonitorState): Monitor[] => monitors.filter((monitor) => monitor.state === state);
   const up = inState("up");
-  const uptime = mean(monitors.map((monitor) => monitor.uptime));
-  const pingMs = mean(up.map((monitor) => monitor.pingMs));
+  // Over all monitors, also those the list has no room for.
+  const uptime = summary(monitors.map((monitor) => monitor.uptime));
+  const ping = summary(up.map((monitor) => monitor.pingMs));
   return {
     kind: "status",
     stale,
@@ -252,8 +267,10 @@ export function buildStatus(data: StatusPageData, now: number, stale: boolean): 
       maintenance: inState("maintenance").length,
       unknown: inState("unknown").length,
     },
-    uptime: uptime === null ? null : percent(uptime),
-    pingMs: pingMs === null ? null : Math.round(pingMs),
+    uptime: uptime === null ? null : percent(uptime.mean),
+    lowestUptime: uptime === null ? null : uptime.lowest,
+    pingMs: ping === null ? null : Math.round(ping.mean),
+    slowestPingMs: ping === null ? null : ping.highest,
     monitors: ORDER.flatMap(inState).slice(0, UPTIMEKUMA_MAX_MONITORS),
   };
 }

@@ -3,9 +3,10 @@
  *
  * Resource budget (the app runs permanently):
  *  - Nothing runs while the mode is inactive (stop() cancels the timer and the in-flight requests).
- *  - One request for the checks every 30 seconds, and one for the names of the monitors every 5 minutes. A monitor that
- *    has checks but no name yet asks for the names at once. Uptime Kuma answers both from its cache, and the server is
- *    the user's own, so nothing is remembered over stop()/start() (D25).
+ *  - One request for the checks every 30 seconds, and one for the names of the monitors every 5 minutes. When the
+ *    checks are not those of the known monitors (one was added or taken off the page), the names are asked for at once.
+ *    Uptime Kuma answers both from its cache, and the server is the user's own, so nothing is remembered over
+ *    stop()/start() (D25).
  *  - Unchanged cards are not published, so the display is not touched.
  *  - A failed refresh keeps the last card; after a few failures in a row it is marked as outdated. It is then made again
  *    with every retry, because a monitor without news for some minutes must not go on being "up".
@@ -70,8 +71,8 @@ interface Run {
   readonly loop: PollLoop;
   readonly output: CardOutput<UptimekumaCard>;
   page: Page | null;
-  /** The monitors without a name that the page was last asked about, and when. */
-  unnamed: { readonly ids: string; readonly at: number };
+  /** The difference between the monitors and the checks that the page was last asked about, and when. */
+  asked: { readonly about: string; readonly at: number };
   /** Why the names could not be read again. */
   missing: readonly MissingSection[];
   /** The answers of the last status card (kept to show them as outdated on failures). */
@@ -119,7 +120,7 @@ export class UptimekumaService {
       loop: new PollLoop({ cycle: () => this.cycle(run), now: this.now, internalErrors: "name" }),
       output: new CardOutput(this.deps.onCard),
       page: null,
-      unnamed: { ids: "", at: 0 },
+      asked: { about: "", at: 0 },
       missing: [],
       last: null,
       body: null,
@@ -176,7 +177,7 @@ export class UptimekumaService {
   }
 
   /**
-   * Read the checks, and the names when they are due or one is missing.
+   * Read the checks, and the names when they are due or are not those of the checks.
    * @param run the run
    * @returns the answers
    * @throws UptimekumaApiError when there is nothing to make a card of
@@ -195,11 +196,10 @@ export class UptimekumaService {
     const now = this.now();
     const aheadMs = serverTime === null ? 0 : serverTime - now;
 
-    const named = new Set(page.monitors.map(({ id }) => id));
-    const ids = [...checks.keys()].filter((id) => !named.has(id)).join();
-    const asked = run.unnamed.ids === ids && !isOlderThan(run.unnamed.at, UPTIMEKUMA_PAGE_INTERVAL_MS, now);
-    if (ids !== "" && !asked) {
-      run.unnamed = { ids, at: now };
+    const about = difference(page.monitors, checks);
+    const asked = run.asked.about === about && !isOlderThan(run.asked.at, UPTIMEKUMA_PAGE_INTERVAL_MS, now);
+    if (about !== "" && !asked) {
+      run.asked = { about, at: now };
       run.abort.signal.throwIfAborted();
       if (!due) page = await this.readPage(run).catch((error: unknown) => keepPage(run, error, checks));
     }
@@ -246,6 +246,20 @@ export class UptimekumaService {
       )
     );
   }
+}
+
+/**
+ * Which monitors have checks but no name, or a name but no checks. Uptime Kuma sends a list, even an empty one, for
+ * every monitor of the page, so both mean that the page was changed.
+ * @param monitors the known monitors of the page
+ * @param checks the checks
+ * @returns the ids as a text to compare, empty when they are the same monitors
+ */
+function difference(monitors: readonly PageMonitor[], checks: ChecksById): string {
+  const named = new Set(monitors.map(({ id }) => id));
+  const added = [...checks.keys()].filter((id) => !named.has(id));
+  const removed = [...named].filter((id) => !checks.has(id));
+  return [...added.map((id) => `+${id}`), ...removed.map((id) => `-${id}`)].join();
 }
 
 /**

@@ -17,7 +17,7 @@ export const uptimekumaTexts = defineTexts({
     "uptimekuma.urlInfo6":
       "5. Copy the address of the page from the browser and paste it here, for example `http://192.168.1.10:3001/status/home`.",
     "uptimekuma.urlInfo7":
-      "No login is needed: anyone who can reach Uptime Kuma can open the status page. Monitors you add later appear after a few minutes. Self-signed certificates aren't supported.",
+      "No login is needed: anyone who can reach Uptime Kuma can open the status page. Monitors you add later appear after about a minute. Self-signed certificates aren't supported.",
     "uptimekuma.urlInvalid": "Enter the address of a status page, e.g. http://192.168.1.10:3001/status/home.",
   },
   de: {
@@ -35,7 +35,7 @@ export const uptimekumaTexts = defineTexts({
     "uptimekuma.urlInfo6":
       "5. Die Adresse der Seite aus dem Browser kopieren und hier einfügen, zum Beispiel `http://192.168.1.10:3001/status/home`.",
     "uptimekuma.urlInfo7":
-      "Ein Login ist nicht nötig: Wer Uptime Kuma erreicht, kann die Statusseite öffnen. Später hinzugefügte Monitore erscheinen nach einigen Minuten. Selbstsignierte Zertifikate werden nicht unterstützt.",
+      "Ein Login ist nicht nötig: Wer Uptime Kuma erreicht, kann die Statusseite öffnen. Später hinzugefügte Monitore erscheinen nach etwa einer Minute. Selbstsignierte Zertifikate werden nicht unterstützt.",
     "uptimekuma.urlInvalid":
       "Die Adresse einer Statusseite eingeben, z. B. http://192.168.1.10:3001/status/home.",
   },
@@ -54,7 +54,7 @@ export const uptimekumaTexts = defineTexts({
     "uptimekuma.urlInfo6":
       "5. Copiez l'adresse de la page dans le navigateur et collez-la ici, par exemple `http://192.168.1.10:3001/status/home`.",
     "uptimekuma.urlInfo7":
-      "Aucune connexion à un compte n'est nécessaire\u00A0: toute personne qui peut joindre Uptime Kuma peut ouvrir la page de statut. Les sondes ajoutées plus tard apparaissent après quelques minutes. Les certificats auto-signés ne sont pas pris en charge.",
+      "Aucune connexion à un compte n'est nécessaire\u00A0: toute personne qui peut joindre Uptime Kuma peut ouvrir la page de statut. Les sondes ajoutées plus tard apparaissent au bout d'une minute environ. Les certificats auto-signés ne sont pas pris en charge.",
     "uptimekuma.urlInvalid":
       "Saisissez l'adresse d'une page de statut, par exemple http://192.168.1.10:3001/status/home.",
   },
@@ -72,7 +72,7 @@ export const uptimekumaTexts = defineTexts({
     "uptimekuma.urlInfo6":
       "5. Copia la dirección de la página del navegador y pégala aquí, por ejemplo `http://192.168.1.10:3001/status/home`.",
     "uptimekuma.urlInfo7":
-      "No hace falta iniciar sesión: cualquiera que pueda acceder a Uptime Kuma puede abrir la página de estado. Los monitores que agregues después aparecen al cabo de unos minutos. No se admiten certificados autofirmados.",
+      "No hace falta iniciar sesión: cualquiera que pueda acceder a Uptime Kuma puede abrir la página de estado. Los monitores que agregues después aparecen al cabo de un minuto aproximadamente. No se admiten certificados autofirmados.",
     "uptimekuma.urlInvalid":
       "Escribe la dirección de una página de estado, p.\u00A0ej. http://192.168.1.10:3001/status/home.",
   },

@@ -46,7 +46,9 @@ function status(monitors: Monitor[], rest: Partial<UptimekumaStatus> = {}): Upti
       unknown: count("unknown"),
     },
     uptime: 100,
+    lowestUptime: 100,
     pingMs: 20,
+    slowestPingMs: 20,
     monitors,
     ...rest,
   };
@@ -154,8 +156,8 @@ describe("the tiles", () => {
   });
 
   it("show the mean uptime and the lowest one", () => {
-    const list = [monitor({ uptime: 97.5 }), monitor({ uptime: null }), monitor()];
-    const tile = tiles(status(list, { uptime: 98.75 })).uptime;
+    // The lowest one may be a monitor that is not on the card.
+    const tile = tiles(status([monitor()], { uptime: 98.75, lowestUptime: 97.5 })).uptime;
     expect(digits(tile.figure)).toEqual(["98", "75"]);
     expect(digits(tile.note)).toEqual(["97", "50"]);
     expect(tile.fill).toBe(98.75);
@@ -169,22 +171,16 @@ describe("the tiles", () => {
   });
 
   it("compare the mean response with the slowest monitor that is up", () => {
-    const list = [monitor({ pingMs: 80 }), monitor({ pingMs: null }), { ...failed("pending"), pingMs: 900 }];
-    const tile = tiles(status(list, { pingMs: 20 })).response;
+    const tile = tiles(status([monitor()], { pingMs: 20, slowestPingMs: 80 })).response;
     expect(tile.fill).toBe(25);
     expect(digits(tile.note)).toEqual(["80"]);
-  });
-
-  it("never fill more than the bar when the slowest monitor is not on the card", () => {
-    const tile = tiles(status([monitor({ pingMs: 10 })], { pingMs: 40 })).response;
-    expect(tile.fill).toBe(100);
-    expect(digits(tile.note)).toEqual(["40"]);
-    expect(tiles(status([monitor({ pingMs: 0 })], { pingMs: 0 })).response.fill).toBe(0);
+    expect(tiles(status([monitor()], { pingMs: 0, slowestPingMs: 0 })).response.fill).toBe(0);
   });
 
   it("show no value that is not known", () => {
     const list = [monitor({ uptime: null, pingMs: null })];
-    const { uptime, response } = tiles(status(list, { uptime: null, pingMs: null }));
+    const unknown = { uptime: null, lowestUptime: null, pingMs: null, slowestPingMs: null };
+    const { uptime, response } = tiles(status(list, unknown));
     for (const tile of [uptime, response]) {
       expect(digits(tile.figure)).toEqual([]);
       expect(tile.note).toBe("");

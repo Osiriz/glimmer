@@ -203,6 +203,36 @@ describe("polling", () => {
   });
 });
 
+describe("a monitor taken off the page", () => {
+  beforeEach(async () => {
+    s.service.start(ADDRESS, STYLE);
+    await pass(0);
+    s.world.checked = [1];
+  });
+
+  it("is gone at once and never shown as a problem", async () => {
+    s.world.listed = [1];
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    expect(s.pages()).toBe(2);
+    expect(s.cards).toHaveLength(2);
+    expect(status(s.cards[1]).counts).toMatchObject({ up: 1, unknown: 0 });
+  });
+
+  it("is asked about once per interval while the page still lists it", async () => {
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS * 3);
+    expect(s.pages()).toBe(2);
+    expect(status(s.cards.at(-1)).counts).toMatchObject({ up: 1, unknown: 1 });
+  });
+
+  it("shows at once that the whole page was deleted", async () => {
+    s.world.checked = [];
+    s.world.page = () => json(404);
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    expect(s.cards).toHaveLength(2);
+    expect(s.cards[1]?.body).toMatchObject({ kind: "message", reason: "not-found" });
+  });
+});
+
 describe("a monitor without a name", () => {
   it("asks for the names at once, but once per interval for the same monitors", async () => {
     s.service.start(ADDRESS, STYLE);

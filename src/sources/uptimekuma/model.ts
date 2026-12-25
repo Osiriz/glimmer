@@ -104,8 +104,12 @@ export const UptimekumaStatusSchema = z.object({
   counts: z.object({ up: Count, down: Count, pending: Count, maintenance: Count, unknown: Count }),
   /** The mean of the known 24-hour values, in percent with two decimals. */
   uptime: Percent.nullable(),
+  /** The lowest of these values. */
+  lowestUptime: Percent.nullable(),
   /** The mean response time of the monitors that are up, in whole ms. */
   pingMs: Count.nullable(),
+  /** The longest of these times. */
+  slowestPingMs: Count.nullable(),
   /** Problems first (down, pending, unknown, maintenance), then the others; within a state in the order of the page. */
   monitors: z.array(MonitorSchema).min(1).max(UPTIMEKUMA_MAX_MONITORS),
 });
