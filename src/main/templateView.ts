@@ -115,11 +115,15 @@ export class TemplateHost {
   }
 
   /**
-   * Create the offscreen window (if needed) and load the template.
+   * Create the offscreen window (if needed) and load the template. The next capture reports its frame also when an
+   * open window shows the same as before: the renderer empties its scene with every start.
    * @throws Error when the template cannot be loaded
    */
   async open(): Promise<void> {
-    if (this.live()) return;
+    if (this.live()) {
+      this.capturer.reset();
+      return;
+    }
     const window = createOffscreenWindow({
       partition: PARTITION,
       preload: this.options.preloadPath,

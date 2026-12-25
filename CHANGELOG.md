@@ -12,6 +12,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Fixed
 
+- Windows app: showing a card or a webpage again that had not changed left the preview black until something on it changed.
 - The Windows app no longer takes answers of the content sources from Chromium's cache, which could show old values as current, and no longer keeps cookies for them.
 
 ## [0.18.0] - 2026-12-25
