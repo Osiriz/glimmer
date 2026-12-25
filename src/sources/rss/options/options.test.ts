@@ -54,11 +54,19 @@ vi.mock("../../../sourcekit/options/templateCard", () => ({
 vi.mock("../../../renderer/settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("./feedList", () => ({ removedFeed: list.removed, showRssFeeds: list.show }));
 vi.mock("./form", () => ({
-  readRssStyle: form.style,
+  rssColors: {
+    controls: {
+      hueRange: controls.rssHueRange,
+      hue2Range: controls.rssHue2Range,
+      themeSelect: controls.rssThemeSelect,
+      appColorsCheckbox: controls.rssAppColorsCheckbox,
+    },
+    shown: form.style,
+    followsApp: form.followsApp,
+    sync: form.syncColors,
+    paint: form.swatch,
+  },
   readRssPageSeconds: form.seconds,
-  readRssFollowsApp: form.followsApp,
-  syncRssColors: form.syncColors,
-  updateRssSwatch: form.swatch,
 }));
 vi.mock("../../../renderer/appThemeForm", () => ({
   readAppStyle: vi.fn(() => app.style),

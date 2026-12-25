@@ -26,6 +26,7 @@ const SET_UP: AppSettings = {
   discordGuildId: "123456789012345678",
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
+  uptimekumaUrl: "http://192.168.1.10:3001/status/home",
 };
 
 /**
@@ -121,6 +122,7 @@ describe("ready", () => {
     "discord",
     "pihole",
     "adguardhome",
+    "uptimekuma",
   ]);
 
   it.each(TEMPLATE_MODES)("%s: set up with its settings and its secret, and not without them", (mode) => {
@@ -136,6 +138,8 @@ describe("ready", () => {
     expect(SOURCES.unraid.ready({ ...SET_UP, unraidUrl: "not a url ::" }, true)).toBe(false);
     expect(SOURCES.pihole.ready({ ...SET_UP, piholeUrl: "not a url ::" }, true)).toBe(false);
     expect(SOURCES.adguardhome.ready({ ...SET_UP, adguardhomeUrl: "not a url ::" })).toBe(false);
+    const dashboard = "http://192.168.1.10:3001/dashboard";
+    expect(SOURCES.uptimekuma.ready({ ...SET_UP, uptimekumaUrl: dashboard })).toBe(false);
     expect(SOURCES.lhm.ready({ ...SET_UP, lhmHost: "not a host!" })).toBe(false);
   });
 });

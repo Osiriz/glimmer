@@ -29,6 +29,8 @@ import { steamForm } from "../sources/steam/options/elements";
 import { readSteamSettings, showSteamSettings } from "../sources/steam/options/form";
 import { unraidForm } from "../sources/unraid/options/elements";
 import { readUnraidSettings, showUnraidSettings } from "../sources/unraid/options/form";
+import { uptimekumaForm } from "../sources/uptimekuma/options/elements";
+import { readUptimekumaSettings, showUptimekumaSettings } from "../sources/uptimekuma/options/form";
 import { weatherForm } from "../sources/weather/options/elements";
 import { readWeatherSettings, showWeatherSettings } from "../sources/weather/options/form";
 
@@ -67,6 +69,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
   pihole: { section: piholeForm, read: readPiholeSettings, show: showPiholeSettings },
   adguardhome: { section: adguardhomeForm, read: readAdguardhomeSettings, show: showAdguardhomeSettings },
+  uptimekuma: { section: uptimekumaForm, read: readUptimekumaSettings, show: showUptimekumaSettings },
   mediaplayer: { section: mediaplayerForm, read: readMediaplayerSettings, show: showMediaplayerSettings },
 };
 

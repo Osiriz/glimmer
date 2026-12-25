@@ -12,6 +12,7 @@ import { pihole } from "../sources/pihole/options/bridge";
 import { rss } from "../sources/rss/options/bridge";
 import { steam } from "../sources/steam/options/bridge";
 import { unraid } from "../sources/unraid/options/bridge";
+import { uptimekuma } from "../sources/uptimekuma/options/bridge";
 import { weather } from "../sources/weather/options/bridge";
 
 type Bridge = Readonly<Record<string, (...args: never[]) => unknown>>;
@@ -29,6 +30,7 @@ const BRIDGES: Readonly<Record<string, Bridge>> = {
   discord,
   pihole,
   adguardhome,
+  uptimekuma,
   mediaplayer,
 };
 
@@ -75,6 +77,14 @@ describe("request/response calls", () => {
     ["adguardhome", "clearSecret", [], "adguardhome:clearSecret", []],
     ["adguardhome", "start", ["http://x"], "adguardhome:start", ["http://x"]],
     ["adguardhome", "capture", [], "adguardhome:capture", []],
+    [
+      "uptimekuma",
+      "start",
+      ["http://kuma.example/status/home", 78, 140, "dark"],
+      "uptimekuma:start",
+      ["http://kuma.example/status/home", 78, 140, "dark"],
+    ],
+    ["uptimekuma", "capture", [], "uptimekuma:capture", []],
     ["weather", "search", ["Berlin"], "weather:search", ["Berlin"]],
     [
       "weather",
@@ -158,6 +168,8 @@ describe("one-way messages", () => {
     ["openrouter", "stop", [], "openrouter:stop", []],
     ["pihole", "stop", [], "pihole:stop", []],
     ["adguardhome", "stop", [], "adguardhome:stop", []],
+    ["uptimekuma", "stop", [], "uptimekuma:stop", []],
+    ["uptimekuma", "setStyle", [10, 20, "light"], "uptimekuma:setStyle", [10, 20, "light"]],
     ["mediaplayer", "stop", [], "mediaplayer:stop", []],
     ["mediaplayer", "watch", [true], "mediaplayer:watch", [true]],
     ["clock", "stop", [], "clock:stop", []],

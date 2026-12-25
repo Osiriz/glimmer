@@ -186,6 +186,7 @@ describe("boundaryPlugin", () => {
     "rss",
     "steam",
     "unraid",
+    "uptimekuma",
     "weather",
   ])("lets the host part of the source %s through", async (name) => {
     expect(await bundle(`export * from "../../src/sources/${name}/host/ipc";`)).toEqual([]);

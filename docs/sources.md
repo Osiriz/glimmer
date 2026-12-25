@@ -275,4 +275,27 @@ The figures cover the **last 24 hours**. If AdGuard Home keeps less, or is older
 - **Threats** and **Adult websites** stay at 0 while the browsing security and parental control services are off in AdGuard Home.
 - Domain and client names are shown only; they are kept in memory, never stored or logged.
 
+## Uptime Kuma card
+
+Shows the monitors of a status page of your own Uptime Kuma in the look of the LibreHardwareMonitor, RSS and Calendar cards: how many monitors are up, the uptime of the last 24 hours and the mean response time as tiles, and below them the monitors with their latest checks.
+Monitors with a problem come first and say what is wrong and for how long. In the strip of a monitor every cell is one check: its height is the response time, a failed check fills the whole cell in red. The size of the display decides how many monitors and checks are shown. With only a few monitors each one gets a larger panel; when not all fit, the last line says how many are missing and how many of them have a problem.
+
+**Setup:** the card needs a status page with the monitors you want to see. In Uptime Kuma:
+
+1. Open **Status Pages** and click **New Status Page**.
+2. Enter a name and a slug, for example `home`, and click **Next**.
+3. Click **Add Group**, then pick every monitor for the display under **Add a monitor**.
+4. Click **Save**.
+5. Copy the address of the page from the browser, for example `http://192.168.1.10:3001/status/home`.
+
+Then pick **Uptime Kuma** in Glimmer, paste the address and click **Load**. An address without `/status/…` means the page `default`. The same steps are behind the **i** next to the field.
+
+- **No login and no API key.** A status page is public: anyone who can reach your Uptime Kuma can open it. Glimmer reads the data behind the page, not the page itself, so its theme and its own CSS do not matter.
+- **Theme and colour:** the same controls as the RSS card. Problems keep their red and yellow whatever colour you pick, and are always written out as well.
+- **Polling** (only while this source is active): the checks every 30 seconds, the names and the order of the monitors every 5 minutes, read-only, redirects are refused. Uptime Kuma itself keeps these answers for 1 and 5 minutes, so a failure appears up to about 90 seconds after Uptime Kuma has noticed it, and a new monitor after a few minutes.
+- **Tiles:** "Monitors up" takes the colour of the most serious problem. "Uptime 24 h" is the mean of all monitors and turns yellow below 99 % and red below 90 %; the line below it names the lowest one. The bar of "Response" compares the mean with the slowest monitor, which the line below it names.
+- **"No check":** the latest check of the monitor is much older than usual (three times its interval, at least 6 minutes). It is paused, or Uptime Kuma no longer checks it. The card does not call such a monitor up. A new monitor with a long interval is shown like this until its second check.
+- Errors are shown on the card: status page not found, no monitors yet, no connection, untrusted certificate, Uptime Kuma not responding. After 3 failed polls the header says that the card is outdated.
+- Tested with Uptime Kuma 1.23, 2.5 and a beta of 3.0. The data behind the status page is not a documented API, so a later version may change it.
+
 All cards are local HTML pages (`src/sources/<name>/card/`) shown in an isolated view without network access; the main process fetches the data and hands it over. More templates can be added the same way.

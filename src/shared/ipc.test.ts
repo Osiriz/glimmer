@@ -457,6 +457,25 @@ describe("GalleryFolderSchema", () => {
   });
 });
 
+describe("uptimekuma channels", () => {
+  it("accepts an address with the colours and the plain channels", () => {
+    const start = ["http://192.168.1.10:3001/status/home", 0, 255, "dark"];
+    expect(parseIpcArgs("uptimekuma:start", start)).toEqual(start);
+    expect(tryParseIpcArgs("uptimekuma:setStyle", [255, 3, "light"])).toEqual([255, 3, "light"]);
+    expect(parseIpcArgs("uptimekuma:capture", [])).toEqual([]);
+    expect(tryParseIpcArgs("uptimekuma:stop", [])).toEqual([]);
+  });
+
+  it("refuses an address that is too long, colours out of range and extra arguments", () => {
+    expect(() => parseIpcArgs("uptimekuma:start", ["h".repeat(2049), 1, 2, "dark"])).toThrow();
+    expect(() => parseIpcArgs("uptimekuma:start", ["h", 256, 2, "dark"])).toThrow();
+    expect(() => parseIpcArgs("uptimekuma:start", ["h", 1, 2, "neon"])).toThrow();
+    expect(() => parseIpcArgs("uptimekuma:start", ["h"])).toThrow();
+    expect(tryParseIpcArgs("uptimekuma:setStyle", [1, -1, "dark"])).toBeNull();
+    expect(tryParseIpcArgs("uptimekuma:stop", ["extra"])).toBeNull();
+  });
+});
+
 describe("adguardhome channels", () => {
   it("accepts a login, an address and the plain channels", () => {
     expect(parseIpcArgs("adguardhome:saveSecret", ["admin", "p:ä w"])).toEqual(["admin", "p:ä w"]);

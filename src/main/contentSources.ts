@@ -1,6 +1,6 @@
 /**
  * The template-based content sources (Steam, OpenRouter, Unraid, Weather, LibreHardwareMonitor, RSS, Discord,
- * Pi-hole, AdGuard Home, Media player, Clock). Every
+ * Pi-hole, AdGuard Home, Uptime Kuma, Media player, Clock). Every
  * source has the same shape: a template view (its own host) plus an IPC module
  * that stores its secret, runs its polling service and feeds the host.
  * What a source is made of is in the shared table (src/sources/registry.ts); here is only which module runs it.
@@ -24,6 +24,7 @@ import type { TemplateSourceHandle, TemplateSourceOptions } from "../sourcekit/h
 import { networkCause } from "../core/http";
 import { TemplateHost } from "./templateView";
 import { registerUnraidIpc } from "../sources/unraid/host/ipc";
+import { registerUptimekumaIpc } from "../sources/uptimekuma/host/ipc";
 import { registerWeatherIpc } from "../sources/weather/host/ipc";
 import { TEMPLATE_MODES } from "../shared/settings";
 import type { TemplateMode } from "../shared/settings";
@@ -49,6 +50,7 @@ const REGISTER: Readonly<Record<TemplateMode, RegisterSource>> = {
   discord: registerDiscordIpc,
   pihole: registerPiholeIpc,
   adguardhome: registerAdguardhomeIpc,
+  uptimekuma: registerUptimekumaIpc,
   mediaplayer: registerMediaplayerIpc,
 };
 

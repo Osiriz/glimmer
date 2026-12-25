@@ -32,6 +32,10 @@ vi.mock("../sources/calendar/options/options", () => ({
   autoLoadCalendar: vi.fn(),
   wireCalendarControls: vi.fn(),
 }));
+vi.mock("../sources/uptimekuma/options/options", () => ({
+  autoLoadUptimekuma: vi.fn(),
+  wireUptimekumaControls: vi.fn(),
+}));
 vi.mock("../sources/discord/options/options", () => ({
   autoLoadDiscord: vi.fn(),
   wireDiscordControls: vi.fn(),
@@ -67,6 +71,7 @@ import * as pihole from "../sources/pihole/options/options";
 import * as rss from "../sources/rss/options/options";
 import * as steam from "../sources/steam/options/options";
 import * as unraid from "../sources/unraid/options/options";
+import * as uptimekuma from "../sources/uptimekuma/options/options";
 import * as weather from "../sources/weather/options/options";
 import { TEMPLATE_SOURCES } from "./templateSources";
 
@@ -82,6 +87,7 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   discord,
   pihole,
   adguardhome,
+  uptimekuma,
   mediaplayer,
 };
 

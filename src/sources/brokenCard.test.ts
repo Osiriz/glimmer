@@ -12,6 +12,8 @@ import { LHM_DEFAULT_LAYOUT, LHM_DEFAULT_STYLE } from "./lhm/model";
 import { OpenrouterService } from "./openrouter/host/service";
 import { PiholeService } from "./pihole/host/service";
 import { UnraidService } from "./unraid/host/service";
+import { UptimekumaService } from "./uptimekuma/host/service";
+import { UPTIMEKUMA_DEFAULT_STYLE } from "./uptimekuma/model";
 import { WeatherService } from "./weather/host/service";
 
 const state = vi.hoisted(() => ({ broken: false }));
@@ -39,6 +41,10 @@ vi.mock("./pihole/model", async (original) => {
 vi.mock("./adguardhome/model", async (original) => {
   const real = await original<Exports>();
   return { ...real, buildStatusCard: fragile(real["buildStatusCard"], 1) };
+});
+vi.mock("./uptimekuma/host/answers", async (original) => {
+  const real = await original<Exports>();
+  return { ...real, buildStatus: fragile(real["buildStatus"], 2) };
 });
 vi.mock("./weather/model", async (original) => {
   const real = await original<Exports>();
@@ -111,6 +117,19 @@ const CASES: readonly Case[] = [
     start: (environment) => {
       const service = new AdguardhomeService({ ...environment, loadLogin: () => Promise.resolve(null) });
       service.start("http://adguard.local");
+      return service;
+    },
+  },
+  {
+    name: "Uptime Kuma",
+    // Each request takes its half.
+    answer: () => ({
+      publicGroupList: [{ monitorList: [{ id: 1, name: "NAS" }] }],
+      heartbeatList: { 1: [] },
+    }),
+    start: (environment) => {
+      const service = new UptimekumaService(environment);
+      service.start({ origin: "http://kuma.local", slug: "home" }, UPTIMEKUMA_DEFAULT_STYLE);
       return service;
     },
   },

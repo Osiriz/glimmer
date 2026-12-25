@@ -38,6 +38,7 @@ const { controls, galleryBridge } = vi.hoisted(() => {
     "discordForm",
     "piholeForm",
     "adguardhomeForm",
+    "uptimekumaForm",
     "mediaplayerForm",
     "clockForm",
     "piholeUrlInput",
@@ -88,6 +89,16 @@ vi.mock("../sources/calendar/options/form", () => ({
   })),
   showCalendarSettings: vi.fn(),
 }));
+vi.mock("../sources/uptimekuma/options/form", () => ({
+  readUptimekumaSettings: vi.fn(() => ({
+    uptimekumaUrl: "http://kuma.example/status/home",
+    uptimekumaHue: 32,
+    uptimekumaHue2: 42,
+    uptimekumaTheme: "light",
+    uptimekumaUseAppColors: false,
+  })),
+  showUptimekumaSettings: vi.fn(),
+}));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
 vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
@@ -98,6 +109,7 @@ vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
 vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
+vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
@@ -157,6 +169,7 @@ import { syncTrayModes } from "./trayModes";
 import { showWeatherPlaces } from "../sources/weather/options/places";
 import { showLhmSettings } from "../sources/lhm/options/form";
 import { showCalendarSettings } from "../sources/calendar/options/form";
+import { showUptimekumaSettings } from "../sources/uptimekuma/options/form";
 import { showRssSettings } from "../sources/rss/options/form";
 import { showDiscordSelection } from "../sources/discord/options/selects";
 import { showClockSettings } from "../sources/clock/options/form";
@@ -391,6 +404,11 @@ describe("saveSettings", () => {
       discordChannelId: "223456789012345678",
       piholeUrl: "pi.hole",
       adguardhomeUrl: "adguard.local",
+      uptimekumaUrl: "http://kuma.example/status/home",
+      uptimekumaHue: 32,
+      uptimekumaHue2: 42,
+      uptimekumaTheme: "light",
+      uptimekumaUseAppColors: false,
       openrouterBudget: "25",
       clockHuePrimary: 40,
       clockHueSecondary: 200,
@@ -575,7 +593,13 @@ describe("applySettings", () => {
     // The cards take over what the window shows (the colours of Windows here), not the user's own colours.
     const appStyle = { primary: 150, secondary: 60 };
     // Every form gets the saved settings; what it shows of them is tested with the form.
-    for (const show of [showLhmSettings, showRssSettings, showCalendarSettings, showClockSettings]) {
+    for (const show of [
+      showLhmSettings,
+      showRssSettings,
+      showCalendarSettings,
+      showUptimekumaSettings,
+      showClockSettings,
+    ]) {
       expect(show).toHaveBeenCalledWith(loadSettings(), appStyle);
     }
     expect(showAppTheme).toHaveBeenCalledWith(

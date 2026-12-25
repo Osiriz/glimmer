@@ -61,10 +61,18 @@ vi.mock("../../../sourcekit/options/templateCard", () => ({
 vi.mock("../../../renderer/settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("./calendarList", () => ({ removedCalendar: list.removed, showCalendarList: list.show }));
 vi.mock("./form", () => ({
-  readCalendarStyle: form.style,
-  readCalendarFollowsApp: form.followsApp,
-  syncCalendarColors: form.syncColors,
-  updateCalendarSwatch: form.swatch,
+  calendarColors: {
+    controls: {
+      hueRange: controls.calendarHueRange,
+      hue2Range: controls.calendarHue2Range,
+      themeSelect: controls.calendarThemeSelect,
+      appColorsCheckbox: controls.calendarAppColorsCheckbox,
+    },
+    shown: form.style,
+    followsApp: form.followsApp,
+    sync: form.syncColors,
+    paint: form.swatch,
+  },
 }));
 vi.mock("../../../renderer/appThemeForm", () => ({
   readAppStyle: vi.fn(() => app.style),

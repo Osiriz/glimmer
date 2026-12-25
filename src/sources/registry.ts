@@ -18,6 +18,7 @@ import { piholeSource } from "./pihole/source";
 import { rssSource } from "./rss/source";
 import { steamSource } from "./steam/source";
 import { unraidSource } from "./unraid/source";
+import { uptimekumaSource } from "./uptimekuma/source";
 import { weatherSource } from "./weather/source";
 import type { SourceDescriptor } from "../sourcekit/sourceDescriptor";
 import { TEMPLATE_MODES } from "./names";
@@ -36,6 +37,7 @@ export const SOURCES = {
   discord: discordSource,
   pihole: piholeSource,
   adguardhome: adguardhomeSource,
+  uptimekuma: uptimekumaSource,
   mediaplayer: mediaplayerSource,
 } as const satisfies Readonly<Record<TemplateMode, SourceDescriptor>>;
 

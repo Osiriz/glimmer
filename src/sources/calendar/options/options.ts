@@ -8,11 +8,11 @@
  */
 
 import { t, tn } from "../../../shared/i18n/translate";
-import { onAppStyleChange, readAppStyle } from "../../../renderer/appThemeForm";
 import { logger } from "../../../renderer/elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { saveSettings } from "../../../renderer/settings";
 import { state } from "../../../renderer/state";
+import { wireCardColors } from "../../../sourcekit/options/cardColorsWiring";
 import {
   removeStoredSecret,
   startTemplateCard,
@@ -25,19 +25,15 @@ import { calendar } from "./bridge";
 import { removedCalendar, showCalendarList } from "./calendarList";
 import {
   calendarAddBtn,
-  calendarAppColorsCheckbox,
   calendarFileInput,
   calendarForm,
-  calendarHue2Range,
-  calendarHueRange,
   calendarImportBtn,
   calendarListEl,
   calendarLoadBtn,
   calendarStatus,
-  calendarThemeSelect,
   calendarUrlInput,
 } from "./elements";
-import { readCalendarFollowsApp, readCalendarStyle, syncCalendarColors, updateCalendarSwatch } from "./form";
+import { calendarColors } from "./form";
 import { calendarState } from "./state";
 
 /**
@@ -65,7 +61,7 @@ export async function loadCalendar(): Promise<void> {
     loadButton: calendarLoadBtn,
     setStatus,
     start: () => {
-      const style = readCalendarStyle();
+      const style = calendarColors.shown();
       return calendar.start(calendarState.list, style.hue, style.hue2, style.theme);
     },
     keepLoadButtonDisabled: () => calendarState.list.length === 0,
@@ -177,18 +173,6 @@ async function removeCalendar(id: string): Promise<void> {
   }
 }
 
-/** Send the picked colours to the card (no new request). */
-function sendStyle(): void {
-  const style = readCalendarStyle();
-  calendar.setStyle(style.hue, style.hue2, style.theme);
-}
-
-/** Send the picked colours to the card (no new request) and save them. */
-function applyStyle(): void {
-  sendStyle();
-  saveSettings();
-}
-
 /** Wire the form, the colour controls and the "card painted" signal of the template view. */
 export function wireCalendarControls(): void {
   calendarForm.addEventListener("submit", (event) => {
@@ -209,28 +193,6 @@ export function wireCalendarControls(): void {
     const id = removedCalendar(event);
     if (id !== null) void removeCalendar(id);
   });
-  // Dragging only previews the colour; the card is recoloured on release (every repaint
-  // of the whole screen costs about two seconds on the serial link).
-  for (const range of [calendarHueRange, calendarHue2Range]) {
-    range.addEventListener("input", updateCalendarSwatch);
-    range.addEventListener("change", applyStyle);
-  }
-  calendarThemeSelect.addEventListener("change", () => {
-    updateCalendarSwatch();
-    applyStyle();
-  });
-  // The box shows the colours of the app (locked) or brings the picked ones back; the card follows.
-  calendarAppColorsCheckbox.addEventListener("change", () => {
-    syncCalendarColors(readAppStyle());
-    applyStyle();
-  });
-  // The colours of the app changed (a slider, Windows, the default colours): follow them while the box is ticked.
-  // A step of the colour cycle only recolours the card, nothing is saved at its pace (D73).
-  onAppStyleChange((appStyle, cycleStep) => {
-    if (!readCalendarFollowsApp()) return;
-    syncCalendarColors(appStyle);
-    if (cycleStep) sendStyle();
-    else applyStyle();
-  });
+  wireCardColors(calendarColors, calendar);
   wireCardSignals("calendar", calendar);
 }

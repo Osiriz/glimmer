@@ -86,17 +86,17 @@ describe("lhmOrigin", () => {
   });
 });
 
-describe("readLhmStyle", () => {
+describe("lhmColors.shown", () => {
   it("reads slider and theme, with defaults for unreadable values", async () => {
-    const { readLhmStyle } = await load();
+    const { lhmColors } = await load();
     controls.lhmHueRange.value = "10";
     controls.lhmHue2Range.value = "40";
     controls.lhmThemeSelect.value = "light";
-    expect(readLhmStyle()).toEqual({ hue: 10, hue2: 40, theme: "light" });
+    expect(lhmColors.shown()).toEqual({ hue: 10, hue2: 40, theme: "light" });
     controls.lhmHueRange.value = "999";
     controls.lhmHue2Range.value = "-3";
     controls.lhmThemeSelect.value = "neon";
-    expect(readLhmStyle()).toEqual({ hue: 132, hue2: 5, theme: "dark" });
+    expect(lhmColors.shown()).toEqual({ hue: 132, hue2: 5, theme: "dark" });
   });
 });
 
@@ -130,7 +130,7 @@ describe("showLhmSettings", () => {
   });
 
   it("shows the colours of the app and locks the sliders while the card follows the app", async () => {
-    const { showLhmSettings, readLhmStyle } = await load();
+    const { showLhmSettings, lhmColors } = await load();
     showLhmSettings(
       {
         ...SAVED,
@@ -144,7 +144,7 @@ describe("showLhmSettings", () => {
       APP,
     );
     expect(controls.lhmAppColorsCheckbox.checked).toBe(true);
-    expect(readLhmStyle()).toEqual({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
+    expect(lhmColors.shown()).toEqual({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
     expect(controls.lhmHueRange.disabled).toBe(true);
     expect(controls.lhmHue2Range.disabled).toBe(true);
     const palette = cardPalette({ hue: APP.primary, hue2: APP.secondary, theme: "light" });
@@ -153,9 +153,9 @@ describe("showLhmSettings", () => {
   });
 });
 
-describe("readLhmSavedStyle", () => {
+describe("lhmColors.saved", () => {
   it("saves the user's own colours while the colours of the app are shown, and the theme", async () => {
-    const { showLhmSettings, readLhmSavedStyle } = await load();
+    const { showLhmSettings, lhmColors } = await load();
     showLhmSettings(
       {
         ...SAVED,
@@ -168,11 +168,11 @@ describe("readLhmSavedStyle", () => {
       },
       APP,
     );
-    expect(readLhmSavedStyle()).toEqual({ hue: 7, hue2: 40, theme: "light" });
+    expect(lhmColors.saved()).toEqual({ hue: 7, hue2: 40, theme: "light" });
   });
 
   it("saves what the slider shows while the card does not follow the app", async () => {
-    const { showLhmSettings, readLhmSavedStyle } = await load();
+    const { showLhmSettings, lhmColors } = await load();
     showLhmSettings(
       {
         ...SAVED,
@@ -187,13 +187,13 @@ describe("readLhmSavedStyle", () => {
     );
     controls.lhmHueRange.value = "99";
     controls.lhmHue2Range.value = "98";
-    expect(readLhmSavedStyle()).toEqual({ hue: 99, hue2: 98, theme: "dark" });
+    expect(lhmColors.saved()).toEqual({ hue: 99, hue2: 98, theme: "dark" });
   });
 });
 
-describe("syncLhmColors and readLhmFollowsApp", () => {
+describe("lhmColors.sync and followsApp", () => {
   it("follows the app while the box is ticked and brings the own colours back when it is not", async () => {
-    const { showLhmSettings, syncLhmColors, readLhmStyle, readLhmFollowsApp } = await load();
+    const { showLhmSettings, lhmColors } = await load();
     showLhmSettings(
       {
         ...SAVED,
@@ -206,27 +206,27 @@ describe("syncLhmColors and readLhmFollowsApp", () => {
       },
       APP,
     );
-    expect(readLhmFollowsApp()).toBe(false);
+    expect(lhmColors.followsApp()).toBe(false);
 
     controls.lhmAppColorsCheckbox.checked = true;
-    expect(readLhmFollowsApp()).toBe(true);
-    syncLhmColors(APP);
-    expect(readLhmStyle()).toMatchObject({ hue: APP.primary, hue2: APP.secondary });
-    syncLhmColors({ primary: 1, secondary: 2 });
-    expect(readLhmStyle()).toMatchObject({ hue: 1, hue2: 2 });
+    expect(lhmColors.followsApp()).toBe(true);
+    lhmColors.sync(APP);
+    expect(lhmColors.shown()).toMatchObject({ hue: APP.primary, hue2: APP.secondary });
+    lhmColors.sync({ primary: 1, secondary: 2 });
+    expect(lhmColors.shown()).toMatchObject({ hue: 1, hue2: 2 });
 
     controls.lhmAppColorsCheckbox.checked = false;
-    syncLhmColors({ primary: 1, secondary: 2 });
-    expect(readLhmStyle()).toMatchObject({ hue: 7, hue2: 40 });
+    lhmColors.sync({ primary: 1, secondary: 2 });
+    expect(lhmColors.shown()).toMatchObject({ hue: 7, hue2: 40 });
     expect(controls.lhmHueRange.disabled).toBe(false);
     expect(controls.lhmHue2Range.disabled).toBe(false);
   });
 });
 
-describe("updateLhmSwatch", () => {
+describe("lhmColors.paint", () => {
   it("paints the swatch in the accent colour of the picked look", async () => {
-    const { updateLhmSwatch } = await load();
-    updateLhmSwatch();
+    const { lhmColors } = await load();
+    lhmColors.paint();
     const palette = cardPalette({ hue: 132, hue2: 5, theme: "dark" });
     expect(controls.lhmSwatch.style.background).toBe(palette["--accent"]);
     expect(controls.lhmSwatch2.style.background).toBe(palette["--accent-2"]);
