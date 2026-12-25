@@ -71,7 +71,7 @@ export interface WebsiteSetupOptions {
   readonly remote: () => RemoteState;
   /** Keep the Content Source Switcher from taking the webpage off the display, or let it go on. */
   readonly holdRotation: (held: boolean) => void;
-  /** Keep the scroll position (null: unknown) and load the webpage of the settings again. */
+  /** Keep the scroll position (null: unknown) and load the webpage again when it is still on the display. */
   readonly leave: (scroll: WebsiteScroll | null) => Promise<unknown>;
   /** Makes the id of a setup; whoever does not know it cannot take part. */
   readonly newId: () => string;
@@ -112,6 +112,9 @@ export class WebsiteSetup {
   private active: string | null = null;
   private ending = false;
   private lastInput = 0;
+  /** The number of the last input that was entered, and its end. */
+  private entered = 0;
+  private entering: Promise<unknown> = Promise.resolve();
   private goneTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** @param options the webpage and what surrounds it */
@@ -129,6 +132,7 @@ export class WebsiteSetup {
     if (remote === null || remote === "loading") return "notShown";
     const id = this.options.newId();
     this.active = id;
+    this.entered = 0;
     this.lastInput = performance.now();
     this.options.holdRotation(true);
     this.seen();
@@ -152,17 +156,22 @@ export class WebsiteSetup {
   }
 
   /**
-   * Enter something.
+   * Enter something. The page sends an input again when no answer came; it is entered only once.
    * @param id the id of the setup
+   * @param number the number of the input, counted up from 1
    * @param input what is entered
    * @returns false when this setup is over
    */
-  async input(id: string, input: SetupInput): Promise<boolean> {
+  async input(id: string, number: number, input: SetupInput): Promise<boolean> {
     const remote = this.remoteFor(id);
     if (remote === null) return false;
     this.lastInput = performance.now();
     this.seen();
-    if (remote !== "loading") await answerOf(remote.input(input));
+    if (number > this.entered) {
+      this.entered = number;
+      if (remote !== "loading") this.entering = answerOf(remote.input(input));
+    }
+    await this.entering;
     return true;
   }
 

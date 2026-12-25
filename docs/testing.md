@@ -188,4 +188,5 @@ npm run test:smoke                       # start the normal image (docker build 
 - **A picture differs:** the new one is in `server/integration/output/`, the expected one in `server/integration/references/`. When the change is wanted, take new references, **look at every changed picture** and commit them with the change.
 - **A new card** needs an example in `server/integration/cards.ts` with every part of the page filled, and its two reference pictures.
 - **A new Chromium or font package** may change many pictures a little: take new references in a commit of their own.
+- The container runs in a Docker network without a way out (`--internal`), so it has an address for the test webpage of the webpage setup, but reaches nothing outside.
 - The tests use made-up data, make no request outside the container and are not part of `npm test`, the coverage or the mutation run.

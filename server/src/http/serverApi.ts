@@ -17,7 +17,6 @@ import type { ServerDeps } from "../serverDeps";
 import { ContentController } from "../sources/contentController";
 import type { ContentRuntime } from "../sources/contentRuntime";
 import type { InProcessIpc } from "../sources/inProcessIpc";
-import { checkWebsiteAddress } from "../sources/websiteAddress";
 import { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
 import { createApiRoutes } from "./apiRoutes";
@@ -82,14 +81,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
   const websiteSetup = new WebsiteSetup({
     remote: () => content.websiteRemote,
     holdRotation: (held) => content.holdRotation(held),
-    // Saved like a change of the page: naming the source loads the webpage of the settings again.
-    leave: (scroll) =>
-      routes.updateSettings({
-        screenMode: "website",
-        ...(scroll === null
-          ? {}
-          : { websiteScroll: { ...scroll, url: checkWebsiteAddress(settings().websiteUrl) } }),
-      }),
+    leave: (scroll) => routes.leaveWebsiteSetup(scroll),
     newId: () => deps.randomBytes(16).toString("hex"),
   });
   const routes = createApiRoutes({
