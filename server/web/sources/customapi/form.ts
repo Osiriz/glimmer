@@ -115,12 +115,7 @@ export function customapiForm(kit: FormKit): SourceForm {
   });
   return {
     nodes: [
-      el(
-        "div",
-        { class: "info-card" },
-        el("p", { text: t("customapi.intro") }),
-        summary,
-      ),
+      el("div", { class: "info-card" }, el("p", { text: t("customapi.intro") }), summary),
       open,
       problem,
       kit.theme("customapiTheme"),
