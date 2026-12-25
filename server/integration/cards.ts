@@ -19,6 +19,7 @@ import type { OpenrouterCard } from "../../src/sources/openrouter/model";
 import type { PiholeCard } from "../../src/sources/pihole/model";
 import { RSS_DEFAULT_STYLE } from "../../src/sources/rss/model";
 import type { RssCard } from "../../src/sources/rss/model";
+import type { AdguardhomeCard } from "../../src/sources/adguardhome/model";
 import type { TemplateMode } from "../../src/shared/settings";
 import { messageCard } from "../../src/sourcekit/messageCard";
 import type { SteamCard } from "../../src/sources/steam/model";
@@ -286,6 +287,44 @@ const pihole: PiholeCard = {
   ],
 };
 
+const adguardhome: AdguardhomeCard = {
+  kind: "status",
+  stale: false,
+  protection: "enabled",
+  pausedMinutes: null,
+  period: { unit: "hours", count: 24 },
+  total: 48_213,
+  blocked: { count: 9_874, percent: 20.5 },
+  threats: { count: 12, percent: 0 },
+  adult: { count: 148, percent: 0.3 },
+  averageMs: 18,
+  graph: {
+    endMs: NOW - (NOW % HOUR),
+    total: Array.from({ length: 24 }, (_, i) => Math.round(2_000 + 1_400 * Math.sin(i / 3))),
+    blocked: Array.from({ length: 24 }, (_, i) => Math.round(420 + 300 * Math.sin(i / 3))),
+  },
+  topBlocked: [
+    { label: "ads.example.com", count: 2_310 },
+    { label: "tracker.example.net", count: 1_204 },
+    { label: "a-very-long-subdomain.metrics.example.org", count: 640 },
+    { label: "telemetry.example.com", count: 412 },
+    { label: "pixel.example.net", count: 230 },
+  ],
+  topQueried: [
+    { label: "example.com", count: 4_120 },
+    { label: "cdn.example.net", count: 2_004 },
+    { label: "api.example.org", count: 911 },
+    { label: "mail.example.com", count: 634 },
+    { label: "time.example.net", count: 402 },
+  ],
+  topClients: [
+    { label: "Laptop", count: 20_111 },
+    { label: "Phone", count: 12_004 },
+    { label: "192.0.2.17", count: 3_300 },
+  ],
+  topUpstreams: [{ label: "dns.example.net", averageMs: 21 }],
+};
+
 /** Every picture. */
 export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "clock", mode: "clock", card: clock(false) },
@@ -304,4 +343,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "rss", mode: "rss", card: rss },
   { name: "discord", mode: "discord", card: discord },
   { name: "pihole", mode: "pihole", card: pihole },
+  { name: "adguardhome", mode: "adguardhome", card: adguardhome },
 ];

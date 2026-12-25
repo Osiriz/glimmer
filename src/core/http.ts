@@ -25,7 +25,7 @@ export interface FetchInit {
   readonly headers?: Readonly<Record<string, string>>;
   /** HTTP method, GET when absent. */
   readonly method?: "GET" | "POST" | "DELETE";
-  /** Request body (JSON text for the GraphQL and Pi-hole clients). */
+  /** Request body (JSON text for the GraphQL, Pi-hole and AdGuard Home clients). */
   readonly body?: string;
   /** Redirect handling; "error" stops a credential header from following a redirect elsewhere. */
   readonly redirect?: "follow" | "error" | "manual";

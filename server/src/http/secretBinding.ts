@@ -1,6 +1,6 @@
 /**
  * A stored secret belongs to the address it was typed for. Whoever reaches the page could otherwise point the address of
- * Pi-hole, Unraid or LibreHardwareMonitor at a machine of their own and let the server log in there with the stored
+ * Pi-hole, AdGuard Home, Unraid or LibreHardwareMonitor at a machine of their own and let the server log in there with the stored
  * password, key or login. So a change of that address (host, port or scheme) deletes the secret of the source; it has
  * to be typed again for the new address. The other sources talk to a fixed address and need no binding.
  *

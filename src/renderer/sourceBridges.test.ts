@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcArgsSchemas } from "../shared/ipc";
 import { TEMPLATE_MODES } from "../sources/names";
+import { adguardhome } from "../sources/adguardhome/options/bridge";
 import { clock } from "../sources/clock/options/bridge";
 import { discord } from "../sources/discord/options/bridge";
 import { lhm } from "../sources/lhm/options/bridge";
@@ -25,6 +26,7 @@ const BRIDGES: Readonly<Record<string, Bridge>> = {
   rss,
   discord,
   pihole,
+  adguardhome,
   mediaplayer,
 };
 
@@ -66,6 +68,11 @@ describe("request/response calls", () => {
     ["unraid", "clearSecret", [], "unraid:clearSecret", []],
     ["unraid", "start", ["http://x"], "unraid:start", ["http://x"]],
     ["unraid", "capture", [], "unraid:capture", []],
+    ["adguardhome", "status", [], "adguardhome:status", []],
+    ["adguardhome", "saveSecret", ["u", "p"], "adguardhome:saveSecret", ["u", "p"]],
+    ["adguardhome", "clearSecret", [], "adguardhome:clearSecret", []],
+    ["adguardhome", "start", ["http://x"], "adguardhome:start", ["http://x"]],
+    ["adguardhome", "capture", [], "adguardhome:capture", []],
     ["weather", "search", ["Berlin"], "weather:search", ["Berlin"]],
     [
       "weather",
@@ -141,6 +148,7 @@ describe("one-way messages", () => {
     ["discord", "stop", [], "discord:stop", []],
     ["openrouter", "stop", [], "openrouter:stop", []],
     ["pihole", "stop", [], "pihole:stop", []],
+    ["adguardhome", "stop", [], "adguardhome:stop", []],
     ["mediaplayer", "stop", [], "mediaplayer:stop", []],
     ["mediaplayer", "watch", [true], "mediaplayer:watch", [true]],
     ["clock", "stop", [], "clock:stop", []],

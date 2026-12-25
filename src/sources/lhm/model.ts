@@ -1,6 +1,5 @@
 /**
- * LibreHardwareMonitor content source: the input rules for the endpoint and the
- * optional login, the reader of the `data.json` sensor tree and the card the
+ * LibreHardwareMonitor content source: the input rules for the endpoint, the reader of the `data.json` sensor tree and the card the
  * template renders.
  *
  * Everything here is free of Electron/DOM/network access so it is unit-tested
@@ -63,21 +62,6 @@ export const LhmLayoutSchema = z
 export type LhmLayout = z.infer<typeof LhmLayoutSchema>;
 /** What a new installation shows (the other cards are one drag away in the settings). */
 export const LHM_DEFAULT_LAYOUT: LhmLayout = ["cpu", "gpu", "ram"];
-
-/** User name of the Basic Auth login: no colon (RFC 7617), no control characters. */
-export const LhmUserSchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[^\p{Cc}:]+$/u);
-/** Password of the Basic Auth login: no control characters. */
-export const LhmPasswordSchema = z
-  .string()
-  .min(1)
-  .max(256)
-  .regex(/^\P{Cc}+$/u);
-/** The stored login, `user:password` (the inner part of a Basic Auth header). */
-export const LHM_LOGIN_PATTERN = /^[^\p{Cc}:]{1,128}:\P{Cc}{1,256}$/u;
 
 /** The host field split into its scheme and host. */
 export interface LhmAddress {

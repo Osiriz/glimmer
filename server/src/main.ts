@@ -6,7 +6,7 @@
  * (`sources/contentRuntime.ts`).
  *
  * The display shows the source of the settings (the clock, the webpage, the gallery, the LHM card with the host's
- * sensors, Steam, OpenRouter, Unraid, Weather, RSS, Discord, Pi-hole), the Content Source Switcher rotates
+ * sensors, Steam, OpenRouter, Unraid, Weather, RSS, Discord, Pi-hole, AdGuard Home), the Content Source Switcher rotates
  * through the picked ones, the secrets are encrypted in the data folder, and the configuration page changes settings
  * and secrets through the HTTP API while the server runs.
  *

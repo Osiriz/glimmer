@@ -7,6 +7,7 @@
 import type { MessageKey } from "../../src/shared/i18n/messages";
 import type { IpcChannel } from "../../src/shared/ipc";
 import type { AppSettings } from "../../src/shared/settings";
+import { BasicPasswordSchema, BasicUserSchema } from "../../src/sourcekit/basicLogin";
 import type { Api, Result, SaveOutcome } from "./api";
 
 /** A call of a secret channel that saves what was typed. */
@@ -91,8 +92,40 @@ export function saveSecret(channel: IpcChannel, typed: string): SecretCall[] {
 }
 
 /**
- * Send a checked form. The address goes before the secret: a stored secret starts its source at once, and it must not
+ * Check a login: both fields or none (which keeps a stored login). A user without a password, or the reverse, is
+ * refused: the two are stored together.
+ * @param user what the user typed as the user name
+ * @param password what the user typed as the password
+ * @param texts the texts for a user name and a password that cannot be used
+ * @returns the text per field, null for one that is fine
+ */
+export function checkLogin(
+  user: string,
+  password: string,
+  texts: Readonly<Record<"user" | "secret", MessageKey>>,
+): Record<"user" | "secret", MessageKey | null> {
+  if (user === "" && password === "") return { user: null, secret: null };
+  return {
+    user: BasicUserSchema.safeParse(user).success ? null : texts.user,
+    secret: BasicPasswordSchema.safeParse(password).success ? null : texts.secret,
+  };
+}
+
+/**
+ * The call that stores a typed login.
+ * @param channel the channel of the source
+ * @param user what the user typed as the user name
+ * @param password what the user typed as the password
+ * @returns the call, or none for empty fields
+ */
+export function saveLogin(channel: IpcChannel, user: string, password: string): SecretCall[] {
+  return user === "" || password === "" ? [] : [{ channel, args: [user, password] }];
+}
+
+/**
+ * Send a checked form. The address goes before the secret, which must not
  * go to the address from before (which would also delete it again when the address changes, see `secretBinding.ts`).
+ * The last save starts the source, once, so that a wrong login is sent only once.
  * @param api the calls
  * @param form the checked form
  * @param mode the source to put on the display

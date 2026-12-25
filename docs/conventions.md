@@ -85,7 +85,7 @@ English. Numbers in the window follow the language (`en-US`, `de-DE`, `fr-FR`, `
 ## 7. Error handling
 
 - Throw `Error` instances. For failures that callers must distinguish, use a typed error carrying a stable code:
-  `OpenrouterApiError`/`SteamApiError`/`UnraidApiError`/`WeatherApiError`/`LhmApiError`/`RssApiError`/`DiscordApiError`/`PiholeApiError` (`kind`, `status`), `FatalSerialError` (name check via `classifySerialError`).
+  `OpenrouterApiError`/`SteamApiError`/`UnraidApiError`/`WeatherApiError`/`LhmApiError`/`RssApiError`/`DiscordApiError`/`PiholeApiError`/`AdguardhomeApiError` (`kind`, `status`), `FatalSerialError` (name check via `classifySerialError`).
 - **Error messages and logs never contain secrets, URLs, response bodies or personal names** (tokens, keys, friend names). API
   clients report only a `kind`, an HTTP status and a cause code (`networkCause`, `shapeCause` in `src/core/http.ts`: `ERR_CERT_AUTHORITY_INVALID`, `ECONNREFUSED`,
   `at players.*.steamid (invalid_type)`), never the message of the original error: it can quote the address or a header. `shapeCause` needs schemas without `z.record`. A user-supplied server URL (Unraid) is re-validated in main (`normalizeServerUrl`), only its origin is used, and requests to it

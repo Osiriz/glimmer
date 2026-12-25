@@ -110,6 +110,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D101. Drivers behind one interface, and every display that can be reached without a vendor driver (2026-12-24)](#d101-drivers-behind-one-interface-and-every-display-that-can-be-reached-without-a-vendor-driver-2026-12-24)
 - [D102. Large displays show more, not only bigger (2026-12-24)](#d102-large-displays-show-more-not-only-bigger-2026-12-24)
 - [D103. The older gaps of the Docker variant are closed (2026-12-24)](#d103-the-older-gaps-of-the-docker-variant-are-closed-2026-12-24)
+- [D104. AdGuard Home: the figures of its dashboard, read-only, with an optional login (2026-12-24)](#d104-adguard-home-the-figures-of-its-dashboard-read-only-with-an-optional-login-2026-12-24)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1343,3 +1344,18 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Only in the app, on purpose:** the folder dialog of the gallery (the path is typed), the Disconnect button (stopping the container turns the display off), and what needs Windows. `variants.test.ts` lists each with its reason.
 - **Limits:** no popups, and the opened list of a selection field is not visible (it works with the arrow keys).
 - **Not checked:** the Docker image, a real panel and touch devices.
+
+## D104. AdGuard Home: the figures of its dashboard, read-only, with an optional login (2026-12-24)
+
+- **Goal:** a card for AdGuard Home next to the one for Pi-hole (D35), in both variants (D99), in the colours of its web interface. The logo is only hinted at with a small inline drawing, no image file.
+- **Data:** the REST API of the web interface (`/control/...`), checked against its `openapi.yaml` and the source code of v1.0.3. The four figures are those of its dashboard, so the card and the web interface agree.
+- **Login:** Basic Auth, because AdGuard Home has no tokens, app passwords or read-only users. It is optional, as AdGuard Home also runs without a user. The shared parts of the LibreHardwareMonitor login (schemas, header, form handling) moved to `src/sourcekit/`.
+- **A refused login ends the polling, and the statistics are asked for alone.** AdGuard Home blocks an address after five failed logins for 15 minutes. Three parallel requests with a wrong password would use up three of them, and polling on would keep the block alive. A blocked address gets the same empty 401, so the card names both causes. For the same reason a form of the server page starts its source once, with its last save, and no longer also when the secret is stored.
+- **Statistics switched off:** AdGuard Home then goes on answering with the figures from before. Only `GET /control/stats/config` tells, so it is asked with every poll and the card says that the statistics are off.
+- **24 hours:** `recent=86400000`, known since v0.107.72. Older versions ignore it and answer with the whole period they keep; a server that keeps less than 24 hours answers 400 and is asked again without it. The card always names the period it got.
+- **Colours:** the dark theme of AdGuard Home with outlined tiles and coloured figures. Coloured text on its lighter panel colour would have had too little contrast.
+- **Layouts:** one page for every display (D102): 2×2 figures in portrait, four in a row in landscape and on nearly square displays, all lists below each other on tall bars, the graph beside the lists on wide bars. Only the bars show the upstreams. A list is as high as its rows, and what the lists leave goes to the graph.
+- **Shared with Pi-hole:** the geometry of the graph (`sourcekit/queryGraph.ts`), `formatCount` and `formatClock`. The cards stay separate pages.
+- **Not built:** switching the protection (nothing on a display can be clicked, and the app only reads), self-signed certificates (like Unraid, D21), several instances.
+- **Checked:** the client and the service against v0.107.77 in a local container: login, client names, a pause, a period of 6 hours and of 7 days, statistics switched off, a wrong login and the block after five of them.
+- **Limits:** the figures of threats and adult websites stay at 0 while these services are off. A period of days follows the days of UTC, as AdGuard Home counts them.

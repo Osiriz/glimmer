@@ -141,6 +141,7 @@ describe("ContentController.applyChange", () => {
       weather: ["weatherPlace"],
       discord: ["discordGuildId", "discordChannelId"],
       pihole: ["piholeUrl"],
+      adguardhome: ["adguardhomeUrl"],
     } as const;
     for (const [mode, keys] of Object.entries(own) as [ServerScreenMode, readonly (keyof AppSettings)[]][]) {
       for (const key of keys) {

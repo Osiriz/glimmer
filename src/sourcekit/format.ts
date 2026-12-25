@@ -67,3 +67,24 @@ export function clampPercent(percent: number): number {
 export function formatInteger(value: number): string {
   return value.toLocaleString("en-US");
 }
+
+/** Compact figures (12.3M). */
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+/**
+ * A count for a narrow place: with thousands separators, compact from ten million on.
+ * @param value the number to format
+ * @returns for example "9,874" or "12.3M"
+ */
+export function formatCount(value: number): string {
+  return value < 10_000_000 ? formatInteger(value) : COMPACT.format(value);
+}
+
+/**
+ * A clock time.
+ * @param ms the time in epoch ms
+ * @returns "HH:mm" in the local time zone, 24 hour clock
+ */
+export function formatClock(ms: number): string {
+  return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+}

@@ -3,6 +3,7 @@ import { ScreenModeSchema } from "../settings";
 import { CLOCK_TICK_MS, CLOCK_UPDATE_MS } from "../../sources/clock/intervals";
 import { DISCORD_UPDATE_MIN_MS } from "../../sources/discord/intervals";
 import { LHM_POLL_INTERVAL_MS } from "../../sources/lhm/intervals";
+import { ADGUARDHOME_POLL_INTERVAL_MS } from "../../sources/adguardhome/intervals";
 import { MEDIAPLAYER_TICK_MS } from "../../sources/mediaplayer/intervals";
 import { OPENROUTER_POLL_INTERVAL_MS } from "../../sources/openrouter/intervals";
 import { PIHOLE_POLL_INTERVAL_MS } from "../../sources/pihole/intervals";
@@ -60,6 +61,10 @@ describe("describeRefresh", () => {
     expect(digitGroups(describeRefresh("openrouter", 30).value)).toEqual(["5"]);
     expect(describeRefresh("pihole", 30).value).toBe(`every ${formatInterval(PIHOLE_POLL_INTERVAL_MS)}`);
     expect(digitGroups(describeRefresh("pihole", 30).value)).toEqual(["30"]);
+    expect(describeRefresh("adguardhome", 30).value).toBe(
+      `every ${formatInterval(ADGUARDHOME_POLL_INTERVAL_MS)}`,
+    );
+    expect(digitGroups(describeRefresh("adguardhome", 30).value)).toEqual(["30"]);
     expect(describeRefresh("mediaplayer", 30).value).toContain(formatInterval(MEDIAPLAYER_TICK_MS));
     expect(digitGroups(describeRefresh("mediaplayer", 30).value)).toEqual(["1"]);
     expect(describeRefresh("discord", 30).value).toContain(formatInterval(DISCORD_UPDATE_MIN_MS));

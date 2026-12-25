@@ -1,8 +1,9 @@
 /** What the app and the server need to know about the LibreHardwareMonitor source: its page, settings, secret and when it is set up. */
 
+import { BASIC_LOGIN_PATTERN } from "../../sourcekit/basicLogin";
 import type { SourceDescriptor } from "../../sourcekit/sourceDescriptor";
 import { LHM_POLL_INTERVAL_MS } from "./intervals";
-import { LHM_LOGIN_PATTERN, LhmCardSchema, normalizeLhmEndpoint } from "./model";
+import { LhmCardSchema, normalizeLhmEndpoint } from "./model";
 
 export const lhmSource = {
   templateDir: "lhm",
@@ -21,7 +22,7 @@ export const lhmSource = {
   followsAppColors: true,
   secret: {
     file: "lhm-login.bin",
-    pattern: LHM_LOGIN_PATTERN,
+    pattern: BASIC_LOGIN_PATTERN,
     label: "secret.login",
     variable: "LHM_LOGIN",
     optional: true,

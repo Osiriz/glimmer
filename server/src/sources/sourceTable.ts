@@ -52,6 +52,7 @@ export const SOURCE_TABLE: Readonly<Record<ServerScreenMode, SourceRow>> = {
   rss: card("rss"),
   discord: card("discord"),
   pihole: card("pihole"),
+  adguardhome: card("adguardhome"),
   mediaplayer: { kind: "unavailable", reason: "windowsMediaSessions" },
 };
 
