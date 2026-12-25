@@ -146,6 +146,22 @@ export const CustomapiSetupSchema = z.object({
 });
 export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;
 
+/** Whether an address is stored (never the address itself). */
+export const CustomapiStatusSchema = z.object({ hasKey: z.boolean(), encryptionAvailable: z.boolean() });
+export type CustomapiStatus = z.infer<typeof CustomapiStatusSchema>;
+
+/** The largest setup in bytes: with the other settings it has to fit into one request of the configuration page. */
+export const CUSTOMAPI_SETUP_MAX_BYTES = 40_000;
+
+/**
+ * Whether a setup is small enough to be saved (only very long paths make it larger).
+ * @param setup the setup
+ * @returns true when it is
+ */
+export function fitsSettings(setup: CustomapiSetup): boolean {
+  return new TextEncoder().encode(JSON.stringify(setup)).length <= CUSTOMAPI_SETUP_MAX_BYTES;
+}
+
 const Text = z.string().max(CUSTOMAPI_TEXT_MAX_LENGTH);
 const LevelSchema = z.enum(["normal", "warn", "critical"]);
 /** A number as it is written, its unit apart. */

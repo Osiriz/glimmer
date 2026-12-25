@@ -27,6 +27,7 @@
     "src/sourcekit/card",
     "src/sourcekit/options",
     "src/sources/*/card",
+    "src/sources/*/editor",
     "src/sources/*/options",
     "node_modules",
     "dist"

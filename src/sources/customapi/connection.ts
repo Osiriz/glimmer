@@ -1,14 +1,13 @@
 /**
- * The address of the API and its login: what is stored (encrypted, as one record) and what a request sends.
+ * The address of the API and its login: what the user types and what is stored (encrypted, as one record).
  *
  * The address belongs to the secret because it often carries a key itself. Both are saved together, so a login can never
  * go to an address it was not entered for.
  */
 
 import * as z from "zod";
-import { isLinkLocalHostname, isLoopbackHostname } from "../../../core/hostAddress";
-import { BasicPasswordSchema, BasicUserSchema } from "../../../sourcekit/basicLogin";
-import { basicAuthHeader } from "../../../sourcekit/host/basicAuth";
+import { isLinkLocalHostname, isLoopbackHostname } from "../../sourcekit/hostAddress";
+import { BasicPasswordSchema, BasicUserSchema } from "../../sourcekit/basicLogin";
 
 /** Longest address. */
 export const CUSTOMAPI_ADDRESS_MAX_LENGTH = 2048;
@@ -108,15 +107,4 @@ export function readConnection(text: string, allowLoopback: boolean): Connection
   if (!success) return null;
   const checked = parseApiAddress(data.address, allowLoopback);
   return "address" in checked ? { address: checked.address, login: data.login } : null;
-}
-
-/**
- * The headers of a login.
- * @param login the login
- * @returns the headers
- */
-export function loginHeaders(login: Login): Readonly<Record<string, string>> {
-  if (login.type === "none") return {};
-  if (login.type === "header") return { [login.name]: login.value };
-  return { Authorization: basicAuthHeader(`${login.user}:${login.password}`) };
 }

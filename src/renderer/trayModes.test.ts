@@ -21,6 +21,7 @@ const { controls, tray } = vi.hoisted(() => ({
         "piholeForm",
         "adguardhomeForm",
         "uptimekumaForm",
+        "customapiForm",
         "rssForm",
         "calendarForm",
         "steamForm",
@@ -55,6 +56,13 @@ const { controls, tray } = vi.hoisted(() => ({
         "uptimekumaThemeSelect",
         "uptimekumaSwatch",
         "uptimekumaSwatch2",
+        "customapiAppColorsCheckbox",
+        "customapiHueRange",
+        "customapiHue2Range",
+        "customapiThemeSelect",
+        "customapiSwatch",
+        "customapiSwatch2",
+        "customapiSummary",
       ].map((name) => [name, { value: "", checked: false }]),
     ),
     galleryFolderLabel: { dataset: {} as Record<string, string> },
@@ -73,6 +81,7 @@ vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
+vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
@@ -81,6 +90,7 @@ vi.mock("../sources/calendar/options/calendarList", () => ({ showCalendarList: v
 vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 
+import { valuesSetup } from "../sources/customapi/testData";
 import type { WeatherPlace } from "../sources/weather/model";
 
 /**
@@ -95,6 +105,7 @@ async function load() {
   const { lhmState } = await import("../sources/lhm/options/state");
   const { rssState } = await import("../sources/rss/options/state");
   const { calendarState } = await import("../sources/calendar/options/state");
+  const { customapiState } = await import("../sources/customapi/options/state");
   const { discordState } = await import("../sources/discord/options/state");
   return {
     ...(await import("./trayModes")),
@@ -103,6 +114,7 @@ async function load() {
     lhmState,
     rssState,
     calendarState,
+    customapiState,
     discordState,
   };
 }
@@ -236,6 +248,18 @@ describe("getAvailableModes (Uptime Kuma)", () => {
     expect(getAvailableModes()).toContain("uptimekuma");
     controls.uptimekumaUrlInput.value = "http://kuma.example/dashboard";
     expect(getAvailableModes()).not.toContain("uptimekuma");
+  });
+});
+
+describe("getAvailableModes (Custom API)", () => {
+  it("offers it once an address is stored and a card is set up", async () => {
+    const { getAvailableModes, setSecretStored, customapiState } = await load();
+    setSecretStored("customapi", true);
+    expect(getAvailableModes()).not.toContain("customapi");
+    customapiState.setup = valuesSetup([]);
+    expect(getAvailableModes()).toContain("customapi");
+    setSecretStored("customapi", false);
+    expect(getAvailableModes()).not.toContain("customapi");
   });
 });
 

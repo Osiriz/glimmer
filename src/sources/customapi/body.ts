@@ -1,8 +1,8 @@
 /** Makes the content of the card from the answer, the setup and the history of the graphs. */
 
-import { clampPercent, PLACEHOLDER } from "../../../sourcekit/format";
-import type { DataValue } from "../answer";
-import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "../model";
+import { clampPercent, PLACEHOLDER } from "../../sourcekit/format";
+import type { DataValue } from "./answer";
+import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
 import type {
   CardData,
   CustomapiData,
@@ -12,10 +12,10 @@ import type {
   ListSetup,
   Path,
   Reading,
-} from "../model";
-import { axisOf, durationText, figureOf, levelOf, scaled } from "../numbers";
-import { entriesOf, scalarText, valueAt } from "../paths";
-import { booleanOf, numberOf, timeOf } from "../values";
+} from "./model";
+import { axisOf, durationText, figureOf, levelOf, scaled } from "./numbers";
+import { entriesOf, scalarText, valueAt } from "./paths";
+import { booleanOf, numberOf, timeOf } from "./values";
 import type { CustomapiHistory } from "./history";
 
 type NumberDisplay = Extract<Display, { kind: "number" }>;

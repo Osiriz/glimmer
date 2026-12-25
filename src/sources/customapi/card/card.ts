@@ -11,7 +11,7 @@ import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 import type { MessageCard } from "../../../sourcekit/messageCard";
-import { planBoard } from "../board";
+import { boardOf, planBoard } from "../board";
 import type { BlockPlan, CardPlan } from "../board";
 import type { CustomapiCard } from "../model";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
@@ -19,8 +19,6 @@ import type { CardView, FieldView, PageView } from "../view";
 
 /** How often texts such as "3 h ago" are looked at again. */
 const TICK_MS = 20_000;
-/** From this ratio of the sides on the cards rather stand side by side. */
-const LANDSCAPE_RATIO = 1.25;
 
 /**
  * Apply the accent colours and the theme.
@@ -232,11 +230,8 @@ function draw(view: PageView): void {
   el("title").textContent = view.title;
   el("badge-text").textContent = view.badge;
   const board = el("board");
-  const plan = planBoard(
-    view.cards,
-    { width: board.clientWidth, height: board.clientHeight },
-    window.innerWidth >= window.innerHeight * LANDSCAPE_RATIO,
-  );
+  const { room, landscape } = boardOf(window.innerWidth, window.innerHeight);
+  const plan = planBoard(view.cards, room, landscape);
   board.style.setProperty("--s", String(plan.scale));
   const grid = document.createElement("div");
   grid.className = "grid";

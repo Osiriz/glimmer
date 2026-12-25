@@ -1,5 +1,6 @@
 /** Content-mode selection (test pattern / website / gallery) and the website URL form. */
 
+import { onContentReleased } from "../contentHold";
 import {
   logger,
   screenModeSelect,
@@ -144,6 +145,10 @@ export function wireScreenModeControls(): void {
   });
   websiteUrlInput.addEventListener("input", () => websiteUrlInput.setCustomValidity(""));
   for (const templateMode of TEMPLATE_MODES) TEMPLATE_SOURCES[templateMode].wire();
+  onContentReleased(() => {
+    applyMediaplayerPriority();
+    restartSourceSwitcher();
+  });
   wireSourceSwitcher(activateMode);
   wireMediaplayerPriority(activateMode);
   wireTrayModes((mode) => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { DataValue } from "../answer";
-import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "../model";
-import type { CustomapiSetup, Display, Reading } from "../model";
-import { NO_ALERT, numberDisplay, pathOf, valuesSetup } from "../testData";
+import type { DataValue } from "./answer";
+import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
+import type { CustomapiSetup, Display, Reading } from "./model";
+import { NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
 import { buildBody, recordGraphs } from "./body";
 import { CustomapiHistory } from "./history";
 

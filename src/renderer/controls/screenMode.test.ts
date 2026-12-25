@@ -56,6 +56,7 @@ vi.mock("../templateSources", () => ({
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "customapi",
       "mediaplayer",
       "clock",
     ].map((mode) => [mode, { autoLoad: vi.fn(() => Promise.resolve()), wire: vi.fn() }]),
@@ -92,6 +93,7 @@ import {
   applyMediaplayerPriority,
   wireMediaplayerPriority,
 } from "../../sources/mediaplayer/options/priority";
+import { holdContent } from "../contentHold";
 import { restartSourceSwitcher, wireSourceSwitcher } from "../sourceSwitcher";
 import { state } from "../state";
 import { setCardConnected } from "../../sourcekit/options/templateCard";
@@ -279,6 +281,14 @@ describe("wireScreenModeControls", () => {
     expect(setupWebsite).toHaveBeenCalledTimes(1);
     expect(applyMediaplayerPriority).not.toHaveBeenCalled();
     await settle();
+    expect(applyMediaplayerPriority).toHaveBeenCalledTimes(1);
+    expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the priority and the switcher catch up when the editor of a source is closed", () => {
+    holdContent(true);
+    expect(applyMediaplayerPriority).not.toHaveBeenCalled();
+    holdContent(false);
     expect(applyMediaplayerPriority).toHaveBeenCalledTimes(1);
     expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
   });

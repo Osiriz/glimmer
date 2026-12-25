@@ -4,7 +4,6 @@ import {
   connectionText,
   CUSTOMAPI_ADDRESS_MAX_LENGTH,
   CUSTOMAPI_TOKEN_MAX_LENGTH,
-  loginHeaders,
   LoginSchema,
   parseApiAddress,
   readConnection,
@@ -86,15 +85,6 @@ describe("LoginSchema", () => {
     ["X-Key", "a".repeat(CUSTOMAPI_TOKEN_MAX_LENGTH + 1)],
   ])("refuses the header %j with %j", (name, value) => {
     expect(header(name, value)).toBe(false);
-  });
-});
-
-describe("loginHeaders", () => {
-  it("sends what the login needs", () => {
-    expect(loginHeaders({ type: "none" })).toEqual({});
-    expect(loginHeaders({ type: "header", name: "X-API-Key", value: "abc" })).toEqual({ "X-API-Key": "abc" });
-    const { Authorization } = loginHeaders({ type: "basic", user: "me", password: "pass:wörd" });
-    expect(Authorization).toBe(`Basic ${Buffer.from("me:pass:wörd").toString("base64")}`);
   });
 });
 

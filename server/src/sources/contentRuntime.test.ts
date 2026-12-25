@@ -365,6 +365,25 @@ describe("the setup of the webpage", () => {
     await content.stop();
   });
 
+  it("keeps the rotation waiting until everyone who holds it lets go", async () => {
+    const { content, map } = setup({
+      screenMode: "website",
+      switcherEnabled: true,
+      switcherIntervalMin: 1,
+      switcherOrder: ["website", "clock"],
+    });
+    await content.start(map);
+    content.holdRotation(true);
+    content.holdRotation(true, "editor");
+    content.holdRotation(false);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(content.current).toBe("website");
+    content.holdRotation(false, "editor");
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(content.current).toBe("clock");
+    await content.stop();
+  });
+
   it("keeps the rotation from going on until it ends, also after a change of the settings", async () => {
     const { content, map } = setup({
       screenMode: "website",

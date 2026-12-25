@@ -34,6 +34,11 @@ export default defineConfig({
         "src/sources/rss/options/feedList.ts",
         // The list of calendars in the calendar form, likewise; the decisions are in options.ts (covered).
         "src/sources/calendar/options/calendarList.ts",
+        // The editor of the Custom API: building the dialog, its lists and its focus. What a click does, what is
+        // listed and what the cards would show is decided in the other files of editor/ (covered). The picture of the
+        // display in it is a canvas copy. Checked by the page tests of the server and by hand.
+        "src/sources/customapi/editor/{dom,displayControls,cardPane,dialog}.ts",
+        "src/sources/customapi/options/picture.ts",
         // The server and channel dropdowns of the Discord form: option elements only. Which entries
         // and which choice are decided in options.ts (covered).
         "src/sources/discord/options/selects.ts",

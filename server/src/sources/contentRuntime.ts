@@ -39,7 +39,7 @@ export class ContentRuntime implements SourceControl {
   private colorCycle: RunningColorCycle | null = null;
   private readonly websiteRetry: WebsiteRetry;
   /** Set while the webpage is set up: the rotation must not take it off the display. */
-  private rotationHeld = false;
+  private readonly rotationHolders = new Set<string>();
   /** Set for good by {@link stop}: nothing is started any more. */
   private stopped = false;
 
@@ -83,9 +83,11 @@ export class ContentRuntime implements SourceControl {
   /**
    * Keep the rotation from starting, or start it again.
    * @param held whether it waits
+   * @param holder who asks: it waits as long as one of them wants it to
    */
-  holdRotation(held: boolean): void {
-    this.rotationHeld = held;
+  holdRotation(held: boolean, holder: "website" | "editor" = "website"): void {
+    if (held) this.rotationHolders.add(holder);
+    else this.rotationHolders.delete(holder);
     this.restartSwitcher();
   }
 
@@ -158,7 +160,7 @@ export class ContentRuntime implements SourceControl {
     const { settings, display, log, onSwitched } = this.options;
     this.stopSwitcher();
     this.switcher =
-      this.manager && !this.stopped && !this.rotationHeld
+      this.manager && !this.stopped && this.rotationHolders.size === 0
         ? startSwitcher({
             sources: this.manager,
             settings,

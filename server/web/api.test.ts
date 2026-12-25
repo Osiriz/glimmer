@@ -171,6 +171,15 @@ describe("setRetention", () => {
   });
 });
 
+describe("the editor of a source", () => {
+  it("is reported as open", async () => {
+    const { send, sent } = answer(200, { ok: true });
+    expect(await createApi(send).setEditor(true)).toEqual({ ok: true, value: null });
+    expect(sent[0]?.url).toBe("api/editor");
+    expect(sent[0]?.init?.body).toBe('{"open":true}');
+  });
+});
+
 describe("the setup of the webpage", () => {
   it("opens one and gives its id", async () => {
     const { send, sent } = answer(200, { ok: true, id: "s1" });

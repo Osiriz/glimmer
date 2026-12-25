@@ -61,6 +61,8 @@ export interface RendererState {
   // The website's setup window is open (D54): nothing switches the content meanwhile, because leaving the
   // website mode would close the window in the middle of a login.
   websiteSetupOpen: boolean;
+  // The editor of a source is open (contentHold.ts): its picture of the display must not change to another source.
+  editorOpen: boolean;
   websiteCaptureInProgress: boolean;
   // A capture was asked for while another one was running: it is repeated once that one ends.
   websiteCaptureQueued: boolean;
@@ -171,6 +173,7 @@ export const state: RendererState = {
   switcherIntervalMin: 1,
   switcherOrder: [],
   websiteSetupOpen: false,
+  editorOpen: false,
   websiteCaptureInProgress: false,
   websiteCaptureQueued: false,
   websiteCaptureErrorLogged: false,

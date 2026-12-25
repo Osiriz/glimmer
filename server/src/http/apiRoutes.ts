@@ -30,6 +30,8 @@ export interface ApiRoutesDeps {
   readonly display: Pick<DisplayEngine, "startRetention" | "stopRetention">;
   readonly updates: Pick<UpdateCheck, "setAutomatic" | "check">;
   readonly websiteSetup: Pick<WebsiteSetup, "open" | "look" | "input" | "close">;
+  /** Keep the rotation waiting while the editor of a source is open on a page. */
+  readonly holdForEditor: (open: boolean) => void;
   /** Call a channel of the source modules. */
   readonly invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
   /** Whether the sources run (they do not when the browser could not start, nor while the server stops). */
@@ -53,6 +55,8 @@ export interface ApiRoutes {
   readonly update: (body: unknown) => Promise<ApiResult>;
   /** Set up the webpage on the display: `{ action }`, with the `id` of the setup for all but `open`. */
   readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
+  /** The editor of a source is (still) open or was closed: `{ open }`. */
+  readonly setEditor: (body: unknown) => ApiResult;
   /** The end of a setup, no route: keep the scroll position (null: unknown) and load the webpage again. */
   readonly leaveWebsiteSetup: (scroll: WebsiteScroll | null) => Promise<void>;
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
@@ -64,6 +68,8 @@ const UpdateSchema = z.union([
   z.strictObject({ automatic: z.boolean() }),
   z.strictObject({ check: z.literal(true) }),
 ]);
+
+const EditorSchema = z.strictObject({ open: z.boolean() });
 
 const SetupIdSchema = z.string().max(64);
 
@@ -169,6 +175,13 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
           ? await setup.input(data.id, data.number, data.input)
           : await setup.close(data.id);
       return done ? { status: 200, body: { ok: true } } : ended;
+    },
+    setEditor: (body) => {
+      if (deps.stopping()) return notRunning;
+      const wanted = EditorSchema.safeParse(body);
+      if (!wanted.success) return { status: 400, body: { ok: false, error: "invalidArguments" } };
+      deps.holdForEditor(wanted.data.open);
+      return { status: 200, body: { ok: true } };
     },
     leaveWebsiteSetup: async (scroll) => {
       if (deps.stopping()) return;

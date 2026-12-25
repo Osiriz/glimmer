@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMAPI_GRAPH_INTERVALS } from "../intervals";
-import { pathOf } from "../testData";
+import { CUSTOMAPI_GRAPH_INTERVALS } from "./intervals";
+import { pathOf } from "./testData";
 import { CustomapiHistory } from "./history";
 
 const INTERVAL = 30_000;

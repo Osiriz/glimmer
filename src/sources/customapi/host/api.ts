@@ -8,12 +8,12 @@
 
 import { BodyTooLargeError, discardBody, networkCause, readBodyBytes } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { basicAuthHeader } from "../../../sourcekit/host/basicAuth";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 import { decodeXmlBytes } from "../../../sourcekit/xml";
 import { AnswerError, readAnswer } from "../answer";
 import type { Answer } from "../answer";
-import { loginHeaders } from "./connection";
-import type { Connection } from "./connection";
+import type { Connection, Login } from "../connection";
 
 /**
  * Why a request failed.
@@ -49,6 +49,17 @@ const HEADERS = {
   Accept: "application/json, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1",
   "User-Agent": "Glimmer",
 };
+
+/**
+ * The headers of a login.
+ * @param login the login
+ * @returns the headers
+ */
+export function loginHeaders(login: Login): Readonly<Record<string, string>> {
+  if (login.type === "none") return {};
+  if (login.type === "header") return { [login.name]: login.value };
+  return { Authorization: basicAuthHeader(`${login.user}:${login.password}`) };
+}
 
 /**
  * The category of an error status.

@@ -4,6 +4,7 @@ import { TEMPLATE_MODES } from "../sources/names";
 import { adguardhome } from "../sources/adguardhome/options/bridge";
 import { calendar } from "../sources/calendar/options/bridge";
 import { clock } from "../sources/clock/options/bridge";
+import { customapi } from "../sources/customapi/options/bridge";
 import { discord } from "../sources/discord/options/bridge";
 import { lhm } from "../sources/lhm/options/bridge";
 import { mediaplayer } from "../sources/mediaplayer/options/bridge";
@@ -31,6 +32,7 @@ const BRIDGES: Readonly<Record<string, Bridge>> = {
   pihole,
   adguardhome,
   uptimekuma,
+  customapi,
   mediaplayer,
 };
 
@@ -85,6 +87,12 @@ describe("request/response calls", () => {
       ["http://kuma.example/status/home", 78, 140, "dark"],
     ],
     ["uptimekuma", "capture", [], "uptimekuma:capture", []],
+    ["customapi", "status", [], "customapi:status", []],
+    ["customapi", "saveSecret", ["{}"], "customapi:saveSecret", ["{}"]],
+    ["customapi", "clearSecret", [], "customapi:clearSecret", []],
+    ["customapi", "sample", [null], "customapi:sample", [null]],
+    ["customapi", "start", [{}, 78, 140, "dark"], "customapi:start", [{}, 78, 140, "dark"]],
+    ["customapi", "capture", [], "customapi:capture", []],
     ["weather", "search", ["Berlin"], "weather:search", ["Berlin"]],
     [
       "weather",
@@ -170,6 +178,8 @@ describe("one-way messages", () => {
     ["adguardhome", "stop", [], "adguardhome:stop", []],
     ["uptimekuma", "stop", [], "uptimekuma:stop", []],
     ["uptimekuma", "setStyle", [10, 20, "light"], "uptimekuma:setStyle", [10, 20, "light"]],
+    ["customapi", "stop", [], "customapi:stop", []],
+    ["customapi", "setStyle", [10, 20, "light"], "customapi:setStyle", [10, 20, "light"]],
     ["mediaplayer", "stop", [], "mediaplayer:stop", []],
     ["mediaplayer", "watch", [true], "mediaplayer:watch", [true]],
     ["clock", "stop", [], "clock:stop", []],

@@ -3,7 +3,7 @@ import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
 import { CUSTOMAPI_DEFAULT_STYLE, CustomapiCardSchema } from "../model";
 import type { CustomapiCard, CustomapiData } from "../model";
 import { numberDisplay, pathOf, valuesSetup } from "../testData";
-import type { Connection } from "./connection";
+import type { Connection } from "../connection";
 import {
   CustomapiService,
   RESUME_DELAY_MS,
@@ -254,6 +254,20 @@ describe("failures", () => {
     s.world.answer = null;
     s.service.stop();
     s.service.forget();
+    start();
+    await pass(0);
+    expect(s.requests).toHaveLength(2);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
+  });
+
+  it("asks again when a sample of the same address and login was answered", async () => {
+    s.service.loginAccepted();
+    s.world.answer = () => answerOf(403);
+    start();
+    await pass(0);
+    s.service.stop();
+    s.world.answer = null;
+    s.service.loginAccepted();
     start();
     await pass(0);
     expect(s.requests).toHaveLength(2);

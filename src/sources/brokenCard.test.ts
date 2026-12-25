@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchLike, FetchResponse } from "../core/http";
 import type { SourceLog } from "../sourcekit/host/polling/outageLog";
 import { AdguardhomeService } from "./adguardhome/host/service";
+import { CustomapiService } from "./customapi/host/service";
+import { CUSTOMAPI_DEFAULT_STYLE } from "./customapi/model";
+import { pathOf, valuesSetup } from "./customapi/testData";
 import { LhmService } from "./lhm/host/service";
 import { LHM_DEFAULT_LAYOUT, LHM_DEFAULT_STYLE } from "./lhm/model";
 import { OpenrouterService } from "./openrouter/host/service";
@@ -45,6 +48,10 @@ vi.mock("./adguardhome/model", async (original) => {
 vi.mock("./uptimekuma/host/answers", async (original) => {
   const real = await original<Exports>();
   return { ...real, buildStatus: fragile(real["buildStatus"], 2) };
+});
+vi.mock("./customapi/body", async (original) => {
+  const real = await original<Exports>();
+  return { ...real, buildBody: fragile(real["buildBody"], 4) };
 });
 vi.mock("./weather/model", async (original) => {
   const real = await original<Exports>();
@@ -130,6 +137,19 @@ const CASES: readonly Case[] = [
     start: (environment) => {
       const service = new UptimekumaService(environment);
       service.start({ origin: "http://kuma.local", slug: "home" }, UPTIMEKUMA_DEFAULT_STYLE);
+      return service;
+    },
+  },
+  {
+    name: "Custom API",
+    answer: () => ({ power: 1 }),
+    start: (environment) => {
+      const service = new CustomapiService(environment);
+      service.start(
+        { address: "http://api.local/", login: { type: "none" } },
+        valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]),
+        CUSTOMAPI_DEFAULT_STYLE,
+      );
       return service;
     },
   },

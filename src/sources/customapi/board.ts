@@ -11,6 +11,7 @@
  * The heights are those of card.css: change both.
  */
 
+import { displayScale } from "../../shared/display/displayScale";
 import type { CardView, FieldView, ListView, ValuesView } from "./view";
 
 /** A room in layout pixels. */
@@ -726,6 +727,25 @@ function rowHeights(tried: Attempt, height: number): number[] {
     }
   }
   return heights.map((each) => Math.floor(each + spare / heights.length));
+}
+
+/** From this ratio on the cards rather stand side by side. */
+const LANDSCAPE_RATIO = 1.25;
+
+/**
+ * The room for the cards on a display: what the header, the gap below it and the padding of card.css leave.
+ * @param width the width of the display in pixels
+ * @param height the height of the display in pixels
+ * @returns the room, and whether cards rather stand side by side
+ */
+export function boardOf(width: number, height: number): { readonly room: Room; readonly landscape: boolean } {
+  const { zoom, extraHeight } = displayScale(width, height);
+  // --pad-extra: each of the five paddings and gaps above and below takes its share of a higher page.
+  const extra = Math.min(extraHeight, 80) * 0.04;
+  return {
+    room: { width: width / zoom - 24, height: height / zoom - 64 - 5 * extra },
+    landscape: width >= height * LANDSCAPE_RATIO,
+  };
 }
 
 /**

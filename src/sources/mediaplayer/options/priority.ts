@@ -4,7 +4,7 @@
  *
  * The main process listens to the Windows media sessions while the option is on and says when media
  * starts and when it stopped; there is no polling here. What happens on
- * such a message, and when it must wait (no display, settings dialog or website setup window open), is decided in
+ * such a message, and when it must wait (no display; settings dialog, website setup window or the editor of a source open), is decided in
  * ../priority.ts. The rotation of the Content Source Switcher stands still while the
  * priority holds the display (sourceSwitcher.ts) and starts counting again afterwards.
  */
@@ -30,7 +30,7 @@ export function applyMediaplayerPriority(): void {
   const step = stepPriority(priority, {
     enabled: mediaplayerState.priority,
     playing: mediaplayerState.playing,
-    ready: state.lcd !== null && !settingsDialog.open && !state.websiteSetupOpen,
+    ready: state.lcd !== null && !settingsDialog.open && !state.websiteSetupOpen && !state.editorOpen,
     mode: state.screenMode,
   });
   priority = step.state;

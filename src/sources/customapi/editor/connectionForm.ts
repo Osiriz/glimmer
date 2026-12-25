@@ -1,0 +1,58 @@
+/** What the user typed as the address and the login, and whether it can be used. */
+
+import type { MessageKey } from "../../../shared/i18n/messages";
+import { BasicPasswordSchema, BasicUserSchema } from "../../../sourcekit/basicLogin";
+import { connectionText, LoginSchema, parseApiAddress } from "../connection";
+
+/** The kinds of login, in the order of the dropdown. */
+export const LOGIN_TYPES = ["none", "basic", "header"] as const;
+export type LoginType = (typeof LOGIN_TYPES)[number];
+
+/** The fields. */
+export interface TypedConnection {
+  readonly address: string;
+  readonly login: LoginType;
+  readonly user: string;
+  readonly password: string;
+  readonly header: string;
+  readonly token: string;
+}
+export type ConnectionField = keyof TypedConnection;
+
+/**
+ * Check what was typed.
+ * @param typed the fields
+ * @param allowLoopback whether the machine Glimmer runs on may be asked
+ * @returns the text to store, or the text per wrong field
+ */
+export function checkConnection(
+  typed: TypedConnection,
+  allowLoopback: boolean,
+):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly errors: Partial<Record<ConnectionField, MessageKey>> } {
+  const errors: Partial<Record<ConnectionField, MessageKey>> = {};
+  const checked = parseApiAddress(typed.address, allowLoopback);
+  if ("problem" in checked) {
+    errors.address = checked.problem === "refused" ? "customapi.addressRefused" : "customapi.addressInvalid";
+  }
+  const token = typed.token.trim();
+  const name = typed.header.trim();
+  if (typed.login === "basic") {
+    if (!BasicUserSchema.safeParse(typed.user).success) errors.user = "customapi.userInvalid";
+    if (!BasicPasswordSchema.safeParse(typed.password).success) errors.password = "customapi.passwordInvalid";
+  } else if (typed.login === "header") {
+    if (!LoginSchema.safeParse({ type: "header", name, value: "x" }).success)
+      errors.header = "customapi.headerInvalid";
+    if (!LoginSchema.safeParse({ type: "header", name: "X-Key", value: token }).success)
+      errors.token = "customapi.tokenInvalid";
+  }
+  if ("problem" in checked || Object.keys(errors).length > 0) return { ok: false, errors };
+  const login =
+    typed.login === "basic"
+      ? { type: typed.login, user: typed.user, password: typed.password }
+      : typed.login === "header"
+        ? { type: typed.login, name, value: token }
+        : { type: typed.login };
+  return { ok: true, text: connectionText({ address: checked.address, login }) };
+}

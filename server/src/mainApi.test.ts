@@ -753,6 +753,12 @@ describe("the setup of the webpage", () => {
     applyChange.mockRestore();
     expect((await act({ action: "close", id })).json).toEqual({ ok: true });
     expect(holdRotation.mock.calls).toEqual([[true], [false]]);
+    expect((await api(server, "POST", "/api/editor", { open: true })).json).toEqual({ ok: true });
+    expect((await api(server, "POST", "/api/editor", { open: false })).json).toEqual({ ok: true });
+    expect(holdRotation.mock.calls.slice(2)).toEqual([
+      [true, "editor"],
+      [false, "editor"],
+    ]);
     holdRotation.mockRestore();
     expect(load).toHaveBeenCalledTimes(2);
     expect(scrolls).toEqual([[0, 250]]);

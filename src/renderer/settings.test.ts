@@ -39,6 +39,7 @@ const { controls, galleryBridge } = vi.hoisted(() => {
     "piholeForm",
     "adguardhomeForm",
     "uptimekumaForm",
+    "customapiForm",
     "mediaplayerForm",
     "clockForm",
     "piholeUrlInput",
@@ -99,6 +100,16 @@ vi.mock("../sources/uptimekuma/options/form", () => ({
   })),
   showUptimekumaSettings: vi.fn(),
 }));
+vi.mock("../sources/customapi/options/form", () => ({
+  readCustomapiSettings: vi.fn(() => ({
+    customapiSetup: null,
+    customapiHue: 33,
+    customapiHue2: 43,
+    customapiTheme: "light",
+    customapiUseAppColors: false,
+  })),
+  showCustomapiSettings: vi.fn(),
+}));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
 vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
@@ -110,6 +121,7 @@ vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
+vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
@@ -169,6 +181,7 @@ import { syncTrayModes } from "./trayModes";
 import { showWeatherPlaces } from "../sources/weather/options/places";
 import { showLhmSettings } from "../sources/lhm/options/form";
 import { showCalendarSettings } from "../sources/calendar/options/form";
+import { showCustomapiSettings } from "../sources/customapi/options/form";
 import { showUptimekumaSettings } from "../sources/uptimekuma/options/form";
 import { showRssSettings } from "../sources/rss/options/form";
 import { showDiscordSelection } from "../sources/discord/options/selects";
@@ -409,6 +422,11 @@ describe("saveSettings", () => {
       uptimekumaHue2: 42,
       uptimekumaTheme: "light",
       uptimekumaUseAppColors: false,
+      customapiSetup: null,
+      customapiHue: 33,
+      customapiHue2: 43,
+      customapiTheme: "light",
+      customapiUseAppColors: false,
       openrouterBudget: "25",
       clockHuePrimary: 40,
       clockHueSecondary: 200,
@@ -598,6 +616,7 @@ describe("applySettings", () => {
       showRssSettings,
       showCalendarSettings,
       showUptimekumaSettings,
+      showCustomapiSettings,
       showClockSettings,
     ]) {
       expect(show).toHaveBeenCalledWith(loadSettings(), appStyle);

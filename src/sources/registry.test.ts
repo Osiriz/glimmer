@@ -4,6 +4,7 @@ import { IpcArgsSchemas } from "../shared/ipc";
 import { DEFAULT_SETTINGS, TEMPLATE_MODES } from "../shared/settings";
 import type { AppSettings, TemplateMode } from "../shared/settings";
 import { SECRET_MODES, SOURCES } from "./registry";
+import { pathOf, valuesSetup } from "./customapi/testData";
 import type { SourceDescriptor } from "../sourcekit/sourceDescriptor";
 import { cardPages } from "../../scripts/source-pages.mjs";
 
@@ -27,6 +28,7 @@ const SET_UP: AppSettings = {
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
+  customapiSetup: valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]),
 };
 
 /**
@@ -86,6 +88,7 @@ describe("the secrets", () => {
       ["discord", "discord-token.bin", "DISCORD_BOT_TOKEN", null, false],
       ["pihole", "pihole-password.bin", "PIHOLE_PASSWORD", "pihole-origin.txt", false],
       ["adguardhome", "adguardhome-login.bin", "ADGUARDHOME_LOGIN", "adguardhome-origin.txt", true],
+      ["customapi", "customapi-connection.bin", "CUSTOMAPI_CONNECTION", null, false],
     ]);
   });
 
@@ -123,6 +126,7 @@ describe("ready", () => {
     "pihole",
     "adguardhome",
     "uptimekuma",
+    "customapi",
   ]);
 
   it.each(TEMPLATE_MODES)("%s: set up with its settings and its secret, and not without them", (mode) => {

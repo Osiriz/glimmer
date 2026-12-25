@@ -179,6 +179,7 @@ describe("boundaryPlugin", () => {
     "adguardhome",
     "calendar",
     "clock",
+    "customapi",
     "discord",
     "lhm",
     "openrouter",

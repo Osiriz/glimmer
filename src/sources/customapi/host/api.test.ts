@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
 import { unreadBody } from "../../../testUtils";
-import { ANSWER_MAX_BYTES, CustomapiError, requestAnswer } from "./api";
-import type { Connection } from "./connection";
+import { ANSWER_MAX_BYTES, CustomapiError, loginHeaders, requestAnswer } from "./api";
+import type { Connection } from "../connection";
 
 const CONNECTION: Connection = {
   address: "http://192.0.2.1/private?key=secret",
@@ -114,5 +114,14 @@ describe("requestAnswer", () => {
         /secret|private|token|192/,
       );
     }
+  });
+});
+
+describe("loginHeaders", () => {
+  it("sends what the login needs", () => {
+    expect(loginHeaders({ type: "none" })).toEqual({});
+    expect(loginHeaders({ type: "header", name: "X-API-Key", value: "abc" })).toEqual({ "X-API-Key": "abc" });
+    const { Authorization } = loginHeaders({ type: "basic", user: "me", password: "pass:wörd" });
+    expect(Authorization).toBe(`Basic ${Buffer.from("me:pass:wörd").toString("base64")}`);
   });
 });

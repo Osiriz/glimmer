@@ -68,6 +68,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dialog.open = false;
   state.websiteSetupOpen = false;
+  state.editorOpen = false;
   checkbox.checked = false;
   state.screenMode = "openrouter";
 });
@@ -148,6 +149,15 @@ describe("wired", () => {
     onPlaying(true);
     expect(activate).not.toHaveBeenCalled();
     state.websiteSetupOpen = false;
+    applyMediaplayerPriority();
+    expect(activate).toHaveBeenCalledWith("mediaplayer");
+  });
+
+  it("waits while the editor of a source is open", () => {
+    state.editorOpen = true;
+    onPlaying(true);
+    expect(activate).not.toHaveBeenCalled();
+    state.editorOpen = false;
     applyMediaplayerPriority();
     expect(activate).toHaveBeenCalledWith("mediaplayer");
   });

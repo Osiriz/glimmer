@@ -10,7 +10,7 @@
  * was loaded.
  */
 
-import { isLinkLocalHostname, isLoopbackHostname } from "../../../src/core/hostAddress";
+import { isLinkLocalHostname, isLoopbackHostname } from "../../../src/sourcekit/hostAddress";
 import { validateWebsiteUrl } from "../../../src/core/security";
 
 /**

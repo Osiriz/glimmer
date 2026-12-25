@@ -8,7 +8,7 @@
  *   and refuse a foreign page by its `Sec-Fetch-Site`.
  * - `POST /api/settings`: change settings; `POST /api/retention`: start or end a run against image retention;
  *   `POST /api/update`: the update check; `POST /api/website-setup`: set up the webpage on the display;
- *   `POST /api/<channel>`: call a channel of the source modules
+ *   `POST /api/editor`: the editor of a source is open; `POST /api/<channel>`: call a channel of the source modules
  *   (`apiRegistrar.ts`). A GET to one of these is refused, so no link or image can change anything.
  *
  * Behind a reverse proxy under a path prefix (`BASE_PATH`) the prefix is cut off when the proxy leaves it on; a
@@ -71,6 +71,8 @@ export interface HttpRoutes {
   readonly update: (body: unknown) => Promise<ApiResult>;
   /** Set up the webpage on the display. */
   readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
+  /** The editor of a source is (still) open or was closed. */
+  readonly setEditor: (body: unknown) => ApiResult;
   /** Call a channel of the source modules. */
   readonly call: (channel: string, body: unknown) => Promise<ApiResult>;
   /** The server-sent events. */
@@ -145,6 +147,7 @@ const CHANGE_ROUTES = {
   "/api/retention": "setRetention",
   "/api/update": "update",
   "/api/website-setup": "websiteSetup",
+  "/api/editor": "setEditor",
 } as const satisfies Readonly<Record<string, keyof HttpRoutes>>;
 
 /**

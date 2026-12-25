@@ -28,10 +28,10 @@ import type { DataValue } from "../answer";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../model";
 import type { CustomapiBody, CustomapiCard, CustomapiSetup } from "../model";
 import { requestAnswer } from "./api";
-import { buildBody, recordGraphs } from "./body";
-import { connectionText } from "./connection";
-import type { Connection } from "./connection";
-import { CustomapiHistory } from "./history";
+import { buildBody, recordGraphs } from "../body";
+import { connectionText } from "../connection";
+import type { Connection } from "../connection";
+import { CustomapiHistory } from "../history";
 
 /** First retry delay after a failure; doubles with every further failure of the same kind. */
 export const RETRY_BASE_MS = 10_000;
@@ -148,6 +148,13 @@ export class CustomapiService {
     this.memo = null;
   }
 
+  /** The API took the stored login again (the editor asked it): a refusal from before is over. */
+  loginAccepted(): void {
+    if (this.memo?.refused !== true) return;
+    this.memo = null;
+    if (this.run) this.start(this.run.connection, this.run.setup, this.style);
+  }
+
   /**
    * Change the colours; the card on screen is republished right away (no request).
    * @param style the new colours
@@ -184,10 +191,12 @@ export class CustomapiService {
       if (this.run !== run) return;
       const last = { data, at: this.now() };
       recordGraphs(memo.history, setup, data, last.at);
+      // Built first: only an answer that makes a card is a success and may be shown again later.
+      const body = buildBody(setup, data, memo.history, last.at, false);
       memo.last = last;
       run.loop.succeeded();
       this.outage.answered();
-      this.publishAnswer(run, last);
+      this.publish(run, body);
       run.loop.schedule(setup.intervalS * 1000);
     } catch (error) {
       if (this.run !== run) return;

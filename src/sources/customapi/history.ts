@@ -4,8 +4,8 @@
  * graph has a gap.
  */
 
-import { CUSTOMAPI_GRAPH_INTERVALS } from "../intervals";
-import type { Path } from "../model";
+import { CUSTOMAPI_GRAPH_INTERVALS } from "./intervals";
+import type { Path } from "./model";
 
 /** One value and when it was read. */
 export interface HistoryPoint {

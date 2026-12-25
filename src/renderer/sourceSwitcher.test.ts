@@ -43,6 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dialog.open = false;
   state.websiteSetupOpen = false;
+  state.editorOpen = false;
   activate.mockResolvedValue(undefined);
   readyToSwitch();
   wireSourceSwitcher(activate);
@@ -153,6 +154,16 @@ describe("a switch", () => {
     await vi.advanceTimersByTimeAsync(INTERVAL + SWITCHER_WAIT_RECHECK_MS * 2);
     expect(activate).not.toHaveBeenCalled();
     state.websiteSetupOpen = false;
+    await vi.advanceTimersByTimeAsync(SWITCHER_WAIT_RECHECK_MS);
+    expect(activate).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the editor of a source is open: its picture of the display must not change", async () => {
+    state.editorOpen = true;
+    restartSourceSwitcher();
+    await vi.advanceTimersByTimeAsync(INTERVAL + SWITCHER_WAIT_RECHECK_MS * 2);
+    expect(activate).not.toHaveBeenCalled();
+    state.editorOpen = false;
     await vi.advanceTimersByTimeAsync(SWITCHER_WAIT_RECHECK_MS);
     expect(activate).toHaveBeenCalledTimes(1);
   });

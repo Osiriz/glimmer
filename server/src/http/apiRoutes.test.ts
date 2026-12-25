@@ -31,6 +31,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     close: vi.fn(async () => true),
   };
   const log = { warn: vi.fn() };
+  const holdForEditor = vi.fn();
   const invoke = vi.fn(async () => ({ hasKey: true, encryptionAvailable: true }));
   const publish = vi.fn();
   const state = vi.fn(async () => ({ version: "1" }));
@@ -40,6 +41,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     display,
     updates,
     websiteSetup,
+    holdForEditor,
     log,
     invoke,
     sourcesReady: () => true,
@@ -55,12 +57,32 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     display,
     updates,
     websiteSetup,
+    holdForEditor,
     log,
     invoke,
     publish,
     state,
   };
 }
+
+describe("the editor of a source", () => {
+  it("is reported as open and closed", () => {
+    const { routes, holdForEditor } = setup();
+    expect(routes.setEditor({ open: true })).toEqual({ status: 200, body: { ok: true } });
+    expect(routes.setEditor({ open: false }).status).toBe(200);
+    expect(holdForEditor.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("holds nothing for a malformed request or while the server stops", () => {
+    const { routes, holdForEditor } = setup();
+    for (const body of [{}, { open: "yes" }, { open: true, more: 1 }, null])
+      expect(routes.setEditor(body).status).toBe(400);
+    const stopping = setup({ stopping: () => true });
+    expect(stopping.routes.setEditor({ open: true }).status).toBe(503);
+    expect(holdForEditor).not.toHaveBeenCalled();
+    expect(stopping.holdForEditor).not.toHaveBeenCalled();
+  });
+});
 
 describe("the routes of the page", () => {
   it("takes no change of the settings while the server stops", async () => {

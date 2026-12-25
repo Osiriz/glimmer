@@ -74,6 +74,7 @@ export function electronSourceEnvironment(getMainWindow: () => BrowserWindow | n
     openWebSocket: (url) => new net.WebSocket(url),
     safeStorage,
     dataDir: app.getPath("userData"),
+    allowLoopback: true,
     pickPath: async (request) => {
       const window = getMainWindow();
       if (!window || window.isDestroyed()) return null;
