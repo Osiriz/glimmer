@@ -10,7 +10,7 @@ sees a draft. It is tested by hand and then published by hand. There is no store
 2. `npm run typecheck && npm run lint && npm run format:check && npm run test:coverage` pass (the CI runs the same).
    Then the mutation run, the one place it is part of the work (a "full test run" after a feature does not include it, see [testing.md](testing.md) section 2): `npm run test:release` (coverage run of the app, then StrykerJS over the app, then StrykerJS over the Docker variant `server/`, see [testing.md](testing.md) section 9). It fails below 95 % (D81); look at the new survivors in the `summary.md` it names (an interrupted run goes on with the same command), and for a file with real logic that you changed in this version, close the gaps that matter or note them. Do this before the tag (section 3), so a weak spot is found before the installer is made.
 3. [CHANGELOG.md](../CHANGELOG.md): move the entries of `[Unreleased]` under a new heading `[X.Y.Z] - YYYY-MM-DD`. Describe what a user notices, not the refactorings.
-4. Documentation: [sources.md](sources.md) and [troubleshooting.md](troubleshooting.md) match the change; `description` in `package.json` names the current sources.
+4. Documentation: [sources.md](sources.md) and [troubleshooting.md](troubleshooting.md) match the change. `description` in `package.json` stays one short sentence without the sources: it is the tooltip of the shortcuts, and more than 260 characters break them.
 
 ## 2. Version number
 
@@ -41,7 +41,7 @@ The workflow stops when the tag does not match both `package.json` files or when
 (`npm run dist` builds the same package locally, for a try before the tag):
 
 1. Install the installer (`Glimmer-Setup-X.Y.Z.exe`) on a clean user profile or at least over the previous version, and start it from the start menu.
-2. The window opens, the settings dialog shows version X.Y.Z, nothing is shown as an error in `%APPDATA%\Glimmer\logs\Glimmer.log`.
+2. The shortcuts on the desktop and in the start menu have the icon of Glimmer. The window opens, the settings dialog shows version X.Y.Z, nothing is shown as an error in `%APPDATA%\Glimmer\logs\Glimmer.log`.
 3. Check the fuses of the installed `Glimmer.exe` (section 6).
 4. Existing settings and stored keys of the previous version still load (start the new version with the profile of the old one).
 5. The Media Player card works from the packaged build (the native library is unpacked from the asar: `asarUnpack`).
