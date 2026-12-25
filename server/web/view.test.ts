@@ -39,6 +39,7 @@ describe("problemText", () => {
     { kind: "network" },
     { kind: "refused" },
     { kind: "refused", reason: "origin" },
+    { kind: "loginRequired" },
     { kind: "addressChanged" },
     { kind: "invalid", names: [] },
     { kind: "writeFailed" },

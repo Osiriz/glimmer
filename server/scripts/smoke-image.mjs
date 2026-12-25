@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PORT = "18099";
+const BASE = `http://127.0.0.1:${PORT}`;
 const LIMIT_MS = 60_000;
 const dockerDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "docker");
 const env = {
@@ -39,12 +40,37 @@ async function missing() {
   const log = compose("logs", "--no-color");
   for (const line of ["Chromium", "Clock started", "Display: connected"])
     if (!log.includes(line)) return `"${line}" in the log`;
-  const answer = await fetch(`http://127.0.0.1:${PORT}/healthz`).catch(() => null);
+  const answer = await fetch(`${BASE}/healthz`).catch(() => null);
   if (answer?.status !== 200) return "an answer of /healthz";
-  const state = await fetch(`http://127.0.0.1:${PORT}/api/state`).then((response) => response.json());
+  cookie ??= await setUpPin();
+  if (cookie === null) return "the setup code in the log";
+  const state = await fetch(`${BASE}/api/state`, { headers: { cookie } }).then((response) => response.json());
   return state.transfers?.length > 0 ? null : "a picture on the simulated display";
 }
 
+/**
+ * Set up the PIN of the configuration page with the code of the log, as after the first start.
+ * @returns {Promise<string | null>} the cookie of the login, null while the log has no code yet
+ */
+async function setUpPin() {
+  const ask = async (body) => {
+    const answer = await fetch(`${BASE}/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!answer.ok) throw new Error(`The login refused "${body.action}" (${answer.status}).`);
+    return answer;
+  };
+  await ask({ action: "showCode" });
+  const code = /configuration page is (\d{6}) /.exec(compose("logs", "--no-color"))?.[1];
+  if (code === undefined) return null;
+  const { ticket } = await (await ask({ action: "enterCode", code })).json();
+  const created = await ask({ action: "create", ticket, pin: "904512" });
+  return created.headers.get("set-cookie").split(";")[0];
+}
+
+let cookie = null;
 let reason = "a start";
 try {
   compose("up", "-d", "--no-build");

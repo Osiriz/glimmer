@@ -1,7 +1,7 @@
 # The Docker variant of Glimmer. From this folder:
 #   docker compose up -d --build
 # Every setting is optional and goes into a file .env next to this one (see .env.example).
-# The page has no login: whoever reaches the port can change the settings.
+# The page is protected by a PIN: at the first visit the display shows a code for setting it up.
 name: glimmer
 
 services:

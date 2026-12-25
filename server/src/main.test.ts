@@ -14,10 +14,33 @@ import type { ServerDeps } from "./serverDeps";
 import type { CardBrowserOptions, RunningCardBrowser } from "./render/chromiumBrowser";
 import type { CardPageEvents } from "./render/chromiumCardHost";
 import { encodePng } from "./render/pngFrame";
-import { eventually, offlineUpdates } from "./testUtils";
+import { eventually, logIn, offlineUpdates, pinFiles, TEST_PIN } from "./testUtils";
 
 const DATA = path.resolve("glimmer-data");
+const PIN_FILES = await pinFiles(DATA);
 let running: RunningServer | null = null;
+let session = "";
+
+/**
+ * Start a server and log in to it.
+ * @param value its dependencies
+ * @returns the server
+ */
+async function openServer(value: ServerDeps): Promise<RunningServer> {
+  const server = await startServer(value);
+  session = await logIn(server.port);
+  return server;
+}
+
+/**
+ * Ask a server as somebody who is logged in.
+ * @param url the address
+ * @param init the request
+ * @returns the answer
+ */
+function visit(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Cookie: session } });
+}
 
 afterEach(async () => {
   await running?.stop();
@@ -74,6 +97,7 @@ function fakeBrowser(size = { width: 320, height: 480 }) {
  * @param options.files the files the file system has
  * @param options.launchBrowser the browser (default: a fake one)
  * @param options.listen false: no injected listener (PORT on all addresses)
+ * @param options.firstStart true: the page has no PIN yet
  * @param options.sysfs the sysfs and /proc access (default: nothing there)
  * @returns the dependencies and what they recorded
  */
@@ -85,6 +109,7 @@ function deps(
     launchBrowser?: ServerDeps["launchBrowser"];
     listen?: boolean;
     sysfs?: ServerDeps["sysfs"];
+    firstStart?: boolean;
     galleryRoots?: readonly string[];
   } = {},
 ) {
@@ -98,10 +123,10 @@ function deps(
     mkdir: () => Promise.resolve(),
     chmod: () => (options.chmodFails ? Promise.reject(new Error("EPERM")) : Promise.resolve()),
     access: () => Promise.resolve(),
-    readFile: async (file: string) => {
-      const content = options.files?.[file];
+    readFile: async (file: string, encoding?: "utf8") => {
+      const content = options.files?.[file] ?? (options.firstStart ? undefined : PIN_FILES[file]);
       if (content === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-      return content;
+      return encoding ? String(content) : content;
     },
     writeFile: async (file: string) => {
       written.push(file);
@@ -161,7 +186,13 @@ function deps(
 }
 
 /** The files of the page, as the server is given them. */
-const WEB_ASSETS = { html: "<!doctype html><title>glimmer</title>", script: "", styles: "" };
+const WEB_ASSETS = {
+  html: "<!doctype html><title>glimmer</title>",
+  script: "",
+  styles: "",
+  loginHtml: "<!doctype html><title>login</title>",
+  loginScript: "",
+};
 
 /**
  * The source the server shows, as the page's state says.
@@ -169,7 +200,7 @@ const WEB_ASSETS = { html: "<!doctype html><title>glimmer</title>", script: "", 
  * @returns the name of the source
  */
 async function shownMode(port: number): Promise<unknown> {
-  return ((await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()) as { mode: unknown }).mode;
+  return ((await (await visit(`http://127.0.0.1:${port}/api/state`)).json()) as { mode: unknown }).mode;
 }
 
 /**
@@ -185,9 +216,9 @@ function messages(records: LogRecord[], level: LogRecord["level"]): string[] {
 describe("startServer", () => {
   it("starts the health check on the configured port and logs the start", async () => {
     const { value, records } = deps({});
-    running = await startServer(value);
-    const response = await fetch(`http://127.0.0.1:${running.port}/healthz`);
-    expect(await response.json()).toMatchObject({ status: "ok", version: "9.9.9" });
+    running = await openServer(value);
+    const response = await visit(`http://127.0.0.1:${running.port}/healthz`);
+    expect(await response.json()).toEqual({ status: "ok" });
     expect(running.data.root).toBe(DATA);
     expect(running.config.PORT).toBe(8080);
     expect(messages(records, "info").join("\n")).toContain("9.9.9");
@@ -199,9 +230,8 @@ describe("startServer", () => {
     expect(info.some((message) => message.includes("simulated.png"))).toBe(true);
     expect(info.some((message) => message.includes("160.0"))).toBe(true);
     expect(info.every((message) => message.length > 0)).toBe(true);
-    // The only warning of a healthy start: the page has no login.
-    expect(messages(records, "warn")).toHaveLength(1);
-    expect(messages(records, "warn")[0]).toContain("no login");
+    // A healthy start of a page with a PIN warns of nothing.
+    expect(messages(records, "warn")).toEqual([]);
   });
 
   it("logs the settings of the container, but neither the public address nor the host names", async () => {
@@ -209,7 +239,7 @@ describe("startServer", () => {
       PUBLIC_URL: "https://glimmer.example.org",
       ALLOWED_HOSTS: "panel.example.org",
     });
-    running = await startServer(value);
+    running = await openServer(value);
     const info = messages(records, "info");
     const line = info.find((message) => message.includes("PUBLIC_URL="));
     expect(line).toMatch(/TZ=Europe\/Berlin\b.*ALLOWED_HOSTS=1\b.*PUBLIC_URL=set\b.*BASE_PATH=not set\b/);
@@ -218,21 +248,21 @@ describe("startServer", () => {
 
   it("tells an unset public address and a path prefix apart in the log", async () => {
     const { value, records } = deps({ BASE_PATH: "/glimmer" });
-    running = await startServer(value);
+    running = await openServer(value);
     const line = messages(records, "info").find((message) => message.includes("PUBLIC_URL="));
     expect(line).toMatch(/PUBLIC_URL=not set\b.*BASE_PATH=set\b/);
   });
 
   it("applies LOG_LEVEL to the logger", async () => {
     const { value, records } = deps({ LOG_LEVEL: "warn" });
-    running = await startServer(value);
+    running = await openServer(value);
     expect(messages(records, "info")).toEqual([]);
   });
 
   it("warns when TZ is missing and when the data folder cannot be made private", async () => {
     const { value, records } = deps({ TZ: "" }, { chmodFails: true });
-    running = await startServer(value);
-    expect(messages(records, "warn")).toHaveLength(3);
+    running = await openServer(value);
+    expect(messages(records, "warn")).toHaveLength(2);
     expect(messages(records, "warn").every((message) => message.length > 0)).toBe(true);
   });
 
@@ -252,12 +282,16 @@ describe("startServer", () => {
 
   it.each([
     ["steam-key.bin", true],
+    ["page-pin.bin", true],
     [`calendar-${"a".repeat(32)}.bin`, true],
     ["settings.json", false],
     // Nothing is known then: no warning that may be wrong.
     [null, false],
   ])("warns when the key file is gone although secrets are stored (%s: %s)", async (name, warned) => {
-    const { value, records } = deps({ STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" });
+    const { value, records } = deps(
+      { STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" },
+      { firstStart: true },
+    );
     const readdir = vi.fn(() =>
       name === null ? Promise.reject(new Error("EACCES")) : Promise.resolve([name]),
     );
@@ -266,7 +300,10 @@ describe("startServer", () => {
   });
 
   it("does not take a first start with a secret for a lost key file", async () => {
-    const { value, records, written } = deps({ STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" });
+    const { value, records, written } = deps(
+      { STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" },
+      { firstStart: true },
+    );
     running = await startServer(value);
     expect(written.some((file) => file.endsWith("secret.key"))).toBe(true);
     expect(messages(records, "warn").some((message) => message.includes("secret.key"))).toBe(false);
@@ -274,7 +311,7 @@ describe("startServer", () => {
 
   it.each(["SIGTERM", "SIGINT"])("stops and exits 0 on %s", async (signal) => {
     const { value, signals, exit } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     const port = running.port;
     signals.get(signal)?.();
     await eventually(() => expect(exit).toHaveBeenCalledWith(0));
@@ -293,7 +330,7 @@ describe("startServer", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(messages(records, "info").join()).not.toContain("example.org");
     lost[0]!();
     lost[0]!();
@@ -389,7 +426,7 @@ describe("startServer", () => {
         };
       },
     };
-    running = await startServer(broken);
+    running = await openServer(broken);
     signals.get("SIGTERM")?.();
     await eventually(() => expect(exit).toHaveBeenCalledWith(0));
     expect(running.engine.state).toBe("stopped");
@@ -399,28 +436,135 @@ describe("startServer", () => {
 
   it("stops only once however often it is asked", async () => {
     const { value } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     const first = running.stop();
     expect(running.stop()).toBe(first);
     await first;
   });
 });
 
+/**
+ * Ask for the state of a server.
+ * @param port the port of the server
+ * @param cookie the cookie of the asker
+ * @returns the status of the answer
+ */
+async function stateStatus(port: number, cookie: string): Promise<number> {
+  return (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { Cookie: cookie } })).status;
+}
+
+describe("the PIN of the configuration page", () => {
+  /** What a login request answers. */
+  type LoginBody = { ok: boolean; error?: string; digits?: number | null; ticket?: string };
+
+  /**
+   * Send a request to the login route.
+   * @param port the port of the server
+   * @param body the request
+   * @param cookie the cookie of a session, if there is one
+   * @returns the answer and the cookie it sets
+   */
+  async function askLogin(port: number, body: object, cookie = "") {
+    const answer = await fetch(`http://127.0.0.1:${port}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(body),
+    });
+    return {
+      body: (await answer.json()) as LoginBody,
+      cookie: answer.headers.get("set-cookie")?.split(";")[0] ?? "",
+    };
+  }
+
+  it("is set up with the code from the display, and asked for after the next start", async () => {
+    const { value, browser, records } = deps({}, { firstStart: true });
+    // A file system in memory: what is stored is there at the second start.
+    const files = new Map<string, Buffer>();
+    const fs = {
+      ...value.fs,
+      readFile: async (file: string, encoding?: "utf8") => {
+        const content = files.get(file);
+        if (!content) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        return encoding ? content.toString(encoding) : content;
+      },
+      writeFile: async (file: string, data: string | Uint8Array) => void files.set(file, Buffer.from(data)),
+      rename: async (from: string, to: string) => {
+        files.set(to, files.get(from)!);
+        files.delete(from);
+      },
+      readdir: async () => [...files.keys()].map((file) => path.basename(file)),
+    } as unknown as ServerDeps["fs"];
+    running = await startServer({ ...value, fs });
+    const { port } = running;
+    expect(await stateStatus(port, "")).toBe(401);
+    expect((await askLogin(port, { action: "status" })).body.digits).toBeNull();
+    const codeCard = (): { code: string } | undefined =>
+      browser.cards.find((card): card is { code: string } => Object.hasOwn(card as object, "code"));
+    expect(codeCard()).toBeUndefined();
+
+    await askLogin(port, { action: "showCode" });
+    const { code } = await eventually(() => {
+      const card = codeCard();
+      expect(card).toBeDefined();
+      return card!;
+    });
+    expect(messages(records, "warn").some((line) => line.includes(code))).toBe(true);
+    const { ticket } = (await askLogin(port, { action: "enterCode", code })).body;
+    const created = await askLogin(port, { action: "create", ticket, pin: "904512" });
+    expect(messages(records, "error")).toEqual([]);
+    expect(created.body).toEqual({ ok: true });
+    expect(await stateStatus(port, created.cookie)).toBe(200);
+    expect(files.get(running.data.pinFile)!.toString("latin1")).not.toContain("904512");
+    await running.stop();
+
+    running = await startServer({ ...value, fs });
+    // The old session is gone, the PIN is not.
+    expect(await stateStatus(running.port, created.cookie)).toBe(401);
+    expect((await askLogin(running.port, { action: "status" })).body.digits).toBe(6);
+    const again = await askLogin(running.port, { action: "login", pin: "904512" });
+    expect(await stateStatus(running.port, again.cookie)).toBe(200);
+    expect(JSON.stringify(records)).not.toContain("904512");
+  });
+
+  it("is set up again when its file cannot be read: the page never opens by itself", async () => {
+    const { value, records } = deps({}, { files: { [path.join(DATA, "page-pin.bin")]: "broken" } });
+    running = await startServer(value);
+    expect((await askLogin(running.port, { action: "status" })).body.digits).toBeNull();
+    expect(await stateStatus(running.port, "")).toBe(401);
+    expect(messages(records, "error").some((line) => line.includes("PIN"))).toBe(true);
+  });
+
+  it("ends the other sessions and their event streams when it is changed", async () => {
+    const { value } = deps({});
+    running = await openServer(value);
+    const { port } = running;
+    const other = await logIn(port);
+    const events = await fetch(`http://127.0.0.1:${port}/api/events`, { headers: { Cookie: other } });
+    const changed = await askLogin(port, { action: "change", pin: TEST_PIN, newPin: "12345678" }, session);
+    expect(changed.body).toEqual({ ok: true });
+    // The stream ends: reading it to its end does not wait for ever.
+    await events.text();
+    expect(await stateStatus(port, other)).toBe(401);
+    expect(await stateStatus(port, session)).toBe(401);
+    expect(await stateStatus(port, changed.cookie)).toBe(200);
+  });
+});
+
 describe("the display and the clock", () => {
   it("shows the clock on the simulated display, in the time zone and language of the environment", async () => {
     const { value, browser, written, records } = deps({ LANG: "de_DE.UTF-8" });
-    running = await startServer(value);
+    running = await openServer(value);
     expect(browser.launched).toStrictEqual([{ locale: "de", timezoneId: "Europe/Berlin" }]);
     await eventually(() => expect(running!.engine.state).toBe("connected"));
     await eventually(() => expect(browser.pages).toHaveLength(1));
     browser.pages[0]!.onRendered();
     await eventually(() => expect(running!.engine.latestFrame()).not.toBeNull());
     const base = `http://127.0.0.1:${running.port}`;
-    const preview = await fetch(`${base}/preview.png`);
+    const preview = await visit(`${base}/preview.png`);
     expect(preview.headers.get("content-type")).toBe("image/png");
-    const again = await fetch(`${base}/preview.png`);
+    const again = await visit(`${base}/preview.png`);
     expect(new Uint8Array(await again.arrayBuffer())).toEqual(new Uint8Array(await preview.arrayBuffer()));
-    const page = await (await fetch(`${base}/`)).text();
+    const page = await (await visit(`${base}/`)).text();
     expect(page).toBe(WEB_ASSETS.html);
     expect(await shownMode(running.port)).toBe("clock");
     expect(messages(records, "error")).toEqual([]);
@@ -438,7 +582,7 @@ describe("the display and the clock", () => {
       {},
       { files: { [path.join(DATA, "settings.json")]: JSON.stringify({ screenMode: "mediaplayer" }) } },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(messages(records, "info").some((message) => message.includes("not offered"))).toBe(true);
     expect(await shownMode(running.port)).toBe("clock");
   });
@@ -455,7 +599,7 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(messages(records, "error").some((message) => message.includes("gallery"))).toBe(true);
     expect(await shownMode(running.port)).toBe("clock");
   });
@@ -473,7 +617,7 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer({
+    running = await openServer({
       ...value,
       launchWebsite: async (options) => {
         launched.push(options);
@@ -510,7 +654,7 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer({
+    running = await openServer({
       ...value,
       launchWebsite: async (options) => {
         launched.push(options);
@@ -533,7 +677,7 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(messages(records, "error").some((message) => message.includes("steam"))).toBe(true);
     expect(await shownMode(running.port)).toBe("clock");
   });
@@ -557,13 +701,13 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     const base = `http://127.0.0.1:${running.port}`;
     expect(await shownMode(running.port)).toBe("lhm");
     expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(true);
     expect(messages(records, "error")).toEqual([]);
 
-    const report = (await (await fetch(`${base}/api/diagnostics`)).json()) as {
+    const report = (await (await visit(`${base}/api/diagnostics`)).json()) as {
       version: string;
       nvidiaSmi: string;
       tree: unknown;
@@ -590,7 +734,7 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(await shownMode(running.port)).toBe("lhm");
     expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(false);
   });
@@ -605,7 +749,7 @@ describe("the display and the clock", () => {
           [path.join(DATA, "settings.json")]: JSON.stringify({ screenMode: "lhm", lhmLayout: layout }),
         },
       });
-      const server = await startServer(value);
+      const server = await openServer(value);
       expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(false);
       await server.stop();
     }
@@ -620,10 +764,10 @@ describe("the display and the clock", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(messages(records, "error").join("\n")).toContain("no sandbox");
-    expect((await fetch(`http://127.0.0.1:${running.port}/healthz`)).status).toBe(200);
-    expect(await (await fetch(`http://127.0.0.1:${running.port}/preview.png`)).text()).toBeTruthy();
+    expect((await visit(`http://127.0.0.1:${running.port}/healthz`)).status).toBe(200);
+    expect(await (await visit(`http://127.0.0.1:${running.port}/preview.png`)).text()).toBeTruthy();
     expect(await shownMode(running.port)).toBeNull();
 
     const odd = deps(
@@ -632,18 +776,18 @@ describe("the display and the clock", () => {
         launchBrowser: () => Promise.reject("odd"),
       },
     );
-    const second = await startServer(odd.value);
+    const second = await openServer(odd.value);
     expect(messages(odd.records, "error").join("\n")).toContain("odd");
     await second.stop();
   });
 
   it("waits for a missing panel on a device path and stays healthy", async () => {
     const { value, browser } = deps({ DISPLAY_PATH: "/dev/ttyACM0", TZ: "" });
-    running = await startServer(value);
+    running = await openServer(value);
     expect(browser.launched).toStrictEqual([{ locale: "en" }]);
     await eventually(() => expect(running!.engine.state).toBe("missing"));
-    const health = await (await fetch(`http://127.0.0.1:${running.port}/healthz`)).json();
-    expect(health).toMatchObject({ status: "ok", display: "missing" });
+    const health = await (await visit(`http://127.0.0.1:${running.port}/healthz`)).json();
+    expect(health).toEqual({ status: "ok" });
   });
 });
 
@@ -653,7 +797,7 @@ describe("the display and the clock", () => {
  * @returns the parsed answer
  */
 async function stateOf(port: number) {
-  return (await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()) as {
+  return (await (await visit(`http://127.0.0.1:${port}/api/state`)).json()) as {
     display: { width: number; height: number; state: string; retentionRemainingMs: number | null };
     modes: { mode: string; usable: boolean }[];
     galleryRoots: string[];
@@ -672,14 +816,14 @@ function picture(red: number) {
 describe("what the server hands to its parts", () => {
   it("runs against image retention for the page and tells every open page", async () => {
     const { value } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     const { port } = running;
     await eventually(async () => expect((await stateOf(port)).display.state).toBe("connected"));
     expect((await stateOf(port)).display.retentionRemainingMs).toBeNull();
-    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const events = await visit(`http://127.0.0.1:${port}/api/events`);
     const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
     let heard = "";
-    const answer = await fetch(`http://127.0.0.1:${port}/api/retention`, {
+    const answer = await visit(`http://127.0.0.1:${port}/api/retention`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: '{"running":true}',
@@ -692,14 +836,14 @@ describe("what the server hands to its parts", () => {
 
   it("tells every open page which regions are sent, and the transfer once it has ended", async () => {
     const { value } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     const { port, engine } = running;
     await eventually(() => expect(engine.state).toBe("connected"));
     for (const shade of [0, 100]) {
       engine.submit(picture(shade));
       await eventually(() => expect(engine.busy).toBe(false));
     }
-    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const events = await visit(`http://127.0.0.1:${port}/api/events`);
     const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
     engine.submit(picture(255));
     let heard = "";
@@ -715,25 +859,25 @@ describe("what the server hands to its parts", () => {
     const fetchFn = vi.fn<ServerDeps["fetchFn"]>(
       async () => new Response(JSON.stringify({ tag_name: "v10.0.0" })),
     );
-    running = await startServer({ ...value, fetchFn });
+    running = await openServer({ ...value, fetchFn });
     const { port } = running;
     const post = async (body: unknown) =>
       (
-        await fetch(`http://127.0.0.1:${port}/api/update`, {
+        await visit(`http://127.0.0.1:${port}/api/update`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         })
       ).json();
     expect((await stateOf(port)).updates).toEqual({ automatic: true, available: null });
-    const events = await fetch(`http://127.0.0.1:${port}/api/events`);
+    const events = await visit(`http://127.0.0.1:${port}/api/events`);
     const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
     expect(await post({ check: true })).toEqual({ ok: true, result: "available" });
     let heard = "";
     while (!heard.includes("event: state")) heard += (await reader.read()).value ?? "";
     await reader.cancel();
     expect(messages(records, "info").some((message) => message.includes("10.0.0"))).toBe(true);
-    // Anybody who reaches the page can ask: GitHub is not asked again at once.
+    // However many pages ask: GitHub is not asked again at once.
     expect(await post({ check: true })).toEqual({ ok: true, result: "available" });
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(await post({ automatic: false })).toEqual({ ok: true });
@@ -746,7 +890,7 @@ describe("what the server hands to its parts", () => {
   ])("looks for a newer version by itself, but not in development (%s)", async (version, starts) => {
     const start = vi.spyOn(UpdateCheck.prototype, "start");
     const stop = vi.spyOn(UpdateCheck.prototype, "stop");
-    running = await startServer({ ...deps({}).value, version });
+    running = await openServer({ ...deps({}).value, version });
     expect(start).toHaveBeenCalledTimes(starts);
     expect(stop).not.toHaveBeenCalled();
     await running.stop();
@@ -757,11 +901,11 @@ describe("what the server hands to its parts", () => {
 
   it("makes a problem report of the versions, the display and the end of the log", async () => {
     const { value } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     const { port, engine } = running;
     await eventually(() => expect(engine.state).toBe("connected"));
     await eventually(async () => expect(await shownMode(port)).toBe("clock"));
-    const report = async () => (await fetch(`http://127.0.0.1:${port}/api/report`)).text();
+    const report = async () => (await visit(`http://127.0.0.1:${port}/api/report`)).text();
     const text = await report();
     for (const fact of [
       "9.9.9",
@@ -781,15 +925,15 @@ describe("what the server hands to its parts", () => {
 
   it("makes a problem report without a browser too", async () => {
     const { value } = deps({}, { launchBrowser: () => Promise.reject(new Error("no Chromium")) });
-    running = await startServer(value);
-    const text = await (await fetch(`http://127.0.0.1:${running.port}/api/report`)).text();
+    running = await openServer(value);
+    const text = await (await visit(`http://127.0.0.1:${running.port}/api/report`)).text();
     expect(text).not.toMatch(/null|undefined/);
     expect(text).toMatch(/^Chromium [^,]+, Node/m);
   });
 
   it("takes the size of the simulated display from its name", async () => {
     const { value } = deps({ DISPLAY_PATH: "simulated:5" });
-    running = await startServer(value);
+    running = await openServer(value);
     expect((await stateOf(running.port)).display).toMatchObject({ width: 480, height: 800 });
   });
 
@@ -800,7 +944,7 @@ describe("what the server hands to its parts", () => {
       ["off", false],
     ] as const) {
       const { value, portOptions } = deps({ DISPLAY_PATH: "/dev/ttyACM0", SERIAL_RTSCTS: setting });
-      const server = await startServer(value);
+      const server = await openServer(value);
       await eventually(() => expect(portOptions.length).toBeGreaterThan(0));
       expect(portOptions[0]!.rtscts).toBe(expected);
       await server.stop();
@@ -809,7 +953,7 @@ describe("what the server hands to its parts", () => {
 
   it("reports the gallery folders, which sources can start and the transfers to the page", async () => {
     const { value, browser } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(browser.pages).toHaveLength(1));
     browser.pages[0]!.onRendered();
     await eventually(async () => expect((await stateOf(running!.port)).transfers.length).toBeGreaterThan(0));
@@ -827,7 +971,7 @@ describe("what the server hands to its parts", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect((await stateOf(running.port)).modes.some((mode) => mode.usable)).toBe(false);
     await running.stop();
     running = null;
@@ -854,7 +998,7 @@ describe("what the server hands to its parts", () => {
           galleryRoots: [folder],
         },
       );
-      running = await startServer(value);
+      running = await openServer(value);
       expect(messages(records, "error")).toEqual([]);
       expect(await shownMode(running.port)).toBe("gallery");
     } finally {
@@ -866,7 +1010,7 @@ describe("what the server hands to its parts", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       const { value, browser, written } = deps({});
-      running = await startServer(value);
+      running = await openServer(value);
       await eventually(() => expect(browser.pages).toHaveLength(1));
       browser.pages[0]!.onRendered();
       await eventually(() => expect(running!.engine.latestFrame()).not.toBeNull());
@@ -887,7 +1031,7 @@ describe("what the server hands to its parts", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     expect(await shownMode(running.port)).toBe("clock");
     expect(messages(records, "info").some((message) => message.includes("/hostnet"))).toBe(false);
   });
@@ -908,7 +1052,7 @@ describe("what the server hands to its parts", () => {
         },
       },
     );
-    running = await startServer(value);
+    running = await openServer(value);
     // The RAM of /proc/meminfo reaches the card (an empty tree would show a message instead).
     await eventually(() =>
       expect(browser.cards).toContainEqual(
@@ -923,14 +1067,17 @@ describe("what the server hands to its parts", () => {
 describe("the stop", () => {
   it("stops the sources, and ends the streams of the pages with the end of the display", async () => {
     const { value, browser, records } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     await eventually(() => expect(browser.pages).toHaveLength(1));
     const received: string[] = [];
     let ended = false;
-    const outgoing = request({ host: "127.0.0.1", port: running.port, path: "/api/events" }, (response) => {
-      response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
-      response.on("end", () => (ended = true));
-    });
+    const outgoing = request(
+      { host: "127.0.0.1", port: running.port, path: "/api/events", headers: { Cookie: session } },
+      (response) => {
+        response.on("data", (chunk: Buffer) => received.push(chunk.toString()));
+        response.on("end", () => (ended = true));
+      },
+    );
     outgoing.on("error", () => undefined);
     outgoing.end();
     await eventually(() => expect(received.join("")).toContain("retry"));
@@ -945,7 +1092,7 @@ describe("the stop", () => {
 
   it("calls off the deadline of the sources once they stopped, and counts no failed step", async () => {
     const { value, records } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     const timers = vi.spyOn(globalThis, "setTimeout");
     const cleared = vi.spyOn(globalThis, "clearTimeout");
     try {
@@ -962,20 +1109,20 @@ describe("the stop", () => {
 
   it("takes no change from the API once it began, and says so", async () => {
     const { value, browser } = deps({});
-    running = await startServer(value);
+    running = await openServer(value);
     let release!: () => void;
     browser.closing.gate = new Promise<void>((resolve) => (release = resolve));
     const stopping = running.stop();
     await eventually(() => expect(browser.close).toHaveBeenCalled());
     const base = `http://127.0.0.1:${running.port}`;
     const headers = { "Content-Type": "application/json" };
-    const settings = await fetch(`${base}/api/settings`, {
+    const settings = await visit(`${base}/api/settings`, {
       method: "POST",
       headers,
       body: JSON.stringify({ brightness: 20 }),
     });
     expect(settings.status).toBe(503);
-    const call = await fetch(`${base}/api/steam:status`, { method: "POST", headers, body: "[]" });
+    const call = await visit(`${base}/api/steam:status`, { method: "POST", headers, body: "[]" });
     expect(call.status).toBe(503);
     release();
     await stopping;
@@ -989,8 +1136,8 @@ describe("startServer without an injected listener", () => {
     const port = probe.port;
     await probe.close();
     const { value } = deps({ PORT: String(port) }, { listen: false });
-    running = await startServer(value);
+    running = await openServer(value);
     expect(running.port).toBe(port);
-    expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
+    expect((await visit(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
   });
 });

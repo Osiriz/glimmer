@@ -1,0 +1,127 @@
+/* The code for setting up the PIN, in the look of the login window: the app's icon, the digits as large as the display
+   allows, one line on what to do with them. Drawn for the 320x480 panel and enlarged by zoom on a bigger one
+   (fitToDisplay, D56). The page is a size container, so the digits also use the room of very wide and very long
+   displays. Static: no animation, no transition. */
+:root {
+  --primary-ambient: hsl(109.7 100% 59% / 0.14);
+  --secondary-ambient: hsl(196.9 93% 60% / 0.12);
+  --bg: #07090d;
+  --font-heading: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  container-type: size;
+  font-family: var(--font-body);
+  color: #fff;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 30%, var(--primary-ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--secondary-ambient), transparent 55%);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.logo {
+  width: 76px;
+  height: 76px;
+}
+h1 {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+}
+
+/* Six digits and the gap are about 4.1 times as wide as the type is high. */
+.code {
+  display: flex;
+  gap: 0.35em;
+  padding: 0.36em 0.4em;
+  border: var(--hair, 1px) solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  font-family: var(--font-heading);
+  font-size: min(17.5cqw, 24cqh);
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.text {
+  font-size: 16px;
+  line-height: 23px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Upright formats that are little higher than wide (a square display), and sideways: less height, so the icon stands
+   beside the title. */
+@media (min-aspect-ratio: 4/5) {
+  .card {
+    gap: 20px;
+  }
+  .head {
+    flex-direction: row;
+    gap: 12px;
+  }
+  .logo {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* A very long display: the room above and below is there anyway, so the parts stand further apart. */
+@media (max-aspect-ratio: 1/2) {
+  .card {
+    gap: 44px;
+  }
+}
+
+/* A very wide display: larger words beside the large digits. */
+@media (min-aspect-ratio: 2/1) {
+  .card {
+    gap: 16px;
+  }
+  h1 {
+    font-size: 30px;
+    line-height: 36px;
+  }
+  .text {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .code {
+    font-size: min(17.5cqw, 26cqh);
+  }
+}

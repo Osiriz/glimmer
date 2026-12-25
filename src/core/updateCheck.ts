@@ -35,8 +35,8 @@ export interface UpdateCheckOptions {
   /** The file system (default: the real one). */
   readonly fs?: StartupFs;
   /**
-   * The shortest time between two requests; a check before that repeats the last result (default: none). The page of the
-   * server has no login, so anybody who reaches it can ask for checks.
+   * The shortest time between two requests; a check before that repeats the last result (default: none). The server sets
+   * one: every page that is open can ask for checks.
    */
   readonly minIntervalMs?: number;
 }

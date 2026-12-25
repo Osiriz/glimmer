@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import * as path from "node:path";
 import { chromium } from "playwright-core";
-import type { Browser, Locator, Page } from "playwright-core";
+import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LANGUAGES } from "../../src/shared/i18n/languages";
 import type { MessageKey } from "../../src/shared/i18n/messages";
@@ -27,11 +27,14 @@ import { SOURCE_GROUPS } from "../web/formModes";
 import type { FormMode } from "../web/formModes";
 
 const PASSWORD = "integration-test-password";
+const PIN = "904512";
 let server: ChildProcess;
 let output = "";
 let dataDir: string;
 let origin: string;
 let browser: Browser;
+/** The cookie of the login that is made with the PIN (`setUpPin`), as the tests send it without a page. */
+let cookie: { name: string; value: string };
 
 /** @returns a port that is free now */
 async function freePort(): Promise<number> {
@@ -46,9 +49,75 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+/**
+ * Ask the server as somebody who is logged in.
+ * @param route the route
+ * @param init the request
+ * @returns the answer
+ */
+function ask(route: string, init: RequestInit = {}): Promise<Response> {
+  const headers = { "content-type": "application/json", cookie: `${cookie.name}=${cookie.value}` };
+  return fetch(`${origin}${route}`, { ...init, headers });
+}
+
 /** @returns the state the server reports */
 async function stateOf(): Promise<StateReport> {
-  return (await (await fetch(`${origin}/api/state`)).json()) as StateReport;
+  return (await (await ask("/api/state")).json()) as StateReport;
+}
+
+/**
+ * @param page the page with the login window
+ * @param label the accessible name of the field
+ * @returns a field for digits
+ */
+function digits(page: Page, label: string): Locator {
+  return page.getByLabel(label, { exact: true });
+}
+
+/**
+ * Enter the PIN in the login window.
+ * @param page the page that shows it
+ * @param pin the PIN
+ */
+async function enterPin(page: Page, pin: string): Promise<void> {
+  await digits(page, t("web.login.pinLabel", { digits: PIN.length })).pressSequentially(pin);
+}
+
+/**
+ * Set the PIN up in the browser, as after the first start: the code of the log, then the PIN twice.
+ * @returns the cookie of the login
+ */
+async function setUpPin(): Promise<{ name: string; value: string }> {
+  const context = await browser.newContext({ locale: "en-US" });
+  const page = await context.newPage();
+  await page.goto(origin);
+  const codeField = digits(page, t("web.login.codeLabel", { digits: 6 }));
+  await codeField.waitFor();
+  const code = await eventually(() => {
+    const [, found] = /configuration page is (\d{6}) /.exec(output) ?? [];
+    expect(found, output).toBeDefined();
+    return found!;
+  });
+  await codeField.pressSequentially(code);
+  const name = t("web.login.digits", { digits: PIN.length });
+  await digits(page, `${t("web.login.newPin")}, ${name}`).pressSequentially(PIN);
+  await digits(page, `${t("web.login.repeatPin")}, ${name}`).pressSequentially(PIN);
+  await page.getByRole("button", { name: t("web.login.savePin") }).click();
+  await page.locator("#source-form form").waitFor();
+  const [made] = await context.cookies(origin);
+  await context.close();
+  return made!;
+}
+
+/**
+ * Make a context of the browser that is logged in.
+ * @param locale the language of the browser
+ * @returns the context
+ */
+async function loggedIn(locale = "en-US"): Promise<BrowserContext> {
+  const context = await browser.newContext({ locale });
+  await context.addCookies([{ name: cookie.name, value: cookie.value, url: origin }]);
+  return context;
 }
 
 /**
@@ -57,8 +126,7 @@ async function stateOf(): Promise<StateReport> {
  * @returns the loaded page and its problems
  */
 async function openPage(locale = "en-US"): Promise<{ page: Page; problems: string[] }> {
-  const context = await browser.newContext({ locale });
-  const page = await context.newPage();
+  const page = await (await loggedIn(locale)).newPage();
   page.setDefaultTimeout(8000);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(String(error)));
@@ -104,11 +172,7 @@ function minimal(page: Page): Locator {
  * @param patch the settings
  */
 async function saveSettings(patch: Record<string, unknown>): Promise<void> {
-  const answer = await fetch(`${origin}/api/settings`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(patch),
-  });
+  const answer = await ask("/api/settings", { method: "POST", body: JSON.stringify(patch) });
   expect(answer.status).toBe(200);
 }
 
@@ -118,11 +182,7 @@ async function saveSettings(patch: Record<string, unknown>): Promise<void> {
  * @param args its arguments
  */
 async function callChannel(channel: string, args: readonly unknown[]): Promise<void> {
-  const answer = await fetch(`${origin}/api/${channel}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(args),
-  });
+  const answer = await ask(`/api/${channel}`, { method: "POST", body: JSON.stringify(args) });
   expect(answer.status).toBe(200);
 }
 
@@ -275,12 +335,16 @@ beforeAll(async () => {
   });
   server.stdout?.on("data", (chunk) => (output += String(chunk)));
   server.stderr?.on("data", (chunk) => (output += String(chunk)));
+  await eventually(() =>
+    expect(output).toMatch(/Display: connected[^]*Clock started|Clock started[^]*Display: connected/),
+  );
+  browser = await chromium.launch({ chromiumSandbox: true });
+  cookie = await setUpPin();
   await eventually(async () => {
     const state = await stateOf();
     expect(state.display.state, output).toBe("connected");
     expect(state.mode, output).toBe("clock");
   });
-  browser = await chromium.launch({ chromiumSandbox: true });
 });
 
 afterAll(async () => {
@@ -304,6 +368,68 @@ beforeEach(async () => {
     switcherEnabled: false,
   });
   await callChannel("pihole:clearSecret", []);
+});
+
+describe("the login", () => {
+  it("shows nothing but the login window until the PIN is entered", async () => {
+    const page = await (await browser.newContext({ locale: "en-US" })).newPage();
+    await page.goto(origin);
+    await enterPin(page, "000000");
+    await page.getByText(t("web.login.wrongPin")).waitFor();
+    expect(await page.locator("#source-form").count()).toBe(0);
+    expect((await page.request.get(`${origin}/preview.png`)).status()).toBe(401);
+    await enterPin(page, PIN);
+    await page.locator("#source-form form").waitFor();
+    // Logging out leads back to the window.
+    await page.locator("#log-out").click();
+    await digits(page, t("web.login.pinLabel", { digits: PIN.length })).waitFor();
+    expect((await page.request.get(`${origin}/api/state`)).status()).toBe(401);
+  });
+
+  it("covers the page when the login ends, and what was typed is still there after the next one", async () => {
+    const context = await browser.newContext({ locale: "en-US" });
+    const page = await context.newPage();
+    await page.goto(origin);
+    await enterPin(page, PIN);
+    await choose(page, "pihole");
+    const address = page.locator("#source-form input").first();
+    await address.fill("http://pi.example");
+    // Another tab of the same browser logs out.
+    await page.request.post(`${origin}/login`, { data: { action: "logout" } });
+    const cover = page.locator("dialog.login-screen");
+    await cover.waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    expect(await cover.isVisible()).toBe(true);
+    await enterPin(page, PIN);
+    await cover.waitFor({ state: "detached" });
+    expect(await address.inputValue()).toBe("http://pi.example");
+    await page.locator("#offline").waitFor({ state: "hidden" });
+  });
+
+  it("changes the PIN in the settings, which ends the other logins", async () => {
+    const context = await browser.newContext({ locale: "en-US" });
+    const page = await context.newPage();
+    await page.goto(origin);
+    await enterPin(page, PIN);
+    await page.locator("#settings-open").click();
+    const change = async (from: string, to: string): Promise<void> => {
+      await page.locator("#pin-change-open").click();
+      await page.locator("#pin-current").fill(from);
+      await page.locator("#pin-new").fill(to);
+      await page.locator("#pin-repeat").fill(to);
+      await page.locator("#pin-repeat").press("Enter");
+      await page.locator("#pin-change").waitFor({ state: "hidden" });
+    };
+    await change(PIN, "7351");
+    expect((await ask("/api/state")).status).toBe(401);
+    expect((await page.request.get(`${origin}/api/state`)).status()).toBe(200);
+    await change("7351", PIN);
+    // The name of the cookie follows the PIN, so the browser still has those of the logins before: the newest counts.
+    cookie = (await context.cookies(origin)).at(-1)!;
+    expect((await ask("/api/state")).status).toBe(200);
+    expect(output).not.toMatch(/7351|904512/);
+  });
 });
 
 describe("the configuration page", () => {
@@ -576,8 +702,7 @@ describe("the configuration page", () => {
   });
 
   it("opens the event stream again after an HTTP error", async () => {
-    const context = await browser.newContext({ locale: "en-US" });
-    const page = await context.newPage();
+    const page = await (await loggedIn()).newPage();
     let requests = 0;
     await page.route("**/api/events", (route) => {
       requests++;

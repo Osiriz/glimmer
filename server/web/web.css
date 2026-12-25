@@ -4,7 +4,7 @@
  * and the controls are the app's.
  */
 
-/* The notes above the two columns: no login, no connection to the server. */
+/* The note above the two columns: no connection to the server. */
 .banner {
   margin: 0 0 var(--gutter-lg);
   padding: var(--gutter-sm) var(--gutter-md);
@@ -109,4 +109,224 @@ dialog {
   .card-head-actions {
     flex-wrap: wrap;
   }
+}
+
+/* ---- The login window: a page of its own, and the window that covers the page when a login ended ---- */
+.login-screen {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: none;
+  padding: var(--gutter-lg) var(--gutter-md);
+}
+/* The background of the page, and opaque: nothing behind it may show through. */
+dialog.login-screen {
+  background:
+    radial-gradient(ellipse 75% 60% at 10% 0%, var(--primary-ambient), transparent 70%),
+    radial-gradient(ellipse 75% 60% at 90% 100%, var(--secondary-ambient), transparent 70%), var(--background);
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.login-box {
+  width: min(420px, 100%);
+  padding: 36px 32px 26px;
+  border: var(--border);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(35, 40, 50, 0.86), rgba(17, 21, 28, 0.92));
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+.login-logo {
+  width: 92px;
+  height: 92px;
+  filter: drop-shadow(0 0 26px color-mix(in srgb, var(--primary) 40%, transparent));
+}
+.login-box h1 {
+  margin: 14px 0 6px;
+  font-family: var(--font-heading);
+  font-size: 24px;
+  line-height: 1.2;
+  outline: none;
+}
+.login-text,
+.login-valid,
+.login-message {
+  margin: 0;
+  min-height: 21px;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--on-surface-variant);
+}
+.login-valid:empty {
+  display: none;
+}
+.login-message.failed {
+  color: var(--error);
+}
+.pin-field {
+  position: relative;
+  margin: 24px 0 14px;
+}
+.pin-cells {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.pin-cell {
+  flex: 0 1 50px;
+  min-width: 0;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-lowest);
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-weight: 600;
+}
+/* The field itself lies over the cells, so that a tap opens the number keys of a phone. 16 px: a smaller size makes
+   iOS zoom in. */
+.pin-field .pin-input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.pin-cell.full:empty::after {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--secondary), var(--primary));
+}
+.pin-field:focus-within .now {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.pin-field.off .pin-cells {
+  opacity: 0.45;
+}
+.pin-field.shake {
+  animation: pin-shake 0.32s;
+}
+@keyframes pin-shake {
+  25% {
+    transform: translateX(-7px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-field.shake {
+    animation: none;
+  }
+}
+.login-label {
+  margin: 18px 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.login-label + .pin-field {
+  margin: 8px 0 0;
+}
+.login-submit {
+  width: 100%;
+  margin: 20px 0 10px;
+  padding: 12px;
+}
+.pin-lengths {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+.pin-lengths legend {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.pin-lengths label {
+  position: relative;
+  cursor: pointer;
+}
+.pin-lengths input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pin-lengths span {
+  display: block;
+  min-width: 44px;
+  padding: 8px 0;
+  border: var(--border);
+  border-radius: var(--radius-full);
+  color: var(--on-surface-variant);
+}
+.pin-lengths input:checked + span {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+.pin-lengths input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.login-foot {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: var(--border);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--on-surface-variant);
+}
+.login-foot:empty {
+  display: none;
+}
+.login-foot p {
+  margin: 0;
+}
+.login-foot summary {
+  cursor: pointer;
+}
+.login-foot details p {
+  margin-top: 8px;
+  text-align: left;
+}
+@media (max-width: 400px) {
+  .login-box {
+    padding: 28px 18px 20px;
+  }
+}
+
+/* Changing the PIN in the settings. */
+/* The dark mode is no longer the last section: its hint keeps its distance from the line. */
+.dark-mode .help {
+  margin-bottom: 14px;
+}
+.pin-change {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
 }

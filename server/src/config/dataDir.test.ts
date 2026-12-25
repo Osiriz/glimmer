@@ -36,6 +36,7 @@ describe("dataLayout", () => {
       layout.settingsBackupFile,
       layout.startupFile,
       layout.secretKeyFile,
+      layout.pinFile,
       layout.browserProfileDir,
     ]) {
       expect(path.dirname(file)).toBe(ROOT);
@@ -44,6 +45,7 @@ describe("dataLayout", () => {
     expect(path.basename(layout.settingsBackupFile)).toBe("settings.json.bak");
     expect(path.basename(layout.startupFile)).toBe("startup.json");
     expect(path.basename(layout.secretKeyFile)).toBe("secret.key");
+    expect(path.basename(layout.pinFile)).toBe("page-pin.bin");
   });
 });
 

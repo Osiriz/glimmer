@@ -188,6 +188,14 @@ describe("RequestGuard.checkChange", () => {
   });
 });
 
+describe("isSecure", () => {
+  it("goes by the origin the browser names, not by the proxy", () => {
+    expect(guard().isSecure({ origin: "HTTPS://tower" })).toBe(true);
+    expect(guard().isSecure({ origin: "http://tower", "x-forwarded-proto": "https" })).toBe(false);
+    expect(guard().isSecure({})).toBe(false);
+  });
+});
+
 describe("checkFetchSite", () => {
   it.each(["", "same-origin", "none"])("lets %j through", (site) => {
     expect(guard().checkFetchSite(site === "" ? {} : { "sec-fetch-site": site })).toEqual({ ok: true });

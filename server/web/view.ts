@@ -66,6 +66,8 @@ export function problemText(problem: Problem): Say {
       return { key: "web.error.network" };
     case "refused":
       return { key: problem.reason === "origin" ? "web.error.refusedOrigin" : "web.error.refused" };
+    case "loginRequired":
+      return { key: "web.error.loginRequired" };
     case "addressChanged":
       return { key: "web.error.addressChanged" };
     case "invalid":

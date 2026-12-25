@@ -3,7 +3,7 @@
  * card page in headless Chromium (`pages/gallery`). The exe's own access rules (`GalleryAccess`: only image files,
  * bounded size, real paths inside the folder) read the files; on top of them the server reads only folders under
  * the allowed roots (`/data` and `/media` in the image), because the settings of the page can be changed
- * by anyone who reaches it and the container's file system is not the user's to browse.
+ * by everybody who knows its PIN and the container's file system is not the user's to browse.
  *
  * The folder is scanned once per start of the source, like the exe does after a pick. A folder or a path outside the
  * roots is refused with an error that names no path.

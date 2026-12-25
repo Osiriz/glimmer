@@ -26,9 +26,14 @@ export interface DataLayout {
   readonly startupFile: string;
   /** The key of the secret store when `SECRET_KEY_FILE` is not set. */
   readonly secretKeyFile: string;
+  /** The encrypted record of the page's PIN; without it the page has to be set up again. */
+  readonly pinFile: string;
   /** The persistent browser storage of the website mode. */
   readonly browserProfileDir: string;
 }
+
+/** The file of the page's PIN; deleting it is how a forgotten PIN is reset. */
+export const PIN_FILE_NAME = "page-pin.bin";
 
 /** Owner only: the folder holds the encrypted secrets and their key. */
 export const DATA_DIR_MODE = 0o700;
@@ -48,6 +53,7 @@ export function dataLayout(root: string): DataLayout {
     settingsBackupFile: path.join(root, "settings.json.bak"),
     startupFile: path.join(root, STARTUP_CONFIG_FILE),
     secretKeyFile: path.join(root, "secret.key"),
+    pinFile: path.join(root, PIN_FILE_NAME),
     browserProfileDir: path.join(root, "browser"),
   };
 }
