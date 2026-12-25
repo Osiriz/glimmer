@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-25
+
 ### Added
 
 - New content source **Calendar**, in the app and the Docker variant: the next events of up to eight calendars together, from ICS addresses (Google Calendar, Nextcloud, Outlook and others) and imported ICS files such as the waste collection calendar of your town. Repeating events, whole days and time zones are understood. The addresses and files are stored encrypted ([docs/sources.md](docs/sources.md#calendar-card)).
