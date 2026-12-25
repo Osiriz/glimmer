@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-25
+
 ### Added
 
 - Docker variant: the configuration page is protected by a **PIN** of 4 to 8 digits. **After the update the page asks you to set it up**: open it, enter the code that the display shows (it is also in the log of the container) and choose a PIN. Settings and keys stay, and the display goes on as before. The PIN can be changed in the settings; a forgotten one is reset by deleting a file ([docs/docker.md](docs/docker.md#the-pin)).
