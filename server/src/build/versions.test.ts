@@ -16,3 +16,13 @@ describe("the version", () => {
     expect(new Set(versions).size).toBe(1);
   });
 });
+
+// The installer writes it into the shortcuts. Windows reads a shortcut with more than 260 characters wrongly: the icon
+// and the working directory are lost.
+describe("the description of the app", () => {
+  it("is short enough for a shortcut", () => {
+    const text = readFileSync(path.join(SERVER, "../package.json"), "utf8");
+    const { description } = z.object({ description: z.string().min(1) }).parse(JSON.parse(text));
+    expect(description.length).toBeLessThanOrEqual(200);
+  });
+});
