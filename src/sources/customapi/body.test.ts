@@ -3,7 +3,7 @@ import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
 import type { CustomapiSetup, Display, Reading } from "./model";
 import { NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
-import { buildBody, recordGraphs } from "./body";
+import { beyondBar, buildBody, recordGraphs } from "./body";
 import { CustomapiHistory } from "./history";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -66,6 +66,20 @@ describe("buildBody: numbers", () => {
     expect(fillOf(150, { min: 100 })).toBe(100);
     expect(fillOf(15, { min: 20, max: 10 })).toBe(0);
     expect(fillOf("much")).toBe(0);
+  });
+
+  it("tells when a value lies outside of its bar", () => {
+    const bar = numberDisplay("bar", { min: 70, max: 90 });
+    expect(beyondBar(24.9, bar)).toEqual({ end: "empty", limit: 70 });
+    expect(beyondBar(95, bar)).toEqual({ end: "full", limit: 90 });
+    for (const value of [70, 80, 90, "much", undefined]) expect(beyondBar(value, bar)).toBeNull();
+    expect(beyondBar(101, numberDisplay("bar"))).toEqual({ end: "full", limit: 100 });
+    expect(beyondBar(-1, numberDisplay("bar"))).toEqual({ end: "empty", limit: 0 });
+    // The limits are in the unit of the card.
+    const format = { type: "plain", unit: "kW", factor: 0.001, decimals: null } as const;
+    expect(beyondBar(5000, numberDisplay("bar", { format }))).toBeNull();
+    expect(beyondBar(500, numberDisplay("figure"))).toBeNull();
+    expect(beyondBar("x", { kind: "text" })).toBeNull();
   });
 
   it("does not show a number beyond all bounds", () => {

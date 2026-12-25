@@ -261,6 +261,11 @@
   font-family: "Source Code Pro", Consolas, monospace;
   font-size: var(--text-xs);
 }
+.capi-hint {
+  margin: 5px 0 0 28px;
+  color: #fbbf24;
+  font-size: var(--text-xs);
+}
 .capi-card > .capi-path {
   margin-left: 0;
 }

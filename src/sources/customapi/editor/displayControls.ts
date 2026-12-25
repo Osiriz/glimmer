@@ -150,10 +150,22 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     );
   }
   if (display.show !== "figure") {
-    const [from, to] = display.show === "bar" ? ["0", "100"] : [t("customapi.auto"), t("customapi.auto")];
+    const isBar = display.show === "bar";
+    const auto = t("customapi.auto");
     controls.push(
-      numberField("customapi.min", display.min, (min) => change({ ...latest, min }), from),
-      numberField("customapi.max", display.max, (max) => change({ ...latest, max }), to),
+      numberField(
+        isBar ? "customapi.barEmpty" : "customapi.axisFrom",
+        display.min,
+        (min) => change({ ...latest, min }),
+        isBar ? "0" : auto,
+        isBar ? ["customapi.barInfo"] : [],
+      ),
+      numberField(
+        isBar ? "customapi.barFull" : "customapi.axisTo",
+        display.max,
+        (max) => change({ ...latest, max }),
+        isBar ? "100" : auto,
+      ),
     );
   }
   controls.push(

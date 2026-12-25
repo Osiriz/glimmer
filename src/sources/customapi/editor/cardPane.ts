@@ -2,13 +2,14 @@
 
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
+import { beyondBar } from "../body";
 import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { Display, Field, ListSetup, Path } from "../model";
 import { entriesOf, valueAt } from "../paths";
 import type { FieldView } from "../view";
 import { detailBlock, detailControls, lookControl } from "./displayControls";
 import type { DisplayEditing } from "./displayControls";
-import { dropdown, el, labelled, signButton, textField } from "./dom";
+import { announce, dropdown, el, labelled, signButton, textField } from "./dom";
 import { changeCard, changeFields, moved } from "./draft";
 import type { Draft, ValuesDraft } from "./draft";
 import type { CardPreview } from "./preview";
@@ -49,6 +50,19 @@ function writeValue(node: HTMLElement, view: FieldView | undefined): void {
   node.append(view.text);
   node.dataset["level"] = view.level;
   node.title = view.text;
+}
+
+/**
+ * Say why a bar does not move: its value is beyond one of its ends.
+ * @param node where it goes
+ * @param field the field, undefined when there is none
+ * @param data the sample
+ */
+function writeBarHint(node: HTMLElement, field: Field | undefined, data: DataValue): void {
+  const beyond = field === undefined ? null : beyondBar(valueAt(data, field.path), field.display);
+  node.hidden = beyond === null;
+  const key = beyond?.end === "full" ? "customapi.barStaysFull" : "customapi.barStaysEmpty";
+  announce(node, beyond === null ? "" : t(key, { limit: beyond.limit }));
 }
 
 /**
@@ -125,13 +139,13 @@ function orderControls(
  * @param deps the editor
  * @param field the value
  * @param index its place
- * @returns the row and the node of its current value
+ * @returns the row and the nodes of its current value and of the hint about its bar
  */
 function fieldRow(
   deps: CardPaneDeps,
   field: Field,
   index: number,
-): { readonly row: HTMLElement; readonly now: HTMLElement } {
+): { readonly row: HTMLElement; readonly now: HTMLElement; readonly hint: HTMLElement } {
   const key = JSON.stringify(field.path);
   const focusKey = `field ${key} `;
   const active = deps.active();
@@ -181,6 +195,7 @@ function fieldRow(
     move(index, index + step);
   });
   const now = el("span", { class: "capi-now" });
+  const hint = el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
   const row = el(
     "li",
     { class: "capi-field" },
@@ -223,6 +238,7 @@ function fieldRow(
       ),
     ),
     el("code", { class: "capi-path", text: pathText(field.path) }),
+    hint,
     open ? detailBlock(details) : null,
   );
   grip.addEventListener("dragstart", (event) => {
@@ -241,7 +257,7 @@ function fieldRow(
     const from = event.dataTransfer?.getData("text/x-capi-field") ?? "";
     if (from !== "") move(Number(from), index);
   });
-  return { row, now };
+  return { row, now, hint };
 }
 
 /**
@@ -261,7 +277,14 @@ function valuesPart(
   const rows = card.fields.map((field, index) => fieldRow(deps, field, index));
   return {
     nodes: [el("ul", { class: "capi-fields" }, ...rows.map(({ row }) => row))],
-    show: ({ fields }) => rows.forEach(({ now }, index) => writeValue(now, fields[index])),
+    show: ({ fields }) => {
+      // The row stays while the user types, so its field comes from the draft of now.
+      const drafts = fieldsOf(deps);
+      rows.forEach(({ now, hint }, index) => {
+        writeValue(now, fields[index]);
+        writeBarHint(hint, drafts[index], deps.data());
+      });
+    },
   };
 }
 

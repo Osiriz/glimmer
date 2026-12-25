@@ -83,6 +83,25 @@ function barFill(number: number | null, from: number, to: number): number {
 }
 
 /**
+ * Whether a value lies outside of its bar, which is then empty or full whatever the value does.
+ * @param value the value of the answer
+ * @param display how it is shown
+ * @returns the end it is beyond and the number of that end; null inside of the bar, without a number or a bar
+ */
+export function beyondBar(
+  value: DataValue | undefined,
+  display: Display,
+): { readonly end: "empty" | "full"; readonly limit: number } | null {
+  if (display.kind !== "number" || display.show !== "bar") return null;
+  const number = scaledNumber(value, display);
+  const from = display.min ?? BAR_MIN;
+  const to = display.max ?? BAR_MAX;
+  if (number === null) return null;
+  if (number < from) return { end: "empty", limit: from };
+  return number > to ? { end: "full", limit: to } : null;
+}
+
+/**
  * A number on the card.
  * @param value the value of the answer
  * @param display how it is shown
