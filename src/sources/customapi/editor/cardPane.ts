@@ -7,9 +7,10 @@ import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { Display, Field, ListSetup, Path } from "../model";
 import { entriesOf, valueAt } from "../paths";
 import type { FieldView } from "../view";
+import { problemsOf } from "./checks";
 import { detailBlock, detailControls, lookControl } from "./displayControls";
 import type { DisplayEditing } from "./displayControls";
-import { announce, dropdown, el, labelled, signButton, textField } from "./dom";
+import { announce, dropdown, el, labelled, markInvalid, signButton, textField } from "./dom";
 import { changeCard, changeFields, moved } from "./draft";
 import type { Draft, ValuesDraft } from "./draft";
 import type { CardPreview } from "./preview";
@@ -52,17 +53,43 @@ function writeValue(node: HTMLElement, view: FieldView | undefined): void {
   node.title = view.text;
 }
 
+/** Where the hint about a value goes, and the part of the pane that has its controls. */
+interface HintPlace {
+  readonly hint: HTMLElement;
+  readonly controls: ParentNode;
+}
+
 /**
- * Say why a bar does not move: its value is beyond one of its ends.
- * @param node where it goes
- * @param field the field, undefined when there is none
- * @param data the sample
+ * The line for the hint about a value.
+ * @returns the empty line
  */
-function writeBarHint(node: HTMLElement, field: Field | undefined, data: DataValue): void {
-  const beyond = field === undefined ? null : beyondBar(valueAt(data, field.path), field.display);
-  node.hidden = beyond === null;
-  const key = beyond?.end === "full" ? "customapi.barStaysFull" : "customapi.barStaysEmpty";
-  announce(node, beyond === null ? "" : t(key, { limit: beyond.limit }));
+function hintLine(): HTMLElement {
+  return el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
+}
+
+/**
+ * Say which options contradict each other and mark them, or why a bar does not move: its value is beyond one of its ends.
+ * @param place where the hint and the controls are
+ * @param display the display, undefined when there is none
+ * @param value the value of the sample
+ */
+function writeHint(place: HintPlace, display: Display | undefined, value?: DataValue): void {
+  const { hint, controls } = place;
+  const problems = display === undefined ? [] : problemsOf(display);
+  const beyond = display === undefined ? null : beyondBar(value, display);
+  const barKey = beyond?.end === "full" ? "customapi.barStaysFull" : "customapi.barStaysEmpty";
+  const barText = beyond === null ? "" : t(barKey, { limit: beyond.limit });
+  const [first] = problems;
+  const text = first === undefined ? barText : t(first.text, first.values);
+  announce(hint, text);
+  hint.hidden = text === "";
+  hint.classList.toggle("is-error", first !== undefined);
+  const wrong = problems.flatMap((problem) => problem.controls);
+  for (const input of controls.querySelectorAll<HTMLInputElement>("input[data-focus]")) {
+    const key = input.dataset["focus"] ?? "";
+    const isWrong = wrong.some((label) => key.endsWith(` ${label}`));
+    markInvalid(input, isWrong || input.hasAttribute("data-unusable"));
+  }
 }
 
 /**
@@ -139,7 +166,7 @@ function orderControls(
  * @param deps the editor
  * @param field the value
  * @param index its place
- * @returns the row and the nodes of its current value and of the hint about its bar
+ * @returns the row and the nodes of its current value and of the hint about it
  */
 function fieldRow(
   deps: CardPaneDeps,
@@ -195,7 +222,7 @@ function fieldRow(
     move(index, index + step);
   });
   const now = el("span", { class: "capi-now" });
-  const hint = el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
+  const hint = hintLine();
   const row = el(
     "li",
     { class: "capi-field" },
@@ -260,29 +287,36 @@ function fieldRow(
   return { row, now, hint };
 }
 
+/** A part of the pane. */
+interface Part {
+  readonly nodes: HTMLElement[];
+  /** Writes the current values. */
+  readonly show: (preview: CardPreview) => void;
+  /** Writes the hints about the options, also without a sample. */
+  readonly check: () => void;
+}
+
 /**
  * The values of a card.
  * @param deps the editor
  * @param card the card
  * @returns the nodes and how the current values are written
  */
-function valuesPart(
-  deps: CardPaneDeps,
-  card: ValuesDraft,
-): { readonly nodes: HTMLElement[]; readonly show: (preview: CardPreview) => void } {
+function valuesPart(deps: CardPaneDeps, card: ValuesDraft): Part {
   if (card.fields.length === 0) {
     const text = t(deps.hasSample() ? "customapi.emptyCard" : "customapi.emptyCardNoSample");
-    return { nodes: [el("p", { class: "capi-empty", text })], show: () => undefined };
+    return { nodes: [el("p", { class: "capi-empty", text })], show: () => undefined, check: () => undefined };
   }
   const rows = card.fields.map((field, index) => fieldRow(deps, field, index));
   return {
     nodes: [el("ul", { class: "capi-fields" }, ...rows.map(({ row }) => row))],
-    show: ({ fields }) => {
+    show: ({ fields }) => rows.forEach(({ now }, index) => writeValue(now, fields[index])),
+    check: () => {
       // The row stays while the user types, so its field comes from the draft of now.
       const drafts = fieldsOf(deps);
-      rows.forEach(({ now, hint }, index) => {
-        writeValue(now, fields[index]);
-        writeBarHint(hint, drafts[index], deps.data());
+      rows.forEach(({ row, hint }, index) => {
+        const field = drafts[index];
+        writeHint({ hint, controls: row }, field?.display, valueAt(deps.data(), field?.path ?? []));
       });
     },
   };
@@ -294,10 +328,7 @@ function valuesPart(
  * @param card the card
  * @returns the nodes and how the current values are written
  */
-function listPart(
-  deps: CardPaneDeps,
-  card: ListSetup,
-): { readonly nodes: HTMLElement[]; readonly show: (preview: CardPreview) => void } {
+function listPart(deps: CardPaneDeps, card: ListSetup): Part {
   const active = deps.active();
   const update = (changes: Partial<ListSetup>, redraw: boolean): void =>
     deps.change(
@@ -338,6 +369,8 @@ function listPart(
     ),
   ];
   const { value } = card;
+  const hint = hintLine();
+  const controls = el("div", { class: "capi-details" });
   if (value !== null) {
     const sample = entries.map((entry) => valueAt(entry, value.path)).find((each) => each !== undefined);
     const editing: DisplayEditing = {
@@ -347,9 +380,9 @@ function listPart(
       focusKey: "list ",
       onChange: (display: Display, redraw) => update({ value: { path: value.path, display } }, redraw),
     };
-    nodes.push(labelled(t("customapi.look"), lookControl(editing)));
-    const details = detailControls(editing);
-    if (details.length > 0) nodes.push(detailBlock(details));
+    controls.append(...detailControls(editing));
+    nodes.push(labelled(t("customapi.look"), lookControl(editing)), hint);
+    if (controls.hasChildNodes()) nodes.push(controls);
   }
   const way = entryControls(deps, card.path, "list ", (path) => update({ path }, true));
   if (way.length > 0) nodes.push(detailBlock(way));
@@ -365,6 +398,10 @@ function listPart(
           return el("li", {}, el("span", { text: view.label }), now);
         }),
       ),
+    check: () => {
+      const latest = deps.draft().cards[active];
+      writeHint({ hint, controls }, latest?.type === "list" ? latest.value?.display : undefined);
+    },
   };
 }
 
@@ -373,10 +410,7 @@ function listPart(
  * @param deps the editor
  * @returns the nodes and how the current values are written
  */
-export function cardPane(deps: CardPaneDeps): {
-  readonly nodes: HTMLElement[];
-  readonly show: (preview: CardPreview) => void;
-} {
+export function cardPane(deps: CardPaneDeps): Part {
   const active = deps.active();
   const card = deps.draft().cards[active] as Draft["cards"][number];
   const title = labelled(
@@ -394,5 +428,5 @@ export function cardPane(deps: CardPaneDeps): {
     }),
   );
   const part = card.type === "list" ? listPart(deps, card) : valuesPart(deps, card);
-  return { nodes: [title, ...part.nodes], show: part.show };
+  return { ...part, nodes: [title, ...part.nodes] };
 }

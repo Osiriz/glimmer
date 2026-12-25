@@ -14,6 +14,7 @@ import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } 
 import type { CustomapiSetup } from "../model";
 import type { Sample, SampleAnswer } from "../sample";
 import { cardPane } from "./cardPane";
+import { firstProblem } from "./checks";
 import { checkConnection, LOGIN_FIELDS, LOGIN_TYPES } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
 import {
@@ -178,7 +179,7 @@ export function openCustomapiEditor(host: EditorHost): void {
           ].join(" · "),
     );
   // A number of the open card that cannot be used.
-  const wrongNumber = (): HTMLElement | null => pane.querySelector<HTMLElement>('[aria-invalid="true"]');
+  const wrongNumber = (): HTMLElement | null => pane.querySelector<HTMLElement>("[data-unusable]");
   // Such a number would be lost with another card: the open one stays, and the field gets the focus.
   const mustStay = (): boolean => {
     const wrong = wrongNumber();
@@ -430,11 +431,11 @@ export function openCustomapiEditor(host: EditorHost): void {
   };
 
   // ---- the cards ----
-  let showValues: ((preview: CardPreview) => void) | null = null;
+  let openPane: ReturnType<typeof cardPane> | null = null;
 
   /** Draw the tabs and the open card. */
   const drawCard = (): void => {
-    const drawn = cardPane({
+    openPane = cardPane({
       draft: () => draft,
       active: () => active,
       data: () => sample?.data ?? null,
@@ -444,8 +445,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       expanded,
       redraw: drawCard,
     });
-    showValues = drawn.show;
-    redraw(pane, drawn.nodes);
+    redraw(pane, openPane.nodes);
     showPreview();
   };
 
@@ -522,7 +522,8 @@ export function openCustomapiEditor(host: EditorHost): void {
     const previews = sample === null ? [] : previewOf(draft, sample.data, host.displaySize(), Date.now());
     drawTabs(previews);
     const open = previews[active];
-    if (open) showValues?.(open);
+    if (open) openPane?.show(open);
+    openPane?.check();
     const hidden = previews.reduce((sum, each) => sum + each.hidden, 0);
     const filled = previews.some(({ fields }) => fields.length > 0);
     const text = hidden === 0 ? t("customapi.fits") : t("customapi.fitsNot", { count: hidden });
@@ -583,9 +584,23 @@ export function openCustomapiEditor(host: EditorHost): void {
     if (!now && document.activeElement === document.body && pressed instanceof HTMLElement) pressed.focus();
   };
 
+  /**
+   * Go to the first value whose options contradict each other.
+   * @returns false when there is none
+   */
+  const showContradiction = (): boolean => {
+    const found = firstProblem(draft);
+    if (found === null) return false;
+    if (found.path !== null) expanded.add(JSON.stringify(found.path));
+    openCard(found.card);
+    pane.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    say(t(found.problem.text, found.problem.values), true);
+    return true;
+  };
+
   /** Save the setup and show it. */
   const saveAll = async (): Promise<void> => {
-    if (busy || mustStay()) return;
+    if (busy || mustStay() || showContradiction()) return;
     const sent = draft;
     const result = setupOf(sent);
     if ("problem" in result) {

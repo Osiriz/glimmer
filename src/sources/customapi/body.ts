@@ -21,8 +21,8 @@ import type { CustomapiHistory } from "./history";
 type NumberDisplay = Extract<Display, { kind: "number" }>;
 
 /** The ends of a bar without limits of its own. */
-const BAR_MIN = 0;
-const BAR_MAX = 100;
+export const BAR_MIN = 0;
+export const BAR_MAX = 100;
 /** A larger number is taken for unknown: with it, the axis of a graph could leave the range of numbers. */
 const LARGEST = 1e300;
 

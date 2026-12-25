@@ -5,6 +5,7 @@ import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
 import type { Display } from "../model";
+import { limitUnit } from "./checks";
 import { dropdown, el, labelled, textField } from "./dom";
 import {
   FORMATS,
@@ -82,11 +83,13 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     apply: (value: number | null) => boolean | void,
     placeholder = "",
     info: readonly MessageKey[] = [],
-  ): HTMLElement =>
-    labelled(
-      t(label),
+    unit = "",
+  ): HTMLElement => {
+    const name = unit === "" ? t(label) : `${t(label)} (${unit})`;
+    return labelled(
+      name,
       textField({
-        label: t(label),
+        label: name,
         value: value === null ? "" : String(value),
         maxLength: 20,
         placeholder,
@@ -98,6 +101,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       }),
       info,
     );
+  };
   const pick = (
     label: MessageKey,
     choices: readonly { value: string; text: string }[],
@@ -107,6 +111,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     labelled(t(label), dropdown(t(label), [{ choices }], value, apply, `${editing.focusKey}${label}`));
 
   const { format, alert } = display;
+  const limitsIn = limitUnit(format);
   const controls = [
     pick(
       "customapi.format",
@@ -159,12 +164,15 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
         (min) => change({ ...latest, min }),
         isBar ? "0" : auto,
         isBar ? ["customapi.barInfo"] : [],
+        limitsIn,
       ),
       numberField(
         isBar ? "customapi.barFull" : "customapi.axisTo",
         display.max,
         (max) => change({ ...latest, max }),
         isBar ? "100" : auto,
+        [],
+        limitsIn,
       ),
     );
   }
@@ -178,11 +186,21 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       alert.when,
       (when) => change({ ...latest, alert: { ...latest.alert, when: when === "below" ? "below" : "above" } }),
     ),
-    numberField("customapi.warn", alert.warn, (warn) =>
-      change({ ...latest, alert: { ...latest.alert, warn } }),
+    numberField(
+      "customapi.warn",
+      alert.warn,
+      (warn) => change({ ...latest, alert: { ...latest.alert, warn } }),
+      "",
+      [],
+      limitsIn,
     ),
-    numberField("customapi.critical", alert.critical, (critical) =>
-      change({ ...latest, alert: { ...latest.alert, critical } }),
+    numberField(
+      "customapi.critical",
+      alert.critical,
+      (critical) => change({ ...latest, alert: { ...latest.alert, critical } }),
+      "",
+      [],
+      limitsIn,
     ),
   );
   return controls;
@@ -204,7 +222,7 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
         label: t("customapi.goodText"),
         value: display.good,
         maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
-        focusKey: `${editing.focusKey}good`,
+        focusKey: `${editing.focusKey}customapi.goodText`,
         onInput: (good) => editing.onChange({ kind: "status", good }, false),
       }),
     ),

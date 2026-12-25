@@ -125,7 +125,12 @@ export function textField(options: TextOptions): HTMLInputElement {
   input.placeholder = options.placeholder ?? "";
   input.value = options.value;
   input.addEventListener("input", () => {
-    markInvalid(input, options.onInput(input.value) === false);
+    // First, because the change itself may mark the field: its number can contradict another one.
+    markInvalid(input, false);
+    input.removeAttribute("data-unusable");
+    if (options.onInput(input.value) !== false) return;
+    input.setAttribute("data-unusable", "");
+    markInvalid(input, true);
   });
   return input;
 }

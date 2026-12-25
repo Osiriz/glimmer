@@ -266,6 +266,12 @@
   color: #fbbf24;
   font-size: var(--text-xs);
 }
+.capi-card > .capi-hint {
+  margin-left: 0;
+}
+.capi-hint.is-error {
+  color: var(--error);
+}
 .capi-card > .capi-path {
   margin-left: 0;
 }

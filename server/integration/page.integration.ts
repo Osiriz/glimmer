@@ -370,6 +370,31 @@ describe("the editor of the Custom API", () => {
         expect(JSON.stringify(state)).not.toMatch(/private-path|integration-test-password/);
       });
       await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
+      // Options that contradict each other are not saved, whichever card is open: the wrong one is shown.
+      await dialog.locator('[data-focus="tab 0"]').click();
+      await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("bar");
+      await dialog.locator('.capi-field [data-focus$=" more"]').click();
+      const empty = dialog.locator('[data-focus$=" customapi.barEmpty"]');
+      await empty.fill("100");
+      await dialog.locator('[data-focus$=" customapi.barFull"]').fill("50");
+      const wrong = dialog.locator('.capi-field [aria-invalid="true"]');
+      expect(await wrong.count()).toBe(2);
+      await dialog.locator('[data-focus="tab 1"]').click();
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () =>
+        expect(await message.textContent()).toBe(t("customapi.barRange", { from: 100, to: 50 })),
+      );
+      expect(await dialog.locator('[data-focus="tab 0"]').getAttribute("aria-pressed")).toBe("true");
+      expect((await stateOf()).settings.customapiSetup?.cards).toMatchObject([
+        { fields: [{ display: { show: "figure" } }] },
+        { type: "list" },
+      ]);
+      // A mark ends with the mistake, also after a text that is no number.
+      await empty.fill("x");
+      await empty.fill("0");
+      expect(await wrong.count()).toBe(0);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
