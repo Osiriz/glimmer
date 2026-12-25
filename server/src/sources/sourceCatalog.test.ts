@@ -32,6 +32,11 @@ const SET_UP: AppSettings = {
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
+  customapiSetup: {
+    title: "Home",
+    intervalS: 30,
+    cards: [{ type: "values", title: "", fields: [{ label: "Power", path: [], display: { kind: "text" } }] }],
+  },
   openrouterBudget: "25",
 };
 
@@ -171,6 +176,8 @@ describe("the source catalog", () => {
         calendarHue2: 8,
         uptimekumaHue: 9,
         uptimekumaHue2: 10,
+        customapiHue: 12,
+        customapiHue2: 13,
       };
       const followed = { ...SET_UP, ...colours, ...own };
       const free = {
@@ -180,6 +187,7 @@ describe("the source catalog", () => {
         rssUseAppColors: false,
         calendarUseAppColors: false,
         uptimekumaUseAppColors: false,
+        customapiUseAppColors: false,
       };
       expect((await startCall("clock", followed))[0]).toEqual(["clock:start", 11, 22, followed.clockMinimal]);
       expect((await startCall("clock", free))[0]).toEqual(["clock:start", 1, 2, free.clockMinimal]);
@@ -191,6 +199,8 @@ describe("the source catalog", () => {
       expect((await startCall("calendar", free))[0]?.slice(2, 4)).toEqual([7, 8]);
       expect((await startCall("uptimekuma", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
       expect((await startCall("uptimekuma", free))[0]?.slice(2, 4)).toEqual([9, 10]);
+      expect((await startCall("customapi", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
+      expect((await startCall("customapi", free))[0]?.slice(2, 4)).toEqual([12, 13]);
     });
 
     describe("recolours a card that is shown", () => {
@@ -207,6 +217,9 @@ describe("the source catalog", () => {
         expect(restyleCall("uptimekuma", settings)).toEqual([
           ["uptimekuma:setStyle", 11, 22, settings.uptimekumaTheme],
         ]);
+        expect(restyleCall("customapi", settings)).toEqual([
+          ["customapi:setStyle", 11, 22, settings.customapiTheme],
+        ]);
       });
 
       it("a card with colours of its own gets nothing, so the display is not redrawn for nothing", () => {
@@ -218,14 +231,22 @@ describe("the source catalog", () => {
           rssUseAppColors: false,
           calendarUseAppColors: false,
           uptimekumaUseAppColors: false,
+          customapiUseAppColors: false,
         };
-        for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma"] as const)
+        for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "customapi"] as const)
           expect(restyleCall(mode, free)).toEqual([]);
       });
 
       it("only the sources that have colours of the app have a way to be recoloured", () => {
         const recolourable = MODES.filter((mode) => catalog[mode].spec.restyle !== undefined);
-        expect(recolourable.toSorted()).toEqual(["calendar", "clock", "lhm", "rss", "uptimekuma"]);
+        expect(recolourable.toSorted()).toEqual([
+          "calendar",
+          "clock",
+          "customapi",
+          "lhm",
+          "rss",
+          "uptimekuma",
+        ]);
       });
     });
 
@@ -277,6 +298,18 @@ describe("the source catalog", () => {
         ],
       ]);
     });
+
+    it("the Custom API with its cards and theme", async () => {
+      expect(await startCall("customapi", SET_UP)).toEqual([
+        [
+          "customapi:start",
+          SET_UP.customapiSetup,
+          SET_UP.appHuePrimary,
+          SET_UP.appHueSecondary,
+          SET_UP.customapiTheme,
+        ],
+      ]);
+    });
   });
 
   describe("knows when a source is set up", () => {
@@ -309,7 +342,14 @@ describe("the source catalog", () => {
 
     it("exactly the sources that keep a secret are asked for it", () => {
       const withSecret = MODES.filter((mode) => catalog[mode].secret);
-      expect(withSecret.toSorted()).toEqual(["discord", "openrouter", "pihole", "steam", "unraid"]);
+      expect(withSecret.toSorted()).toEqual([
+        "customapi",
+        "discord",
+        "openrouter",
+        "pihole",
+        "steam",
+        "unraid",
+      ]);
     });
 
     it("the Steam card with a SteamID that has spaces around it", () => {
@@ -319,7 +359,7 @@ describe("the source catalog", () => {
     it("the sources with a secret only when it is stored and their settings fit", () => {
       expect(ready("openrouter", DEFAULT_SETTINGS, true)).toBe(true);
       expect(ready("openrouter", DEFAULT_SETTINGS, false)).toBe(false);
-      for (const mode of ["steam", "unraid", "discord", "pihole"] as const) {
+      for (const mode of ["steam", "unraid", "discord", "pihole", "customapi"] as const) {
         expect(catalog[mode].secret).toBe(true);
         expect(ready(mode, SET_UP, true)).toBe(true);
         expect(ready(mode, SET_UP, false)).toBe(false);

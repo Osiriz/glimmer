@@ -64,7 +64,7 @@ dialog, _Language_; default: the browser's language) and is not a setting of the
 - **Preview** of what the display shows, updated live, the state and speed of the connection, and a chart of the last transfers. **Highlight
   changed regions** marks what was sent.
 - **Content source:** one form per source (clock, webpage, image gallery, Steam, OpenRouter, Unraid, weather,
-  LibreHardwareMonitor, RSS, Calendar, Discord, Pi-hole, AdGuard Home, Uptime Kuma). **Load** checks the entries, saves the settings, stores typed secrets and puts the
+  LibreHardwareMonitor, RSS, Calendar, Discord, Pi-hole, AdGuard Home, Uptime Kuma, Custom API). **Load** checks the entries, saves the settings, stores typed secrets and puts the
   source on the display. If the source cannot start, the page says why and keeps the settings, so you can fix and apply again. The
   Media Player is not offered: it needs the media sessions of Windows.
 - **Settings dialog** (the gear): language of the page, Content Source Switcher (rotate several sources), orientation, brightness (capped
@@ -102,6 +102,7 @@ saved and offers to delete it. The API has no way to read a secret back.
 A secret can also come from the environment, which is how a container is usually configured:
 
 - `STEAM_API_KEY`, `OPENROUTER_API_KEY`, `UNRAID_API_KEY`, `DISCORD_BOT_TOKEN`, `PIHOLE_PASSWORD`, and `LHM_LOGIN` and `ADGUARDHOME_LOGIN` (each as `user:password`);
+- `CUSTOMAPI_CONNECTION`, the address and the login of the Custom API as JSON (the forms are in [.env.example](../server/docker/.env.example)); the cards are set up on the page;
 - or the same name plus `_FILE` with the path of a file, for Docker secrets (`STEAM_API_KEY_FILE=/run/secrets/steam_key`).
 
 What the environment gives **replaces the stored value at every start**; leave the variables out to manage the secrets on the page.
@@ -234,7 +235,7 @@ The LibreHardwareMonitor source can show the host's own sensors instead of those
 In the bridge network, `.local` names usually do not resolve inside the container (no mDNS). Type the **IP address** or a DNS name of an
 Unraid, Pi-hole, AdGuard Home, Uptime Kuma or LibreHardwareMonitor machine. For the LibreHardwareMonitor source, "localhost" (or `127.0.0.1`) is not a network address
 but means the host's own sensors, read directly; any other address connects to a LibreHardwareMonitor on that machine, with its port and login.
-For Unraid, Pi-hole, AdGuard Home and Uptime Kuma, "localhost" is the container itself.
+For Unraid, Pi-hole, AdGuard Home and Uptime Kuma, "localhost" is the container itself. The Custom API refuses it.
 
 ## Behind a reverse proxy
 
@@ -315,6 +316,7 @@ plain `http` a password you type there travels unencrypted from your browser to 
 
 **What the page shows to everyone who is signed in.** `/api/state` returns the settings, including the addresses of the webpage source and
 the RSS feeds. Keep no token in such an address (`?token=...`) unless only you know the PIN. Secrets are not part of it.
+The cards of the Custom API are part of it (names, paths, and the values that entries are found by or compared with); its address and login are not.
 The addresses and files of the calendars count as secrets: the page shows only their names (which come from the calendar or its file), but the picture of the display shows the events.
 `/api/report` returns the end of the log, which holds no secrets, addresses or names.
 
@@ -322,7 +324,9 @@ The addresses and files of the calendars count as secrets: the page shows only t
 user of the page types, so anyone who knows the PIN can make the server connect to your LAN; the answers of the feed and calendar check
 ("unreachable", "not a feed") also tell which addresses and ports there answer. They can also keep its live-update places
 (16) occupied, so that further pages get "Too many pages are open". A name that resolves to an internal
-address is not caught. The webpage source refuses loopback and link-local addresses, but not the server's own LAN address, and allows LAN addresses on
+address is not caught. The Custom API goes further: whoever can use the page can put **every value of an answer** on a card and read it there, from any
+address the container reaches, and can replace the address with one that does something when it is opened. It refuses loopback and link-local addresses, and the
+stored address and login cannot be read back. The webpage source refuses loopback and link-local addresses, but not the server's own LAN address, and allows LAN addresses on
 purpose, so that a dashboard on the home server can be shown. A page that reaches the server itself by a detour (a redirect, a WebSocket,
 a frame) is no longer captured, and the log says so; what that page loaded before it was caught has been loaded, though. With `network_mode: host`, the host's loopback services are reachable and
 the preview would show them; do not combine host networking with a PIN that you share.

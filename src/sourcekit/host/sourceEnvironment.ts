@@ -43,6 +43,11 @@ export interface SourceEnvironment {
   /** Absolute path of the folder the secrets are stored in (`userData` in the exe). */
   readonly dataDir: string;
   /**
+   * Whether a source may ask this machine itself at an address the user typed: yes in the exe, where the user sits at
+   * it, no on a server whose page others can open.
+   */
+  readonly allowLoopback: boolean;
+  /**
    * Lets the user pick a file or a folder (a dialog on the main window in the exe); resolves to its path, or null
    * when the user cancelled or there is no window. Left out where no such dialog exists (the Docker variant).
    */

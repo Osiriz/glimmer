@@ -29,6 +29,8 @@ import { adguardhomeSettings } from "../sources/adguardhome/settings";
 import type { AdguardhomeSettings } from "../sources/adguardhome/settings";
 import { uptimekumaSettings } from "../sources/uptimekuma/settings";
 import type { UptimekumaSettings } from "../sources/uptimekuma/settings";
+import { customapiSettings } from "../sources/customapi/settings";
+import type { CustomapiSettings } from "../sources/customapi/settings";
 import { piholeSettings } from "../sources/pihole/settings";
 import type { PiholeSettings } from "../sources/pihole/settings";
 import { calendarSettings } from "../sources/calendar/settings";
@@ -133,6 +135,7 @@ export const AppSettingsSchema = z.object({
   ...piholeSettings,
   ...adguardhomeSettings,
   ...uptimekumaSettings,
+  ...customapiSettings,
   ...mediaplayerSettings,
   // Added with the Content Source Switcher: same rule. Off by default; the rotation list starts empty.
   switcherEnabled: z.boolean().default(false),
@@ -174,6 +177,7 @@ export type SourceSettings = ClockSettings &
   PiholeSettings &
   AdguardhomeSettings &
   UptimekumaSettings &
+  CustomapiSettings &
   MediaplayerSettings;
 
 /** localStorage key of the settings. Kept from the old app name "ts-turing-screen" so saved settings survive the rename to Glimmer. */

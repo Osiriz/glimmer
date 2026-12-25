@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { numberDisplay, pathOf, valuesSetup } from "../sources/customapi/testData";
 import { LHM_ADDRESS_MAX_LENGTH } from "../sources/lhm/model";
 import { OPENROUTER_BUDGET_INPUT_MAX_LENGTH } from "../sources/openrouter/model";
 import {
@@ -157,6 +158,7 @@ describe("settings schema", () => {
       "rssUseAppColors",
       "calendarUseAppColors",
       "uptimekumaUseAppColors",
+      "customapiUseAppColors",
     ] as const) {
       expect(DEFAULT_SETTINGS[key]).toBe(true);
     }
@@ -557,6 +559,43 @@ describe("hasCompleteSettings", () => {
     ).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
   });
 
+  it("settings saved before the Custom API source existed are still complete", () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    for (const key of Object.keys(legacy)) if (key.startsWith("customapi")) delete legacy[key];
+    expect(hasCompleteSettings(legacy)).toBe(true);
+    expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keeps valid Custom API fields and falls back per field for invalid ones", () => {
+    const field = { label: "Power", path: pathOf("power"), display: numberDisplay("graph") };
+    const setup = valuesSetup([field]);
+    const valid = {
+      customapiSetup: setup,
+      customapiHue: 0,
+      customapiHue2: 255,
+      customapiTheme: "light",
+      customapiUseAppColors: false,
+    };
+    expect(parseSettings({ ...DEFAULT_SETTINGS, ...valid })).toMatchObject(valid);
+    // Each path is allowed on its own, but together they are more than the settings may hold.
+    const long = pathOf(...Array.from({ length: 12 }, () => "k".repeat(200)));
+    const card = {
+      type: "values",
+      title: "",
+      fields: Array.from({ length: 8 }, () => ({ ...field, path: long })),
+    };
+    for (const customapiSetup of [
+      { ...setup, cards: [] },
+      { ...setup, cards: [card, card, card, card] },
+      5,
+    ]) {
+      expect(parseSettings({ ...DEFAULT_SETTINGS, brightness: 20, customapiSetup })).toEqual({
+        ...DEFAULT_SETTINGS,
+        brightness: 20,
+      });
+    }
+  });
+
   it("settings saved before the OpenRouter source existed are still complete", () => {
     const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
     delete legacy["openrouterBudget"];
@@ -642,6 +681,7 @@ describe("availableScreenModes", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "customapi",
       "mediaplayer",
     ]);
     expect(
@@ -689,6 +729,7 @@ describe("what the saved settings accept", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "customapi",
       "mediaplayer",
     ]);
     expect(TEMPLATE_MODES).toEqual(

@@ -73,6 +73,8 @@ export interface Api {
   enterInSetup(id: string, entered: NumberedInput): Promise<Result<null>>;
   /** End the setup. */
   closeSetup(id: string): Promise<Result<null>>;
+  /** Say that the editor of a source is (still) open or was closed: the rotation waits meanwhile. */
+  setEditor(open: boolean): Promise<Result<null>>;
   /** Read the problem report; null when it could not be read. */
   report(): Promise<string | null>;
   /** Look for a newer version now; a call without an answer counts as failed. */
@@ -236,6 +238,7 @@ export function createApi(send: FetchFn): Api {
       return answer.ok ? { ok: true, value: answer.value.picture } : answer;
     },
     enterInSetup: (id, entered) => change("api/website-setup", { action: "input", id, ...entered }),
+    setEditor: (open) => change("api/editor", { open }),
     closeSetup: (id) => change("api/website-setup", { action: "close", id }),
     async report() {
       try {

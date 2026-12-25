@@ -17,6 +17,7 @@ import { registerRssIpc } from "../../../src/sources/rss/host/ipc";
 import { registerSteamIpc } from "../../../src/sources/steam/host/ipc";
 import { registerUnraidIpc } from "../../../src/sources/unraid/host/ipc";
 import { registerUptimekumaIpc } from "../../../src/sources/uptimekuma/host/ipc";
+import { registerCustomapiIpc } from "../../../src/sources/customapi/host/ipc";
 import { registerWeatherIpc } from "../../../src/sources/weather/host/ipc";
 import { parseBudget } from "../../../src/sources/openrouter/model";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
@@ -211,6 +212,26 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
           settings.appHuePrimary,
           settings.appHueSecondary,
           settings.uptimekumaTheme,
+        );
+      },
+    },
+    customapi: {
+      name: "Custom API card",
+      register: registerCustomapiIpc,
+      start: (ipc, settings) => {
+        const [hue, hue2] = accents(settings.customapiUseAppColors, settings, [
+          settings.customapiHue,
+          settings.customapiHue2,
+        ]);
+        return ipc.invoke("customapi:start", settings.customapiSetup, hue, hue2, settings.customapiTheme);
+      },
+      restyle: (ipc, settings) => {
+        if (!settings.customapiUseAppColors) return;
+        ipc.send(
+          "customapi:setStyle",
+          settings.appHuePrimary,
+          settings.appHueSecondary,
+          settings.customapiTheme,
         );
       },
     },

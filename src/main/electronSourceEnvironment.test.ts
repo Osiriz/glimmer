@@ -45,6 +45,10 @@ describe("electronSourceEnvironment", () => {
     expect(env.safeStorage).toBe(electron.safeStorage);
   });
 
+  it("lets a source ask this computer: only its user types the address", () => {
+    expect(electronSourceEnvironment(getMainWindow).allowLoopback).toBe(true);
+  });
+
   it("stores the secrets in the app's data folder", () => {
     expect(electronSourceEnvironment(getMainWindow).dataDir).toBe("C:\\userData");
     expect(electron.app.getPath).toHaveBeenCalledWith("userData");
@@ -59,6 +63,8 @@ describe("electronSourceEnvironment", () => {
     const answer = await fetchFn("https://x", init);
     expect(electron.net.fetch).toHaveBeenCalledWith("https://x", {
       ...init,
+      cache: "no-store",
+      credentials: "omit",
       signal: expect.any(AbortSignal),
     });
     expect([answer.ok, answer.status, answer.headers.get("x")]).toEqual([true, 201, "y"]);

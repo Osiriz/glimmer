@@ -56,6 +56,7 @@ vi.mock("../templateSources", () => ({
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "customapi",
       "mediaplayer",
       "clock",
     ].map((mode) => [mode, { autoLoad: vi.fn(() => Promise.resolve()), wire: vi.fn() }]),
@@ -92,6 +93,7 @@ import {
   applyMediaplayerPriority,
   wireMediaplayerPriority,
 } from "../../sources/mediaplayer/options/priority";
+import { holdContent, releaseContent } from "../contentHold";
 import { restartSourceSwitcher, wireSourceSwitcher } from "../sourceSwitcher";
 import { state } from "../state";
 import { setCardConnected } from "../../sourcekit/options/templateCard";
@@ -283,6 +285,14 @@ describe("wireScreenModeControls", () => {
     expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
   });
 
+  it("lets the priority and the switcher catch up when the editor of a source is closed", () => {
+    holdContent(vi.fn());
+    expect(applyMediaplayerPriority).not.toHaveBeenCalled();
+    releaseContent();
+    expect(applyMediaplayerPriority).toHaveBeenCalledTimes(1);
+    expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a setup that failed unexpectedly and still lets the priority and the switcher catch up", async () => {
     vi.mocked(setupWebsite).mockRejectedValueOnce(new Error("scene broke"));
     controls.websiteSetupBtn.dispatchEvent(new Event("click"));
@@ -342,6 +352,17 @@ describe("wireScreenModeControls", () => {
       await settle();
       expect(prepareGallery).toHaveBeenCalledTimes(1);
       expect(restartSourceSwitcher).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the open editor for another mode from the tray, not for the one on the display", async () => {
+      state.screenMode = "clock";
+      const close = vi.fn(releaseContent);
+      holdContent(close);
+      wiredTray?.(state.screenMode);
+      expect(close).not.toHaveBeenCalled();
+      wiredTray?.("gallery");
+      expect(close).toHaveBeenCalledTimes(1);
+      await settle();
     });
 
     it("logs a failing tray switch", async () => {

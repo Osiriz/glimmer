@@ -18,6 +18,8 @@ describe("nodeSourceEnvironment", () => {
     expect(env.dataDir).toBe("/data");
     expect(env.pickPath).toBeUndefined();
     expect(env.safeStorage).toBe(safeStorage);
+    // Others can open the page: they must not reach the services of the host through it.
+    expect(env.allowLoopback).toBe(false);
   });
 
   it("uses Node's own fetch and WebSocket", async () => {

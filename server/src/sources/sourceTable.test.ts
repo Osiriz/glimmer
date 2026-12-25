@@ -46,6 +46,7 @@ describe("the source table", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "customapi",
     ]);
   });
 

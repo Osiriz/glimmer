@@ -55,6 +55,7 @@ export const SOURCE_TABLE: Readonly<Record<ServerScreenMode, SourceRow>> = {
   pihole: card("pihole"),
   adguardhome: card("adguardhome"),
   uptimekuma: card("uptimekuma"),
+  customapi: card("customapi"),
   mediaplayer: { kind: "unavailable", reason: "windowsMediaSessions" },
 };
 

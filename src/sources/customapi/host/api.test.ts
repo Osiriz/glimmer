@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
+import { unreadBody } from "../../../testUtils";
+import { ANSWER_MAX_BYTES, CustomapiError, loginHeaders, requestAnswer } from "./api";
+import type { Connection } from "../connection";
+
+const CONNECTION: Connection = {
+  address: "http://192.0.2.1/private?key=secret",
+  login: { type: "header", name: "X-API-Key", value: "token" },
+};
+
+interface ResOptions {
+  headers?: Record<string, string>;
+  readError?: Error;
+}
+
+function res(status: number, body: string | Uint8Array, options: ResOptions = {}): FetchResponse {
+  const headers = options.headers ?? {};
+  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+    json: () => Promise.reject(new Error("json() must not be used")),
+    arrayBuffer: () =>
+      options.readError
+        ? Promise.reject(options.readError)
+        : Promise.resolve(Uint8Array.from(bytes).buffer as ArrayBuffer),
+  };
+}
+
+function ask(answer: FetchResponse | Error, signal = new AbortController().signal) {
+  const requests: { url: string; init: FetchInit }[] = [];
+  const fetchFn: FetchLike = (url, init) => {
+    requests.push({ url, init });
+    if (init.signal.aborted) return Promise.reject(init.signal.reason as Error);
+    return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+  };
+  return { answer: requestAnswer(fetchFn, CONNECTION, signal), requests };
+}
+
+async function failureOf(answer: FetchResponse | Error, signal?: AbortSignal): Promise<CustomapiError> {
+  try {
+    await ask(answer, signal).answer;
+  } catch (error) {
+    if (error instanceof CustomapiError) return error;
+    throw error;
+  }
+  throw new Error("expected a failure");
+}
+
+describe("requestAnswer", () => {
+  it("asks once with the login and never follows a redirect", async () => {
+    const { answer, requests } = ask(res(200, '{"power":5}'));
+    await expect(answer).resolves.toEqual({ format: "json", data: { power: 5 } });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toBe(CONNECTION.address);
+    expect(requests[0]?.init).toMatchObject({ method: "GET", redirect: "error" });
+    expect(requests[0]?.init.headers).toMatchObject({ "User-Agent": "Glimmer", "X-API-Key": "token" });
+  });
+
+  it("reads XML in the character set it names", async () => {
+    const source = '<?xml version="1.0" encoding="ISO-8859-1"?><a>K\u00fcche</a>';
+    const latin = Uint8Array.from(source, (character) => character.charCodeAt(0));
+    await expect(ask(res(200, latin)).answer).resolves.toEqual({ format: "xml", data: "Küche" });
+  });
+
+  it.each([
+    [401, "refused"],
+    [403, "refused"],
+    [404, "notFound"],
+    [410, "notFound"],
+    [429, "rate"],
+    [300, "server"],
+    [302, "server"],
+    [500, "server"],
+    [199, "server"],
+  ])("HTTP %s is %s", async (status, kind) => {
+    const { response, released } = unreadBody(res(status, "{}"));
+    expect(await failureOf(response)).toMatchObject({ kind, status });
+    expect(released()).toBe(1);
+  });
+
+  it.each([
+    ["<!DOCTYPE html><html></html>", "html"],
+    ["hello", "shape"],
+    ["", "shape"],
+    ["<a>".repeat(100), "tooLarge"],
+    [`"${"a".repeat(ANSWER_MAX_BYTES)}"`, "tooLarge"],
+  ])("does not take an answer it cannot use (%#)", async (body, kind) => {
+    expect(await failureOf(res(200, body))).toMatchObject({ kind, status: 200 });
+  });
+
+  it("reports a request or a body that breaks as a network failure", async () => {
+    const reset = Object.assign(new Error("x"), { code: "ECONNRESET" });
+    expect(await failureOf(reset)).toMatchObject({ kind: "network", status: 0, causeCode: "ECONNRESET" });
+    expect(await failureOf(res(200, "{}", { readError: reset }))).toMatchObject({
+      kind: "network",
+      causeCode: "ECONNRESET",
+    });
+  });
+
+  it("ends with the signal", async () => {
+    expect(await failureOf(res(200, "{}"), AbortSignal.abort())).toMatchObject({ kind: "network" });
+  });
+
+  it("tells nothing about the address, the login or the answer", async () => {
+    for (const answer of [
+      new Error("http://192.0.2.1/private secret"),
+      res(401, "secret"),
+      res(200, "secret"),
+    ]) {
+      const failure = await failureOf(answer);
+      expect(`${failure.name} ${failure.message} ${JSON.stringify(failure)}`).not.toMatch(
+        /secret|private|token|192/,
+      );
+    }
+  });
+});
+
+describe("loginHeaders", () => {
+  it("sends what the login needs", () => {
+    expect(loginHeaders({ type: "none" })).toEqual({});
+    expect(loginHeaders({ type: "header", name: "X-API-Key", value: "abc" })).toEqual({ "X-API-Key": "abc" });
+    const { Authorization } = loginHeaders({ type: "basic", user: "me", password: "pass:wörd" });
+    expect(Authorization).toBe(`Basic ${Buffer.from("me:pass:wörd").toString("base64")}`);
+  });
+});

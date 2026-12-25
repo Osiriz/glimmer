@@ -88,7 +88,7 @@ async function tick(mine: number): Promise<void> {
     enabled: state.switcherEnabled,
     suspended: isSuspended(),
     connected: state.lcd !== null,
-    dialogOpen: settingsDialog.open || state.websiteSetupOpen,
+    dialogOpen: settingsDialog.open || state.websiteSetupOpen || state.editorOpen,
     transferBusy: state.sendLoop?.isBusy ?? false,
   });
   if (decision === "off") return;

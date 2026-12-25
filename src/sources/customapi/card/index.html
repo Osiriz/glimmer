@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Custom API</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / waiting / error card -->
+      <section id="message" class="message" hidden>
+        <span class="message-mark" aria-hidden="true">
+          <svg
+            width="38"
+            height="38"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M8.5 4H7.8C6.2 4 5.5 4.9 5.5 6.4v2.8c0 1.5-.7 2.4-2 2.8 1.3.4 2 1.3 2 2.8v2.8c0 1.5.7 2.4 2.3 2.4h.7"
+            />
+            <path
+              d="M15.5 4h.7c1.6 0 2.3.9 2.3 2.4v2.8c0 1.5.7 2.4 2 2.8-1.3.4-2 1.3-2 2.8v2.8c0 1.5-.7 2.4-2.3 2.4h-.7"
+            />
+            <path d="M9.6 12h.01M12 12h.01M14.4 12h.01" />
+          </svg>
+        </span>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+        <p id="message-dots" class="message-dots" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </p>
+      </section>
+
+      <!-- Live card -->
+      <div id="data" class="data" hidden>
+        <header class="top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M8.5 4H7.8C6.2 4 5.5 4.9 5.5 6.4v2.8c0 1.5-.7 2.4-2 2.8 1.3.4 2 1.3 2 2.8v2.8c0 1.5.7 2.4 2.3 2.4h.7"
+                />
+                <path
+                  d="M15.5 4h.7c1.6 0 2.3.9 2.3 2.4v2.8c0 1.5.7 2.4 2 2.8-1.3.4-2 1.3-2 2.8v2.8c0 1.5-.7 2.4-2.3 2.4h-.7"
+                />
+                <path d="M9.6 12h.01M12 12h.01M14.4 12h.01" />
+              </svg>
+            </span>
+            <h1 id="title" class="brand-title"></h1>
+          </div>
+          <span id="badge" class="badge" role="status">
+            <span class="badge-dot"></span>
+            <span id="badge-text" class="badge-text"></span>
+          </span>
+        </header>
+
+        <!-- The cards of the user; board.ts divides the room between them and places their values. -->
+        <div id="board" class="board"></div>
+      </div>
+
+      <template id="panel">
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title"></h2>
+            <span class="panel-more"></span>
+          </div>
+          <div class="panel-columns"></div>
+        </section>
+      </template>
+
+      <template id="figure">
+        <div class="figure">
+          <span class="figure-value"></span>
+          <span class="label"></span>
+        </div>
+      </template>
+      <template id="line">
+        <div class="line">
+          <span class="label"></span>
+          <span class="value"></span>
+        </div>
+      </template>
+      <template id="bar">
+        <div class="bar"><div class="bar-fill"></div></div>
+      </template>
+      <template id="plot">
+        <div class="plot">
+          <div class="axis" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="plot-area">
+            <svg class="plot-lines" preserveAspectRatio="none" aria-hidden="true">
+              <path class="plot-grid" />
+              <path class="plot-midline" />
+              <path class="plot-line" />
+            </svg>
+          </div>
+        </div>
+      </template>
+      <template id="prose">
+        <div class="prose">
+          <span class="label"></span>
+          <p class="prose-text"></p>
+        </div>
+      </template>
+      <template id="tiles">
+        <div class="tiles"></div>
+      </template>
+      <template id="tile">
+        <div class="tile">
+          <span class="tile-label"></span>
+          <span class="tile-value value"></span>
+        </div>
+      </template>
+      <template id="rows">
+        <ul class="rows"></ul>
+      </template>
+      <template id="row">
+        <li class="row">
+          <div class="line">
+            <span class="row-name"></span>
+            <span class="value"></span>
+          </div>
+        </li>
+      </template>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

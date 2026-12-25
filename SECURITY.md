@@ -13,7 +13,7 @@ Only the newest version gets fixes.
 ## Known and intended
 
 - **The configuration page of the Docker variant has one PIN for everybody.** Whoever knows it can change the settings, read the problem report and use the webpage source with the login that is saved in it. The page is meant for a network you trust: over plain `http` the PIN travels unencrypted, and someone in the network can keep everybody from signing in by entering wrong PINs ([docs/docker.md](docs/docker.md#security)). A way past the PIN, or a way to read a stored secret, to send it to another address, or to reach the page from another website is a vulnerability.
-- **Plain `http://` addresses** of your own devices (Pi-hole, AdGuard Home, Uptime Kuma, Unraid, LibreHardwareMonitor) are allowed; a login then travels unencrypted over your network.
+- **Plain `http://` addresses** of your own devices (Pi-hole, AdGuard Home, Uptime Kuma, Unraid, LibreHardwareMonitor, Custom API) are allowed; a login then travels unencrypted over your network.
 - **The Windows packages are not signed.**
 
 How keys are stored and what each source sends: [docs/privacy.md](docs/privacy.md).

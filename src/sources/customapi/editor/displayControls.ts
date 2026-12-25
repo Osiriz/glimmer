@@ -1,0 +1,239 @@
+/** The controls for the look of a value: the dropdown and, below it, what only some looks have. */
+
+import type { MessageKey } from "../../../shared/i18n/messages";
+import { t } from "../../../shared/i18n/translate";
+import type { DataValue } from "../answer";
+import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
+import type { Display } from "../model";
+import { limitUnit } from "./checks";
+import { dropdown, el, labelled, textField } from "./dom";
+import {
+  FORMATS,
+  formatName,
+  formatOf,
+  PRESENTATION_GROUPS,
+  presentationOf,
+  typedNumber,
+  withPresentation,
+} from "./presentations";
+import type { FormatName, NumberDisplay, Presentation } from "./presentations";
+
+/** A display and how it is changed. */
+export interface DisplayEditing {
+  readonly display: Display;
+  /** The value of the sample. */
+  readonly value: DataValue | undefined;
+  /** Whether the value can have a graph (a row of a list cannot). */
+  readonly graph: boolean;
+  /** The start of the keys that find a control again. */
+  readonly focusKey: string;
+  /**
+   * Called with the new display.
+   * @param redraw whether other controls belong to it now
+   */
+  readonly onChange: (display: Display, redraw: boolean) => void;
+}
+
+const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
+  plain: "customapi.formatPlain",
+  bytes: "customapi.formatBytes",
+  bytesPerSecond: "customapi.formatBytesPerSecond",
+  ms: "customapi.formatMs",
+  s: "customapi.formatS",
+  min: "customapi.formatMin",
+  h: "customapi.formatH",
+};
+
+/**
+ * The dropdown with the looks.
+ * @param editing the display
+ * @returns the dropdown
+ */
+export function lookControl(editing: DisplayEditing): HTMLSelectElement {
+  return dropdown(
+    t("customapi.look"),
+    PRESENTATION_GROUPS.map(({ type, looks }) => ({
+      label: t(`customapi.type.${type}`),
+      choices: looks
+        .filter((look) => editing.graph || look !== "graph")
+        .map((look) => ({ value: look, text: t(`customapi.look.${look}`) })),
+    })),
+    presentationOf(editing.display),
+    (look) => editing.onChange(withPresentation(editing.display, look as Presentation, editing.value), true),
+    `${editing.focusKey}look`,
+  );
+}
+
+/**
+ * The controls of a number.
+ * @param display the display
+ * @param editing how it is changed
+ * @returns the controls
+ */
+function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLElement[] {
+  // The controls stay while the user types, so each change starts from the latest display.
+  let latest = display;
+  const change = (next: NumberDisplay, redraw = false): void => {
+    latest = next;
+    editing.onChange(next, redraw);
+  };
+  const numberField = (
+    label: MessageKey,
+    value: number | null,
+    apply: (value: number | null) => boolean | void,
+    placeholder = "",
+    info: readonly MessageKey[] = [],
+    unit = "",
+  ): HTMLElement => {
+    const name = unit === "" ? t(label) : `${t(label)} (${unit})`;
+    return labelled(
+      name,
+      textField({
+        label: name,
+        value: value === null ? "" : String(value),
+        maxLength: 20,
+        placeholder,
+        focusKey: `${editing.focusKey}${label}`,
+        onInput: (text) => {
+          const typed = typedNumber(text);
+          return typed === undefined ? false : apply(typed);
+        },
+      }),
+      info,
+    );
+  };
+  const pick = (
+    label: MessageKey,
+    choices: readonly { value: string; text: string }[],
+    value: string,
+    apply: (value: string) => void,
+  ): HTMLElement =>
+    labelled(t(label), dropdown(t(label), [{ choices }], value, apply, `${editing.focusKey}${label}`));
+
+  const { format, alert } = display;
+  const limitsIn = limitUnit(format);
+  const controls = [
+    pick(
+      "customapi.format",
+      FORMATS.map((name) => ({ value: name, text: t(FORMAT_TEXTS[name]) })),
+      formatName(format),
+      (name) => change({ ...latest, format: formatOf(name as FormatName) }, true),
+    ),
+  ];
+  if (format.type === "plain") {
+    const plain = (changes: Partial<typeof format>): void => {
+      if (latest.format.type === "plain") change({ ...latest, format: { ...latest.format, ...changes } });
+    };
+    controls.push(
+      labelled(
+        t("customapi.unit"),
+        textField({
+          label: t("customapi.unit"),
+          value: format.unit,
+          maxLength: CUSTOMAPI_UNIT_MAX_LENGTH,
+          placeholder: "kWh",
+          focusKey: `${editing.focusKey}unit`,
+          onInput: (unit) => plain({ unit: unit.trim() }),
+        }),
+      ),
+      numberField(
+        "customapi.factor",
+        format.factor === 1 ? null : format.factor,
+        (value) => plain({ factor: value ?? 1 }),
+        "1",
+        ["customapi.factorInfo"],
+      ),
+      pick(
+        "customapi.decimals",
+        [
+          { value: "", text: t("customapi.auto") },
+          ...["0", "1", "2", "3", "4"].map((text) => ({ value: text, text })),
+        ],
+        format.decimals === null ? "" : String(format.decimals),
+        (value) => plain({ decimals: value === "" ? null : Number(value) }),
+      ),
+    );
+  }
+  if (display.show !== "figure") {
+    const isBar = display.show === "bar";
+    const auto = t("customapi.auto");
+    controls.push(
+      numberField(
+        isBar ? "customapi.barEmpty" : "customapi.axisFrom",
+        display.min,
+        (min) => change({ ...latest, min }),
+        isBar ? "0" : auto,
+        isBar ? ["customapi.barInfo"] : [],
+        limitsIn,
+      ),
+      numberField(
+        isBar ? "customapi.barFull" : "customapi.axisTo",
+        display.max,
+        (max) => change({ ...latest, max }),
+        isBar ? "100" : auto,
+        [],
+        limitsIn,
+      ),
+    );
+  }
+  controls.push(
+    pick(
+      "customapi.alertWhen",
+      [
+        { value: "above", text: t("customapi.alertAbove") },
+        { value: "below", text: t("customapi.alertBelow") },
+      ],
+      alert.when,
+      (when) => change({ ...latest, alert: { ...latest.alert, when: when === "below" ? "below" : "above" } }),
+    ),
+    numberField(
+      "customapi.warn",
+      alert.warn,
+      (warn) => change({ ...latest, alert: { ...latest.alert, warn } }),
+      "",
+      [],
+      limitsIn,
+    ),
+    numberField(
+      "customapi.critical",
+      alert.critical,
+      (critical) => change({ ...latest, alert: { ...latest.alert, critical } }),
+      "",
+      [],
+      limitsIn,
+    ),
+  );
+  return controls;
+}
+
+/**
+ * The controls only some looks have.
+ * @param editing the display
+ * @returns the controls, none for a look without any
+ */
+export function detailControls(editing: DisplayEditing): HTMLElement[] {
+  const { display } = editing;
+  if (display.kind === "number") return numberControls(display, editing);
+  if (display.kind !== "status") return [];
+  return [
+    labelled(
+      t("customapi.goodText"),
+      textField({
+        label: t("customapi.goodText"),
+        value: display.good,
+        maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
+        focusKey: `${editing.focusKey}customapi.goodText`,
+        onInput: (good) => editing.onChange({ kind: "status", good }, false),
+      }),
+    ),
+  ];
+}
+
+/**
+ * Lay out the controls below a value.
+ * @param controls the controls
+ * @returns the block
+ */
+export function detailBlock(controls: readonly HTMLElement[]): HTMLElement {
+  return el("div", { class: "capi-details" }, ...controls);
+}

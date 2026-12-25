@@ -1,0 +1,198 @@
+/** How the Custom API card writes numbers, and the axis of its graphs. */
+
+import { PLACEHOLDER } from "../../sourcekit/format";
+import type { UsageLevel } from "../../sourcekit/format";
+import type { Alert, NumberFormat } from "./model";
+
+/** A number as it is written, its unit apart. */
+export interface Figure {
+  readonly text: string;
+  readonly unit: string;
+}
+
+/** Seconds of one unit of a duration. */
+const SECONDS = { ms: 0.001, s: 1, min: 60, h: 3600 } as const;
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
+/** From here on a number is written in short ("12.3M"): it would not fit otherwise. */
+const COMPACT_FROM = 10_000_000;
+/** And from here on with an exponent. */
+const EXPONENT_FROM = 1e15;
+
+/**
+ * A number in the unit of its limits: a plain one multiplied by its factor, a duration in seconds.
+ * @param value the number of the answer
+ * @param format how it is written
+ * @returns the number
+ */
+export function scaled(value: number, format: NumberFormat): number {
+  if (format.type === "plain") return value * format.factor;
+  return format.type === "duration" ? value * SECONDS[format.unit] : value;
+}
+
+/**
+ * A number with thousands separators.
+ * @param value the number
+ * @param decimals the decimals; null for up to two, fewer the larger the number is
+ * @returns for example "2.84", "11,420" or "12.3M"
+ */
+function plainText(value: number, decimals: number | null): string {
+  const size = Math.abs(value);
+  // Adding 0 turns -0 into 0, and rounding first keeps "-0" and "-0.00" out.
+  const most = decimals ?? (size >= 1000 ? 0 : size >= 100 ? 1 : 2);
+  if (size >= EXPONENT_FROM) return value.toExponential(2);
+  const rounded = Number(value.toFixed(most)) + 0;
+  if (size >= COMPACT_FROM) {
+    return rounded.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+  }
+  return rounded.toLocaleString("en-US", {
+    minimumFractionDigits: decimals ?? 0,
+    maximumFractionDigits: most,
+  });
+}
+
+/**
+ * The unit of a number of bytes.
+ * @param bytes the number
+ * @returns the unit and how many bytes it has
+ */
+function byteUnit(bytes: number): { unit: string; size: number } {
+  let index = 0;
+  let size = 1;
+  // 1,023.6 KB would be written as "1,024 KB".
+  while (index < BYTE_UNITS.length - 1 && Math.abs(bytes) / size >= 1023.5) {
+    index += 1;
+    size *= 1024;
+  }
+  return { unit: BYTE_UNITS[index] as string, size };
+}
+
+/**
+ * A duration in its two largest units.
+ * @param seconds the duration
+ * @returns for example "5 d 3 h", "3 h 12 min", "12 min", "45 s" or "0.25 s"
+ */
+export function durationText(seconds: number): string {
+  if (seconds < 0) return `-${durationText(-seconds)}`;
+  if (seconds < 10) return `${plainText(seconds, null)} s`;
+  if (seconds < 60) return `${Math.floor(seconds)} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const [large, small] =
+    hours < 24
+      ? [`${hours} h`, minutes % 60 === 0 ? "" : ` ${minutes % 60} min`]
+      : [`${plainText(Math.floor(hours / 24), 0)} d`, hours % 24 === 0 ? "" : ` ${hours % 24} h`];
+  return large + small;
+}
+
+/**
+ * A number as the card writes it.
+ * @param value the number in the unit of its limits ({@link scaled}), null when it is not known
+ * @param format how it is written
+ * @returns the text and the unit
+ */
+export function figureOf(value: number | null, format: NumberFormat): Figure {
+  if (value === null) return { text: PLACEHOLDER, unit: "" };
+  if (format.type === "duration") return { text: durationText(value), unit: "" };
+  if (format.type === "plain") return { text: plainText(value, format.decimals), unit: format.unit };
+  const { unit, size } = byteUnit(value);
+  const text = plainText(value / size, Math.abs(value / size) >= 100 || unit === "B" ? 0 : 1);
+  return { text, unit: format.perSecond ? `${unit}/s` : unit };
+}
+
+/**
+ * The level of a number.
+ * @param value the number in the unit of its limits, null when it is not known
+ * @param alert the limits
+ * @returns the level
+ */
+export function levelOf(value: number | null, alert: Alert): UsageLevel {
+  if (value === null) return "normal";
+  const reached = (limit: number | null): boolean =>
+    limit !== null && (alert.when === "above" ? value >= limit : value <= limit);
+  if (reached(alert.critical)) return "critical";
+  return reached(alert.warn) ? "warn" : "normal";
+}
+
+/** The axis of a graph. */
+export interface Axis {
+  readonly bottom: number;
+  readonly top: number;
+  /** The labels of the top, the middle and the bottom. */
+  readonly labels: [string, string, string];
+}
+
+/**
+ * The next round number: 1, 2 or 5 with zeros.
+ * @param value a positive number
+ * @returns the smallest round number that is not below it
+ */
+function roundUp(value: number): number {
+  const power = 10 ** Math.floor(Math.log10(value));
+  // The margin keeps 0.3 / 0.1 = 2.9999999999999996 from being taken for less than it is.
+  const step = [1, 2, 5].find((factor) => value <= factor * power * (1 + 1e-9)) ?? 10;
+  return step * power;
+}
+
+/**
+ * The part of the label a unit adds: the axis is narrow, so only what the figure does not say.
+ * @param format how the numbers are written
+ * @param highest the largest number on the axis
+ * @returns how much one step of the label is, and what follows it
+ */
+function axisUnit(format: NumberFormat, highest: number): { size: number; suffix: string } {
+  if (format.type === "bytes") {
+    const { unit, size } = byteUnit(highest);
+    return { size, suffix: unit === "B" ? "" : unit.charAt(0) };
+  }
+  if (format.type === "duration") {
+    if (highest >= 172_800) return { size: 86_400, suffix: "d" };
+    if (highest >= 7200) return { size: 3600, suffix: "h" };
+    return highest >= 120 ? { size: 60, suffix: "m" } : { size: 1, suffix: "s" };
+  }
+  if (highest >= 1e9) return { size: 1e9, suffix: "G" };
+  if (highest >= 1e6) return { size: 1e6, suffix: "M" };
+  return highest >= 10_000 ? { size: 1000, suffix: "K" } : { size: 1, suffix: "" };
+}
+
+/**
+ * The axis for the values of a graph: round labels, starting at 0 unless the values stay far above it.
+ * @param values the known values
+ * @param format how they are written
+ * @param min the lower end the user set, null for none
+ * @param max the upper end the user set, null for none
+ * @returns the axis
+ */
+export function axisOf(
+  values: readonly number[],
+  format: NumberFormat,
+  min: number | null,
+  max: number | null,
+): Axis {
+  let bottom = min;
+  let top = max;
+  if (bottom === null || top === null || bottom >= top) {
+    const lowest = values.reduce((least, value) => Math.min(least, value), bottom ?? Infinity);
+    const highest = values.reduce((most, value) => Math.max(most, value), top ?? -Infinity);
+    const known = lowest <= highest;
+    const from = !known || (min === null && lowest >= 0 && lowest < highest * 0.6) ? 0 : lowest;
+    const to = known ? highest : 1;
+    const { size } = axisUnit(format, Math.max(Math.abs(from), Math.abs(to)));
+    // Two steps from the bottom to the top. A flat line gets a little room around it.
+    const least = to === from ? Math.max(Math.abs(to) * 0.05, size * 0.1) : (to - from) / 2;
+    let step = roundUp(least / size) * size;
+    // The bottom moves down to a round number, which can push the values out at the top.
+    while (Math.floor(from / step + 1e-9) * step + 2 * step < to - step * 1e-9)
+      step = roundUp((step / size) * 1.01) * size;
+    bottom = Math.floor(from / step + 1e-9) * step;
+    top = bottom + 2 * step;
+  }
+  const { size, suffix } = axisUnit(format, Math.max(Math.abs(bottom), Math.abs(top)));
+  const label = (value: number): string => {
+    // Written out it would be longer than the graph is wide.
+    if (Math.abs(value) >= EXPONENT_FROM) return value.toExponential(1);
+    const number = Number((value / size).toPrecision(4));
+    return number === 0 ? "0" : `${number.toLocaleString("en-US", { maximumFractionDigits: 3 })}${suffix}`;
+  };
+  return { bottom, top, labels: [label(top), label((top + bottom) / 2), label(bottom)] };
+}

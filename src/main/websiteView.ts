@@ -262,12 +262,14 @@ export class WebsiteViewHost {
   }
 
   /**
-   * Load a (validated) address into the display page.
+   * Load a (validated) address into the display page. The next capture reports its frame also when the page looks the
+   * same as before: the renderer empties its scene with every load.
    * @param url the address
    * @param scroll where to scroll the page to once it is loaded
    */
   async load(url: string, scroll: WebsiteScroll = TOP): Promise<void> {
     this.scroll = scroll;
+    this.capturer.reset();
     const window = this.ensure();
     const loading = window.webContents.loadURL(url);
     this.loading = loading;

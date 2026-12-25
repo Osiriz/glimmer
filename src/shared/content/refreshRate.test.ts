@@ -71,6 +71,7 @@ describe("describeRefresh", () => {
     expect(describeRefresh("uptimekuma", 30).value).toBe(
       `every ${formatInterval(UPTIMEKUMA_POLL_INTERVAL_MS)}`,
     );
+    expect(digitGroups(describeRefresh("customapi", 30).value)).toEqual(["10", "60"]);
     expect(describeRefresh("mediaplayer", 30).value).toContain(formatInterval(MEDIAPLAYER_TICK_MS));
     expect(digitGroups(describeRefresh("mediaplayer", 30).value)).toEqual(["1"]);
     expect(describeRefresh("discord", 30).value).toContain(formatInterval(DISCORD_UPDATE_MIN_MS));

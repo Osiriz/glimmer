@@ -13,6 +13,7 @@ import { mediaplayerTexts } from "../../sources/mediaplayer/texts";
 import { openrouterTexts } from "../../sources/openrouter/texts";
 import { adguardhomeTexts } from "../../sources/adguardhome/texts";
 import { uptimekumaTexts } from "../../sources/uptimekuma/texts";
+import { customapiTexts } from "../../sources/customapi/texts";
 import { piholeTexts } from "../../sources/pihole/texts";
 import { rssTexts } from "../../sources/rss/texts";
 import { steamTexts } from "../../sources/steam/texts";
@@ -39,6 +40,7 @@ const SOURCE_TEXTS = [
   piholeTexts,
   adguardhomeTexts,
   uptimekumaTexts,
+  customapiTexts,
   mediaplayerTexts,
 ] as const;
 

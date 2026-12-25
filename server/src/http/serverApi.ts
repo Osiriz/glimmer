@@ -17,6 +17,7 @@ import type { HostSensors } from "../sensors/hostSensors";
 import type { ServerDeps } from "../serverDeps";
 import { ContentController } from "../sources/contentController";
 import type { ContentRuntime } from "../sources/contentRuntime";
+import { EditorHold } from "../sources/editorHold";
 import type { InProcessIpc } from "../sources/inProcessIpc";
 import { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
@@ -86,6 +87,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     leave: (scroll) => routes.leaveWebsiteSetup(scroll),
     newId: () => deps.randomBytes(16).toString("hex"),
   });
+  const editorHold = new EditorHold((held) => content.holdRotation(held, "editor"));
   const routes = createApiRoutes({
     store,
     controller,
@@ -95,6 +97,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
     stopping,
     updates: options.updates,
     websiteSetup,
+    holdForEditor: (open) => editorHold.set(open),
     publish: (event) => events.publish(event),
     log: deps.logger,
     state: () =>

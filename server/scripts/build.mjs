@@ -8,7 +8,7 @@
 //   or a preload. It never touches the Electron dist/, which `npm run clean` there deletes.
 //
 // - The configuration page (web/) goes to dist/web/, with its login window: a script for the browser and the HTML of each, and the styles. The styles
-//   are the Electron app's own style sheet (src/renderer/styles.css, unchanged) followed by web/web.css, which only
+//   are the Electron app's own style sheet (src/renderer/styles.css and the editors of the sources, unchanged) followed by web/web.css, which only
 //   adds what the page has and the window has not. The script reuses a few renderer modules that need no window
 //   (WEB_RENDERER_FILES).
 // - The card pages of the offered sources (SOURCE_TABLE) go to dist/templates/<dir>/: their page script is
@@ -21,7 +21,7 @@ import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cardPages } from "../../scripts/source-pages.mjs";
+import { appStyles, cardPages } from "../../scripts/source-pages.mjs";
 import { writeThirdPartyNotices } from "../../scripts/third-party-notices.mjs";
 import { boundaryPlugin } from "../src/build/boundary.ts";
 
@@ -171,7 +171,7 @@ for (const file of ["index.html", "login.html"])
   copyFileSync(path.join(root, "web", file), path.join(root, "dist", "web", file));
 writeFileSync(
   path.join(root, "dist", "web", "web.css"),
-  `${readFileSync(path.join(electronRoot, "src", "renderer", "styles.css"), "utf8")}\n${readFileSync(path.join(root, "web", "web.css"), "utf8")}`,
+  `${appStyles(electronRoot)}\n${readFileSync(path.join(root, "web", "web.css"), "utf8")}`,
 );
 
 // zod is the only package inside the bundles; the external ones bring their licence files in node_modules.

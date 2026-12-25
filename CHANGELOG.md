@@ -9,10 +9,16 @@ version is the one in `package.json`. An entry is written together with the chan
 ### Added
 
 - Docker variant: the configuration page is protected by a **PIN** of 4 to 8 digits. **After the update the page asks you to set it up**: open it, enter the code that the display shows (it is also in the log of the container) and choose a PIN. Settings and keys stay, and the display goes on as before. The PIN can be changed in the settings; a forgotten one is reset by deleting a file ([docs/docker.md](docs/docker.md#the-pin)).
+- New content source **Custom API**, in the app and the Docker variant: any values of a JSON or XML API on up to four cards. An editor loads a sample, lists its values with their types and lets you pick, name and arrange them as figures, bars, graphs, dots, texts, times or lists ([docs/sources.md](docs/sources.md#custom-api-card)).
 
 ### Changed
 
 - Docker variant: `/healthz` answers with the status only, no longer with the version, the uptime and the state of the display. Programs that read `/api/` need a session now.
+
+### Fixed
+
+- Windows app: showing a card or a webpage again that had not changed left the preview black until something on it changed.
+- The Windows app no longer takes answers of the content sources from Chromium's cache, which could show old values as current, and no longer keeps cookies for them.
 
 ## [0.18.0] - 2026-12-25
 

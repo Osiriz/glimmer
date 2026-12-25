@@ -31,5 +31,6 @@ export function nodeSourceEnvironment(options: NodeEnvironmentOptions): SourceEn
     openWebSocket: (url) => new WebSocket(url),
     safeStorage: options.safeStorage,
     dataDir: options.dataDir,
+    allowLoopback: false,
   };
 }

@@ -25,6 +25,7 @@ import { networkCause } from "../core/http";
 import { TemplateHost } from "./templateView";
 import { registerUnraidIpc } from "../sources/unraid/host/ipc";
 import { registerUptimekumaIpc } from "../sources/uptimekuma/host/ipc";
+import { registerCustomapiIpc } from "../sources/customapi/host/ipc";
 import { registerWeatherIpc } from "../sources/weather/host/ipc";
 import { TEMPLATE_MODES } from "../shared/settings";
 import type { TemplateMode } from "../shared/settings";
@@ -51,6 +52,7 @@ const REGISTER: Readonly<Record<TemplateMode, RegisterSource>> = {
   pihole: registerPiholeIpc,
   adguardhome: registerAdguardhomeIpc,
   uptimekuma: registerUptimekumaIpc,
+  customapi: registerCustomapiIpc,
   mediaplayer: registerMediaplayerIpc,
 };
 

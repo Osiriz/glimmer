@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pathOf, valuesSetup } from "../sources/customapi/testData";
 import {
   GalleryFolderSchema,
   LogLevelSchema,
@@ -454,6 +455,29 @@ describe("GalleryFolderSchema", () => {
       true,
     );
     expect(GalleryFolderSchema.safeParse({ folder: "C:/Bilder", files: [42] }).success).toBe(false);
+  });
+});
+
+describe("customapi channels", () => {
+  const setup = valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]);
+  const text = JSON.stringify({ address: "http://api.example/", login: { type: "none" } });
+
+  it("accept a setup, a stored connection and a typed one", () => {
+    const start = [setup, 0, 255, "dark"];
+    expect(parseIpcArgs("customapi:start", start)).toEqual(start);
+    expect(parseIpcArgs("customapi:sample", [null])).toEqual([null]);
+    expect(parseIpcArgs("customapi:sample", [text])).toEqual([text]);
+    expect(parseIpcArgs("customapi:saveSecret", [text])).toEqual([text]);
+    expect(tryParseIpcArgs("customapi:setStyle", [255, 3, "light"])).toEqual([255, 3, "light"]);
+  });
+
+  it("refuse anything else", () => {
+    expect(() => parseIpcArgs("customapi:start", [{ ...setup, cards: [] }, 1, 2, "dark"])).toThrow();
+    expect(() => parseIpcArgs("customapi:start", [setup, 256, 2, "dark"])).toThrow();
+    expect(() => parseIpcArgs("customapi:sample", ["http://api.example/"])).toThrow();
+    expect(() => parseIpcArgs("customapi:sample", [])).toThrow();
+    expect(() => parseIpcArgs("customapi:saveSecret", [""])).toThrow();
+    expect(tryParseIpcArgs("customapi:setStyle", [1, -1, "dark"])).toBeNull();
   });
 });
 

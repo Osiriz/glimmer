@@ -26,6 +26,7 @@ const updateSettings = vi.fn(async (patch: unknown) => ({ status: 200, body: { o
 const setRetention = vi.fn((body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const update = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
 const websiteSetup = vi.fn(async (body: unknown) => ({ status: 200, body: { ok: true, body } }));
+const setEditor = vi.fn(() => ({ status: 200, body: { ok: true } }));
 const call = vi.fn(async (channel: string, body: unknown): Promise<ApiResult> => ({
   status: 200,
   body: { ok: true, channel, body },
@@ -63,6 +64,7 @@ function routes(): HttpRoutes {
     setRetention,
     update,
     websiteSetup,
+    setEditor,
     call,
     events,
   };

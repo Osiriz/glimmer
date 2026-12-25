@@ -31,6 +31,8 @@ import { unraidForm } from "../sources/unraid/options/elements";
 import { readUnraidSettings, showUnraidSettings } from "../sources/unraid/options/form";
 import { uptimekumaForm } from "../sources/uptimekuma/options/elements";
 import { readUptimekumaSettings, showUptimekumaSettings } from "../sources/uptimekuma/options/form";
+import { customapiForm } from "../sources/customapi/options/elements";
+import { readCustomapiSettings, showCustomapiSettings } from "../sources/customapi/options/form";
 import { weatherForm } from "../sources/weather/options/elements";
 import { readWeatherSettings, showWeatherSettings } from "../sources/weather/options/form";
 
@@ -70,6 +72,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   pihole: { section: piholeForm, read: readPiholeSettings, show: showPiholeSettings },
   adguardhome: { section: adguardhomeForm, read: readAdguardhomeSettings, show: showAdguardhomeSettings },
   uptimekuma: { section: uptimekumaForm, read: readUptimekumaSettings, show: showUptimekumaSettings },
+  customapi: { section: customapiForm, read: readCustomapiSettings, show: showCustomapiSettings },
   mediaplayer: { section: mediaplayerForm, read: readMediaplayerSettings, show: showMediaplayerSettings },
 };
 

@@ -1,5 +1,6 @@
 /** Content-mode selection (test pattern / website / gallery) and the website URL form. */
 
+import { closeEditor, onContentReleased } from "../contentHold";
 import {
   logger,
   screenModeSelect,
@@ -144,9 +145,15 @@ export function wireScreenModeControls(): void {
   });
   websiteUrlInput.addEventListener("input", () => websiteUrlInput.setCustomValidity(""));
   for (const templateMode of TEMPLATE_MODES) TEMPLATE_SOURCES[templateMode].wire();
+  onContentReleased(() => {
+    applyMediaplayerPriority();
+    restartSourceSwitcher();
+  });
   wireSourceSwitcher(activateMode);
   wireMediaplayerPriority(activateMode);
   wireTrayModes((mode) => {
+    // The editor of a source belongs to the mode on the display; its changes are kept.
+    if (mode !== state.screenMode) closeEditor();
     activateMode(mode).catch((error: unknown) =>
       logger.error(`Mode switch from the tray menu failed: ${error}`),
     );

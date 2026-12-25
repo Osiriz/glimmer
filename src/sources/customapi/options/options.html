@@ -1,0 +1,50 @@
+<form id="customapi-form" class="form-row form-row--stack" hidden>
+  <p class="form-status" data-i18n="customapi.intro"></p>
+  <p id="customapi-summary" class="form-status"></p>
+  <button id="customapi-edit" class="btn-primary btn-block" type="button" data-i18n="customapi.open"></button>
+  <div class="field">
+    <label class="field-label" for="customapi-theme" data-i18n="common.theme"></label>
+    <select id="customapi-theme" name="customapi-theme">
+      <option value="dark" data-i18n="common.themeDark"></option>
+      <option value="light" data-i18n="common.themeLight"></option>
+    </select>
+  </div>
+  <div class="gallery-inline">
+    <input type="checkbox" role="switch" id="customapi-app-colors" name="customapi-app-colors" checked />
+    <label for="customapi-app-colors" data-i18n="common.useAppColors"></label>
+  </div>
+  <div class="field">
+    <label class="field-label" for="customapi-hue" data-i18n="common.primaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="customapi-hue"
+        name="customapi-hue"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="customapi-swatch" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="customapi-hue2" data-i18n="common.secondaryColor"></label>
+    <div class="hue-row">
+      <input
+        type="range"
+        id="customapi-hue2"
+        name="customapi-hue2"
+        class="hue-range"
+        min="0"
+        max="255"
+        step="1"
+      />
+      <span id="customapi-swatch2" class="hue-swatch" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="button-row">
+    <button id="customapi-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+  </div>
+  <p id="customapi-status" class="form-status" role="status"></p>
+</form>

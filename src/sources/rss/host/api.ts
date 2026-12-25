@@ -9,12 +9,13 @@
 
 import { normalizeFeedUrl } from "../model";
 import type { RssCheck } from "../model";
-import { decodeFeedBytes, FeedParseError, parseFeed } from "../feed";
+import { FeedParseError, parseFeed } from "../feed";
 import type { ParsedFeed } from "../feed";
 import { BodyTooLargeError, discardBody, networkCause, readBodyBytes } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
 import { failureReport } from "../../../sourcekit/host/polling/failureReport";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
+import { decodeXmlBytes } from "../../../sourcekit/xml";
 
 /**
  * Why a feed request failed.
@@ -81,7 +82,7 @@ export async function fetchFeed(fetchFn: FetchLike, url: string, signal?: AbortS
       : new RssApiError("network", status, networkCause(error));
   }
   try {
-    return parseFeed(decodeFeedBytes(bytes, response.headers.get("content-type")));
+    return parseFeed(decodeXmlBytes(bytes, response.headers.get("content-type")));
   } catch (error) {
     // Anything else is a bug in the reader: it must not look like a bad feed in the log.
     if (!(error instanceof FeedParseError)) throw error;

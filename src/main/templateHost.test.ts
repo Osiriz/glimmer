@@ -198,6 +198,14 @@ describe("open", () => {
     expect(windows).toHaveLength(1);
   });
 
+  it("captures the same picture again after a new start: the renderer has emptied its scene", async () => {
+    const host = makeHost();
+    await host.open();
+    expect(capturer.reset).not.toHaveBeenCalled();
+    await host.open();
+    expect(capturer.reset).toHaveBeenCalledOnce();
+  });
+
   it("opens a new view when the old one is destroyed", async () => {
     const host = makeHost();
     await host.open();

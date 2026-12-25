@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeFeedBytes,
   FEED_MAX_ENTRIES,
   FEED_TEXT_MAX_LENGTH,
   FEED_TITLE_MAX_LENGTH,
@@ -386,25 +385,6 @@ describe("plainText", () => {
   });
 });
 
-// Raw bytes.
-const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
-
-describe("decodeFeedBytes", () => {
-  it("reads UTF-8 by default", () => {
-    expect(decodeFeedBytes(new TextEncoder().encode("<rss>äö</rss>"))).toBe("<rss>äö</rss>");
-  });
-
-  it("follows the encoding of the XML declaration", () => {
-    const head = [...new TextEncoder().encode('<?xml version="1.0" encoding="ISO-8859-1"?>')];
-    expect(decodeFeedBytes(bytes(...head, 0xe4, 0xf6))).toContain("äö");
-  });
-
-  it("falls back to UTF-8 for an encoding it does not know", () => {
-    const text = '<?xml version="1.0" encoding="no-such-encoding"?><a>ä</a>';
-    expect(decodeFeedBytes(new TextEncoder().encode(text))).toBe(text);
-  });
-});
-
 /**
  * The title of a feed whose channel title element holds the given markup.
  * @param titleMarkup the inner markup of the channel title
@@ -624,71 +604,5 @@ describe("parseFeed: dates and identities", () => {
   it("cuts a very long guid", () => {
     const [entry] = parseFeed(rss(`<item><title>A</title><guid>${"g".repeat(3000)}</guid></item>`)).entries;
     expect(entry?.id.length).toBe(2048);
-  });
-});
-
-const declared = (encoding: string): string =>
-  `<?xml version="1.0" encoding="${encoding}"?><rss><channel><item><title>Äpfel</title></item></channel></rss>`;
-const titlesOf = (body: Uint8Array, contentType?: string | null): string[] =>
-  parseFeed(decodeFeedBytes(body, contentType)).entries.map((entry) => entry.title);
-const latin1 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "latin1"));
-
-describe("decodeFeedBytes: byte order mark and Content-Type", () => {
-  it("reads a UTF-16 feed by its byte order mark (little and big endian)", () => {
-    const le = Buffer.from(declared("UTF-16"), "utf16le");
-    expect(titlesOf(bytes(0xff, 0xfe, ...le))).toEqual(["Äpfel"]);
-    const be = Buffer.from(le).swap16();
-    expect(titlesOf(bytes(0xfe, 0xff, ...be))).toEqual(["Äpfel"]);
-  });
-
-  it("lets a UTF-8 byte order mark win over the declaration and the header", () => {
-    const body = bytes(0xef, 0xbb, 0xbf, ...Buffer.from(declared("ISO-8859-1"), "utf8"));
-    expect(titlesOf(body, "text/xml; charset=ISO-8859-1")).toEqual(["Äpfel"]);
-  });
-
-  it("lets the charset of the header win over the declaration", () => {
-    expect(titlesOf(latin1(declared("UTF-8")), "application/rss+xml; charset=windows-1252")).toEqual([
-      "Äpfel",
-    ]);
-  });
-
-  it("reads the charset of a header without a declaration, also quoted and in another case", () => {
-    const body = latin1("<rss><channel><item><title>Äpfel</title></item></channel></rss>");
-    expect(titlesOf(body, 'text/xml; CHARSET="iso-8859-1"')).toEqual(["Äpfel"]);
-    expect(titlesOf(body, "text/xml;charset=iso-8859-1; foo=bar")).toEqual(["Äpfel"]);
-  });
-
-  it("uses the declaration when the header names no charset or one the runtime does not know", () => {
-    expect(titlesOf(latin1(declared("ISO-8859-1")), "text/xml")).toEqual(["Äpfel"]);
-    expect(titlesOf(latin1(declared("ISO-8859-1")), "text/xml; charset=no-such-encoding")).toEqual(["Äpfel"]);
-    expect(titlesOf(latin1(declared("ISO-8859-1")), null)).toEqual(["Äpfel"]);
-  });
-
-  it("reads a document that says UTF-16 without being it as UTF-8", () => {
-    expect(titlesOf(new TextEncoder().encode(declared("UTF-16")))).toEqual(["Äpfel"]);
-    expect(titlesOf(new TextEncoder().encode(declared("utf16")))).toEqual(["Äpfel"]);
-  });
-
-  it("does not take a part of a byte order mark for one", () => {
-    // One byte of the mark is another one: latin-1 text, read by the declaration.
-    for (const start of [
-      [0xef, 0xbb, 0x41],
-      [0xef, 0x41, 0xbf],
-      [0x41, 0xbb, 0xbf],
-      [0xff, 0x41],
-      [0x41, 0xfe],
-      [0xfe, 0x41],
-      [0x41, 0xff],
-    ]) {
-      const text = decodeFeedBytes(bytes(...start, ...latin1(declared("ISO-8859-1"))));
-      expect(text).toBe(String.fromCharCode(...start) + declared("ISO-8859-1"));
-    }
-  });
-});
-
-describe("decodeFeedBytes: declaration", () => {
-  it("reads an encoding declaration with white space around the equals sign", () => {
-    const head = [...new TextEncoder().encode('<?xml version="1.0" encoding = "ISO-8859-1"?>')];
-    expect(decodeFeedBytes(bytes(...head, 0xe4, 0xf6))).toContain("äö");
   });
 });

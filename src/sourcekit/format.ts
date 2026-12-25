@@ -88,3 +88,25 @@ export function formatCount(value: number): string {
 export function formatClock(ms: number): string {
   return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * How far a moment is away, in its largest unit.
+ * @param at the moment
+ * @param now the present
+ * @returns for example "just now", "3 h ago" or "in 2 d"
+ */
+export function relativeText(at: number, now: number): string {
+  const distance = Math.abs(now - at);
+  if (distance < MINUTE_MS) return "just now";
+  const text =
+    distance < HOUR_MS
+      ? `${Math.floor(distance / MINUTE_MS)} min`
+      : distance < DAY_MS
+        ? `${Math.floor(distance / HOUR_MS)} h`
+        : `${Math.floor(distance / DAY_MS)} d`;
+  return at > now ? `in ${text}` : `${text} ago`;
+}

@@ -31,6 +31,11 @@ import { autoLoadRss, wireRssControls } from "../sources/rss/options/options";
 import { autoLoadSteam, refreshSteamStatus, wireSteamControls } from "../sources/steam/options/options";
 import { autoLoadUnraid, refreshUnraidStatus, wireUnraidControls } from "../sources/unraid/options/options";
 import { autoLoadUptimekuma, wireUptimekumaControls } from "../sources/uptimekuma/options/options";
+import {
+  autoLoadCustomapi,
+  refreshCustomapiStatus,
+  wireCustomapiControls,
+} from "../sources/customapi/options/options";
 import { autoLoadWeather, wireWeatherControls } from "../sources/weather/options/options";
 import type { TemplateMode } from "../shared/settings";
 
@@ -102,6 +107,11 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
   uptimekuma: {
     autoLoad: autoLoadUptimekuma,
     wire: wireUptimekumaControls,
+  },
+  customapi: {
+    autoLoad: autoLoadCustomapi,
+    wire: wireCustomapiControls,
+    refreshStatus: refreshCustomapiStatus,
   },
   mediaplayer: {
     autoLoad: autoLoadMediaplayer,

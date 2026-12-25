@@ -36,6 +36,11 @@ vi.mock("../sources/uptimekuma/options/options", () => ({
   autoLoadUptimekuma: vi.fn(),
   wireUptimekumaControls: vi.fn(),
 }));
+vi.mock("../sources/customapi/options/options", () => ({
+  autoLoadCustomapi: vi.fn(),
+  wireCustomapiControls: vi.fn(),
+  refreshCustomapiStatus: vi.fn(),
+}));
 vi.mock("../sources/discord/options/options", () => ({
   autoLoadDiscord: vi.fn(),
   wireDiscordControls: vi.fn(),
@@ -63,6 +68,7 @@ import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority
 import * as adguardhome from "../sources/adguardhome/options/options";
 import * as calendar from "../sources/calendar/options/options";
 import * as clock from "../sources/clock/options/options";
+import * as customapi from "../sources/customapi/options/options";
 import * as discord from "../sources/discord/options/options";
 import * as lhm from "../sources/lhm/options/options";
 import * as mediaplayer from "../sources/mediaplayer/options/options";
@@ -88,6 +94,7 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   pihole,
   adguardhome,
   uptimekuma,
+  customapi,
   mediaplayer,
 };
 

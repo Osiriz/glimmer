@@ -683,6 +683,14 @@ describe("WebsiteViewHost.load, clear, invalidate, capture", () => {
     expect(capturer.capture).toHaveBeenCalledWith({ window: latest() });
   });
 
+  it("captures the same picture again after a new load: the renderer has emptied its scene", async () => {
+    const host = makeHost();
+    await host.load("https://example.com/");
+    capturer.reset.mockClear();
+    await host.load("https://example.com/");
+    expect(capturer.reset).toHaveBeenCalledOnce();
+  });
+
   it("has nothing to capture without a page", async () => {
     await makeHost().capture();
     expect(capturer.capture).toHaveBeenCalledWith(null);
