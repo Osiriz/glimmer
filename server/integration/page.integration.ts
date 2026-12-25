@@ -151,14 +151,43 @@ async function fakePihole(): Promise<{ url: string; bodies: string[]; close: () 
 }
 
 /**
- * A webpage with a login, on an address of this machine that the website mode does not refuse (it refuses loopback and link-local ones).
- * @returns its address, the names that logged in and how to end it
+ * The website mode and the Custom API refuse loopback and link-local addresses.
+ * @returns an address of this machine that they do not refuse
  */
-async function loginPage(): Promise<{ url: string; users: string[]; close: () => void }> {
+function networkAddress(): string {
   const address = Object.values(networkInterfaces())
     .flatMap((entries) => entries ?? [])
     .find((entry) => entry.family === "IPv4" && !isBlockedWebsiteHost(entry.address))?.address;
   if (address === undefined) throw new Error("This machine has no address in a network.");
+  return address;
+}
+
+/**
+ * An API that wants a token in a header.
+ * @returns its address and how to end it
+ */
+async function fakeApi(): Promise<{ url: string; close: () => void }> {
+  const http = createHttpServer((request, response) => {
+    const known = request.headers["x-api-key"] === PASSWORD;
+    response.writeHead(known ? 200 : 401, { "content-type": "application/json" });
+    response.end(known ? '{"battery":{"level":76},"rooms":[{"name":"Cellar","humidity":71}]}' : "{}");
+  });
+  const address = networkAddress();
+  await new Promise<void>((resolve) => {
+    http.listen(0, address, resolve);
+  });
+  return {
+    url: `http://${address}:${(http.address() as AddressInfo).port}/private-path`,
+    close: () => void http.close(),
+  };
+}
+
+/**
+ * A webpage with a login.
+ * @returns its address, the names that logged in and how to end it
+ */
+async function loginPage(): Promise<{ url: string; users: string[]; close: () => void }> {
+  const address = networkAddress();
   const users: string[] = [];
   // Cookies do not tell ports apart: the login of one test must not count in the next one.
   const login = `login-${randomUUID()}=yes`;
@@ -304,6 +333,62 @@ beforeEach(async () => {
     switcherEnabled: false,
   });
   await callChannel("pihole:clearSecret", []);
+});
+
+describe("the editor of the Custom API", () => {
+  it("loads a sample, puts values on cards, saves them and never shows the address or the token again", async () => {
+    const api = await fakeApi();
+    try {
+      const { page, problems } = await openPage();
+      await choose(page, "customapi");
+      const open = page.getByRole("button", { name: t("customapi.open") });
+      const dialog = page.locator(".capi-dialog");
+      const load = dialog.locator(".capi-source button[type=submit]");
+      const message = dialog.locator(".capi-footer .form-status");
+      await open.click();
+      await dialog.locator(".capi-address input").fill(api.url);
+      await load.click();
+      await eventually(async () => expect(await message.textContent()).not.toBe(""));
+      await dialog.locator(".capi-source select").first().selectOption("header");
+      const login = dialog.locator(".capi-source .field:not([hidden]) input");
+      await login.nth(1).fill("X-API-Key");
+      await login.nth(2).fill(PASSWORD);
+      await load.click();
+      // A value, and the list on a card of its own.
+      await dialog.locator('.capi-row [data-focus^="add"]').first().click();
+      await dialog.locator('.capi-row [data-focus^="list"]').first().click();
+      expect(await dialog.locator(".capi-rows li").count()).toBe(1);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => {
+        const state = await stateOf();
+        expect(state.mode).toBe("customapi");
+        expect(state.settings.customapiSetup?.cards).toMatchObject([
+          { type: "values", fields: [{ label: "Level", path: [{ key: "battery" }, { key: "level" }] }] },
+          { type: "list", title: "Rooms" },
+        ]);
+        expect(JSON.stringify(state)).not.toMatch(/private-path|integration-test-password/);
+      });
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
+      // Nothing is unsaved: Esc closes. A change is not lost by it.
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await open.click();
+      await dialog.locator('[data-focus="card 0 name"]').fill("Changed");
+      await page.keyboard.press("Escape");
+      await dialog.locator(".capi-question").waitFor();
+      await page.keyboard.press("Escape");
+      expect(await dialog.count()).toBe(1);
+      await dialog.locator(".capi-danger").click();
+      await dialog.waitFor({ state: "detached" });
+      expect((await stateOf()).settings.customapiSetup?.cards[0]?.title).toBe("");
+      expect(problems).toEqual([]);
+      expect(output).not.toMatch(/private-path|integration-test-password/);
+    } finally {
+      api.close();
+      await callChannel("customapi:clearSecret", []);
+      await saveSettings({ screenMode: "clock", customapiSetup: null });
+    }
+  });
 });
 
 describe("the configuration page", () => {

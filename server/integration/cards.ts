@@ -19,6 +19,11 @@ import { CALENDAR_DEFAULT_STYLE } from "../../src/sources/calendar/model";
 import type { CalendarCard, CalendarEvent } from "../../src/sources/calendar/model";
 import type { OpenrouterCard } from "../../src/sources/openrouter/model";
 import type { PiholeCard } from "../../src/sources/pihole/model";
+import { buildBody, recordGraphs } from "../../src/sources/customapi/body";
+import { CustomapiHistory } from "../../src/sources/customapi/history";
+import { CUSTOMAPI_DEFAULT_STYLE } from "../../src/sources/customapi/model";
+import type { CustomapiCard, CustomapiSetup } from "../../src/sources/customapi/model";
+import { numberDisplay, pathOf } from "../../src/sources/customapi/testData";
 import { RSS_DEFAULT_STYLE } from "../../src/sources/rss/model";
 import type { RssCard } from "../../src/sources/rss/model";
 import type { AdguardhomeCard } from "../../src/sources/adguardhome/model";
@@ -445,6 +450,77 @@ const uptimekuma: UptimekumaCard = {
   },
 };
 
+const percent = { type: "plain", unit: "%", factor: 1, decimals: null } as const;
+const customapiSetup: CustomapiSetup = {
+  title: "Home",
+  intervalS: 30,
+  cards: [
+    {
+      type: "values",
+      title: "Solar",
+      fields: [
+        {
+          label: "Power",
+          path: pathOf("power"),
+          display: numberDisplay("graph", { format: { type: "plain", unit: "kW", factor: 0.001, decimals: 2 } }),
+        },
+        {
+          label: "Battery",
+          path: pathOf("battery"),
+          display: numberDisplay("bar", {
+            format: percent,
+            alert: { when: "below", warn: 30, critical: 10 },
+          }),
+        },
+        { label: "Grid", path: pathOf("grid"), display: { kind: "boolean", meaning: "good" } },
+        { label: "Mode", path: pathOf("mode"), display: { kind: "text" } },
+      ],
+    },
+    {
+      type: "list",
+      title: "Rooms",
+      path: pathOf("rooms"),
+      name: pathOf("name"),
+      value: {
+        path: pathOf("humidity"),
+        display: numberDisplay("bar", { format: percent, alert: { when: "above", warn: 65, critical: 80 } }),
+      },
+    },
+  ],
+};
+
+/**
+ * An answer of the invented API.
+ * @param step its number
+ * @returns the answer
+ */
+const homeAnswer = (step: number) => ({
+  power: 1800 + Math.round(900 * Math.sin(step / 9)),
+  battery: 24,
+  grid: true,
+  mode: "eco",
+  rooms: [
+    { name: "Cellar", humidity: 71 },
+    { name: "Bath", humidity: 58 },
+    { name: "Study", humidity: 46 },
+    { name: "Garden shed with a name that has to be cut", humidity: 83 },
+  ],
+});
+
+/**
+ * The card of an invented API after half an hour of answers.
+ * @returns the card
+ */
+function customapi(): CustomapiCard {
+  const history = new CustomapiHistory(customapiSetup.intervalS * 1000);
+  for (let step = 0; step <= 60; step += 1)
+    recordGraphs(history, customapiSetup, homeAnswer(step), NOW - (60 - step) * 30_000);
+  return {
+    style: CUSTOMAPI_DEFAULT_STYLE,
+    body: buildBody(customapiSetup, homeAnswer(60), history, NOW, false),
+  };
+}
+
 /** Every picture. */
 export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "clock", mode: "clock", card: clock(false) },
@@ -466,4 +542,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "pihole", mode: "pihole", card: pihole },
   { name: "adguardhome", mode: "adguardhome", card: adguardhome },
   { name: "uptimekuma", mode: "uptimekuma", card: uptimekuma },
+  { name: "customapi", mode: "customapi", card: customapi() },
 ];

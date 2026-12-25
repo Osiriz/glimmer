@@ -489,9 +489,13 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   // ---- the buttons ----
   const save = button(t("customapi.save"), () => void saveAll(), { class: "btn-primary" });
+  let pressed: Element | null = null;
   const setBusy = (now: boolean): void => {
     busy = now;
+    // A button that is disabled loses the focus: it gets it back, unless the user went on elsewhere.
+    if (now) pressed = document.activeElement;
     load.disabled = save.disabled = now;
+    if (!now && document.activeElement === document.body && pressed instanceof HTMLElement) pressed.focus();
   };
 
   /** Save the setup and show it. */
@@ -503,7 +507,8 @@ export function openCustomapiEditor(host: EditorHost): void {
       say(t("customapi.numberInvalid"), true);
       return;
     }
-    const result = setupOf(draft);
+    const sent = draft;
+    const result = setupOf(sent);
     if ("problem" in result) {
       say(t(`customapi.${result.problem}`), true);
       return;
@@ -519,9 +524,12 @@ export function openCustomapiEditor(host: EditorHost): void {
       say(problem, true);
       return;
     }
-    draft = result.setup;
-    active = Math.min(active, draft.cards.length - 1);
-    savedText = JSON.stringify(draft);
+    savedText = JSON.stringify(result.setup);
+    // What was changed while it was saved stays, as an unsaved change.
+    if (draft === sent) {
+      draft = result.setup;
+      active = Math.min(active, draft.cards.length - 1);
+    }
     for (const name of ["address", "user", "password", "header", "token"] as const)
       connection[name].value = "";
     login.value = "none";
@@ -633,15 +641,18 @@ export function openCustomapiEditor(host: EditorHost): void {
   document.body.append(dialog);
   const endPicture = host.mountPicture(picture);
   const ticker = setInterval(showPreview, TICK_MS);
-  // Esc asks like the button. An open info text closes by itself first.
-  dialog.addEventListener("keydown", (event) => {
+  // Esc asks like the button. An open info text closes by itself first. Heard on the page, because nothing in the
+  // dialog may have the focus.
+  const onKey = (event: KeyboardEvent): void => {
     if (event.key !== "Escape" || dialog.querySelector(":popover-open") !== null) return;
     event.preventDefault();
     close();
-  });
+  };
+  document.addEventListener("keydown", onKey);
   dialog.addEventListener("cancel", (event) => event.preventDefault());
   dialog.addEventListener("close", () => {
     clearInterval(ticker);
+    document.removeEventListener("keydown", onKey);
     endPicture();
     if (!discarded && JSON.stringify(draft) !== savedText) kept = { draft, saved: savedText };
     dialog.remove();
