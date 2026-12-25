@@ -163,6 +163,15 @@ describe("axisOf", () => {
     expect(top).toBeLessThan(22);
   });
 
+  it("takes a single end below zero and leaves room for the values", () => {
+    const fromBelow = axis([-10, 5], plain(), -20);
+    expect(fromBelow.bottom).toBeLessThanOrEqual(-20);
+    expect(fromBelow.top).toBeGreaterThanOrEqual(5);
+    const upTo = axis([-10, -3], plain(), null, -1);
+    expect(upTo.bottom).toBeLessThanOrEqual(-10);
+    expect(upTo.top).toBeGreaterThanOrEqual(-1);
+  });
+
   it("gives a flat line and no values an axis", () => {
     for (const values of [[], [0], [5, 5], [-3, -3]]) {
       const { bottom, top } = axis(values);

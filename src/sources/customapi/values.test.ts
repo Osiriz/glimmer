@@ -4,6 +4,8 @@ import { booleanOf, detectDisplay, numberOf, timeOf } from "./values";
 
 describe("numberOf", () => {
   it.each<[DataValue | undefined, number | null]>([
+    ["1,5", 1.5],
+    [".25", 0.25],
     [21.5, 21.5],
     [" -3 ", -3],
     ["+.5", 0.5],
@@ -72,6 +74,10 @@ describe("timeOf", () => {
   const noon = Date.UTC(2026, 11, 25, 12);
 
   it.each<[DataValue | undefined, number | null]>([
+    ["Version 2026-12-25 10:00", null],
+    ["2026-12-25 10:00 (late)", null],
+    ["1766000000.25", 1_766_000_000_250],
+    ["1766000000 s", null],
     ["2026-12-25T12:00:00Z", noon],
     ["2026-12-25T13:00:00+01:00", noon],
     ["2026-12-25 12:00:00 Z", noon],

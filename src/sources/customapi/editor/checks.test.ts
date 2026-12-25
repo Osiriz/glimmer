@@ -123,6 +123,8 @@ describe("problemsOf", () => {
     ["below", 10, 10, false],
     ["above", 90, null, true],
     ["above", null, 70, true],
+    ["above", null, -5, true],
+    ["below", null, 5, true],
     ["below", null, null, true],
   ])("a warning %s %s, critical at %s: fine is %s", (when, warn, critical, isFine) => {
     const text = when === "above" ? "customapi.alertOrderAbove" : "customapi.alertOrderBelow";
