@@ -113,6 +113,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D104. AdGuard Home: the figures of its dashboard, read-only, with an optional login (2026-12-24)](#d104-adguard-home-the-figures-of-its-dashboard-read-only-with-an-optional-login-2026-12-24)
 - [D105. Calendar: ICS addresses and imported files, an own reader, stored like secrets (2026-12-25)](#d105-calendar-ics-addresses-and-imported-files-an-own-reader-stored-like-secrets-2026-12-25)
 - [D106. Uptime Kuma: the public data of a status page, in our own look (2026-12-25)](#d106-uptime-kuma-the-public-data-of-a-status-page-in-our-own-look-2026-12-25)
+- [D107. A PIN for the page of the Docker variant, set up with a code on the display (2026-12-25)](#d107-a-pin-for-the-page-of-the-docker-variant-set-up-with-a-code-on-the-display-2026-12-25)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1392,3 +1393,19 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **D25:** own server that answers from a cache, so nothing is remembered over `stop()`/`start()`.
 - **Not built:** several status pages, incidents, maintenance notes, the expiry of certificates, self-signed certificates (like Unraid, D21).
 - **Limits:** the answer of about 500 monitors with 100 checks each fits into the size limit. A new monitor with an interval of more than a few minutes is unknown until its second check.
+
+## D107. A PIN for the page of the Docker variant, set up with a code on the display (2026-12-25)
+
+- **Replaces E2** ("the page has no login") and what later entries say about a page that everybody in the network can use. The planned source for any JSON or XML address would have let everybody who reaches the page read any address of the LAN through the server.
+- **Mandatory, without a switch.** With an optional PIN every existing installation would stay open until somebody thinks of it. The price: with a proxy that has its own login, one signs in twice.
+- **Set up on the page, not in a variable.** A variable is readable with `docker inspect`, cannot be changed on the page and protects only those who set it.
+- **The code on the display** closes the gap of a first setup in the browser, where whoever comes first would choose the PIN: only someone who sees the display can read the code. It is shown only once somebody opens the page, so an update does not disturb the display, and lies over the content as an overlay of the engine. It is in the log as well, for a display that stays dark because of a wrong device path; otherwise the page that says why could not be opened.
+- **Digits only, 4 to 8, 6 preselected.** The window shows exactly as many fields as the PIN has digits, so the length is no secret.
+- **Stored** as a salted scrypt hash (N = 2^15), encrypted with the file encryption of the other secrets. A file that cannot be read means a new setup with a code, never an open page. Deleting the file resets the PIN and nothing else.
+- **One wait for everybody** after five wrong entries, 30 s to 15 min. Behind Docker's port mapping all visitors often have the same address, so a wait per address would protect no one or be easy to get around. Someone in the network can therefore keep the others from signing in; sessions that exist go on.
+- **Sessions in memory,** 12 hours after the last page load or change. Reads do not count: an open tab reads all the time and would never be signed out. A restart ends them, which needs no file with sessions.
+- **The cookie** is `HttpOnly` and `SameSite=Lax` (with `Strict`, a link from a dashboard would ask for the PIN every time). `Secure` follows the origin of the login request, because the same container can be open over HTTPS at a proxy and over HTTP at its address, and both names differ, as a browser does not let a plain page replace a `Secure` cookie. The name contains an id of the PIN, so two containers on one host do not sign each other out.
+- **The gate is before the body:** a request without a session is refused before anything of it is read, only the login takes a small one. `/healthz` says no more than that the server runs.
+- **A session that ends while the page is open** covers the page instead of loading it anew: half-filled forms stay, and nothing can be read behind the window.
+- **Only in the Docker variant** (exception to D99 with a technical reason): the Windows app has no page in the network.
+- **Limits:** plain `http` is not encrypted, cookies do not tell ports apart, and a copy of the whole volume with its key allows trying out a short PIN ([docker.md](docker.md#security)).

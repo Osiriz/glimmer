@@ -293,6 +293,11 @@ describe("call", () => {
       ok: false,
       problem: { kind: "sourcesNotRunning" },
     });
+    const ended = answer(401, { ok: false, error: "loginRequired" });
+    expect(await createApi(ended.send).call("rss:check", [])).toEqual({
+      ok: false,
+      problem: { kind: "loginRequired" },
+    });
     const changed = answer(409, { ok: false, error: "addressChanged" });
     expect(await createApi(changed.send).call("pihole:saveSecret", ["k"])).toEqual({
       ok: false,

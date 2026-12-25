@@ -13,12 +13,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { imageToRgb565LE } from "../../src/shared/display/rgb565";
 import type { RgbaImage } from "../../src/shared/display/rgb565";
 import { SOURCES } from "../../src/sources/registry";
+import { SETUP_CODE_PAGE, SetupCodeCardSchema } from "../src/auth/setupCodeView";
+import type { SetupCodeCard } from "../src/auth/setupCodeView";
 import { launchCardBrowser } from "../src/render/chromiumBrowser";
 import type { RunningCardBrowser } from "../src/render/chromiumBrowser";
 import { ChromiumCardHost } from "../src/render/chromiumCardHost";
+import type { ChromiumCardHostOptions } from "../src/render/chromiumCardHost";
 import { decodePng, encodePng, rgb565ToRgba } from "../src/render/pngFrame";
 import { CARD_EXAMPLES, LOCALE, NOW, TIME_ZONE } from "./cards";
-import type { CardExample } from "./cards";
 import { differentShare, MAX_DIFFERENT_SHARE } from "./compare";
 
 const REFERENCES = path.resolve("integration/references");
@@ -53,14 +55,36 @@ afterAll(async () => {
   await rm(templates, { recursive: true, force: true });
 });
 
+/** A card and the page that shows it. */
+interface PageExample {
+  readonly name: string;
+  readonly card: unknown;
+  readonly templateDir: string;
+  readonly cardSchema: ChromiumCardHostOptions["cardSchema"];
+}
+
+/** Every picture: the cards of the sources, and the code for setting up the PIN. */
+const EXAMPLES: readonly PageExample[] = [
+  ...CARD_EXAMPLES.map(({ name, card, mode }) => {
+    const { templateDir, cardSchema } = SOURCES[mode];
+    return { name, card, templateDir, cardSchema };
+  }),
+  {
+    name: "setupcode",
+    card: { code: "482913", minutes: 10 } satisfies SetupCodeCard,
+    templateDir: SETUP_CODE_PAGE,
+    cardSchema: SetupCodeCardSchema,
+  },
+];
+
 /**
  * Show a card and take its picture, in the colours of the display.
- * @param example the card
+ * @param example the card and its page
  * @param size the size of the page
  * @returns the picture
  */
-async function pictureOf(example: CardExample, size: { width: number; height: number }): Promise<RgbaImage> {
-  const { templateDir, cardSchema } = SOURCES[example.mode];
+async function pictureOf(example: PageExample, size: { width: number; height: number }): Promise<RgbaImage> {
+  const { templateDir, cardSchema } = example;
   const warnings: string[] = [];
   const paints = new EventEmitter();
   const firstPaint = once(paints, "paint");
@@ -85,7 +109,7 @@ async function pictureOf(example: CardExample, size: { width: number; height: nu
   }
 }
 
-describe.each(CARD_EXAMPLES)("the picture of $name", (example) => {
+describe.each(EXAMPLES)("the picture of $name", (example) => {
   it.each(["portrait", "landscape"] as const)("%s", async (orientation) => {
     const file = `${example.name}-${orientation}.png`;
     const picture = await pictureOf(example, SIZES[orientation]);

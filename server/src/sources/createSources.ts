@@ -3,14 +3,15 @@
  * sources of the catalog, the gallery and the website are registered.
  */
 
+import type { SafeStorageLike } from "../../../src/core/keyStore";
 import { deleteRemovedSourceFiles } from "../../../src/core/removedSources";
 import type { Logger } from "../../../src/shared/diagnostics/logger";
 import { CALENDAR_FILE_NAME } from "../../../src/sources/calendar/host/store";
 import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
+import { PIN_FILE_NAME } from "../config/dataDir";
 import type { DataLayout } from "../config/dataDir";
 import type { ServerConfig } from "../config/env";
 import type { RunningCardBrowser } from "../render/chromiumBrowser";
-import { createFileSafeStorage } from "../secrets/fileSafeStorage";
 import { seedSecrets } from "../secrets/secretSeed";
 import type { HostSensors } from "../sensors/hostSensors";
 import { buildHostTree } from "../sensors/lhmTree";
@@ -27,12 +28,11 @@ import { createWebsiteSource } from "./websiteSource";
 
 /** What the sources are made of. */
 export interface CreateSourcesOptions {
-  readonly deps: Pick<
-    ServerDeps,
-    "env" | "fs" | "randomBytes" | "templatesDir" | "galleryFs" | "launchWebsite"
-  >;
+  readonly deps: Pick<ServerDeps, "env" | "fs" | "templatesDir" | "galleryFs" | "launchWebsite">;
   readonly config: ServerConfig;
   readonly layout: DataLayout;
+  /** The encryption of the secrets. */
+  readonly safeStorage: SafeStorageLike;
   readonly browser: RunningCardBrowser;
   /** The language and the time zone of the pages. */
   readonly locale: { readonly locale: string; readonly timezoneId?: string };
@@ -45,13 +45,16 @@ export interface CreateSourcesOptions {
 }
 
 /**
- * Whether the data folder holds an encrypted secret of a source or a stored calendar.
+ * Whether the data folder holds something encrypted: a secret of a source, a stored calendar or the PIN of the page.
  * @param dataDir the data folder
  * @param fs the file system
  * @returns true when there is at least one
  */
-async function hasStoredSecrets(dataDir: string, fs: Pick<ServerDeps["fs"], "readdir">): Promise<boolean> {
-  const secrets = new Set<string>(SECRET_MODES.map((mode) => SOURCES[mode].secret.file));
+export async function hasStoredSecrets(
+  dataDir: string,
+  fs: Pick<ServerDeps["fs"], "readdir">,
+): Promise<boolean> {
+  const secrets = new Set<string>([PIN_FILE_NAME, ...SECRET_MODES.map((mode) => SOURCES[mode].secret.file)]);
   const names = await fs.readdir(dataDir).catch(() => []);
   return names.some((name) => secrets.has(name) || CALENDAR_FILE_NAME.test(name));
 }
@@ -64,17 +67,9 @@ async function hasStoredSecrets(dataDir: string, fs: Pick<ServerDeps["fs"], "rea
 export async function createSources(
   options: CreateSourcesOptions,
 ): Promise<Map<ServerScreenMode, ManagedSource>> {
-  const { deps, config, layout, browser, ipc, display, sensors, log } = options;
-  // Secrets are encrypted with the key file (SECRET_KEY_FILE, else the data folder's own); the ones the
-  // environment gives replace what is stored (D67).
-  const safeStorage = createFileSafeStorage({
-    keyFile: config.SECRET_KEY_FILE ?? layout.secretKeyFile,
-    fs: deps.fs,
-    randomBytes: deps.randomBytes,
-    hasSecrets: () => hasStoredSecrets(layout.root, deps.fs),
-    log,
-  });
+  const { deps, layout, safeStorage, browser, ipc, display, sensors, log } = options;
   await deleteRemovedSourceFiles(layout.root, deps.fs, log);
+  // The secrets the environment gives replace what is stored (D67).
   await seedSecrets({ env: deps.env, dataDir: layout.root, safeStorage, fs: deps.fs, log });
 
   const { templatesDir } = deps;

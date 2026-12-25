@@ -25,11 +25,11 @@ cp .env.example .env          # optional; every setting has a default
 docker compose up -d --build
 ```
 
-Then open `http://<host>:8080/` in a browser. Pick a content source, fill in its form and press **Load**.
+Then open `http://<host>:8080/` in a browser. The display shows a code of six digits: enter it on the page and choose a [PIN](#the-pin). After
+that, pick a content source, fill in its form and press **Load**.
 
-> **The page has no login and is open to your whole network.** Everyone there can change the settings. Use it only in a network you trust,
-> never forward the port to the internet, and set `GLIMMER_PORTS=127.0.0.1:8080:8080` when only the host itself should reach it.
-> More under [Security](#security).
+> **Use the page only in a network you trust and never forward the port to the internet.** Set `GLIMMER_PORTS=127.0.0.1:8080:8080` when only
+> the host itself should reach it. More under [Security](#security).
 
 > **Run it from that folder.** The file is `compose.yaml` in `server/docker/`; `server/` has none. When a folder has no compose file,
 > Docker Compose searches the parent folders and uses the first `docker-compose.yml` or `compose.yaml` it finds, which can belong to
@@ -86,6 +86,7 @@ All state is in the volume mounted at `/data`:
 | --------------------------------------------------- | --------------------------------------------------------------------------- |
 | `settings.json`, `settings.json.bak`                | The settings. Written atomically; the `.bak` is the previous version.       |
 | `secret.key`                                        | The key of the secret encryption (created at the first start, mode 0600).   |
+| `page-pin.bin`                                      | The hash of the PIN, encrypted. Deleting it resets the [PIN](#the-pin).     |
 | one `*.bin` file per stored secret and per calendar | The secrets, encrypted with AES-256-GCM.                                    |
 | `browser/`                                          | The browser profile of the webpage source (logins and cookies of the page). |
 | `startup.json`                                      | Whether the server looks for updates.                                       |
@@ -118,6 +119,30 @@ hexadecimal characters, for example from `openssl rand -hex 32`).
   adapters (`/hostnet/<name>`), further picture folders (`/media/<name>`) and `gpus: all`. Copy
   [compose.override.example.yaml](../server/docker/compose.override.example.yaml) and keep what you need; Compose merges it by itself.
   In the page, type the mounted path (for example `/media/pictures`) into the field of the source.
+
+## The PIN
+
+The page opens only with a PIN of 4 to 8 digits. There is one PIN for everybody, and it cannot be switched off.
+
+- **Setting it up:** as long as there is no PIN, also after an update from a version without one, the display goes on with its content.
+  Once somebody opens the page, it shows a code instead. Enter the code on the page, choose the number of digits and enter the PIN twice. The
+  code is valid for 10 minutes; after five wrong entries there is a new one. Only someone who sees the display can set the PIN.
+- **The display stays dark?** The code is also in the log: `docker compose logs glimmer`.
+- **Staying signed in:** until 12 hours after you last opened the page or changed something, until you press **Sign out**, or until the container
+  restarts. When the sign-in ends while the page is open, the login window covers it; what you typed into a form stays.
+- **Changing it:** settings (gear icon) › **Change PIN**, with the current one. All other browsers are signed out.
+- **Forgot it:** delete its file and restart. The settings and all keys stay, and the next visit shows a new code.
+
+  ```sh
+  docker compose exec glimmer rm /data/page-pin.bin
+  docker compose restart glimmer
+  ```
+
+- **Wrong PINs:** after five, nobody can sign in for 30 seconds, and the wait doubles with every further one up to 15 minutes. A restart of the
+  container ends the wait, but also signs everybody out.
+
+Six digits are the default for a reason. Trying out all PINs takes about 50 days on average with four digits and about 14 years with
+six, but only for a PIN that cannot be guessed: number sequences and years of birth are tried first.
 
 ## Update, backup, restore
 
@@ -235,19 +260,34 @@ location / {
 }
 ```
 
-Add the login of your choice (basic auth, an identity-aware proxy) there: the page has none of its own.
+The page asks for its [PIN](#the-pin) behind a proxy, too. A login of the proxy (basic auth, an identity-aware proxy) is an additional protection; you
+then sign in twice. Open the page with HTTPS, so that the PIN travels encrypted.
 
 ## Security
 
-**The page has no login.** Whoever can reach the port can change the settings, put a website on the display and set keys. Reach it only
-from a network you trust; `GLIMMER_PORTS=127.0.0.1:8080:8080` plus a proxy with a login is the safe way to open it further. The server
-logs a warning about this at every start. Docker publishes ports by its own firewall rules, which **bypass `ufw` and similar host firewalls**:
+**The page is protected by a [PIN](#the-pin).** Without it, the server answers with the login window and nothing else: no settings, no picture of the
+display, no report. Whoever knows the PIN can change everything, put a website on the display and set keys. The PIN keeps other people
+in your network out; it is not made for the internet. `GLIMMER_PORTS=127.0.0.1:8080:8080` plus a proxy with HTTPS and a login of its own is
+the safe way to open the page further. Docker publishes ports by its own firewall rules, which **bypass `ufw` and similar host firewalls**:
 a mapping `8080:8080` is open to the whole network whatever the host firewall says, so use `127.0.0.1:8080:8080` unless you want that.
 
 The HTTP API under `/api/` is internal: it exists for the configuration page, and its requests and answers can change with any version.
 The settings themselves are described above and in [sources.md](sources.md).
 
-What the server does on its own, without a login:
+**What the PIN cannot do:**
+
+- Over plain `http` the PIN and the cookie of the sign-in travel unencrypted. Someone who can read the traffic of your network can use them.
+- The wait after wrong PINs counts for everybody, because Docker often shows the server only one address for all visitors. Someone in your network can
+  therefore keep you from signing in for as long as they go on entering wrong PINs. Browsers that are signed in go on working, and the log
+  has a warning about every wait.
+- A browser sends the cookie to every service on the same host name, whatever its port. A service there that you do not trust could use it.
+- Only a hash of the PIN is stored, encrypted like the other secrets. With the default `secret.key` in the same volume, someone who copies the whole volume
+  can still try out a PIN this short. Keep the key outside with `SECRET_KEY_FILE`.
+
+What the server does besides:
+
+- Without a sign-in it answers only the login window, its script and styles, and `/healthz` (whether the server runs, nothing else). Other requests are
+  refused before their body is read.
 
 - It answers only requests whose `Host` is `localhost`, an IP address or a name in `ALLOWED_HOSTS` (a defence against DNS rebinding).
 - A request that changes anything must be JSON, must come from the page's own origin (or `PUBLIC_URL`) and must not be marked
@@ -258,9 +298,9 @@ What the server does on its own, without a login:
   `Cross-Origin-Resource-Policy: same-origin`, which keeps another site from embedding it.
 - Secrets can be written and deleted, never read. They never appear in logs or error messages.
 - A secret belongs to its address: when the address of Pi-hole, AdGuard Home, Unraid or LibreHardwareMonitor (host, port or scheme) changes, the stored
-  password, key or login of that source is deleted and has to be typed again. Otherwise anyone who reaches the page could point the address
+  password, key or login of that source is deleted and has to be typed again. Otherwise anyone who can use the page could point the address
   at their own machine and let the server log in there. A secret saved while the address is still empty stays. A secret given by the environment
-  (`PIHOLE_PASSWORD` and so on) is written again at every start for whatever address is saved then, so with such a setup protect the page itself.
+  (`PIHOLE_PASSWORD` and so on) is written again at every start for whatever address is saved then, so with such a setup everybody who knows the PIN can use it.
   While the content sources are not running, such an address cannot be changed, because the old secret could not be deleted.
 - A request body is at most 64 KiB, that of an imported calendar file at most 5 MiB, one file at a time; the brightness is capped at 60 % no matter what is sent.
 - The container runs as an unprivileged user with a read-only root file system, all capabilities dropped except `SYS_CHROOT` (Chromium's
@@ -269,23 +309,23 @@ What the server does on its own, without a login:
 - Setting up the webpage: one browser at a time, only while the webpage is on the display, only clicks, scrolling, text and a fixed list of
   keys. It ends 5 minutes after the last input and 30 seconds after the page was closed. What is entered is never logged.
 
-**The login of a webpage is not protected from other users of the page.** Whoever reaches the configuration page can use **Set up page**
+**The login of a webpage is not protected from other users of the page.** Whoever knows the PIN can use **Set up page**
 too and act on the webpage with the login that is saved there. Log in only with an account that may do no more than show the page. Over
 plain `http` a password you type there travels unencrypted from your browser to the server; use a reverse proxy with HTTPS for that.
 
-**What the page shows to everyone who reaches it.** `/api/state` returns the settings, including the addresses of the webpage source and
-the RSS feeds. Keep no token in such an address (`?token=...`) unless the page is closed to others. Secrets are not part of it.
+**What the page shows to everyone who is signed in.** `/api/state` returns the settings, including the addresses of the webpage source and
+the RSS feeds. Keep no token in such an address (`?token=...`) unless only you know the PIN. Secrets are not part of it.
 The addresses and files of the calendars count as secrets: the page shows only their names (which come from the calendar or its file), but the picture of the display shows the events.
 `/api/report` returns the end of the log, which holds no secrets, addresses or names.
 
 **Accepted risks.** The webpage source and the addresses of Unraid, Pi-hole, AdGuard Home, Uptime Kuma and LibreHardwareMonitor make the server fetch any address a
-user of the page types, so anyone who can reach the page can make the server connect to your LAN; the answers of the feed and calendar check
-("unreachable", "not a feed") also tell which addresses and ports there answer. Anyone who reaches the page can also keep its live-update places
+user of the page types, so anyone who knows the PIN can make the server connect to your LAN; the answers of the feed and calendar check
+("unreachable", "not a feed") also tell which addresses and ports there answer. They can also keep its live-update places
 (16) occupied, so that further pages get "Too many pages are open". A name that resolves to an internal
 address is not caught. The webpage source refuses loopback and link-local addresses, but not the server's own LAN address, and allows LAN addresses on
 purpose, so that a dashboard on the home server can be shown. A page that reaches the server itself by a detour (a redirect, a WebSocket,
 a frame) is no longer captured, and the log says so; what that page loaded before it was caught has been loaded, though. With `network_mode: host`, the host's loopback services are reachable and
-the preview would show them; do not combine host networking with a page that strangers can reach.
+the preview would show them; do not combine host networking with a PIN that you share.
 
 For a server with a private certificate authority, give the container the CA with `NODE_EXTRA_CA_CERTS` (mount the file; Node does not
 use the system store). Not tested.
@@ -311,6 +351,9 @@ limits it is `GLIMMER_MEMORY`. Memory and CPU over a longer run are **not measur
 
 | The page says                                                                                             | Do this                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Forgot the PIN                                                                                            | [Reset it](#the-pin).                                                                                                                                                                                                              |
+| No setup code on the display                                                                              | It is in the log, too: `docker compose logs glimmer`. The log also says why the display is dark.                                                                                                                                   |
+| The PIN could not be saved                                                                                | The data folder or the key file (`SECRET_KEY_FILE`) cannot be used; the log names the reason.                                                                                                                                      |
 | The display is not there                                                                                  | Cable, `ls -l /dev/ttyACM*` on the host, `DISPLAY_DEVICE` in `.env`. Restart the container after a rename. A display without a serial port, or one that sleeps, needs `DISPLAY_PATH=auto` ("The display" above).                   |
 | Another program is using the display port                                                                 | Only one program can use the display. `sudo fuser -v /dev/ttyACM*` on the host shows which one holds it; stop that one.                                                                                                            |
 | The display does not respond                                                                              | Unplug it briefly.                                                                                                                                                                                                                 |

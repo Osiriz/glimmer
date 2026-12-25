@@ -792,3 +792,54 @@ describe("a run against image retention", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("a picture over the content", () => {
+  it("is shown instead of the content, which comes back in its newest state", async () => {
+    const onFrame = vi.fn();
+    const { engine, link } = setup({}, { onFrame });
+    engine.start();
+    await until(() => engine.state === "connected");
+    engine.submit(picture(200));
+    await until(() => !engine.busy);
+    engine.showOverlay(picture(90));
+    await until(() => !engine.busy);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(90)));
+    expect(engine.latestFrame()).toEqual(picture(90));
+    onFrame.mockClear();
+    engine.submit(picture(120));
+    expect(onFrame).not.toHaveBeenCalled();
+    expect(engine.latestFrame()).toEqual(picture(90));
+    engine.showOverlay(null);
+    await until(() => !engine.busy);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(120)));
+    onFrame.mockClear();
+    engine.showOverlay(null);
+    expect(onFrame).not.toHaveBeenCalled();
+    await engine.stop();
+  });
+
+  it("does not stay on the display when no source drew anything yet", async () => {
+    const { engine, link } = setup({ orientation: "landscape" });
+    engine.start();
+    await until(() => engine.state === "connected");
+    const size = { width: 48, height: 32 };
+    engine.showOverlay(picture(90, size));
+    await until(() => !engine.busy);
+    engine.showOverlay(null);
+    await until(() => !engine.busy);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(0, size)));
+    await engine.stop();
+  });
+
+  it("is sent once the display is connected, and dropped when the display is turned", async () => {
+    const { engine, link } = setup();
+    engine.submit(picture(200));
+    engine.showOverlay(picture(90));
+    engine.start();
+    await until(() => engine.state === "connected" && !engine.busy);
+    expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(90)));
+    engine.applyOrientation();
+    expect(engine.latestFrame()).toBeNull();
+    await engine.stop();
+  });
+});

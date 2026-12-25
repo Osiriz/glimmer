@@ -3,7 +3,7 @@
  * no screen for a window like the one of the Windows app, so the page shows pictures of the webpage on the display and
  * sends the clicks, the scrolling and the keys back.
  *
- * The configuration page has no login, so a setup is kept small: one at a time, only for the webpage that is on the
+ * Whoever is logged in to the configuration page can do this, so a setup is kept small: one at a time, only for the webpage that is on the
  * display (with its address rules), only the inputs of {@link SetupInputSchema}, and it ends by itself. What is entered
  * (a password) is never logged, and neither is the error of an input, which could quote it.
  */
