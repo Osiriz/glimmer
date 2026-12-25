@@ -53,6 +53,7 @@ vi.mock("../templateSources", () => ({
       "rss",
       "discord",
       "pihole",
+      "adguardhome",
       "mediaplayer",
       "clock",
     ].map((mode) => [mode, { autoLoad: vi.fn(() => Promise.resolve()), wire: vi.fn() }]),

@@ -176,12 +176,14 @@ describe("the routes of the page", () => {
       previous: {
         piholeUrl: "http://192.168.1.2",
         unraidUrl: "http://tower",
+        adguardhomeUrl: "http://adguard",
         lhmHost: "localhost",
         lhmPort: 8085,
       },
       settings: {
         piholeUrl: "http://evil.example",
         unraidUrl: "http://tower",
+        adguardhomeUrl: "http://adguard",
         lhmHost: "localhost",
         lhmPort: 8085,
       },
@@ -236,6 +238,19 @@ describe("the routes of the page", () => {
     expect(invoke).not.toHaveBeenCalled();
     expect((await send({ settings: { piholeUrl: "http://evil.example" } })).status).toBe(200);
     expect(invoke).toHaveBeenCalledWith("pihole:saveSecret", "typed");
+  });
+
+  it("leaves the start to the form that stores a secret, and starts the source otherwise", async () => {
+    const { routes, controller, publish } = setup();
+    const settings = { piholeUrl: DEFAULT_SETTINGS.piholeUrl };
+    expect(await routes.call("pihole:saveSecret", { args: ["typed"], settings })).toEqual({
+      status: 200,
+      body: { ok: true, outcome: { shown: null } },
+    });
+    expect(controller.secretChanged).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith("state");
+    await routes.call("pihole:saveSecret", ["typed"]);
+    expect(controller.secretChanged).toHaveBeenCalledWith("pihole");
   });
 
   it.each([null, "x", { other: 1 }])("refuses a call whose body holds no arguments (%j)", async (body) => {

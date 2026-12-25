@@ -173,7 +173,9 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       return callChannel(
         {
           invoke: deps.invoke,
-          secretChanged: (mode) => deps.controller.secretChanged(mode),
+          // A form shows its source right after its secret. Starting it here as well would send a wrong login twice,
+          // and AdGuard Home blocks an address after five.
+          secretChanged: async (mode) => (form ? { shown: null } : deps.controller.secretChanged(mode)),
           changed: () => deps.publish("state"),
           log: deps.log,
         },

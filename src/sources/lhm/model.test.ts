@@ -6,7 +6,6 @@ import {
   LHM_CARD_IDS,
   LHM_CARD_TITLE_KEYS,
   LHM_DEFAULT_LAYOUT,
-  LHM_LOGIN_PATTERN,
   LHM_MAX_CARDS,
   MAX_OTHER_ADAPTERS,
   LhmCardSchema,
@@ -15,10 +14,8 @@ import {
   LhmNetworkSchema,
   LhmOtherAdapterSchema,
   LhmOtherGpuSchema,
-  LhmPasswordSchema,
   LhmRamSchema,
   LhmStatusCardSchema,
-  LhmUserSchema,
   buildLhmStatus,
   splitLhmAddress,
   normalizeLhmEndpoint,
@@ -126,20 +123,6 @@ describe("splitLhmAddress", () => {
     expect(splitLhmAddress("Https://proxy.lan/")).toEqual({ scheme: "https:", host: "proxy.lan" });
     expect(splitLhmAddress("http://10.0.0.2")).toEqual({ scheme: "http:", host: "10.0.0.2" });
     expect(splitLhmAddress(" https:// ")).toBeNull();
-  });
-});
-
-describe("login rules", () => {
-  it("accepts a Basic Auth user and password and refuses colons in the user and control characters", () => {
-    expect(LhmUserSchema.safeParse("admin").success).toBe(true);
-    expect(LhmUserSchema.safeParse("ad:min").success).toBe(false);
-    expect(LhmUserSchema.safeParse("").success).toBe(false);
-    expect(LhmPasswordSchema.safeParse("p:a ss").success).toBe(true);
-    expect(LhmPasswordSchema.safeParse("tab\there").success).toBe(false);
-    expect(LHM_LOGIN_PATTERN.test("admin:p:a ss")).toBe(true);
-    expect(LHM_LOGIN_PATTERN.test("admin")).toBe(false);
-    expect(LHM_LOGIN_PATTERN.test(":pw")).toBe(false);
-    expect(LHM_LOGIN_PATTERN.test("admin:")).toBe(false);
   });
 });
 
@@ -818,14 +801,6 @@ describe("limits, anchors and sensor names", () => {
 
   it("takes a scheme only at the start of the host field", () => {
     expect(splitLhmAddress("pc.local/http://x")).toEqual({ scheme: "http:", host: "pc.local/http://x" });
-  });
-
-  it("accepts a stored login only as a whole and within its lengths", () => {
-    expect(LHM_LOGIN_PATTERN.test("u".repeat(128) + ":" + "p".repeat(256))).toBe(true);
-    expect(LHM_LOGIN_PATTERN.test("u".repeat(129) + ":" + "p".repeat(1))).toBe(false);
-    expect(LHM_LOGIN_PATTERN.test("u".repeat(1) + ":" + "p".repeat(257))).toBe(false);
-    expect(LHM_LOGIN_PATTERN.test("admin:pass\tword")).toBe(false);
-    expect(LHM_LOGIN_PATTERN.test(String.fromCharCode(1) + "admin:pw")).toBe(false);
   });
 
   it("reads a number only at the start of the text, with any number of decimals", () => {

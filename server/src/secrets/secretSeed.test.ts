@@ -185,6 +185,7 @@ describe("seedSecrets", () => {
     ["DISCORD_BOT_TOKEN", "discord-token.bin", `${"A".repeat(20)}.${"b".repeat(6)}.${"C".repeat(30)}`],
     ["PIHOLE_PASSWORD", "pihole-password.bin", "a pi-hole password"],
     ["LHM_LOGIN", "lhm-login.bin", "user:secret"],
+    ["ADGUARDHOME_LOGIN", "adguardhome-login.bin", "admin:p:w"],
   ])("stores %s encrypted in %s, where its module reads it", async (variable, file, value) => {
     const { applied, store, safe, log } = await run({ [variable]: value });
     expect(applied).toEqual([variable]);

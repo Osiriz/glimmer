@@ -160,7 +160,7 @@ export const en = {
   "about.turzx": "Information about the displays with a plain USB connection.",
   "about.servicesTitle": "Data and services",
   "about.servicesIntro":
-    "The public services the content cards get their data from. Unraid, Pi-hole, LibreHardwareMonitor and the RSS feeds come from servers and addresses you set up yourself.",
+    "The public services the content cards get their data from. Unraid, Pi-hole, AdGuard Home, LibreHardwareMonitor and the RSS feeds come from servers and addresses you set up yourself.",
   "about.openMeteo":
     "Weather data by Open-Meteo.com: the forecast for the Weather card. Free for non-commercial use.",
   "about.geonames": "Location data for the Weather card's location search (via Open-Meteo).",
@@ -267,6 +267,7 @@ export const en = {
   "error.noPassword": "No password saved.",
   "error.invalidHostPort": "Invalid host or port.",
   "error.invalidPiholeUrl": "Invalid Pi-hole address.",
+  "error.invalidAdguardhomeUrl": "Invalid AdGuard Home address.",
   "error.invalidServerUrl": "Invalid server URL.",
   "error.invalidFeedUrl": "Invalid feed URL.",
   "web.noLogin":

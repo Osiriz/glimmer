@@ -1,0 +1,84 @@
+<form id="adguardhome-form" class="form-row form-row--stack" hidden>
+  <div class="field">
+    <div class="label-row">
+      <label class="field-label" for="adguardhome-url" data-i18n="adguardhome.urlLabel"></label>
+      <button
+        type="button"
+        class="info-btn"
+        aria-expanded="false"
+        aria-controls="info-adguardhome-url"
+        data-i18n-attrs="aria-label=adguardhome.urlInfoLabel"
+      >
+        i
+      </button>
+    </div>
+    <div id="info-adguardhome-url" class="info-panel" role="note" popover>
+      <p data-i18n-rich="adguardhome.urlInfo"></p>
+    </div>
+    <input
+      id="adguardhome-url"
+      name="adguardhome-url"
+      type="text"
+      required
+      maxlength="2048"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="http://192.168.1.2"
+    />
+  </div>
+  <div class="form-row form-row--even">
+    <div class="field">
+      <div class="label-row">
+        <label class="field-label" for="adguardhome-user" data-i18n="adguardhome.userLabel"></label>
+        <button
+          type="button"
+          class="info-btn"
+          aria-expanded="false"
+          aria-controls="info-adguardhome-login"
+          data-i18n-attrs="aria-label=adguardhome.loginInfoLabel"
+        >
+          i
+        </button>
+      </div>
+      <input
+        id="adguardhome-user"
+        name="adguardhome-user"
+        type="text"
+        maxlength="128"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        data-i18n-attrs="placeholder=common.userName"
+      />
+    </div>
+    <div class="field">
+      <label class="field-label" for="adguardhome-password" data-i18n="common.password"></label>
+      <input
+        id="adguardhome-password"
+        name="adguardhome-password"
+        type="password"
+        maxlength="256"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="adguardhome-login-hint adguardhome-status"
+        data-i18n-attrs="placeholder=common.password"
+      />
+    </div>
+  </div>
+  <div id="info-adguardhome-login" class="info-panel" role="note" popover>
+    <p data-i18n="adguardhome.loginInfo1"></p>
+    <p data-i18n="adguardhome.loginInfo2"></p>
+  </div>
+  <p id="adguardhome-login-hint" class="form-status"></p>
+  <div class="button-row">
+    <button id="adguardhome-load" class="btn-secondary" type="submit" data-i18n="common.load"></button>
+    <button
+      id="adguardhome-clear-login"
+      class="btn-secondary"
+      type="button"
+      hidden
+      data-i18n="common.removeStoredLogin"
+    ></button>
+  </div>
+  <p id="adguardhome-status" class="form-status" role="status"></p>
+</form>

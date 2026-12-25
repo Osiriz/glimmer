@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { unreadBody } from "../../../testUtils";
 import sample from "../fixtures/lhm-data.json";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
-import { LhmApi, LhmApiError, basicAuthHeader } from "./api";
+import { basicAuthHeader } from "../../../sourcekit/host/basicAuth";
+import { LhmApi, LhmApiError } from "./api";
 
 const ORIGIN = "http://localhost:8085";
 const LOGIN = "admin:s3cr3t-pässword";
@@ -46,13 +47,6 @@ async function failureOf(promise: Promise<unknown>): Promise<LhmApiError> {
   }
   throw new Error("expected a failure");
 }
-
-describe("basicAuthHeader", () => {
-  it("encodes the UTF-8 bytes of user:password", () => {
-    expect(basicAuthHeader("admin:pw")).toBe(`Basic ${btoa("admin:pw")}`);
-    expect(basicAuthHeader("ä:ö")).toBe(`Basic ${Buffer.from("ä:ö", "utf8").toString("base64")}`);
-  });
-});
 
 describe("LhmApi.read", () => {
   it("releases the body of a refused answer, and never cancels one it reads", async () => {

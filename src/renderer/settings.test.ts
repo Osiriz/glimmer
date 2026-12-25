@@ -36,9 +36,11 @@ const { controls, galleryBridge } = vi.hoisted(() => {
     "rssForm",
     "discordForm",
     "piholeForm",
+    "adguardhomeForm",
     "mediaplayerForm",
     "clockForm",
     "piholeUrlInput",
+    "adguardhomeUrlInput",
     "websiteForm",
     "websiteUrlInput",
   ];
@@ -78,6 +80,7 @@ vi.mock("../sources/rss/options/form", () => ({
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
 vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
+vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
@@ -88,6 +91,7 @@ vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
 vi.mock("../sources/pihole/options/loginHint", () => ({ updatePiholeLoginHint: vi.fn() }));
+vi.mock("../sources/adguardhome/options/loginHint", () => ({ updateAdguardhomeLoginHint: vi.fn() }));
 vi.mock("./darkModeForm", () => ({ showDarkMode: vi.fn() }));
 vi.mock("./appThemeForm", () => ({
   // What the window shows (the colours of Windows) differs from the user's own colours that are saved.
@@ -147,6 +151,7 @@ import { showAppTheme } from "./appThemeForm";
 import { showDarkMode } from "./darkModeForm";
 import { updateUnraidLoginHint } from "../sources/unraid/options/loginHint";
 import { updatePiholeLoginHint } from "../sources/pihole/options/loginHint";
+import { updateAdguardhomeLoginHint } from "../sources/adguardhome/options/loginHint";
 import { weatherState } from "../sources/weather/options/state";
 import { discordState } from "../sources/discord/options/state";
 import { mediaplayerState } from "../sources/mediaplayer/options/state";
@@ -334,6 +339,7 @@ describe("saveSettings", () => {
     c["steamIdInput"]!.value = " 76561198000000000 ";
     c["unraidUrlInput"]!.value = " nas.local ";
     c["piholeUrlInput"]!.value = " pi.hole ";
+    c["adguardhomeUrlInput"]!.value = " adguard.local ";
     c["openrouterBudgetInput"]!.value = " 25 ";
     discordState.guildId = "123456789012345678";
     discordState.channelId = "223456789012345678";
@@ -366,6 +372,7 @@ describe("saveSettings", () => {
       discordGuildId: "123456789012345678",
       discordChannelId: "223456789012345678",
       piholeUrl: "pi.hole",
+      adguardhomeUrl: "adguard.local",
       openrouterBudget: "25",
       clockHuePrimary: 40,
       clockHueSecondary: 200,
@@ -424,6 +431,7 @@ describe("applyScreenModeUi", () => {
     expect(c["rssForm"]!.hidden).toBe(true);
     expect(c["discordForm"]!.hidden).toBe(true);
     expect(c["piholeForm"]!.hidden).toBe(true);
+    expect(c["adguardhomeForm"]!.hidden).toBe(true);
     expect(c["mediaplayerForm"]!.hidden).toBe(true);
     expect(c["clockForm"]!.hidden).toBe(true);
     expect(c["galleryRow"]!.hidden).toBe(true);
@@ -498,6 +506,7 @@ describe("applySettings", () => {
       discordGuildId: "123456789012345678",
       discordChannelId: "",
       piholeUrl: "192.168.1.53",
+      adguardhomeUrl: "192.168.1.54:3000",
       openrouterBudget: "24.50",
       clockHuePrimary: 99,
       appHuePrimary: 61,
@@ -528,9 +537,11 @@ describe("applySettings", () => {
     expect(c["steamIdInput"]!.value).toBe("76561198000000000");
     expect(c["unraidUrlInput"]!.value).toBe("nas.local");
     expect(c["piholeUrlInput"]!.value).toBe("192.168.1.53");
+    expect(c["adguardhomeUrlInput"]!.value).toBe("192.168.1.54:3000");
     expect(c["openrouterBudgetInput"]!.value).toBe("24.50");
     expect(updateUnraidLoginHint).toHaveBeenCalledTimes(1);
     expect(updatePiholeLoginHint).toHaveBeenCalledTimes(1);
+    expect(updateAdguardhomeLoginHint).toHaveBeenCalledTimes(1);
     expect(c["galleryDurationSelect"]!.value).toBe("90");
     expect(state.galleryDurationMs).toBe(90_000);
     expect(c["galleryCoverCheckbox"]!.checked).toBe(true);

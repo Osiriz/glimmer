@@ -46,8 +46,9 @@ import {
 } from "./form";
 import { saveSettings } from "../../../renderer/settings";
 import { state } from "../../../renderer/state";
+import { saveEnteredLogin } from "../../../sourcekit/options/basicLogin";
 import { startTemplateCard, wireCardSignals } from "../../../sourcekit/options/templateCard";
-import { LhmPasswordSchema, LhmStatusSchema, LhmUserSchema } from "../model";
+import { LhmStatusSchema } from "../model";
 import type { LhmStatus } from "../model";
 import { lhmState } from "./state";
 
@@ -146,39 +147,6 @@ export async function autoLoadLhm(): Promise<void> {
 }
 
 /**
- * Store a newly entered login.
- * @returns false when the input is invalid or saving failed (the reason is shown)
- */
-async function saveEnteredLogin(): Promise<boolean> {
-  const user = lhmUserInput.value.trim();
-  const password = lhmPasswordInput.value;
-  lhmUserInput.setCustomValidity("");
-  lhmPasswordInput.setCustomValidity("");
-  if (user === "" && password === "") return true;
-  if (!LhmUserSchema.safeParse(user).success) {
-    lhmUserInput.setCustomValidity(t("lhm.userInvalid"));
-    lhmUserInput.reportValidity();
-    lhmUserInput.focus();
-    return false;
-  }
-  if (!LhmPasswordSchema.safeParse(password).success) {
-    lhmPasswordInput.setCustomValidity(t("lhm.passwordMissing"));
-    lhmPasswordInput.reportValidity();
-    lhmPasswordInput.focus();
-    return false;
-  }
-  try {
-    await lhm.saveSecret(user, password);
-  } catch (error) {
-    setStatus(ipcErrorMessage(error));
-    return false;
-  }
-  lhmUserInput.value = "";
-  lhmPasswordInput.value = "";
-  return true;
-}
-
-/**
  * Handle the form submit: store a newly entered login, then start the card.
  * @param event the submit event (prevented by default)
  */
@@ -190,7 +158,15 @@ async function submitLhmForm(event: SubmitEvent): Promise<void> {
     lhmPortInput.reportValidity();
     return;
   }
-  if (!(await saveEnteredLogin())) return;
+  const saved = await saveEnteredLogin({
+    user: lhmUserInput,
+    password: lhmPasswordInput,
+    userInvalid: t("lhm.userInvalid"),
+    passwordInvalid: t("lhm.passwordMissing"),
+    save: lhm.saveSecret,
+    setStatus,
+  });
+  if (!saved) return;
   await refreshLhmStatus();
   await loadLhm(endpoint);
 }

@@ -8,14 +8,10 @@
  */
 
 import type { PiholeBlocking, PiholeEntry, PiholeGraph, StatusCard } from "./model";
-import { formatInteger, PLACEHOLDER } from "../../sourcekit/format";
+import { formatClock, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
+import { buildQueryGraph } from "../../sourcekit/queryGraph";
+import type { QueryGraph } from "../../sourcekit/queryGraph";
 
-/** Width and height of the graph's coordinate system (the SVG scales it to its box). */
-export const GRAPH_WIDTH = 300;
-export const GRAPH_HEIGHT = 44;
-/** Space above the highest point (the peak marker) and below the lowest line. */
-const GRAPH_TOP = 6;
-const GRAPH_BOTTOM = 3;
 /** Number of labels under the graph: four times and "Now". */
 const AXIS_STEPS = 4;
 
@@ -35,15 +31,9 @@ export interface TileView {
   readonly footRight: string;
 }
 
-/** The lines and the marker of the graph, in the coordinates of the {@link GRAPH_WIDTH} box. */
-export interface GraphView {
+/** The graph with its texts. */
+export interface GraphView extends QueryGraph {
   readonly peakText: string;
-  readonly totalLine: string;
-  readonly totalArea: string;
-  readonly blockedLine: string;
-  readonly blockedArea: string;
-  /** The peak marker, null when nothing was queried. */
-  readonly peak: { readonly x: number; readonly y: number } | null;
   /** Five labels from the oldest slot to "Now". */
   readonly axis: readonly string[];
 }
@@ -68,15 +58,6 @@ export interface StatusView {
   readonly topBlocked: readonly RowView[];
   readonly topPermitted: readonly RowView[];
   readonly topClients: readonly RowView[];
-}
-
-/**
- * A clock time.
- * @param ms the time in epoch ms
- * @returns "HH:mm" in the local time zone, 24 hour clock
- */
-export function formatClock(ms: number): string {
-  return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 /**
@@ -148,46 +129,19 @@ function countOrPlaceholder(count: number | null): string {
 }
 
 /**
- * Round to one decimal (coordinates).
- * @param value the number
- * @returns the number with one decimal
- */
-function round1(value: number): number {
-  return Math.round(value * 10) / 10;
-}
-
-/**
  * The lines of the graph.
  * @param graph the graph of the card (at least two points)
  * @returns the view of the graph
  */
 export function buildGraphView(graph: PiholeGraph): GraphView {
-  const points = graph.total.length;
-  const highest = Math.max(...graph.total);
-  // Both lines share one scale (blocked is part of the total); an empty day stays on the floor.
-  const scale = Math.max(highest, 1);
-  const floor = GRAPH_HEIGHT - GRAPH_BOTTOM;
-  const height = floor - GRAPH_TOP;
-  const x = (index: number): number => round1((index * GRAPH_WIDTH) / (points - 1));
-  const y = (value: number): number => round1(floor - (value / scale) * height);
-  const line = (values: readonly number[]): string =>
-    values.map((value, index) => `${x(index)},${y(value)}`).join(" ");
-  const area = (values: readonly number[]): string =>
-    `M0,${GRAPH_HEIGHT} L${line(values).replaceAll(" ", " L")} L${GRAPH_WIDTH},${GRAPH_HEIGHT} Z`;
-
-  const peakIndex = graph.total.indexOf(highest);
-  const slotMs = (graph.endMs - graph.startMs) / (points - 1);
-  const peakMs = graph.startMs + peakIndex * slotMs;
+  const lines = buildQueryGraph(graph.total, graph.blocked);
+  const slotMs = (graph.endMs - graph.startMs) / (graph.total.length - 1);
   const axis = Array.from({ length: AXIS_STEPS }, (_unused, step) =>
     formatClock(graph.startMs + (step * (graph.endMs - graph.startMs)) / AXIS_STEPS),
   );
   return {
-    peakText: highest > 0 ? `Peak ${formatClock(peakMs)}` : "",
-    totalLine: line(graph.total),
-    totalArea: area(graph.total),
-    blockedLine: line(graph.blocked),
-    blockedArea: area(graph.blocked),
-    peak: highest > 0 ? { x: x(peakIndex), y: y(highest) } : null,
+    ...lines,
+    peakText: lines.peak === null ? "" : `Peak ${formatClock(graph.startMs + lines.peak.index * slotMs)}`,
     axis: [...axis, "Now"],
   };
 }

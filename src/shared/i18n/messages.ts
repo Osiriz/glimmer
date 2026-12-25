@@ -10,6 +10,7 @@ import { discordTexts } from "../../sources/discord/texts";
 import { lhmTexts } from "../../sources/lhm/texts";
 import { mediaplayerTexts } from "../../sources/mediaplayer/texts";
 import { openrouterTexts } from "../../sources/openrouter/texts";
+import { adguardhomeTexts } from "../../sources/adguardhome/texts";
 import { piholeTexts } from "../../sources/pihole/texts";
 import { rssTexts } from "../../sources/rss/texts";
 import { steamTexts } from "../../sources/steam/texts";
@@ -33,6 +34,7 @@ const SOURCE_TEXTS = [
   rssTexts,
   discordTexts,
   piholeTexts,
+  adguardhomeTexts,
   mediaplayerTexts,
 ] as const;
 

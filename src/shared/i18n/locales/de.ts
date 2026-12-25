@@ -163,7 +163,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "about.turzx": "Informationen zu den Displays mit reinem USB-Anschluss.",
   "about.servicesTitle": "Daten und Dienste",
   "about.servicesIntro":
-    "Die öffentlichen Dienste, von denen die Inhaltskarten ihre Daten beziehen. Unraid, Pi-hole, LibreHardwareMonitor und die RSS-Feeds stammen von selbst eingerichteten Servern und Adressen.",
+    "Die öffentlichen Dienste, von denen die Inhaltskarten ihre Daten beziehen. Unraid, Pi-hole, AdGuard Home, LibreHardwareMonitor und die RSS-Feeds stammen von selbst eingerichteten Servern und Adressen.",
   "about.openMeteo":
     "Wetterdaten von Open-Meteo.com: die Vorhersage für die Karte „Wetter“. Kostenlos für die nichtkommerzielle Nutzung.",
   "about.geonames": "Ortsdaten für die Ortssuche der Karte „Wetter“ (über Open-Meteo).",
@@ -276,6 +276,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "error.noPassword": "Es ist kein Passwort gespeichert.",
   "error.invalidHostPort": "Ungültiger Host oder Port.",
   "error.invalidPiholeUrl": "Ungültige Pi-hole-Adresse.",
+  "error.invalidAdguardhomeUrl": "Ungültige AdGuard-Home-Adresse.",
   "error.invalidServerUrl": "Ungültige Serveradresse.",
   "error.invalidFeedUrl": "Ungültige Feed-Adresse.",
   "web.noLogin":

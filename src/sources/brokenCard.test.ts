@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchLike, FetchResponse } from "../core/http";
 import type { SourceLog } from "../sourcekit/host/polling/outageLog";
+import { AdguardhomeService } from "./adguardhome/host/service";
 import { LhmService } from "./lhm/host/service";
 import { LHM_DEFAULT_LAYOUT, LHM_DEFAULT_STYLE } from "./lhm/model";
 import { OpenrouterService } from "./openrouter/host/service";
@@ -32,6 +33,10 @@ vi.mock("./unraid/model", async (original) => {
   return { ...real, buildStatusCard: fragile(real["buildStatusCard"], 1) };
 });
 vi.mock("./pihole/model", async (original) => {
+  const real = await original<Exports>();
+  return { ...real, buildStatusCard: fragile(real["buildStatusCard"], 1) };
+});
+vi.mock("./adguardhome/model", async (original) => {
   const real = await original<Exports>();
   return { ...real, buildStatusCard: fragile(real["buildStatusCard"], 1) };
 });
@@ -92,6 +97,20 @@ const CASES: readonly Case[] = [
     start: (environment) => {
       const service = new PiholeService({ ...environment, loadPassword: secret });
       service.start("http://pi.local");
+      return service;
+    },
+  },
+  {
+    name: "AdGuard Home",
+    answer: (url) =>
+      url.endsWith("/status")
+        ? { protection_enabled: true }
+        : url.endsWith("/stats/config")
+          ? { enabled: true }
+          : { time_units: "hours", num_dns_queries: 9, num_blocked_filtering: 1, dns_queries: [4, 5] },
+    start: (environment) => {
+      const service = new AdguardhomeService({ ...environment, loadLogin: () => Promise.resolve(null) });
+      service.start("http://adguard.local");
       return service;
     },
   },

@@ -17,6 +17,8 @@ import { mediaplayerForm } from "../sources/mediaplayer/options/elements";
 import { readMediaplayerSettings, showMediaplayerSettings } from "../sources/mediaplayer/options/form";
 import { openrouterForm } from "../sources/openrouter/options/elements";
 import { readOpenrouterSettings, showOpenrouterSettings } from "../sources/openrouter/options/form";
+import { adguardhomeForm } from "../sources/adguardhome/options/elements";
+import { readAdguardhomeSettings, showAdguardhomeSettings } from "../sources/adguardhome/options/form";
 import { piholeForm } from "../sources/pihole/options/elements";
 import { readPiholeSettings, showPiholeSettings } from "../sources/pihole/options/form";
 import { rssForm } from "../sources/rss/options/elements";
@@ -61,6 +63,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   rss: { section: rssForm, read: readRssSettings, show: showRssSettings },
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
   pihole: { section: piholeForm, read: readPiholeSettings, show: showPiholeSettings },
+  adguardhome: { section: adguardhomeForm, read: readAdguardhomeSettings, show: showAdguardhomeSettings },
   mediaplayer: { section: mediaplayerForm, read: readMediaplayerSettings, show: showMediaplayerSettings },
 };
 

@@ -12,6 +12,7 @@ import { parseLhmTree } from "../model";
 import type { LhmTree } from "../model";
 import { bodyErrorKind, discardBody, networkCause, readJsonBody } from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
+import { basicAuthHeader } from "../../../sourcekit/host/basicAuth";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 
 /**
@@ -42,15 +43,6 @@ const REQUEST_TIMEOUT_MS = 3000;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 /** Identifies this app. */
 const USER_AGENT = "Glimmer";
-
-/**
- * The value of a Basic Auth header.
- * @param login the stored login, `user:password`
- * @returns "Basic <base64 of the UTF-8 bytes>"
- */
-export function basicAuthHeader(login: string): string {
-  return `Basic ${Buffer.from(login, "utf8").toString("base64")}`;
-}
 
 /**
  * Read and parse the body with a hard size limit.

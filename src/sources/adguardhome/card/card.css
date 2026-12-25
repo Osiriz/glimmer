@@ -1,0 +1,528 @@
+/* AdGuard Home card, designed for the 320x480 smart screen (portrait) with a landscape variant (480x320: four key
+   figures in one row, three top lists side by side). The colours are those of the dark theme of the AdGuard Home web
+   interface: outlined cards on the page background, green for the queries, red for what the filters blocked, orange
+   for threats and purple for adult websites. Static page: no animations and no transitions (every changed pixel costs
+   serial bandwidth). Fonts fall back to system fonts because the template view has no network access. On a bigger
+   panel the page is enlarged by zoom (fitToDisplay, D56), so every px below is a px of the 3.5" layout. Layouts with
+   more room (the container queries at the end, in layout px) show more rows and a larger graph. */
+:root {
+  --bg: #1f1f1f;
+  --border: #5b5b5b;
+  --grid: #3d3d3d;
+  --text: #e4e4e4;
+  --muted: #a4a4a4;
+  --green: #67b279;
+  --red: #f67247;
+  --orange: #d58500;
+  --purple: #b586be;
+  --blue: #7884cb;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.card {
+  container: card / size;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Message card ---------- */
+.message {
+  margin: auto 0;
+  text-align: center;
+  padding: 0 16px;
+}
+.message-mark {
+  display: block;
+  margin: 0 auto 16px;
+}
+.message-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.message-detail {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+/* ---------- Status card ---------- */
+.status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A crowded header (a long state, Stale) cuts only the response time; the logo, the name, the state of the
+   protection, Stale and the clock always stay whole. */
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 22px;
+  white-space: nowrap;
+}
+.brand,
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.brand,
+.logo,
+.name,
+.badge,
+.stale,
+.clock {
+  flex: none;
+}
+.name {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+}
+.name-home {
+  font-weight: 400;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: var(--hair, 1px) solid var(--state);
+  border-radius: 9px;
+  color: var(--state);
+  font-size: 10px;
+  line-height: 13px;
+  font-weight: 600;
+  --state: var(--green);
+}
+.badge[data-state="paused"] {
+  --state: var(--orange);
+}
+.badge[data-state="off"] {
+  --state: var(--red);
+}
+.badge[data-state="unknown"] {
+  --state: var(--muted);
+}
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--state);
+}
+.stale {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--orange);
+}
+.average {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.clock {
+  font-weight: 600;
+}
+
+/* ---- key figures: 2x2 in portrait ---- */
+.tiles {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 6px;
+  padding: 5px 9px;
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.tile[data-tile="total"] {
+  --series: var(--green);
+}
+.tile[data-tile="blocked"] {
+  --series: var(--red);
+}
+.tile[data-tile="threats"] {
+  --series: var(--orange);
+}
+.tile[data-tile="adult"] {
+  --series: var(--purple);
+}
+.tile-label {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  line-height: 23px;
+  font-weight: 600;
+  color: var(--series);
+}
+.tile-foot {
+  color: var(--muted);
+}
+
+/* ---- panels ---- */
+.panel {
+  border: var(--hair, 1px) solid var(--border);
+  border-radius: 8px;
+}
+
+/* ---- graph ---- */
+.graph {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px;
+}
+.graph-head,
+.legend {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.graph-head {
+  justify-content: space-between;
+  gap: 8px;
+}
+.legend {
+  gap: 10px;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--series);
+}
+.peak,
+.axis {
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--muted);
+}
+/* Each label stands below its line of the grid. */
+.axis {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.axis span:not(:first-child, :last-child) {
+  position: absolute;
+  left: 25%;
+  transform: translateX(-50%);
+}
+.axis span:nth-child(3) {
+  left: 50%;
+}
+.axis span:nth-child(4) {
+  left: 75%;
+}
+[data-series="total"] {
+  --series: var(--green);
+}
+[data-series="blocked"] {
+  --series: var(--red);
+}
+.plot {
+  position: relative;
+  flex: 1 0 34px;
+}
+.plot svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* The SVG is stretched to its box: lines keep their width, and the mark of the peak is no part of it. */
+.line,
+.grid {
+  vector-effect: non-scaling-stroke;
+}
+.grid {
+  stroke: var(--grid);
+  stroke-width: 0.7;
+}
+.line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.area {
+  fill: var(--series);
+  fill-opacity: 0.2;
+}
+.peak-mark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+  transform: translate(-50%, -50%);
+}
+
+/* ---- top lists: two columns and the clients below in portrait ----
+   The rows start at the top: up to --row high, lower (at least 15px) when there are many; card.ts gives all lists the
+   same height of a row (--pitch) and hides what does not fit. A list is at most as high as its rows need: what a short
+   one leaves goes to the lists above and below it, and what all leave goes to the graph. */
+.lists {
+  --row: 18px;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, max-content);
+  gap: 6px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 9px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.list[data-list="blocked"] {
+  --series: var(--red);
+}
+.list[data-list="queried"] {
+  --series: var(--green);
+}
+.list[data-list="clients"] {
+  --series: var(--blue);
+  grid-column: 1 / -1;
+}
+.list[data-list="upstreams"] {
+  --series: var(--muted);
+  display: none;
+}
+.list-title {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.row {
+  flex: 0 1 var(--row);
+  min-height: 15px;
+  max-height: var(--pitch, none);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+}
+.row-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-value {
+  flex: none;
+  color: var(--series);
+}
+.row[data-empty] {
+  color: var(--muted);
+}
+
+/* ---------- landscape (480x320) and nearly square displays: key figures in one row, the lists side by side ---------- */
+@container card (min-aspect-ratio: 5 / 6) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .tile {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 8px;
+  }
+  .tile-label {
+    font-size: 10px;
+  }
+  .tile-value {
+    font-size: 17px;
+    line-height: 21px;
+  }
+  .tile-foot {
+    font-size: 10px;
+    line-height: 13px;
+  }
+  .lists {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .list[data-list="clients"] {
+    grid-column: auto;
+  }
+}
+
+@container card (min-aspect-ratio: 5 / 6) and (max-width: 420px) {
+  .tile {
+    padding-inline: 6px;
+  }
+}
+
+/* ---- more height: a larger graph and more rows share it ---- */
+@container card (max-aspect-ratio: 5 / 6) and (min-height: 500px) {
+  .plot {
+    flex-basis: calc(34px + (100cqh - 464px) * 0.3);
+  }
+  .lists {
+    --row: 22px;
+  }
+}
+@container card (min-aspect-ratio: 5 / 6) and (min-height: 340px) {
+  .plot {
+    flex-basis: calc(34px + (100cqh - 304px) * 0.45);
+  }
+  .lists {
+    --row: 22px;
+  }
+}
+
+/* ---- very long (bar displays): larger text, all lists below each other ---- */
+@container card (orientation: portrait) and (min-height: 780px) {
+  .status {
+    gap: 8px;
+  }
+  .plot {
+    flex-basis: calc(90px + (100cqh - 780px) * 0.1);
+  }
+  .tile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tile-value {
+    font-size: 24px;
+    line-height: 31px;
+  }
+  .tile-label,
+  .tile-foot,
+  .legend,
+  .list-title {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .peak,
+  .axis {
+    font-size: 11px;
+    line-height: 14px;
+  }
+  .lists {
+    --row: 24px;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list[data-list="clients"] {
+    grid-column: auto;
+  }
+  .list[data-list="upstreams"] {
+    display: flex;
+  }
+  .row {
+    min-height: 20px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+}
+
+/* ---- wide (bar displays): the graph over the full height, the four lists beside it ---- */
+@container card (orientation: landscape) and (min-width: 800px) {
+  .status {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .top,
+  .tiles {
+    grid-column: 1 / -1;
+  }
+  .graph {
+    min-height: 0;
+  }
+  .lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .list[data-list="upstreams"] {
+    display: flex;
+  }
+}
+@container card (orientation: landscape) and (min-width: 1100px) {
+  .lists {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---- without a history the lists take the room of the graph ---- */
+.status:has(.plot[hidden]) .graph {
+  display: none;
+}
+.status:has(.plot[hidden]) .lists {
+  grid-column: 1 / -1;
+}

@@ -6,6 +6,7 @@ import { discordForm } from "../sources/discord/form";
 import { galleryForm } from "../sources/gallery/form";
 import { lhmForm } from "../sources/lhm/form";
 import { openrouterForm } from "../sources/openrouter/form";
+import { adguardhomeForm } from "../sources/adguardhome/form";
 import { piholeForm } from "../sources/pihole/form";
 import { rssForm } from "../sources/rss/form";
 import { steamForm } from "../sources/steam/form";
@@ -26,4 +27,5 @@ export const SOURCE_FORMS: Readonly<Record<FormMode, BuildSourceForm>> = {
   rss: rssForm,
   discord: discordForm,
   pihole: piholeForm,
+  adguardhome: adguardhomeForm,
 };

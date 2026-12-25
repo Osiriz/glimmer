@@ -72,6 +72,7 @@ const h = vi.hoisted(() => {
     refreshSteamStatus: tracked("refreshSteamStatus"),
     refreshDiscordStatus: tracked("refreshDiscordStatus"),
     refreshPiholeStatus: tracked("refreshPiholeStatus"),
+    refreshAdguardhomeStatus: tracked("refreshAdguardhomeStatus"),
     applySettings: tracked("applySettings", () => Promise.resolve()),
     hasCompleteSettings: vi.fn(() => true),
     loadSettingsRaw: vi.fn(() => ({ raw: true })),
@@ -146,6 +147,7 @@ vi.mock("./templateSources", () => ({
     lhm: { refreshStatus: h.refreshLhmStatus, onSettingsShown: h.showLhmCards },
     discord: { refreshStatus: h.refreshDiscordStatus },
     pihole: { refreshStatus: h.refreshPiholeStatus },
+    adguardhome: { refreshStatus: h.refreshAdguardhomeStatus },
     mediaplayer: { onSettingsShown: h.showMediaplayerPriority },
   },
 }));
@@ -302,6 +304,7 @@ describe("start-up", () => {
     expect(h.refreshLhmStatus).toHaveBeenCalledTimes(1);
     expect(h.refreshDiscordStatus).toHaveBeenCalledTimes(1);
     expect(h.refreshPiholeStatus).toHaveBeenCalledTimes(1);
+    expect(h.refreshAdguardhomeStatus).toHaveBeenCalledTimes(1);
   });
 
   it.each([true, false])("reports whether the settings are complete (%s)", async (complete) => {

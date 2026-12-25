@@ -38,6 +38,11 @@ vi.mock("../sources/pihole/options/options", () => ({
   wirePiholeControls: vi.fn(),
   refreshPiholeStatus: vi.fn(),
 }));
+vi.mock("../sources/adguardhome/options/options", () => ({
+  autoLoadAdguardhome: vi.fn(),
+  wireAdguardhomeControls: vi.fn(),
+  refreshAdguardhomeStatus: vi.fn(),
+}));
 vi.mock("../sources/mediaplayer/options/options", () => ({
   autoLoadMediaplayer: vi.fn(),
   wireMediaplayerControls: vi.fn(),
@@ -47,6 +52,7 @@ import { TEMPLATE_MODES } from "../shared/settings";
 import { SECRET_MODES } from "../sources/registry";
 import { showLhmCards } from "../sources/lhm/options/cards";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
+import * as adguardhome from "../sources/adguardhome/options/options";
 import * as clock from "../sources/clock/options/options";
 import * as discord from "../sources/discord/options/options";
 import * as lhm from "../sources/lhm/options/options";
@@ -69,6 +75,7 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   rss,
   discord,
   pihole,
+  adguardhome,
   mediaplayer,
 };
 

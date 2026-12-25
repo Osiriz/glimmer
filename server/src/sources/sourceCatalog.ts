@@ -6,6 +6,7 @@
  * The Media Player and the Windows colours are not here: they need Windows (the source table says so).
  */
 
+import { registerAdguardhomeIpc } from "../../../src/sources/adguardhome/host/ipc";
 import { registerClockIpc } from "../../../src/sources/clock/host/ipc";
 import { registerDiscordIpc } from "../../../src/sources/discord/host/ipc";
 import { registerLhmIpc } from "../../../src/sources/lhm/host/ipc";
@@ -165,6 +166,11 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       name: "Pi-hole card",
       register: registerPiholeIpc,
       start: (ipc, settings) => ipc.invoke("pihole:start", settings.piholeUrl),
+    },
+    adguardhome: {
+      name: "AdGuard Home card",
+      register: registerAdguardhomeIpc,
+      start: (ipc, settings) => ipc.invoke("adguardhome:start", settings.adguardhomeUrl),
     },
   };
 }

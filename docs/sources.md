@@ -235,4 +235,25 @@ All numbers are Pi-hole's own **rolling 24 hours** (not "since midnight").
 - Errors are shown on the card: no password, password rejected, no connection, too many sessions (tried again after a minute), Pi-hole not answering. A rejected password stops polling until you save a new one. After 3 failed polls the badge says **Stale**.
 - Domain and client names are shown only; they are kept in memory, never stored or logged. The card uses no network and no web fonts.
 
+## AdGuard Home card
+
+Shows the statistics of your own AdGuard Home in the colours of its dark theme: a header with the state of the protection (**Protected**, **Paused · n min**, **Protection off** or **DNS stopped**) and the average time to answer a query, the four figures of AdGuard Home's own dashboard
+(**DNS queries**, **Blocked by filters**, **Threats**, **Adult websites**, each with its share of all queries), a graph of the queries over time (all and blocked, the peak marked and named) and three lists: the **top blocked** domains, the **top queried** domains and the **top clients**.
+The size of the display decides how many rows of a list are shown (up to 30). Long bar displays also show the **top upstreams** with their response times. The card only displays: it cannot switch the protection.
+
+The figures cover the **last 24 hours**. If AdGuard Home keeps less, or is older than v0.107.72, they cover the whole period it keeps; the card names the period.
+
+**Setup:**
+
+1. Pick **AdGuard Home** and enter the address of its web interface, for example `192.168.1.2` or `http://192.168.1.2:3000`.
+2. If the web interface asks for a login, enter its **username** and **password**. Leave both fields blank otherwise.
+3. Click **Load**. The login is stored encrypted (like the other secrets); **Remove saved login** deletes it.
+
+- **Polling every 30 seconds**, read-only: the statistics first, then whether they are switched on, the state of the protection and the names of the clients. If one of the last three fails, the card is shown without it.
+- **AdGuard Home has no app passwords or API keys**, so the card needs the login of the web interface, which may change everything there.
+- **A refused login stops polling** until you save a new one: AdGuard Home blocks a device after five failed logins (15 minutes by default).
+- Errors are shown on the card: login needed, login refused, no connection, untrusted certificate, AdGuard Home not responding, statistics switched off. After 3 failed polls the header says **Stale**.
+- **Threats** and **Adult websites** stay at 0 while the browsing security and parental control services are off in AdGuard Home.
+- Domain and client names are shown only; they are kept in memory, never stored or logged.
+
 All cards are local HTML pages (`src/sources/<name>/card/`) shown in an isolated view without network access; the main process fetches the data and hands it over. More templates can be added the same way.
