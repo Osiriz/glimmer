@@ -462,7 +462,9 @@ const customapiSetup: CustomapiSetup = {
         {
           label: "Power",
           path: pathOf("power"),
-          display: numberDisplay("graph", { format: { type: "plain", unit: "kW", factor: 0.001, decimals: 2 } }),
+          display: numberDisplay("graph", {
+            format: { type: "plain", unit: "kW", factor: 0.001, decimals: 2 },
+          }),
         },
         {
           label: "Battery",

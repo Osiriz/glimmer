@@ -113,6 +113,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D104. AdGuard Home: the figures of its dashboard, read-only, with an optional login (2026-12-24)](#d104-adguard-home-the-figures-of-its-dashboard-read-only-with-an-optional-login-2026-12-24)
 - [D105. Calendar: ICS addresses and imported files, an own reader, stored like secrets (2026-12-25)](#d105-calendar-ics-addresses-and-imported-files-an-own-reader-stored-like-secrets-2026-12-25)
 - [D106. Uptime Kuma: the public data of a status page, in our own look (2026-12-25)](#d106-uptime-kuma-the-public-data-of-a-status-page-in-our-own-look-2026-12-25)
+- [D108. Custom API: one address, picked values, one editor for both variants (2026-12-25)](#d108-custom-api-one-address-picked-values-one-editor-for-both-variants-2026-12-25)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1392,3 +1393,20 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **D25:** own server that answers from a cache, so nothing is remembered over `stop()`/`start()`.
 - **Not built:** several status pages, incidents, maintenance notes, the expiry of certificates, self-signed certificates (like Unraid, D21).
 - **Limits:** the answer of about 500 monitors with 100 checks each fits into the size limit. A new monitor with an interval of more than a few minutes is unknown until its second check.
+
+## D108. Custom API: one address, picked values, one editor for both variants (2026-12-25)
+
+- **Goal:** show values of any API that has no source of its own, in both variants (D99). A first version that is useful on its own; what is missed is added later.
+- **One address, `GET`, JSON and XML.** Several addresses would need a list with a login each before anything can be shown. `POST` and GraphQL could change something, which does not fit a source that only reads and a page that others may open.
+- **Pick from a sample instead of typing paths.** The editor loads the answer and lists it; a click makes a field with a name, a type and a look. Typed paths and expressions were left out: they need documentation, and a typing error shows nothing.
+- **The type is fixed when the value is picked.** A guess with every answer would let a card jump between a graph and a text. A value that does not fit is "—", never something else. XML has no types, so numbers and yes/no are recognized from the text; `007` stays a text.
+- **Entries of a list by a name.** `sensors[3]` shows another sensor as soon as the order changes. Where the entries have a value that tells them apart, the path holds that value; the position is the choice behind it.
+- **Address and login are one secret.** An address often holds a key, and a login must never go to another address (D78). One encrypted record solves both without a binding to an origin; the price is that a new login needs the address again.
+- **A refused login ends the polling** and is remembered over a change of the source, because some servers block an address after a few attempts (like D104).
+- **The graph survives the switcher (D25):** the points stay in memory for the same address, login and interval, with a gap for the time in between. Without that it would nearly always be empty.
+- **The editor is a dialog in `editor/`** and the same code in the app and on the server page. The form column is too narrow for the tree, the cards and the picture of the display. What differs (how a sample is loaded and the setup saved) comes in as an object.
+- **The picture is the real display,** not a rebuilt preview that would differ from it some day. Whether everything fits is calculated with the same plan as on the card page. The rotation and the Media Player priority wait meanwhile; the server page says every 20 s that its editor is open, so a closed browser ends the wait by itself.
+- **Unsaved changes** are asked about, also with Esc, and survive a dialog that is closed in another way.
+- **What the server allows:** loopback and link-local addresses are refused, in the app only link-local ones. Everyone who can use the page can read every value of an address the container reaches. Shortening the sample or hiding fields named `token` would only look like protection, because every value can be put on a card; the risk is documented instead ([docker.md](docker.md#security)).
+- **Not built:** several addresses, `POST`, GraphQL, OAuth, self-signed certificates (like Unraid, D21), typed paths, formulas.
+- **Limits:** a DNS name that resolves to a refused address is not caught. A list row or a field that does not fit is left out and counted, not made smaller.

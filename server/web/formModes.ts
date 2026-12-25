@@ -14,5 +14,8 @@ export const SOURCE_GROUPS: readonly { readonly label: MessageKey; readonly mode
   { label: "web.groupThisServer", modes: ["clock", "gallery", "lhm"] },
   { label: "content.groupWeb", modes: ["website", "weather", "rss", "calendar"] },
   { label: "content.groupAccounts", modes: ["steam", "discord", "openrouter"] },
-  { label: "content.groupHomeNetwork", modes: ["unraid", "pihole", "adguardhome", "uptimekuma", "customapi"] },
+  {
+    label: "content.groupHomeNetwork",
+    modes: ["unraid", "pihole", "adguardhome", "uptimekuma", "customapi"],
+  },
 ];

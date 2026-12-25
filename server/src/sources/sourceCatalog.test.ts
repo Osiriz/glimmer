@@ -35,9 +35,7 @@ const SET_UP: AppSettings = {
   customapiSetup: {
     title: "Home",
     intervalS: 30,
-    cards: [
-      { type: "values", title: "", fields: [{ label: "Power", path: [], display: { kind: "text" } }] },
-    ],
+    cards: [{ type: "values", title: "", fields: [{ label: "Power", path: [], display: { kind: "text" } }] }],
   },
   openrouterBudget: "25",
 };
@@ -241,7 +239,14 @@ describe("the source catalog", () => {
 
       it("only the sources that have colours of the app have a way to be recoloured", () => {
         const recolourable = MODES.filter((mode) => catalog[mode].spec.restyle !== undefined);
-        expect(recolourable.toSorted()).toEqual(["calendar", "clock", "customapi", "lhm", "rss", "uptimekuma"]);
+        expect(recolourable.toSorted()).toEqual([
+          "calendar",
+          "clock",
+          "customapi",
+          "lhm",
+          "rss",
+          "uptimekuma",
+        ]);
       });
     });
 
@@ -337,7 +342,14 @@ describe("the source catalog", () => {
 
     it("exactly the sources that keep a secret are asked for it", () => {
       const withSecret = MODES.filter((mode) => catalog[mode].secret);
-      expect(withSecret.toSorted()).toEqual(["customapi", "discord", "openrouter", "pihole", "steam", "unraid"]);
+      expect(withSecret.toSorted()).toEqual([
+        "customapi",
+        "discord",
+        "openrouter",
+        "pihole",
+        "steam",
+        "unraid",
+      ]);
     });
 
     it("the Steam card with a SteamID that has spaces around it", () => {

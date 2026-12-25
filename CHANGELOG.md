@@ -6,6 +6,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- New content source **Custom API**, in the app and the Docker variant: any values of a JSON or XML API on up to four cards. An editor loads a sample, lists its values with their types and lets you pick, name and arrange them as figures, bars, graphs, dots, texts, times or lists ([docs/sources.md](docs/sources.md#custom-api-card)).
+
 ## [0.18.0] - 2026-12-25
 
 ### Added
