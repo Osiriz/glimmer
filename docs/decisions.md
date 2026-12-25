@@ -111,6 +111,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D102. Large displays show more, not only bigger (2026-12-24)](#d102-large-displays-show-more-not-only-bigger-2026-12-24)
 - [D103. The older gaps of the Docker variant are closed (2026-12-24)](#d103-the-older-gaps-of-the-docker-variant-are-closed-2026-12-24)
 - [D104. AdGuard Home: the figures of its dashboard, read-only, with an optional login (2026-12-24)](#d104-adguard-home-the-figures-of-its-dashboard-read-only-with-an-optional-login-2026-12-24)
+- [D105. Calendar: ICS addresses and imported files, an own reader, stored like secrets (2026-12-25)](#d105-calendar-ics-addresses-and-imported-files-an-own-reader-stored-like-secrets-2026-12-25)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1361,3 +1362,19 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not built:** switching the protection (nothing on a display can be clicked, and the app only reads), self-signed certificates (like Unraid, D21), several instances.
 - **Checked:** the client and the service against v0.107.77 in a local container: login, client names, a pause, a period of 6 hours and of 7 days, statistics switched off, a wrong login and the block after five of them.
 - **Limits:** the figures of threats and adult websites stay at 0 while these services are off. A period of days follows the days of UTC, as AdGuard Home counts them.
+
+## D105. Calendar: ICS addresses and imported files, an own reader, stored like secrets (2026-12-25)
+
+- **Goal:** the next events on the display, also those of a waste collection calendar that a town offers as a file. Any ICS address and any ICS file, in both variants (D99), in the look of the Clock, LibreHardwareMonitor and RSS cards.
+- **Own reader instead of a library:** the project adds no runtime dependency for a format it can read itself (D32). `ical.js` 2.2.1 was tried: an impossible rule (`FREQ=SECONDLY;BYMONTH=2;BYMONTHDAY=30`) did not finish within 15 s, and 500 weekly series since 2010 took 6 s, because it walks every series from its beginning. A calendar is third-party data and is read on the main thread, so the own reader jumps to the shown range and every loop is bounded. Its dates were compared with those of `ical.js` and `python-dateutil` for 10,000 random rules; the differences left are open points of the standard or limits of `ical.js`.
+- **An address is a secret.** The "secret address" of Google Calendar opens the whole calendar, and the page of the Docker variant shows the settings to everyone who reaches it. Unlike the RSS addresses (D32), addresses and files are therefore encrypted by the host and never handed out; the settings hold an id, the kind and a name. They are not a `secret` of the source table: that has room for one value per source and a variable of the container, and a list of calendars has neither.
+- **A name is never made from the path of an address**, only from the calendar itself or the host, because the path can be the key.
+- **Files are copied, not linked.** The path of a file means nothing on the server, and in the app a link would break when the file is moved. The text goes through the same channel in both variants. `POST /api/calendar:import` is therefore the only path of the server with a larger body limit; every other one keeps 64 KiB, and only one file is imported at a time, so that the bodies cannot fill the memory.
+- **The list is saved when a calendar is added,** not with **Load**: the address is stored by then, and an unsaved list would leave it behind. What is left behind anyway is deleted after an hour, at a later start or as soon as another calendar is added to a full store, so that a form that is still open loses nothing. At most 32 calendars are stored, so that nobody can fill the disk through the open page.
+- **No pages:** every page turn repaints the display (about 2 s on the 3.5"), and the events that come first are the ones that matter.
+- **Midnight, beginning and end without a request:** the host works out when the card changes next. It makes the card again at least every 15 minutes, in case the clock or the time zone was changed, and at most every 10 seconds, so that a calendar with an event every second does not keep the display busy.
+- **Order:** by the beginning, but whole days that began before today (holidays, a trip) come after today and tomorrow. They would otherwise be the large event for weeks and hide the bins of tomorrow.
+- **12 months ahead,** so that a yearly event always has its next date in the range.
+- **Not built:** CalDAV and logins, reminders, tasks, the colours of a calendar, renaming a calendar.
+- **Same identity, different event:** some programs give every event of a file the same UID. Events with the same UID and SEQUENCE are therefore all kept when their beginning or title differs. The price: two versions of one event with different titles and the same SEQUENCE both show.
+- **Limits:** a series that repeats hourly or more often shows only its first date, and `RANGE=THISANDFUTURE` changes only the date it names.

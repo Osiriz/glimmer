@@ -7,6 +7,7 @@
  */
 
 import { registerAdguardhomeIpc } from "../../../src/sources/adguardhome/host/ipc";
+import { registerCalendarIpc } from "../../../src/sources/calendar/host/ipc";
 import { registerClockIpc } from "../../../src/sources/clock/host/ipc";
 import { registerDiscordIpc } from "../../../src/sources/discord/host/ipc";
 import { registerLhmIpc } from "../../../src/sources/lhm/host/ipc";
@@ -154,6 +155,26 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       restyle: (ipc, settings) => {
         if (!settings.rssUseAppColors) return;
         ipc.send("rss:setStyle", settings.appHuePrimary, settings.appHueSecondary, settings.rssTheme);
+      },
+    },
+    calendar: {
+      name: "Calendar card",
+      register: registerCalendarIpc,
+      start: (ipc, settings) => {
+        const [hue, hue2] = accents(settings.calendarUseAppColors, settings, [
+          settings.calendarHue,
+          settings.calendarHue2,
+        ]);
+        return ipc.invoke("calendar:start", settings.calendarList, hue, hue2, settings.calendarTheme);
+      },
+      restyle: (ipc, settings) => {
+        if (!settings.calendarUseAppColors) return;
+        ipc.send(
+          "calendar:setStyle",
+          settings.appHuePrimary,
+          settings.appHueSecondary,
+          settings.calendarTheme,
+        );
       },
     },
     discord: {

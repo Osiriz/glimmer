@@ -15,6 +15,7 @@ import type { LogLevel } from "./diagnostics/logger";
 import { ReportContextSchema } from "./diagnostics/report";
 import { ScreenModeSchema, ScrollOffsetSchema } from "./settings";
 import type { TemplateMode } from "../sources/names";
+import { calendarIpc } from "../sources/calendar/ipc";
 import { clockIpc } from "../sources/clock/ipc";
 import { discordIpc } from "../sources/discord/ipc";
 import { lhmIpc } from "../sources/lhm/ipc";
@@ -101,6 +102,7 @@ export const IpcArgsSchemas = {
   ...weatherIpc,
   ...lhmIpc,
   ...rssIpc,
+  ...calendarIpc,
   ...discordIpc,
   ...piholeIpc,
   ...adguardhomeIpc,

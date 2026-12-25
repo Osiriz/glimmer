@@ -51,6 +51,7 @@ vi.mock("../templateSources", () => ({
       "weather",
       "lhm",
       "rss",
+      "calendar",
       "discord",
       "pihole",
       "adguardhome",

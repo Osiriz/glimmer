@@ -184,7 +184,7 @@ export class FormKit {
    * @param key the setting
    * @returns the node
    */
-  theme(key: "lhmTheme" | "rssTheme"): HTMLElement {
+  theme(key: "lhmTheme" | "rssTheme" | "calendarTheme"): HTMLElement {
     return this.choice(key, "common.theme", [
       { value: "dark", text: t("common.themeDark") },
       { value: "light", text: t("common.themeLight") },

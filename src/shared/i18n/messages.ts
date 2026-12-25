@@ -5,6 +5,7 @@
  * fallback language is shown then.
  */
 
+import { calendarTexts } from "../../sources/calendar/texts";
 import { clockTexts } from "../../sources/clock/texts";
 import { discordTexts } from "../../sources/discord/texts";
 import { lhmTexts } from "../../sources/lhm/texts";
@@ -32,6 +33,7 @@ const SOURCE_TEXTS = [
   weatherTexts,
   lhmTexts,
   rssTexts,
+  calendarTexts,
   discordTexts,
   piholeTexts,
   adguardhomeTexts,

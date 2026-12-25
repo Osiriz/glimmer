@@ -194,7 +194,14 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       }
       return callChannel(
         {
-          invoke: deps.invoke,
+          // Stored calendars outside the list may be deleted: what is in it says the server, not an outdated page.
+          invoke: (name, ...args) =>
+            deps.invoke(
+              name,
+              ...(name === "calendar:add" || name === "calendar:import"
+                ? [...args.slice(0, -1), deps.store.get().calendarList.map(({ id }) => id)]
+                : args),
+            ),
           // A form shows its source right after its secret. Starting it here as well would send a wrong login twice,
           // and AdGuard Home blocks an address after five.
           secretChanged: async (mode) => (form ? { shown: null } : deps.controller.startAgain(mode)),

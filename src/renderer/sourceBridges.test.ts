@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { IpcArgsSchemas } from "../shared/ipc";
 import { TEMPLATE_MODES } from "../sources/names";
 import { adguardhome } from "../sources/adguardhome/options/bridge";
+import { calendar } from "../sources/calendar/options/bridge";
 import { clock } from "../sources/clock/options/bridge";
 import { discord } from "../sources/discord/options/bridge";
 import { lhm } from "../sources/lhm/options/bridge";
@@ -24,6 +25,7 @@ const BRIDGES: Readonly<Record<string, Bridge>> = {
   weather,
   lhm,
   rss,
+  calendar,
   discord,
   pihole,
   adguardhome,
@@ -102,6 +104,11 @@ describe("request/response calls", () => {
       [["https://a.example/feed"], 21, 150, "dark", 60],
     ],
     ["rss", "capture", [], "rss:capture", []],
+    ["calendar", "add", ["https://a.example/c.ics", []], "calendar:add", ["https://a.example/c.ics", []]],
+    ["calendar", "import", ["a.ics", "x", []], "calendar:import", ["a.ics", "x", []]],
+    ["calendar", "remove", ["a".repeat(32)], "calendar:remove", ["a".repeat(32)]],
+    ["calendar", "start", [[], 107, 236, "dark"], "calendar:start", [[], 107, 236, "dark"]],
+    ["calendar", "capture", [], "calendar:capture", []],
     ["discord", "status", [], "discord:status", []],
     ["discord", "saveSecret", ["a.b.c"], "discord:saveSecret", ["a.b.c"]],
     ["discord", "clearSecret", [], "discord:clearSecret", []],
@@ -145,6 +152,8 @@ describe("one-way messages", () => {
     ["rss", "stop", [], "rss:stop", []],
     ["rss", "setStyle", [10, 20, "light"], "rss:setStyle", [10, 20, "light"]],
     ["rss", "setPageSeconds", [100], "rss:setPageSeconds", [100]],
+    ["calendar", "stop", [], "calendar:stop", []],
+    ["calendar", "setStyle", [10, 20, "light"], "calendar:setStyle", [10, 20, "light"]],
     ["discord", "stop", [], "discord:stop", []],
     ["openrouter", "stop", [], "openrouter:stop", []],
     ["pihole", "stop", [], "pihole:stop", []],

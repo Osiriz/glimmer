@@ -41,6 +41,7 @@ describe("the source table", () => {
       "weather",
       "lhm",
       "rss",
+      "calendar",
       "discord",
       "pihole",
       "adguardhome",

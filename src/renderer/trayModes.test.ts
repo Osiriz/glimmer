@@ -20,6 +20,7 @@ const { controls, tray } = vi.hoisted(() => ({
         "piholeForm",
         "adguardhomeForm",
         "rssForm",
+        "calendarForm",
         "steamForm",
         "unraidForm",
         "weatherForm",
@@ -36,6 +37,10 @@ const { controls, tray } = vi.hoisted(() => ({
         "rssHue2Range",
         "rssPageSecondsSelect",
         "rssThemeSelect",
+        "calendarAppColorsCheckbox",
+        "calendarHueRange",
+        "calendarHue2Range",
+        "calendarThemeSelect",
       ].map((name) => [name, { value: "", checked: false }]),
     ),
     galleryFolderLabel: { dataset: {} as Record<string, string> },
@@ -52,10 +57,12 @@ vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
 vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
+vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/feedList", () => ({ showRssFeeds: vi.fn() }));
+vi.mock("../sources/calendar/options/calendarList", () => ({ showCalendarList: vi.fn() }));
 vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 
@@ -72,8 +79,17 @@ async function load() {
   const { weatherState } = await import("../sources/weather/options/state");
   const { lhmState } = await import("../sources/lhm/options/state");
   const { rssState } = await import("../sources/rss/options/state");
+  const { calendarState } = await import("../sources/calendar/options/state");
   const { discordState } = await import("../sources/discord/options/state");
-  return { ...(await import("./trayModes")), state, weatherState, lhmState, rssState, discordState };
+  return {
+    ...(await import("./trayModes")),
+    state,
+    weatherState,
+    lhmState,
+    rssState,
+    calendarState,
+    discordState,
+  };
 }
 
 const STEAM_ID = "76561198000000000";
@@ -116,6 +132,13 @@ describe("getAvailableModes", () => {
     expect(getAvailableModes()).not.toContain("rss");
     rssState.feeds = ["https://a.example/feed"];
     expect(getAvailableModes()).toContain("rss");
+  });
+
+  it("offers the calendar once one is in the list", async () => {
+    const { getAvailableModes, calendarState } = await load();
+    expect(getAvailableModes()).not.toContain("calendar");
+    calendarState.list = [{ id: "a".repeat(32), kind: "file", name: "Waste" }];
+    expect(getAvailableModes()).toContain("calendar");
   });
 
   it("offers Discord only with a stored token and a picked server", async () => {

@@ -42,7 +42,7 @@ in `.env` before the first start (see the comments in [.env.example](../server/d
 
 | Setting          | Why                                                                                                                   |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `TZ`             | Without it the clock shows UTC (and the times of the dark mode are UTC).                                              |
+| `TZ`             | Without it the clock shows UTC (the times of the dark mode and the days and times of the calendar are UTC, too).      |
 | `LANG`           | The language of the server's own texts (errors of a source, dates on the cards), e.g. `de_DE.UTF-8`; default English. |
 | `MEDIA_DIR`      | The host folder with the pictures of the image gallery (read-only at `/media/pictures`); default: an empty volume.    |
 | `GLIMMER_IMAGE`  | The image to run, once one is published; default: the one built here (`glimmer:local`).                               |
@@ -64,7 +64,7 @@ dialog, _Language_; default: the browser's language) and is not a setting of the
 - **Preview** of what the display shows, updated live, the state and speed of the connection, and a chart of the last transfers. **Highlight
   changed regions** marks what was sent.
 - **Content source:** one form per source (clock, webpage, image gallery, Steam, OpenRouter, Unraid, weather,
-  LibreHardwareMonitor, RSS, Discord, Pi-hole, AdGuard Home). **Load** checks the entries, saves the settings, stores typed secrets and puts the
+  LibreHardwareMonitor, RSS, Calendar, Discord, Pi-hole, AdGuard Home). **Load** checks the entries, saves the settings, stores typed secrets and puts the
   source on the display. If the source cannot start, the page says why and keeps the settings, so you can fix and apply again. The
   Media Player is not offered: it needs the media sessions of Windows.
 - **Settings dialog** (the gear): language of the page, Content Source Switcher (rotate several sources), orientation, brightness (capped
@@ -82,13 +82,13 @@ Two browsers show the same state; a change in one reaches the other without a re
 
 All state is in the volume mounted at `/data`:
 
-| File                                 | Content                                                                     |
-| ------------------------------------ | --------------------------------------------------------------------------- |
-| `settings.json`, `settings.json.bak` | The settings. Written atomically; the `.bak` is the previous version.       |
-| `secret.key`                         | The key of the secret encryption (created at the first start, mode 0600).   |
-| one `*.bin` file per stored secret   | The secrets, encrypted with AES-256-GCM.                                    |
-| `browser/`                           | The browser profile of the webpage source (logins and cookies of the page). |
-| `startup.json`                       | Whether the server looks for updates.                                       |
+| File                                                | Content                                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------- |
+| `settings.json`, `settings.json.bak`                | The settings. Written atomically; the `.bak` is the previous version.       |
+| `secret.key`                                        | The key of the secret encryption (created at the first start, mode 0600).   |
+| one `*.bin` file per stored secret and per calendar | The secrets, encrypted with AES-256-GCM.                                    |
+| `browser/`                                          | The browser profile of the webpage source (logins and cookies of the page). |
+| `startup.json`                                      | Whether the server looks for updates.                                       |
 
 `settings.json` can still be edited by hand while the container is stopped. A field the server cannot use falls back to its default on
 its own; a file that cannot be read at all is replaced by the `.bak`, and then by the defaults. The server always starts.
@@ -262,7 +262,7 @@ What the server does on its own, without a login:
   at their own machine and let the server log in there. A secret saved while the address is still empty stays. A secret given by the environment
   (`PIHOLE_PASSWORD` and so on) is written again at every start for whatever address is saved then, so with such a setup protect the page itself.
   While the content sources are not running, such an address cannot be changed, because the old secret could not be deleted.
-- A request body is at most 64 KiB; the brightness is capped at 60 % no matter what is sent.
+- A request body is at most 64 KiB, that of an imported calendar file at most 5 MiB, one file at a time; the brightness is capped at 60 % no matter what is sent.
 - The container runs as an unprivileged user with a read-only root file system, all capabilities dropped except `SYS_CHROOT` (Chromium's
   sandbox needs it), `no-new-privileges` and a seccomp profile that adds only what Chromium's sandbox needs.
 
@@ -275,10 +275,11 @@ plain `http` a password you type there travels unencrypted from your browser to 
 
 **What the page shows to everyone who reaches it.** `/api/state` returns the settings, including the addresses of the webpage source and
 the RSS feeds. Keep no token in such an address (`?token=...`) unless the page is closed to others. Secrets are not part of it.
+The addresses and files of the calendars count as secrets: the page shows only their names (which come from the calendar or its file), but the picture of the display shows the events.
 `/api/report` returns the end of the log, which holds no secrets, addresses or names.
 
 **Accepted risks.** The webpage source and the addresses of Unraid, Pi-hole, AdGuard Home and LibreHardwareMonitor make the server fetch any address a
-user of the page types, so anyone who can reach the page can make the server connect to your LAN; the answers of the feed check
+user of the page types, so anyone who can reach the page can make the server connect to your LAN; the answers of the feed and calendar check
 ("unreachable", "not a feed") also tell which addresses and ports there answer. Anyone who reaches the page can also keep its live-update places
 (16) occupied, so that further pages get "Too many pages are open". A name that resolves to an internal
 address is not caught. The webpage source refuses loopback and link-local addresses, but not the server's own LAN address, and allows LAN addresses on

@@ -161,7 +161,7 @@ describe("ContentController.applyChange", () => {
   });
 
   it("starts the cards that follow the colours of the app again when the colour cycle is turned on or off", async () => {
-    for (const mode of ["clock", "lhm", "rss"] as const) {
+    for (const mode of ["clock", "lhm", "rss", "calendar"] as const) {
       const { controller, show } = setup({}, mode);
       expect(await controller.applyChange(["appColorCycleSince"])).toEqual({ shown: mode });
       expect(show).toHaveBeenCalledWith(mode);

@@ -10,6 +10,7 @@ import {
   refreshAdguardhomeStatus,
   wireAdguardhomeControls,
 } from "../sources/adguardhome/options/options";
+import { autoLoadCalendar, wireCalendarControls } from "../sources/calendar/options/options";
 import { autoLoadClock, wireClockControls } from "../sources/clock/options/options";
 import {
   autoLoadDiscord,
@@ -77,6 +78,10 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
   rss: {
     autoLoad: autoLoadRss,
     wire: wireRssControls,
+  },
+  calendar: {
+    autoLoad: autoLoadCalendar,
+    wire: wireCalendarControls,
   },
   discord: {
     autoLoad: autoLoadDiscord,

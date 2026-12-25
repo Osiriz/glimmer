@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calendar</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / waiting / error card -->
+      <section id="message" class="message" hidden>
+        <span class="message-mark" aria-hidden="true">
+          <svg
+            width="40"
+            height="40"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+            <path d="M3.5 10h17M8 2.8v4M16 2.8v4" />
+            <path d="M8 15.2l2.6 2.4 5-4.6" />
+          </svg>
+        </span>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+        <p id="message-dots" class="message-dots" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </p>
+      </section>
+
+      <!-- Live card -->
+      <div id="status" class="status" hidden>
+        <header class="top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+                <path d="M3.5 10h17M8 2.8v4M16 2.8v4" />
+                <path d="M8 15.2l2.6 2.4 5-4.6" />
+              </svg>
+            </span>
+            <h1 class="brand-title">Calendar</h1>
+          </div>
+          <span id="badge" class="badge" role="status" data-state="live">
+            <span class="badge-dot"></span>
+            <span id="badge-text" class="badge-text"></span>
+          </span>
+        </header>
+
+        <!-- The next event large, the others in rows; card.ts divides the room between them. -->
+        <div id="agenda" class="agenda">
+          <section id="hero" class="hero">
+            <p id="hero-label" class="hero-label"></p>
+            <h2 id="hero-title" class="hero-title"></h2>
+            <p id="hero-when" class="hero-when"></p>
+            <p id="hero-meta" class="hero-meta"></p>
+          </section>
+          <ol id="rows" class="rows"></ol>
+        </div>
+      </div>
+
+      <template id="row">
+        <li class="row">
+          <div class="row-day">
+            <span class="row-above"></span>
+            <span class="row-number"></span>
+          </div>
+          <div class="row-text">
+            <h3 class="row-title"></h3>
+            <p class="row-meta"></p>
+          </div>
+          <span class="row-when"></span>
+        </li>
+      </template>
+    </main>
+    <script src="./card.js"></script>
+  </body>
+</html>

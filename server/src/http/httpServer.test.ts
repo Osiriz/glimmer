@@ -4,7 +4,13 @@ import { connect } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./apiRegistrar";
 import { EventHub, MAX_LISTENERS } from "./eventHub";
-import { createRequestHandler, MAX_BODY_BYTES, PAGE_CSP, startHttpServer } from "./httpServer";
+import {
+  createRequestHandler,
+  MAX_BODY_BYTES,
+  MAX_IMPORT_BODY_BYTES,
+  PAGE_CSP,
+  startHttpServer,
+} from "./httpServer";
 import type { HealthReport, HttpRoutes, RunningHttpServer } from "./httpServer";
 import { RequestGuard } from "./requestGuard";
 import type { GuardConfig } from "./requestGuard";
@@ -426,16 +432,17 @@ describe("changing", () => {
      * sent when it closes the connection; unread bytes would turn the close into a reset that can swallow the answer.
      * @param body what is sent before the answer (none: only the headers)
      * @param declared the Content-Length to announce (none: the body is sent in chunks)
+     * @param path where it goes
      * @returns the status and the Connection header
      */
-    const sendOversized = (body: string, declared?: number) =>
+    const sendOversized = (body: string, declared?: number, path = "/api/settings") =>
       new Promise<{ status: number; connection: string | undefined }>((resolve, reject) => {
         const outgoing = request(
           {
             host: "127.0.0.1",
             port,
             method: "POST",
-            path: "/api/settings",
+            path,
             headers: { "Content-Type": "application/json" },
           },
           (response) => {
@@ -451,7 +458,13 @@ describe("changing", () => {
     const refused = { status: 413, connection: "close" };
     expect(await sendOversized("", MAX_BODY_BYTES + 1)).toEqual(refused);
     expect(await sendOversized("x".repeat(MAX_BODY_BYTES + 1))).toEqual(refused);
+    // Only an imported file may be larger; the other channels of the calendar may not.
+    expect(await sendOversized("", MAX_BODY_BYTES + 1, "/api/calendar:add")).toEqual(refused);
+    const file = "/api/calendar:import";
+    expect(await sendOversized("", MAX_IMPORT_BODY_BYTES + 1, file)).toEqual(refused);
+    expect(await sendOversized("x".repeat(MAX_IMPORT_BODY_BYTES + 1), undefined, file)).toEqual(refused);
     expect(updateSettings).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("answers 400 when the request breaks off", async () => {
@@ -514,6 +527,34 @@ describe("changing", () => {
     expect(Buffer.byteLength(body)).toBe(MAX_BODY_BYTES);
     expect((await post(port, "/api/settings", body)).status).toBe(200);
     expect(updateSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a calendar file up to its own limit, but not from another page", async () => {
+    const port = await start();
+    const body = `["${"x".repeat(MAX_IMPORT_BODY_BYTES - 4)}"]`;
+    expect(Buffer.byteLength(body)).toBe(MAX_IMPORT_BODY_BYTES);
+    expect((await post(port, "/api/calendar:import", body)).status).toBe(200);
+    expect(call).toHaveBeenCalledTimes(1);
+    const foreign = await post(port, "/api/calendar:import", "[]", { Origin: "http://evil.example" });
+    expect(foreign.status).toBe(403);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes one calendar file at a time, and the next one after it, also after a failure", async () => {
+    const port = await start();
+    let fail!: (error: Error) => void;
+    call.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const first = post(port, "/api/calendar:import", "[]");
+    await eventually(() => expect(call).toHaveBeenCalledTimes(1));
+    expect((await post(port, "/api/calendar:import", "[]")).status).toBe(503);
+    expect((await post(port, "/api/calendar:add", "[]")).status).toBe(200);
+    fail(new Error("boom"));
+    expect((await first).status).toBe(500);
+    expect((await post(port, "/api/calendar:import", "[]")).status).toBe(200);
   });
 
   it("answers 413 at once for a declared length above the limit, without waiting for the body", async () => {

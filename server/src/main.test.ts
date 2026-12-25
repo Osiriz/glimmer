@@ -250,14 +250,19 @@ describe("startServer", () => {
     await expect(startServer(broken)).rejects.toThrow("DATA_DIR");
   });
 
-  it("warns when the key file is gone although secrets are stored", async () => {
+  it.each([
+    ["steam-key.bin", true],
+    [`calendar-${"a".repeat(32)}.bin`, true],
+    ["settings.json", false],
+    // Nothing is known then: no warning that may be wrong.
+    [null, false],
+  ])("warns when the key file is gone although secrets are stored (%s: %s)", async (name, warned) => {
     const { value, records } = deps({ STEAM_API_KEY: "0123456789ABCDEF0123456789ABCDEF" });
-    const stat = vi.fn(async (file: string) => {
-      if (!file.endsWith("steam-key.bin")) throw new Error("ENOENT");
-      return { size: 1, isFile: () => true };
-    });
-    running = await startServer({ ...value, fs: { ...value.fs, stat } as unknown as ServerDeps["fs"] });
-    expect(messages(records, "warn").some((message) => message.includes("secret.key"))).toBe(true);
+    const readdir = vi.fn(() =>
+      name === null ? Promise.reject(new Error("EACCES")) : Promise.resolve([name]),
+    );
+    running = await startServer({ ...value, fs: { ...value.fs, readdir } });
+    expect(messages(records, "warn").some((message) => message.includes("secret.key"))).toBe(warned);
   });
 
   it("does not take a first start with a secret for a lost key file", async () => {

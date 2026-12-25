@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
@@ -446,6 +446,42 @@ describe("the configuration page", () => {
     await page.locator("#source-form .feed-item").first().waitFor();
     await page.waitForTimeout(500);
     expect(await page.locator("#source-form .feed-item").count()).toBe(1);
+  });
+
+  it("imports a calendar file, shows it, never gives its text away and removes it", async () => {
+    const { page, problems } = await openPage();
+    await choose(page, "calendar");
+    // Larger than the body any other call may have, and with an event that takes place every day.
+    const text = [
+      "BEGIN:VCALENDAR",
+      `X-FILLER:${"x".repeat(200_000)}`,
+      "BEGIN:VEVENT",
+      "UID:1",
+      "SUMMARY:private-event",
+      "DTSTART;VALUE=DATE:20200101",
+      "RRULE:FREQ=DAILY",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    await page
+      .locator("#source-form input[type=file]")
+      .setInputFiles({ name: "Waste 2026.ics", mimeType: "text/calendar", buffer: Buffer.from(text) });
+    await page.locator("#source-form .feed-item").waitFor();
+    // Saved at once, before the form is loaded.
+    const [saved] = (await stateOf()).settings.calendarList;
+    expect(saved).toMatchObject({ kind: "file", name: "Waste 2026" });
+    await submit(page);
+    await eventually(async () => expect((await stateOf()).mode).toBe("calendar"));
+    expect(JSON.stringify(await stateOf())).not.toContain("private-event");
+    const stored = path.join(dataDir, `calendar-${saved?.id}.bin`);
+    expect((await readFile(stored)).includes("private-event")).toBe(false);
+    await page.locator("#source-form .feed-item button").click();
+    await eventually(async () => expect((await stateOf()).settings.calendarList).toEqual([]));
+    await eventually(async () =>
+      expect((await readdir(dataDir)).includes(path.basename(stored))).toBe(false),
+    );
+    expect(output).not.toMatch(/private-event|Waste 2026/);
+    expect(problems).toEqual([]);
   });
 
   it("shows the channels of the Discord server that is picked, whichever answer comes last", async () => {

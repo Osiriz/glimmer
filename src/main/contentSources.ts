@@ -16,6 +16,7 @@ import { registerLhmIpc } from "../sources/lhm/host/ipc";
 import { registerMediaplayerIpc } from "../sources/mediaplayer/hostWindows/ipc";
 import { registerOpenrouterIpc } from "../sources/openrouter/host/ipc";
 import { registerPiholeIpc } from "../sources/pihole/host/ipc";
+import { registerCalendarIpc } from "../sources/calendar/host/ipc";
 import { registerRssIpc } from "../sources/rss/host/ipc";
 import type { SourceEnvironment } from "../sourcekit/host/sourceEnvironment";
 import { registerSteamIpc } from "../sources/steam/host/ipc";
@@ -44,6 +45,7 @@ const REGISTER: Readonly<Record<TemplateMode, RegisterSource>> = {
   weather: registerWeatherIpc,
   lhm: registerLhmIpc,
   rss: registerRssIpc,
+  calendar: registerCalendarIpc,
   discord: registerDiscordIpc,
   pihole: registerPiholeIpc,
   adguardhome: registerAdguardhomeIpc,

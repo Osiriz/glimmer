@@ -174,6 +174,34 @@ describe("lhm channels", () => {
   });
 });
 
+describe("calendar channels", () => {
+  const id = "0123456789abcdef0123456789abcdef";
+  const entry = { id, kind: "url", name: "Family" };
+
+  it("accepts an address or a file with the listed calendars, and a list to start", () => {
+    const add = ["https://a.example/c.ics", [id]];
+    expect(parseIpcArgs("calendar:add", add)).toEqual(add);
+    expect(parseIpcArgs("calendar:import", ["a.ics", "BEGIN:VCALENDAR", []])).toHaveLength(3);
+    expect(parseIpcArgs("calendar:remove", [id])).toEqual([id]);
+    expect(parseIpcArgs("calendar:start", [[entry, entry], 1, 2, "dark"])).toEqual([[entry], 1, 2, "dark"]);
+    expect(tryParseIpcArgs("calendar:setStyle", [255, 3, "light"])).toEqual([255, 3, "light"]);
+  });
+
+  it("refuses an id that could be part of a path, texts that are too long and an empty list", () => {
+    for (const bad of ["../secret", id.toUpperCase(), `${id}0`, ""]) {
+      expect(() => parseIpcArgs("calendar:remove", [bad])).toThrow('"calendar:remove"');
+      expect(() => parseIpcArgs("calendar:add", ["https://a.example/", [bad]])).toThrow();
+      expect(() => parseIpcArgs("calendar:start", [[{ ...entry, id: bad }], 1, 2, "dark"])).toThrow();
+    }
+    expect(() => parseIpcArgs("calendar:add", ["a".repeat(2049), []])).toThrow();
+    expect(() => parseIpcArgs("calendar:add", ["a", Array.from({ length: 9 }, () => id)])).toThrow();
+    expect(() => parseIpcArgs("calendar:import", ["a".repeat(261), "x", []])).toThrow();
+    expect(() => parseIpcArgs("calendar:import", ["a", "x".repeat(2 * 1024 * 1024 + 1), []])).toThrow();
+    expect(() => parseIpcArgs("calendar:start", [[], 1, 2, "dark"])).toThrow();
+    expect(tryParseIpcArgs("calendar:setStyle", [256, 3, "dark"])).toBeNull();
+  });
+});
+
 describe("rss channels", () => {
   it("accepts an address to check, the feed list with the colours and the plain channels", () => {
     expect(parseIpcArgs("rss:check", ["https://a.example/feed"])).toEqual(["https://a.example/feed"]);

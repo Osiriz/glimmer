@@ -13,6 +13,7 @@ export const TEMPLATE_MODES = [
   "weather",
   "lhm",
   "rss",
+  "calendar",
   "discord",
   "pihole",
   "adguardhome",
