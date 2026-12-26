@@ -2,17 +2,16 @@
 
 import { CUSTOMAPI_DEFAULT_INTERVAL_S } from "../intervals";
 import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS, fitsSettings } from "../model";
-import type { CustomapiSetup, Field, ListSetup } from "../model";
+import type { CustomapiSetup, Field } from "../model";
 import type { DataValue } from "../answer";
 import { rowKey } from "./sampleTree";
 
-/** A card with single values, maybe none yet. */
-export interface ValuesDraft {
+/** A card, maybe with nothing on it yet. */
+export interface CardDraft {
   readonly type: "values";
   readonly title: string;
   readonly fields: readonly Field[];
 }
-export type CardDraft = ValuesDraft | ListSetup;
 
 /** The whole source. */
 export interface Draft {
@@ -21,7 +20,7 @@ export interface Draft {
   readonly cards: readonly CardDraft[];
 }
 
-const EMPTY_CARD: ValuesDraft = { type: "values", title: "", fields: [] };
+const EMPTY_CARD: CardDraft = { type: "values", title: "", fields: [] };
 
 /** What a new source starts with. The name stands on the display, whose texts are English. */
 export const NEW_DRAFT: Draft = {
@@ -36,7 +35,7 @@ export const NEW_DRAFT: Draft = {
  * @returns false for a card without fields
  */
 export function isFilled(card: CardDraft): boolean {
-  return card.type === "list" || card.fields.length > 0;
+  return card.fields.length > 0;
 }
 
 /**
@@ -51,7 +50,7 @@ export function changeCard(draft: Draft, index: number, change: (card: CardDraft
 }
 
 /**
- * Change the fields of a card with single values; a card with a list stays as it is.
+ * Change the fields of a card.
  * @param draft the draft
  * @param index the place of the card
  * @param change makes the new fields
@@ -62,9 +61,7 @@ export function changeFields(
   index: number,
   change: (fields: readonly Field[]) => readonly Field[],
 ): Draft {
-  return changeCard(draft, index, (card) =>
-    card.type === "values" ? { ...card, fields: change(card.fields) } : card,
-  );
+  return changeCard(draft, index, (card) => ({ ...card, fields: change(card.fields) }));
 }
 
 /**
@@ -83,27 +80,6 @@ export function hasRoomForCard(draft: Draft): boolean {
  */
 export function addCard(draft: Draft): Draft {
   return hasRoomForCard(draft) ? { ...draft, cards: [...draft.cards, EMPTY_CARD] } : draft;
-}
-
-/**
- * Put a list on a card: on the one that is open while it is empty, else on a new one.
- * @param draft the draft
- * @param index the place of the open card
- * @param list the card for the list
- * @returns the new draft and the place of the card, null when there is no room
- */
-export function addList(
-  draft: Draft,
-  index: number,
-  list: ListSetup,
-): { readonly draft: Draft; readonly index: number } | null {
-  const open = draft.cards[index];
-  if (open?.type === "values" && open.fields.length === 0) {
-    const title = open.title === "" ? list.title : open.title;
-    return { draft: changeCard(draft, index, () => ({ ...list, title })), index };
-  }
-  if (!hasRoomForCard(draft)) return null;
-  return { draft: { ...draft, cards: [...draft.cards, list] }, index: draft.cards.length };
 }
 
 /**
@@ -131,7 +107,7 @@ export function moved<T>(entries: readonly T[], from: number, to: number): reado
 }
 
 /** What a click on a value of the sample did. */
-export type ToggleResult = { readonly draft: Draft } | { readonly problem: "full" | "list" | "deep" };
+export type ToggleResult = { readonly draft: Draft } | { readonly problem: "full" | "deep" };
 
 /**
  * The rows of the sample that are on a card.
@@ -141,12 +117,11 @@ export type ToggleResult = { readonly draft: Draft } | { readonly problem: "full
  */
 export function usedRows(card: CardDraft | undefined, data: DataValue): ReadonlySet<string> {
   if (card === undefined) return new Set();
-  const paths = card.type === "list" ? [card.path] : card.fields.map(({ path }) => path);
-  return new Set(paths.map((path) => rowKey(path, data)));
+  return new Set(card.fields.map(({ path }) => rowKey(path, data)));
 }
 
 /**
- * Put a value on a card, or take it off again.
+ * Put a value on a card, or take it off again (a list may be on it more than once).
  * @param draft the draft
  * @param index the place of the open card
  * @param field the field for the value
@@ -154,14 +129,27 @@ export function usedRows(card: CardDraft | undefined, data: DataValue): Readonly
  * @returns the new draft, or why the value cannot be on the card
  */
 export function toggleField(draft: Draft, index: number, field: Field, data: DataValue): ToggleResult {
-  const card = draft.cards[index];
-  if (card?.type !== "values") return { problem: "list" };
+  const now = draft.cards[index]?.fields ?? [];
   const key = rowKey(field.path, data);
-  const others = card.fields.filter(({ path }) => rowKey(path, data) !== key);
-  if (others.length < card.fields.length) return { draft: changeFields(draft, index, () => others) };
-  if (card.fields.length >= CUSTOMAPI_MAX_FIELDS) return { problem: "full" };
+  const others = now.filter(({ path }) => rowKey(path, data) !== key);
+  if (others.length < now.length) return { draft: changeFields(draft, index, () => others) };
+  if (now.length >= CUSTOMAPI_MAX_FIELDS) return { problem: "full" };
   if (field.path.length > CUSTOMAPI_MAX_STEPS) return { problem: "deep" };
   return { draft: changeFields(draft, index, (fields) => [...fields, field]) };
+}
+
+/**
+ * Put a field on a card once more, to show the same list in another way.
+ * @param draft the draft
+ * @param index the place of the open card
+ * @param at the place of the field
+ * @returns the new draft with the copy behind the field, null when the card is full
+ */
+export function duplicateField(draft: Draft, index: number, at: number): Draft | null {
+  if ((draft.cards[index]?.fields.length ?? 0) >= CUSTOMAPI_MAX_FIELDS) return null;
+  return changeFields(draft, index, (fields) =>
+    fields.flatMap((field, i) => (i === at ? [field, field] : [field])),
+  );
 }
 
 /**
@@ -172,10 +160,7 @@ export function toggleField(draft: Draft, index: number, field: Field, data: Dat
 export function setupOf(
   draft: Draft,
 ): { readonly setup: CustomapiSetup } | { problem: "empty" | "tooLarge" } {
-  const cards = draft.cards.flatMap((card): CustomapiSetup["cards"] => {
-    if (card.type === "list") return [card];
-    return card.fields.length === 0 ? [] : [{ ...card, fields: [...card.fields] }];
-  });
+  const cards = draft.cards.filter(isFilled).map((card) => ({ ...card, fields: [...card.fields] }));
   if (cards.length === 0) return { problem: "empty" };
   const setup = { title: draft.title, intervalS: draft.intervalS, cards };
   return fitsSettings(setup) ? { setup } : { problem: "tooLarge" };

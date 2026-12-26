@@ -1,22 +1,22 @@
 /** How the user picks the look of a value: one list of looks, and for a number one list of formats. */
 
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
-import type { Display, NumberFormat } from "../model";
+import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../model";
+import type { NumberFormat, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
-import { numberOf, PLAIN_FIGURE } from "../values";
+import { numberOf } from "../values";
 
-export type NumberDisplay = Extract<Display, { kind: "number" }>;
-
-/** The looks by the type of the value, in the order of the dropdown. */
+/** The looks of a single value by its type, in the order of the dropdown. */
 export const PRESENTATION_GROUPS = [
   { type: "number", looks: ["figure", "bar", "graph"] },
   { type: "boolean", looks: ["good", "bad", "neutral"] },
   { type: "text", looks: ["text", "status"] },
   { type: "time", looks: ["relative", "clock", "date"] },
-  { type: "list", looks: ["count"] },
 ] as const;
-export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number];
+/** The looks of a list. */
+export const LIST_LOOKS = ["table", "tiles", "single"] as const;
+/** What a value can be shown as; a list inside of an entry is only counted. */
+export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number] | "count";
 
 /** The formats of a number, in the order of the dropdown. */
 export const FORMATS = [
@@ -24,23 +24,25 @@ export const FORMATS = [
   "bytes",
   "kilobytes",
   "megabytes",
+  "gigabytes",
   "bytesPerSecond",
   "kilobytesPerSecond",
   "megabytesPerSecond",
+  "gigabytesPerSecond",
   "ms",
   "s",
   "min",
   "h",
 ] as const;
 export type FormatName = (typeof FORMATS)[number];
-const BYTE_NAMES = { B: "bytes", KB: "kilobytes", MB: "megabytes" } as const;
+const BYTE_NAMES = { B: "bytes", KB: "kilobytes", MB: "megabytes", GB: "gigabytes" } as const;
 
 /**
  * The look of a display.
  * @param display the display
  * @returns its entry in the dropdown
  */
-export function presentationOf(display: Display): Presentation {
+export function presentationOf(display: ValueDisplay): Presentation {
   switch (display.kind) {
     case "number":
     case "time":
@@ -71,10 +73,10 @@ function unitIn(value: DataValue | undefined): string {
  * @returns the new display
  */
 export function withPresentation(
-  display: Display,
+  display: ValueDisplay,
   look: Presentation,
   value: DataValue | undefined,
-): Display {
+): ValueDisplay {
   switch (look) {
     case "figure":
     case "bar":
@@ -130,6 +132,9 @@ export function formatOf(name: FormatName): NumberFormat {
     case "megabytes":
     case "megabytesPerSecond":
       return { type: "bytes", unit: "MB", perSecond: name === "megabytesPerSecond" };
+    case "gigabytes":
+    case "gigabytesPerSecond":
+      return { type: "bytes", unit: "GB", perSecond: name === "gigabytesPerSecond" };
     default:
       return { type: "duration", unit: name };
   }

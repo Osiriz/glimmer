@@ -11,11 +11,13 @@ import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 import type { MessageCard } from "../../../sourcekit/messageCard";
-import { boardOf, planBoard } from "../board";
+import { barsIn, boardOf, planBoard } from "../board";
 import type { BlockPlan, CardPlan } from "../board";
 import type { CustomapiCard } from "../model";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
-import type { CardView, FieldView, PageView } from "../view";
+import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView } from "../view";
+
+type TableBlock = Extract<BlockPlan, { type: "table" }>;
 
 /** How often texts such as "3 h ago" are looked at again. */
 const TICK_MS = 20_000;
@@ -58,7 +60,7 @@ function part(parent: HTMLElement, selector: string): Element {
  * @param target the element for it
  * @param view the value
  */
-function writeValue(target: Element, view: FieldView): void {
+function writeValue(target: Element, view: ValueView): void {
   const parts: HTMLElement[] = [];
   if (view.dot !== null) {
     const dot = document.createElement("span");
@@ -80,7 +82,7 @@ function writeValue(target: Element, view: FieldView): void {
  * @param view the value
  * @returns the bar
  */
-function barElement(view: FieldView): HTMLElement {
+function barElement(view: ValueView): HTMLElement {
   const bar = copyOf("bar");
   bar.dataset["level"] = view.level;
   bar.style.setProperty("--fill", `${view.fill ?? 0}%`);
@@ -105,28 +107,116 @@ function plotElement(view: FieldView): HTMLElement {
 }
 
 /**
- * The rows of a list.
- * @param fields the entries
- * @param block where they stand
- * @returns the list
+ * What a list says instead of its entries.
+ * @param note the text
+ * @returns the element
  */
-function rowsElement(fields: readonly FieldView[], block: Extract<BlockPlan, { type: "rows" }>): HTMLElement {
-  const list = copyOf("rows");
-  list.style.setProperty("--columns", String(block.columns));
-  list.style.setProperty("--per-column", String(block.perColumn));
-  list.style.setProperty("--row", `${block.rowHeight}px`);
-  list.replaceChildren(
-    ...fields.slice(0, block.shown).map((view) => {
-      const row = copyOf("row");
-      part(row, ".row-name").textContent = view.label;
-      const line = part(row, ".line");
-      if (line instanceof HTMLElement) line.dataset["level"] = view.level;
-      writeValue(part(row, ".value"), view);
-      if (view.fill !== null) row.append(barElement(view));
-      return row;
-    }),
+function noteElement(note: string): HTMLElement {
+  const element = document.createElement("p");
+  element.className = "note";
+  element.textContent = note;
+  return element;
+}
+
+/**
+ * An entry of a table.
+ * @param entry the entry
+ * @param block where the table stands
+ * @param hasOwnBars whether each bar stands in its column; else the only one goes over the whole row
+ * @returns the row
+ */
+function rowElement(entry: EntryView, block: TableBlock, hasOwnBars: boolean): HTMLElement {
+  const row = copyOf("row");
+  part(row, ".row-name").textContent = entry.name;
+  const cells = part(row, ".cells");
+  entry.cells.forEach((view, index) => {
+    if (index < block.widths.length) {
+      const cell = copyOf("cell");
+      cell.dataset["level"] = view.level;
+      writeValue(part(cell, ".value"), view);
+      if (hasOwnBars && view.fill !== null) cell.append(barElement(view));
+      cells.append(cell);
+    }
+    if (!hasOwnBars && view.fill !== null) row.append(barElement(view));
+  });
+  return row;
+}
+
+/**
+ * A list as a table, which stands side by side on a wide card.
+ * @param list the list
+ * @param block where it stands
+ * @returns the table
+ */
+function tableElement(list: EntriesView, block: TableBlock): HTMLElement {
+  if (list.note !== "") return noteElement(list.note);
+  const table = copyOf("table");
+  table.style.setProperty("--columns", String(block.columns));
+  table.style.setProperty("--row", `${block.rowHeight}px`);
+  table.style.setProperty(
+    "--cells",
+    ["minmax(0, 1fr)", ...block.widths.map((width) => `${width}px`)].join(" "),
   );
-  return list;
+  const hasOwnBars = barsIn(list) > 1;
+  for (let start = 0; start < block.shown; start += block.perColumn) {
+    const side = copyOf("table-part");
+    if (block.head) {
+      const head = copyOf("table-head");
+      for (const label of list.labels.slice(0, block.widths.length)) {
+        const name = document.createElement("span");
+        name.textContent = label;
+        head.append(name);
+      }
+      side.append(head);
+    }
+    const entries = list.rows.slice(start, Math.min(block.shown, start + block.perColumn));
+    side.append(...entries.map((entry) => rowElement(entry, block, hasOwnBars)));
+    table.append(side);
+  }
+  return table;
+}
+
+/**
+ * A list as boxes.
+ * @param list the list
+ * @param block where they stand
+ * @returns the boxes
+ */
+function boxesElement(list: EntriesView, block: Extract<BlockPlan, { type: "boxes" }>): HTMLElement {
+  if (list.note !== "") return noteElement(list.note);
+  const boxes = copyOf("boxes");
+  boxes.style.setProperty("--columns", String(block.columns));
+  boxes.style.setProperty("--row", `${block.boxHeight}px`);
+  for (const entry of list.rows.slice(0, block.shown)) {
+    const box = copyOf("box");
+    part(box, ".box-name").textContent = entry.name;
+    entry.cells.slice(0, block.cells).forEach((view, index) => {
+      const line = copyOf("box-line");
+      line.dataset["level"] = view.level;
+      const label = part(line, ".box-label");
+      // A single attribute has the box for itself, like a value in a tile.
+      if (block.cells > 1) label.textContent = list.labels[index] ?? "";
+      else label.remove();
+      writeValue(part(line, ".value"), view);
+      box.append(line);
+      if (view.fill !== null) box.append(barElement(view));
+    });
+    boxes.append(box);
+  }
+  return boxes;
+}
+
+/**
+ * The name of a list and how many of its entries have no room.
+ * @param label the name
+ * @param more the entries without room
+ * @returns the line
+ */
+function headingElement(label: string, more: number): HTMLElement {
+  const heading = copyOf("heading");
+  part(heading, ".label").textContent = label;
+  part(heading, ".heading-more").textContent = more > 0 ? `+${more}` : "";
+  return heading;
 }
 
 /**
@@ -192,11 +282,16 @@ function namedElement(
  * @returns the element, null for a value that is not there
  */
 function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLElement | null {
-  if (block.type === "rows") return rowsElement(fields, block);
   if (block.type === "tiles") return tilesElement(fields, block);
   const view = fields[block.field];
   if (!view) return null;
   switch (block.type) {
+    case "heading":
+      return headingElement(view.label, block.more);
+    case "table":
+      return view.entries && tableElement(view.entries, block);
+    case "boxes":
+      return view.entries && boxesElement(view.entries, block);
     case "bar":
       return barElement(view);
     case "plot":
@@ -218,18 +313,10 @@ function panelElement(card: CardView, plan: CardPlan): HTMLElement {
   panel.style.gridRow = `${plan.row + 1} / span ${plan.rowSpan}`;
   panel.style.setProperty("--gap", `${plan.gap}px`);
   part(panel, ".panel-title").textContent = card.title;
-  part(panel, ".panel-more").textContent = plan.hidden > 0 ? `+${plan.hidden}` : "";
-  if (card.title === "" && plan.hidden === 0) part(panel, ".panel-head").remove();
+  part(panel, ".panel-more").textContent = plan.more > 0 ? `+${plan.more}` : "";
+  if (card.title === "" && plan.more === 0) part(panel, ".panel-head").remove();
 
   const columns = part(panel, ".panel-columns");
-  if (card.type === "list" && card.note !== "") {
-    const note = document.createElement("p");
-    note.className = "note";
-    note.textContent = card.note;
-    columns.replaceChildren(note);
-    return panel;
-  }
-  const fields = card.type === "list" ? card.rows : card.fields;
   for (const sections of plan.columns) {
     const column = document.createElement("div");
     column.className = "panel-column";
@@ -237,7 +324,7 @@ function panelElement(card: CardView, plan: CardPlan): HTMLElement {
       const section = document.createElement("div");
       section.className = "section";
       for (const block of blocks) {
-        const element = blockElement(fields, block);
+        const element = blockElement(card.fields, block);
         if (!element) continue;
         element.style.height = `${block.height}px`;
         section.append(element);

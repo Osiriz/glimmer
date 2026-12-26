@@ -2,9 +2,9 @@
 
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { BAR_MAX, BAR_MIN } from "../body";
-import type { Alert, Display, NumberFormat, Path } from "../model";
+import type { Alert, Display, NumberDisplay, NumberFormat } from "../model";
 import type { Draft } from "./draft";
-import type { NumberDisplay } from "./presentations";
+import { columnKey, fieldKey } from "./listSetup";
 
 /** Options that do not go together. */
 export interface Problem {
@@ -18,19 +18,20 @@ export interface Problem {
 /**
  * Whether the ends of a bar or an axis are the wrong way round.
  * @param display the display
+ * @param inList whether the ends of a bar follow the values of a list
  * @returns the problem, null when there is none
  */
-function rangeProblem(display: NumberDisplay): Problem | null {
+function rangeProblem(display: NumberDisplay, inList: boolean): Problem | null {
   const { show, min, max } = display;
-  if (show === "bar") {
+  if (show === "bar" && (!inList || (min !== null && max !== null))) {
     // An empty field counts as well: "empty at 150" alone leaves nothing up to 100.
     const from = min ?? BAR_MIN;
     const to = max ?? BAR_MAX;
     const controls = ["customapi.barEmpty", "customapi.barFull"] as const;
     return from < to ? null : { text: "customapi.barRange", values: { from, to }, controls };
   }
-  // The other end of an axis follows the values, so only two typed ends can contradict each other.
-  if (show === "figure" || min === null || max === null || min < max) return null;
+  // The other end follows the values, so only two typed ends can contradict each other.
+  if (show !== "graph" || min === null || max === null || min < max) return null;
   const controls = ["customapi.axisFrom", "customapi.axisTo"] as const;
   return { text: "customapi.axisRange", values: { from: min, to: max }, controls };
 }
@@ -52,11 +53,12 @@ function alertProblem(alert: Alert): Problem | null {
 }
 
 /**
- * The options of a display that contradict each other.
- * @param display the display
+ * The options of a value that contradict each other.
+ * @param display the display; that of a list has none itself, only its parts
+ * @param inList whether the value is part of a list
  * @returns the problems, in the order of the controls
  */
-export function problemsOf(display: Display): Problem[] {
+export function problemsOf(display: Display, inList = false): Problem[] {
   if (display.kind === "status") {
     // An empty text of the answer is shown as unknown, so the dot could never be green.
     return display.good.trim() === ""
@@ -69,27 +71,33 @@ export function problemsOf(display: Display): Problem[] {
     format.type === "plain" && format.factor === 0
       ? { text: "customapi.factorZero", values: {}, controls: ["customapi.factor"] }
       : null;
-  return [factor, rangeProblem(display), alertProblem(alert)].filter((problem) => problem !== null);
+  return [factor, rangeProblem(display, inList), alertProblem(alert)].filter((problem) => problem !== null);
 }
 
 /**
  * The first value of a draft whose options contradict each other.
  * @param draft the draft
- * @returns the place of its card, its path (null for the value of a list) and the problem; null when all is well
+ * @returns the place of its card, the keys of what has to be open to see it and the problem; null when all is well
  */
 export function firstProblem(
   draft: Draft,
-): { readonly card: number; readonly path: Path | null; readonly problem: Problem } | null {
-  for (const [card, setup] of draft.cards.entries()) {
-    const values: readonly { path: Path | null; display: Display }[] =
-      setup.type === "values"
-        ? setup.fields
-        : setup.value === null
-          ? []
-          : [{ path: null, display: setup.value.display }];
-    for (const { path, display } of values) {
-      const [problem] = problemsOf(display);
-      if (problem) return { card, path, problem };
+): { readonly card: number; readonly open: readonly string[]; readonly problem: Problem } | null {
+  for (const [card, { fields }] of draft.cards.entries()) {
+    for (const [index, { display }] of fields.entries()) {
+      const key = fieldKey(fields, index);
+      const [own] = problemsOf(display);
+      if (own) return { card, open: [key], problem: own };
+      if (display.kind !== "entries") continue;
+      // What the picked look does not use cannot be seen, and does no harm.
+      if (display.show === "single") {
+        const [problem] = problemsOf(display.number, true);
+        if (problem) return { card, open: [key], problem };
+        continue;
+      }
+      for (const column of display.columns) {
+        const [problem] = problemsOf(column.display, true);
+        if (problem) return { card, open: [key, columnKey(key, column)], problem };
+      }
     }
   }
   return null;

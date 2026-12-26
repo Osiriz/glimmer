@@ -8,20 +8,10 @@ import type { Sample } from "../sample";
 import { firstProblem } from "./checks";
 import { checkConnection, LOGIN_FIELDS } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
-import {
-  addCard,
-  addList,
-  isFilled,
-  moved,
-  NEW_DRAFT,
-  removeCard,
-  setupOf,
-  toggleField,
-  usedRows,
-} from "./draft";
-import type { Draft, ToggleResult } from "./draft";
+import { addCard, isFilled, moved, NEW_DRAFT, removeCard, setupOf, toggleField, usedRows } from "./draft";
+import type { CardDraft, Draft, ToggleResult } from "./draft";
 import type { CardPreview } from "./preview";
-import { fieldOf, listOf } from "./sampleTree";
+import { fieldKey, fieldOf } from "./listSetup";
 import type { TreeRow } from "./sampleTree";
 
 /** The intervals of the dropdown, in seconds. */
@@ -38,7 +28,8 @@ export interface Snapshot {
 
 /** What a click on a value of the sample did: it was put on the card or taken off, or why it cannot be on it. */
 export type Toggled =
-  | { readonly added: Draft }
+  /** `open`: the key of a list, whose options are the next thing to do. */
+  | { readonly added: Draft; readonly open: string | null }
   | { readonly removed: Draft; readonly name: string }
   | Extract<ToggleResult, { readonly problem: string }>;
 
@@ -252,24 +243,17 @@ export class EditorSession {
    * @returns what it did, null for a row that has no value
    */
   toggled(row: TreeRow): Toggled | null {
-    const field: Field | null = fieldOf(row);
-    if (field === null || this.loadedSample === null) return null;
-    const { data } = this.loadedSample;
+    if (this.loadedSample === null) return null;
+    const { data, format } = this.loadedSample;
+    const field: Field | null = fieldOf(row, format);
+    if (field === null) return null;
     const wasUsed = usedRows(this.current.cards[this.open], data).has(row.key);
     const result = toggleField(this.current, this.open, field, data);
     if ("problem" in result) return result;
-    return wasUsed ? { removed: result.draft, name: field.label } : { added: result.draft };
-  }
-
-  /**
-   * Put a list of the sample on a card.
-   * @param row the row of the list
-   * @returns the draft and the place of the card, "full" without room, null without a sample
-   */
-  withList(row: TreeRow): Snapshot | "full" | null {
-    if (this.loadedSample === null) return null;
-    const result = addList(this.current, this.open, listOf(row.path, this.loadedSample.data));
-    return result === null ? "full" : { draft: result.draft, active: result.index };
+    if (wasUsed) return { removed: result.draft, name: field.label };
+    const { fields } = result.draft.cards[this.open] as CardDraft;
+    const open = field.display.kind === "entries" ? fieldKey(fields, fields.length - 1) : null;
+    return { added: result.draft, open };
   }
 
   /** @returns the rows of the sample that are on the open card */
@@ -277,9 +261,9 @@ export class EditorSession {
     return usedRows(this.current.cards[this.open], this.loadedSample?.data ?? null);
   }
 
-  /** @returns what the list of values shows of the open card: its type and the rows that are on it */
+  /** @returns what the list of values shows of the open card: the rows that are on it */
   marks(): string {
-    return JSON.stringify([this.current.cards[this.open]?.type, ...this.usedRows()]);
+    return JSON.stringify([...this.usedRows()]);
   }
 
   /** @returns whether a sample is on its way */

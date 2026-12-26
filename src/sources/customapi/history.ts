@@ -5,7 +5,6 @@
  */
 
 import { CUSTOMAPI_GRAPH_INTERVALS } from "./intervals";
-import type { Path } from "./model";
 
 /** One value and when it was read. */
 export interface HistoryPoint {
@@ -36,30 +35,29 @@ export class CustomapiHistory {
 
   /**
    * Forget the values of the graphs that are no longer shown.
-   * @param paths the paths of the graphs
+   * @param keys the keys of the graphs
    */
-  keep(paths: readonly Path[]): void {
-    const wanted = new Set(paths.map((path) => JSON.stringify(path)));
+  keep(keys: readonly string[]): void {
+    const wanted = new Set(keys);
     for (const key of this.series.keys()) if (!wanted.has(key)) this.series.delete(key);
   }
 
   /**
    * Whether a graph has been given a value before.
-   * @param path the path of the graph
+   * @param key the key of the graph
    * @returns true when it has
    */
-  has(path: Path): boolean {
-    return this.series.has(JSON.stringify(path));
+  has(key: string): boolean {
+    return this.series.has(key);
   }
 
   /**
    * Add a value.
-   * @param path the path of the graph
+   * @param key the key of the graph
    * @param at when it was read
    * @param value the value, null when it is missing
    */
-  add(path: Path, at: number, value: number | null): void {
-    const key = JSON.stringify(path);
+  add(key: string, at: number, value: number | null): void {
     const points = this.series.get(key) ?? [];
     // A point after this one: the clock was set back, and the times before no longer fit.
     const last = points.at(-1);
@@ -77,14 +75,14 @@ export class CustomapiHistory {
 
   /**
    * The known values of a graph, divided where there is a gap.
-   * @param path the path of the graph
+   * @param key the key of the graph
    * @returns the runs, oldest first, none of them empty
    */
-  runs(path: Path): readonly (readonly { readonly at: number; readonly value: number }[])[] {
+  runs(key: string): readonly (readonly { readonly at: number; readonly value: number }[])[] {
     const gapMs = Math.max(this.intervalMs * GAP_INTERVALS, GAP_MIN_MS);
     const runs: { at: number; value: number }[][] = [];
     let before: number | null = null;
-    for (const { at, value } of this.series.get(JSON.stringify(path)) ?? []) {
+    for (const { at, value } of this.series.get(key) ?? []) {
       if (value !== null) {
         if (before === null || at - before > gapMs) runs.push([]);
         runs.at(-1)?.push({ at, value });

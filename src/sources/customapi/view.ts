@@ -2,7 +2,7 @@
 
 import { formatClock, PLACEHOLDER, relativeText } from "../../sourcekit/format";
 import type { UsageLevel } from "../../sourcekit/format";
-import type { CardData, CustomapiData, DotTone, GraphReading, Reading } from "./model";
+import type { CardData, CustomapiData, DotTone, EntriesReading, GraphReading, ValueReading } from "./model";
 
 /** A graph; the lines are in {@link PLOT_VIEWBOX}. */
 export interface GraphView {
@@ -22,31 +22,36 @@ export interface ValueView {
   readonly prose: boolean;
 }
 
-/** A value with its name. */
-export interface FieldView extends ValueView {
-  readonly label: string;
+/** An entry of a list: its name and its attributes. */
+export interface EntryView {
+  readonly name: string;
+  readonly cells: readonly ValueView[];
 }
 
-/** A card with single values. */
-export interface ValuesView {
-  readonly type: "values";
+/** A list on a card. */
+export interface EntriesView {
+  readonly show: EntriesReading["show"];
+  /** The names of the attributes. */
+  readonly labels: readonly string[];
+  /** All entries, also those that are not carried. */
+  readonly total: number;
+  readonly rows: readonly EntryView[];
+  /** Said instead of the entries when there are none. */
+  readonly note: string;
+}
+
+/** A value or a list with its name. */
+export interface FieldView extends ValueView {
+  readonly label: string;
+  /** Null for a single value. */
+  readonly entries: EntriesView | null;
+}
+
+/** A card. */
+export interface CardView {
   readonly title: string;
   readonly fields: readonly FieldView[];
 }
-
-/** A card with one row per entry of a list. */
-export interface ListView {
-  readonly type: "list";
-  readonly title: string;
-  /** All entries, also those without a row. */
-  readonly total: number;
-  readonly rows: readonly FieldView[];
-  /** Whether the rows have a bar. */
-  readonly bars: boolean;
-  /** Said instead of the rows when there are none. */
-  readonly note: string;
-}
-export type CardView = ValuesView | ListView;
 
 /** The whole page. */
 export interface PageView {
@@ -103,7 +108,7 @@ function linePath(runs: GraphReading["runs"]): string {
  * @param now the present
  * @returns its texts
  */
-export function valueView(reading: Reading, now: number): ValueView {
+export function valueView(reading: ValueReading, now: number): ValueView {
   switch (reading.kind) {
     case "text":
       return { ...PLAIN, text: reading.text, prose: true };
@@ -127,33 +132,45 @@ export function valueView(reading: Reading, now: number): ValueView {
 }
 
 /**
+ * A list as the card writes it.
+ * @param reading the list
+ * @param now the present
+ * @returns its texts
+ */
+function entriesView(reading: EntriesReading, now: number): EntriesView {
+  const { show, labels, total, rows } = reading;
+  return {
+    show,
+    labels,
+    total: total ?? 0,
+    rows: rows.map(({ name, cells }) => ({
+      name: valueView(name, now).text,
+      cells: cells.map((cell) => valueView(cell, now)),
+    })),
+    note: total === null ? "No list in the answer" : rows.length === 0 ? "No entries" : "",
+  };
+}
+
+/**
  * A card as it is written.
  * @param card the card
  * @param now the present
  * @returns its texts
  */
 function cardView(card: CardData, now: number): CardView {
-  if (card.type === "values") {
-    const fields = card.fields.map(({ label, reading }) => ({
+  const fields = card.fields.map(({ label, reading }): FieldView => {
+    if (reading.kind === "entries") {
+      return { ...PLAIN, text: "", label, entries: entriesView(reading, now) };
+    }
+    return {
       ...valueView(reading, now),
       // The name of a graph also says how much time it shows.
       label:
         reading.kind === "graph" ? [label, reading.span].filter((part) => part !== "").join(" · ") : label,
-    }));
-    return { type: "values", title: card.title, fields };
-  }
-  const rows = card.rows.map(({ label, reading }) => ({
-    ...(reading === null ? { ...PLAIN, text: "" } : valueView(reading, now)),
-    label,
-  }));
-  return {
-    type: "list",
-    title: card.title,
-    total: card.total ?? 0,
-    rows,
-    bars: rows.some(({ fill }) => fill !== null),
-    note: card.total === null ? "No list in the answer" : rows.length === 0 ? "No entries" : "",
-  };
+      entries: null,
+    };
+  });
+  return { title: card.title, fields };
 }
 
 /**

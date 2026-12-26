@@ -5,7 +5,8 @@
 
 import type { DataValue } from "./answer";
 import { isDataObject } from "./answer";
-import type { Display } from "./model";
+import { PLAIN_FIGURE } from "./model";
+import type { ValueDisplay } from "./model";
 
 /** Oldest and newest time accepted: anything else is no time. */
 const MIN_TIME = Date.UTC(1990, 0, 1);
@@ -90,23 +91,13 @@ export function timeOf(value: DataValue | undefined): number | null {
   return time >= MIN_TIME && time < MAX_TIME ? Math.round(time) : null;
 }
 
-/** A number as it is, the display a detected number starts with. */
-export const PLAIN_FIGURE: Extract<Display, { kind: "number" }> = {
-  kind: "number",
-  show: "figure",
-  format: { type: "plain", unit: "", factor: 1, decimals: null },
-  min: null,
-  max: null,
-  alert: { when: "above", warn: null, critical: null },
-};
-
 /**
  * The display a value of the sample starts with; the user can pick another one. A text such as "007" stays a text.
  * @param name the name of the value in the answer
  * @param value the value of the sample
  * @returns the display, null for an object, which has no value of its own
  */
-export function detectDisplay(name: string, value: DataValue): Display | null {
+export function detectDisplay(name: string, value: DataValue): ValueDisplay | null {
   if (isDataObject(value)) return null;
   if (Array.isArray(value)) return { kind: "count" };
   const isWord = typeof value === "string" && /^(?:true|false)$/i.test(value.trim());

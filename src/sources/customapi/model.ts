@@ -22,6 +22,10 @@ import {
 export const CUSTOMAPI_MAX_CARDS = 4;
 /** The most fields of a card. */
 export const CUSTOMAPI_MAX_FIELDS = 8;
+/** The most attributes of an entry a list shows beside its name. */
+export const CUSTOMAPI_MAX_COLUMNS = 6;
+/** The most conditions for the entries of a list. */
+export const CUSTOMAPI_MAX_FILTERS = 5;
 /** The most rows of a list the card carries; the page shows as many as its size holds. */
 export const CUSTOMAPI_MAX_ROWS = 40;
 /** Longest name of a card, a field or the whole source. */
@@ -73,7 +77,7 @@ export const NumberFormatSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("bytes"),
     /** Setups saved before there was a choice have none. */
-    unit: z.enum(["B", "KB", "MB"]).default("B"),
+    unit: z.enum(["B", "KB", "MB", "GB"]).default("B"),
     perSecond: z.boolean(),
   }),
   z.object({ type: z.literal("duration"), unit: z.enum(["ms", "s", "min", "h"]) }),
@@ -92,50 +96,162 @@ export const AlertSchema = z.object({
 });
 export type Alert = z.infer<typeof AlertSchema>;
 
-/** How a value is shown, which also says what type it has to have. */
-export const DisplaySchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("number"),
-    show: z.enum(["figure", "bar", "graph"]),
-    format: NumberFormatSchema,
-    /** The ends of the bar (null: 0 and 100) or of the graph (null: as the values need it). */
-    min: z.number().nullable(),
-    max: z.number().nullable(),
-    alert: AlertSchema,
-  }),
+const NumberDisplaySchema = z.object({
+  kind: z.literal("number"),
+  show: z.enum(["figure", "bar", "graph"]),
+  format: NumberFormatSchema,
+  /** The ends of the bar (null: 0 and 100, in a list as its values need it) or of the graph (null: as needed). */
+  min: z.number().nullable(),
+  max: z.number().nullable(),
+  alert: AlertSchema,
+  /** The number of the answer that stands for "not known", null for none. Setups saved before have none. */
+  unknown: z.number().nullable().default(null),
+});
+export type NumberDisplay = z.infer<typeof NumberDisplaySchema>;
+
+/** How a single value is shown, which also says what type it has to have. */
+const ValueDisplaySchema = z.discriminatedUnion("kind", [
+  NumberDisplaySchema,
   /** A dot. `good`: green when true, else red. `bad`: the other way round (a fault). `neutral`: on or off. */
   z.object({ kind: z.literal("boolean"), meaning: z.enum(["good", "bad", "neutral"]) }),
   z.object({ kind: z.literal("text") }),
   /** The text with a dot: green when it is `good`, else red. */
   z.object({ kind: z.literal("status"), good: Key }),
   z.object({ kind: z.literal("time"), show: z.enum(["clock", "date", "relative"]) }),
-  /** The number of entries of a list. */
+  /** The number of entries of a list that is itself in an entry. */
   z.object({ kind: z.literal("count") }),
+]);
+export type ValueDisplay = z.infer<typeof ValueDisplaySchema>;
+
+/**
+ * What an attribute has to be for an entry to be shown.
+ * - `above`, `below`, `equal`, `unequal`: a number
+ * - `is`, `isNot`, `contains`: a text, without regard to case
+ * - `yes`, `no`: a yes or no
+ * - `past`, `future`; `last`, `next`: a time, the latter two within a number of hours
+ * - `present`, `missing`: whether there is a value at all
+ */
+const FilterSchema = z.object({
+  path: PathSchema,
+  op: z.enum([
+    ...(["above", "below", "equal", "unequal", "is", "isNot", "contains", "yes", "no"] as const),
+    ...(["past", "future", "last", "next", "present", "missing"] as const),
+  ]),
+  /** As typed; a condition that still needs one is ignored. */
+  value: Key,
+});
+export type Filter = z.infer<typeof FilterSchema>;
+
+const ColumnSchema = z.object({ label: Name, path: PathSchema, display: ValueDisplaySchema });
+export type Column = z.infer<typeof ColumnSchema>;
+
+/**
+ * How a list is shown. The paths in it start at an entry. Everything stays when another look is picked, so nothing has
+ * to be set up twice.
+ */
+const EntriesDisplaySchema = z.object({
+  kind: z.literal("entries"),
+  /**
+   * What the entries are made of.
+   * - `list`: a list; its entries are as they are
+   * - `map`: an object with similar objects in it; an entry is `{ key, value }`
+   * - `columns`: an object with lists of the same length; an entry has the value of each list at its place
+   */
+  form: z.enum(["list", "map", "columns"]),
+  /** A row or a box per entry, or one number calculated from all of them. */
+  show: z.enum(["table", "tiles", "single"]),
+  /** All of them have to be met. */
+  filters: z.array(FilterSchema).max(CUSTOMAPI_MAX_FILTERS),
+  /** Null: in the order of the answer. */
+  sort: z.object({ path: PathSchema, descending: z.boolean() }).nullable(),
+  /** For the table and the boxes: what an entry is called, and its attributes in their order. */
+  name: z.object({ path: PathSchema, display: ValueDisplaySchema }),
+  columns: z.array(ColumnSchema).max(CUSTOMAPI_MAX_COLUMNS),
+  /** For the one number: how it is calculated, the attribute it is made of (not for `count`) and how it is shown. */
+  fn: z.enum(["count", "max", "min", "avg", "sum"]),
+  of: PathSchema,
+  number: NumberDisplaySchema,
+});
+export type EntriesDisplay = z.infer<typeof EntriesDisplaySchema>;
+
+export const DisplaySchema = z.discriminatedUnion("kind", [
+  ...ValueDisplaySchema.options,
+  EntriesDisplaySchema,
 ]);
 export type Display = z.infer<typeof DisplaySchema>;
 
-/** One value of a card. */
-export const FieldSchema = z.object({ label: Name, path: PathSchema, display: DisplaySchema });
+/** A number as it is, the display a detected number starts with. */
+export const PLAIN_FIGURE: NumberDisplay = {
+  kind: "number",
+  show: "figure",
+  format: { type: "plain", unit: "", factor: 1, decimals: null },
+  min: null,
+  max: null,
+  alert: { when: "above", warn: null, critical: null },
+  unknown: null,
+};
+
+/** The number of entries of a list, the display with nothing picked yet. */
+export const PLAIN_ENTRIES: EntriesDisplay = {
+  kind: "entries",
+  form: "list",
+  show: "single",
+  filters: [],
+  sort: null,
+  name: { path: [], display: { kind: "text" } },
+  columns: [],
+  fn: "count",
+  of: [],
+  number: PLAIN_FIGURE,
+};
+
+/** One value or one list of a card. Up to 0.19.0 a list on its own could only be counted. */
+export const FieldSchema = z
+  .object({ label: Name, path: PathSchema, display: DisplaySchema })
+  .transform((field) => (field.display.kind === "count" ? { ...field, display: PLAIN_ENTRIES } : field));
 export type Field = z.infer<typeof FieldSchema>;
 
-/** A card with single values. */
+/** A card with values and lists. */
 const ValuesSetupSchema = z.object({
   type: z.literal("values"),
   title: Name,
   fields: z.array(FieldSchema).min(1).max(CUSTOMAPI_MAX_FIELDS),
 });
-/** A card with one row per entry of a list. The paths of the name and the value start at the entry. */
+/** What a card with a list was up to 0.19.0: one row per entry with a name and at most one value. */
 const ListSetupSchema = z.object({
   type: z.literal("list"),
   title: Name,
   path: PathSchema,
   name: PathSchema,
-  /** The value of a row, null for names only. */
-  value: z.object({ path: PathSchema, display: DisplaySchema }).nullable(),
+  value: z.object({ path: PathSchema, display: ValueDisplaySchema }).nullable(),
 });
-export const CardSetupSchema = z.discriminatedUnion("type", [ValuesSetupSchema, ListSetupSchema]);
+
+/**
+ * The value of a row of an old list, which looks the same as a column: its bar went from 0 to 100, and a graph was
+ * drawn as a bar.
+ * @param display the display
+ * @returns the display of the column
+ */
+function columnDisplay(display: ValueDisplay): ValueDisplay {
+  if (display.kind !== "number" || display.show === "figure") return display;
+  return { ...display, show: "bar", min: display.min ?? 0, max: display.max ?? 100 };
+}
+
+/** One card. An old card with a list becomes one that has the list as its only field. */
+export const CardSetupSchema = z
+  .discriminatedUnion("type", [ValuesSetupSchema, ListSetupSchema])
+  .transform((card): z.output<typeof ValuesSetupSchema> => {
+    if (card.type === "values") return card;
+    const { title, path, name, value } = card;
+    const display: Display = {
+      ...PLAIN_ENTRIES,
+      show: "table",
+      name: { path: name, display: { kind: "text" } },
+      columns: value === null ? [] : [{ label: "", path: value.path, display: columnDisplay(value.display) }],
+    };
+    return { type: "values", title, fields: [{ label: "", path, display }] };
+  });
 export type CardSetup = z.infer<typeof CardSetupSchema>;
-export type ListSetup = z.infer<typeof ListSetupSchema>;
 
 /** What the source shows and how often it asks. */
 export const CustomapiSetupSchema = z.object({
@@ -178,8 +294,8 @@ const PointSchema = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(
 export const DotToneSchema = z.enum(["good", "bad", "on", "off", "unknown"]);
 export type DotTone = z.infer<typeof DotToneSchema>;
 
-/** A value on the card. An unknown one keeps its kind, so that the card keeps its layout. */
-export const ReadingSchema = z.discriminatedUnion("kind", [
+/** A single value on the card. An unknown one keeps its kind, so that the card keeps its layout. */
+const ValueReadingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("figure"), ...figure }),
   z.object({ kind: z.literal("bar"), ...figure, fill: z.number().min(0).max(100) }),
   z.object({
@@ -201,7 +317,32 @@ export const ReadingSchema = z.discriminatedUnion("kind", [
     at: z.number().nullable(),
   }),
 ]);
+export type ValueReading = z.infer<typeof ValueReadingSchema>;
+
+/** A list on the card. */
+const EntriesReadingSchema = z.object({
+  kind: z.literal("entries"),
+  show: z.enum(["table", "tiles"]),
+  /** The names of the attributes. */
+  labels: z.array(Name).max(CUSTOMAPI_MAX_COLUMNS),
+  /** All entries that meet the conditions, also those the card does not carry; null when there is no list. */
+  total: z.number().int().min(0).nullable(),
+  rows: z
+    .array(
+      z.object({
+        name: ValueReadingSchema,
+        cells: z.array(ValueReadingSchema).max(CUSTOMAPI_MAX_COLUMNS),
+      }),
+    )
+    .max(CUSTOMAPI_MAX_ROWS),
+});
+
+export const ReadingSchema = z.discriminatedUnion("kind", [
+  ...ValueReadingSchema.options,
+  EntriesReadingSchema,
+]);
 export type Reading = z.infer<typeof ReadingSchema>;
+export type EntriesReading = z.infer<typeof EntriesReadingSchema>;
 export type GraphReading = Extract<Reading, { kind: "graph" }>;
 
 /** The values of all cards. */
@@ -212,23 +353,13 @@ export const CustomapiDataSchema = z.object({
   stale: z.boolean(),
   cards: z
     .array(
-      z.discriminatedUnion("type", [
-        z.object({
-          type: z.literal("values"),
-          title: Name,
-          fields: z
-            .array(z.object({ label: Name, reading: ReadingSchema }))
-            .min(1)
-            .max(CUSTOMAPI_MAX_FIELDS),
-        }),
-        z.object({
-          type: z.literal("list"),
-          title: Name,
-          /** All entries of the list, also those the card does not carry; null when there is no list. */
-          total: z.number().int().min(0).nullable(),
-          rows: z.array(z.object({ label: Text, reading: ReadingSchema.nullable() })).max(CUSTOMAPI_MAX_ROWS),
-        }),
-      ]),
+      z.object({
+        title: Name,
+        fields: z
+          .array(z.object({ label: Name, reading: ReadingSchema }))
+          .min(1)
+          .max(CUSTOMAPI_MAX_FIELDS),
+      }),
     )
     .min(1)
     .max(CUSTOMAPI_MAX_CARDS),

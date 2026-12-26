@@ -4,21 +4,24 @@ import { clampPercent, formatInteger, PLACEHOLDER } from "../../sourcekit/format
 import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
 import type {
-  CardData,
   CustomapiData,
   CustomapiSetup,
   Display,
+  EntriesDisplay,
+  EntriesReading,
   Field,
-  ListSetup,
+  NumberDisplay,
   Path,
   Reading,
+  ValueDisplay,
+  ValueReading,
 } from "./model";
+import { calculate, endsOf, entriesIn, goesByTime, isListAnswer, selected } from "./entries";
+import type { BarEnds } from "./entries";
 import { axisOf, durationText, figureOf, levelOf, scaled } from "./numbers";
 import { entriesOf, scalarText, valueAt } from "./paths";
 import { booleanOf, numberOf, timeOf } from "./values";
 import type { CustomapiHistory } from "./history";
-
-type NumberDisplay = Extract<Display, { kind: "number" }>;
 
 /** The ends of a bar without limits of its own. */
 export const BAR_MIN = 0;
@@ -43,13 +46,13 @@ function lineOf(value: DataValue | undefined): string {
 
 /**
  * A number of the answer in the unit of its limits.
- * @param value the value
+ * @param value the value; the one that stands for "not known" is none
  * @param display how it is shown
  * @returns the number, null when it is none
  */
 function scaledNumber(value: DataValue | undefined, display: NumberDisplay): number | null {
   const number = numberOf(value);
-  const result = number === null ? null : scaled(number, display.format);
+  const result = number === null || number === display.unknown ? null : scaled(number, display.format);
   return result !== null && Math.abs(result) <= LARGEST ? result : null;
 }
 
@@ -65,7 +68,8 @@ function thousandths(share: number): number {
 /** What a graph is made of. */
 interface GraphSource {
   readonly history: CustomapiHistory;
-  readonly path: Path;
+  /** Its key in the history. */
+  readonly key: string;
   readonly now: number;
 }
 
@@ -105,14 +109,16 @@ export function beyondBar(
  * A number on the card.
  * @param value the value of the answer
  * @param display how it is shown
+ * @param ends the ends of a bar without limits of its own
  * @param graph where its history is; null in a list, which has no graphs
  * @returns the reading
  */
 function numberReading(
   value: DataValue | undefined,
   display: NumberDisplay,
+  ends: BarEnds,
   graph: GraphSource | null,
-): Reading {
+): ValueReading {
   const { format, min, max, alert } = display;
   const number = scaledNumber(value, display);
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
@@ -121,7 +127,7 @@ function numberReading(
     // Points that are older than the graph (nothing was asked since) would be drawn on its left edge.
     const oldest = now - history.spanMs;
     const runs = history
-      .runs(graph.path)
+      .runs(graph.key)
       .map((run) =>
         run.flatMap((point) => {
           const height = point.at < oldest ? null : scaledNumber(point.value, display);
@@ -154,21 +160,27 @@ function numberReading(
     // A list has no graphs: a bar is the nearest to it.
     case "graph":
     case "bar":
-      return { kind: "bar", ...figure, fill: barFill(number, min ?? BAR_MIN, max ?? BAR_MAX) };
+      return { kind: "bar", ...figure, fill: barFill(number, min ?? ends.from, max ?? ends.to) };
   }
 }
 
 /**
- * A value on the card.
+ * A single value on the card.
  * @param value the value of the answer, undefined when it has none
  * @param display how it is shown
+ * @param ends the ends of a bar without limits of its own
  * @param graph where the history of a graph is, null in a list
  * @returns the reading; a value that does not fit the display is shown as unknown
  */
-function readingOf(value: DataValue | undefined, display: Display, graph: GraphSource | null): Reading {
+function valueReading(
+  value: DataValue | undefined,
+  display: ValueDisplay,
+  ends: BarEnds,
+  graph: GraphSource | null,
+): ValueReading {
   switch (display.kind) {
     case "number":
-      return numberReading(value, display, graph);
+      return numberReading(value, display, ends, graph);
     case "boolean": {
       const state = booleanOf(value);
       if (state === null) return { kind: "dot", tone: "unknown", text: "" };
@@ -198,44 +210,112 @@ function readingOf(value: DataValue | undefined, display: Display, graph: GraphS
   }
 }
 
+/** The ends of a bar beside which there is no other. */
+const USUAL_ENDS: BarEnds = { from: BAR_MIN, to: BAR_MAX };
+
 /**
- * A card with one row per entry of a list.
- * @param setup the setup of the card
- * @param data the answer
- * @returns the card
+ * A list on the card: a name and some attributes per entry.
+ * @param value the list
+ * @param display how it is shown
+ * @param show as a table or as boxes
+ * @param now the present
+ * @returns the reading
  */
-function listCard(setup: ListSetup, data: DataValue): CardData {
-  const entries = entriesOf(valueAt(data, setup.path));
-  const { value } = setup;
+function entriesReading(
+  value: DataValue | undefined,
+  display: EntriesDisplay,
+  show: EntriesReading["show"],
+  now: number,
+): EntriesReading {
+  const all = entriesIn(value, display.form);
+  const every = all ?? [];
+  const entries = selected(every, display, now);
+  const columns = display.columns.map(({ label, path, display: shown }) => {
+    // Measured by every entry, so that a bar does not change its length with the conditions.
+    const numbers =
+      shown.kind === "number" && shown.show !== "figure"
+        ? every.map((entry) => scaledNumber(valueAt(entry, path), shown))
+        : [];
+    return { label, path, shown, ends: endsOf(numbers.filter((number) => number !== null)) };
+  });
+  const { name } = display;
   return {
-    type: "list",
-    title: setup.title,
-    total: entries?.length ?? null,
-    rows: (entries ?? []).slice(0, CUSTOMAPI_MAX_ROWS).map((entry) => ({
-      label: lineOf(valueAt(entry, setup.name)),
-      reading: value === null ? null : readingOf(valueAt(entry, value.path), value.display, null),
+    kind: "entries",
+    show,
+    labels: columns.map(({ label }) => label),
+    total: all === null ? null : entries.length,
+    rows: entries.slice(0, CUSTOMAPI_MAX_ROWS).map((entry) => ({
+      name: valueReading(valueAt(entry, name.path), name.display, USUAL_ENDS, null),
+      cells: columns.map(({ path, shown, ends }) => valueReading(valueAt(entry, path), shown, ends, null)),
     })),
   };
 }
 
 /**
- * The fields that are drawn as a graph.
- * @param setup what the source shows
- * @returns the fields
+ * The key of a graph in the history: what its values are, not how they are drawn.
+ * @param field the value
+ * @returns the key
  */
-function graphFields(setup: CustomapiSetup): Field[] {
-  return setup.cards
-    .flatMap((card) => (card.type === "values" ? card.fields : []))
-    .filter(({ display }) => display.kind === "number" && display.show === "graph");
+function seriesKey(field: Field): string {
+  const { path, display } = field;
+  if (display.kind !== "entries") return JSON.stringify(path);
+  const { form, filters, fn, of, number, columns } = display;
+  // A number that stands for "not known" is left out of the calculation.
+  const unknown = columns.map((column) => [
+    column.path,
+    column.display.kind === "number" && column.display.unknown,
+  ]);
+  return JSON.stringify([path, form, filters, fn, of, number.unknown, unknown]);
 }
 
 /**
- * The paths of the graphs, each once: two graphs can show the same value.
- * @param setup what the source shows
- * @returns the paths
+ * The number a graph gets from an answer.
+ * @param field the value
+ * @param data the answer
+ * @param at when it was read
+ * @returns the number, null when it is missing
  */
-function graphPaths(setup: CustomapiSetup): Path[] {
-  return [...new Map(graphFields(setup).map(({ path }) => [JSON.stringify(path), path])).values()];
+function seriesNumber(field: Field, data: DataValue, at: number): number | null {
+  const { path, display } = field;
+  const value = valueAt(data, path);
+  return display.kind === "entries" ? calculate(value, display, at).number : numberOf(value);
+}
+
+/**
+ * A field on the card.
+ * @param field the field
+ * @param data the answer
+ * @param history the history of the graphs
+ * @param now the right end of the graphs
+ * @returns the reading
+ */
+function readingOf(field: Field, data: DataValue, history: CustomapiHistory, now: number): Reading {
+  const { path, display } = field;
+  const value = valueAt(data, path);
+  const graph: GraphSource = { history, key: seriesKey(field), now };
+  if (display.kind !== "entries") return valueReading(value, display, USUAL_ENDS, graph);
+  if (display.show !== "single") return entriesReading(value, display, display.show, now);
+  const { number, ends } = calculate(value, display, now);
+  // What stands for "not known" is so in an entry: the result can be that number.
+  const shown: NumberDisplay = { ...display.number, unknown: null };
+  // A negative factor turns the ends round.
+  const ordered = [ends.from, ends.to].map((end) => scaled(end, shown.format));
+  return numberReading(number, shown, { from: Math.min(...ordered), to: Math.max(...ordered) }, graph);
+}
+
+/**
+ * The fields that are drawn as a graph, by their keys: two graphs can show the same value.
+ * @param setup what the source shows
+ * @returns the fields
+ */
+function graphFields(setup: CustomapiSetup): ReadonlyMap<string, Field> {
+  const fields = setup.cards
+    .flatMap((card) => card.fields)
+    .filter(({ display }) => {
+      const number = display.kind === "entries" && display.show === "single" ? display.number : display;
+      return number.kind === "number" && number.show === "graph";
+    });
+  return new Map(fields.map((field) => [seriesKey(field), field]));
 }
 
 /**
@@ -259,12 +339,26 @@ function reaches(data: DataValue, path: Path): boolean {
  * Whether an answer has anything of what was picked. An error reported with status 200 has nothing of it.
  * @param setup what the source shows
  * @param data the answer
- * @returns false when no value and no list of the cards is in it
+ * @returns false when no value of the cards is in it
  */
 export function hasPickedValues(setup: CustomapiSetup, data: DataValue): boolean {
   return setup.cards
-    .flatMap((card) => (card.type === "list" ? [card.path] : card.fields.map(({ path }) => path)))
-    .some((path) => reaches(data, path));
+    .flatMap((card) => card.fields)
+    .some(({ path, display }) =>
+      // The answer itself is always there, so a list made of it has to be looked at.
+      path.length === 0 && display.kind === "entries" ? isListAnswer(data, display) : reaches(data, path),
+    );
+}
+
+/**
+ * Whether the cards can change without a new answer.
+ * @param setup what the source shows
+ * @returns true when a list picks its entries by the time
+ */
+export function changesWithTime(setup: CustomapiSetup): boolean {
+  return setup.cards
+    .flatMap((card) => card.fields)
+    .some(({ display }) => display.kind === "entries" && goesByTime(display));
 }
 
 /**
@@ -280,8 +374,8 @@ export function seedGraphs(
   data: DataValue,
   at: number,
 ): void {
-  for (const path of graphPaths(setup)) {
-    if (!history.has(path)) history.add(path, at, numberOf(valueAt(data, path)));
+  for (const [key, field] of graphFields(setup)) {
+    if (!history.has(key)) history.add(key, at, seriesNumber(field, data, at));
   }
 }
 
@@ -298,9 +392,9 @@ export function recordGraphs(
   data: DataValue,
   at: number,
 ): void {
-  const paths = graphPaths(setup);
-  history.keep(paths);
-  for (const path of paths) history.add(path, at, numberOf(valueAt(data, path)));
+  const fields = graphFields(setup);
+  history.keep([...fields.keys()]);
+  for (const [key, field] of fields) history.add(key, at, seriesNumber(field, data, at));
 }
 
 /**
@@ -323,17 +417,12 @@ export function buildBody(
     kind: "data",
     title: setup.title,
     stale,
-    cards: setup.cards.map((card) =>
-      card.type === "list"
-        ? listCard(card, data)
-        : {
-            type: "values",
-            title: card.title,
-            fields: card.fields.map(({ label, path, display }) => ({
-              label,
-              reading: readingOf(valueAt(data, path), display, { history, path, now }),
-            })),
-          },
-    ),
+    cards: setup.cards.map((card) => ({
+      title: card.title,
+      fields: card.fields.map((field) => ({
+        label: field.label,
+        reading: readingOf(field, data, history, now),
+      })),
+    })),
   };
 }

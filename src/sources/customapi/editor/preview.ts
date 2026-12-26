@@ -2,7 +2,7 @@
 
 import type { DataValue } from "../answer";
 import { boardOf, planBoard } from "../board";
-import type { CardPlan } from "../board";
+import type { BlockPlan, CardPlan } from "../board";
 import { buildBody, recordGraphs } from "../body";
 import { CustomapiHistory } from "../history";
 import { pageView } from "../view";
@@ -12,10 +12,37 @@ import type { Draft } from "./draft";
 
 /** A card of the draft as it would be shown. */
 export interface CardPreview {
-  /** The fields or the rows, in order. */
+  /** The values and the lists, in order. */
   readonly fields: readonly FieldView[];
-  /** How many of them have no place on the display. */
+  /** What a list has no place for, in the order of the fields; null when nothing is missing. */
+  readonly missing: readonly (Missing | null)[];
+  /** How many values, entries and attributes have no place on the display. */
   readonly hidden: number;
+}
+
+/** What a list has no place for. */
+export interface Missing {
+  readonly entries: number;
+  /** The names of the attributes. */
+  readonly columns: readonly string[];
+}
+
+const NOTHING: CardPreview = { fields: [], missing: [], hidden: 0 };
+
+/**
+ * What a list has no place for.
+ * @param view the field
+ * @param blocks the parts of its card
+ * @param field its place on the card
+ * @returns the entries and the attributes, null when nothing is missing or the whole field is
+ */
+function missingOf(view: FieldView, blocks: readonly BlockPlan[], field: number): Missing | null {
+  const { entries: list } = view;
+  const block = blocks.find((each) => "shown" in each && each.field === field);
+  if (list === null || block === undefined || !("shown" in block)) return null;
+  const entries = list.total - block.shown;
+  const columns = list.labels.slice(block.type === "table" ? block.widths.length : block.cells);
+  return entries > 0 || columns.length > 0 ? { entries, columns } : null;
 }
 
 /** The size of the display in pixels. */
@@ -38,22 +65,21 @@ export function previewOf(
   size: DisplaySize,
   now: number,
 ): readonly CardPreview[] {
-  const cards = draft.cards
-    .filter(isFilled)
-    .map((card) => (card.type === "values" ? { ...card, fields: [...card.fields] } : card));
-  if (cards.length === 0) return draft.cards.map(() => ({ fields: [], hidden: 0 }));
+  const cards = draft.cards.filter(isFilled).map((card) => ({ ...card, fields: [...card.fields] }));
+  if (cards.length === 0) return draft.cards.map(() => NOTHING);
   const setup = { title: draft.title, intervalS: draft.intervalS, cards };
   const history = new CustomapiHistory(draft.intervalS * 1000);
   recordGraphs(history, setup, data, now);
   const { cards: views } = pageView(buildBody(setup, data, history, now, false), now);
   const { room, landscape } = boardOf(size.width, size.height);
   const plan = planBoard(views, room, landscape);
-  const shown = views.map((view, index) => ({
-    fields: view.type === "list" ? view.rows : view.fields,
-    hidden: (plan.cards[index] as CardPlan).hidden,
-  }));
+  const shown = views.map(({ fields }, index): CardPreview => {
+    const { columns, hidden } = plan.cards[index] as CardPlan;
+    const blocks = columns.flat().flatMap((section) => section.blocks);
+    const missing = fields.map((view, field) => missingOf(view, blocks, field));
+    const attributes = missing.reduce((total, each) => total + (each?.columns.length ?? 0), 0);
+    return { fields, missing, hidden: hidden + attributes };
+  });
   const next = shown.values();
-  return draft.cards.map(
-    (card) => (isFilled(card) ? next.next().value : undefined) ?? { fields: [], hidden: 0 },
-  );
+  return draft.cards.map((card) => (isFilled(card) ? next.next().value : undefined) ?? NOTHING);
 }

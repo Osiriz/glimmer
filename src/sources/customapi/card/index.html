@@ -129,16 +129,40 @@
           <span class="tile-value value"></span>
         </div>
       </template>
-      <template id="rows">
-        <ul class="rows"></ul>
+      <template id="heading">
+        <div class="heading">
+          <h3 class="label"></h3>
+          <span class="heading-more"></span>
+        </div>
+      </template>
+      <template id="table">
+        <div class="table"></div>
+      </template>
+      <template id="table-part">
+        <ul class="table-part"></ul>
+      </template>
+      <template id="table-head">
+        <li class="table-head cells"><span></span></li>
       </template>
       <template id="row">
         <li class="row">
-          <div class="line">
-            <span class="row-name"></span>
-            <span class="value"></span>
-          </div>
+          <div class="cells"><span class="row-name"></span></div>
         </li>
+      </template>
+      <template id="cell">
+        <div class="cell"><span class="value"></span></div>
+      </template>
+      <template id="boxes">
+        <ul class="boxes"></ul>
+      </template>
+      <template id="box">
+        <li class="box"><span class="box-name"></span></li>
+      </template>
+      <template id="box-line">
+        <div class="box-line">
+          <span class="box-label"></span>
+          <span class="value"></span>
+        </div>
       </template>
     </main>
     <script src="./card.js"></script>

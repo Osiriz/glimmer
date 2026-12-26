@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { CustomapiData, Reading } from "./model";
+import type { CustomapiData, EntriesReading, ValueReading } from "./model";
 import { pageView, valueView, withUnit } from "./view";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 const MINUTE = 60_000;
-const figure = (text: string, unit = ""): Reading => ({ kind: "figure", text, unit, level: "warn" });
+const figure = (text: string, unit = ""): ValueReading => ({ kind: "figure", text, unit, level: "warn" });
+
+const list = (changes: Partial<EntriesReading>): EntriesReading => ({
+  kind: "entries",
+  show: "table",
+  labels: ["Load"],
+  total: 5,
+  rows: [{ name: { kind: "text", text: "Cellar" }, cells: [figure("7", "%")] }],
+  ...changes,
+});
 
 describe("withUnit", () => {
   it("puts a space before a unit, but not before % and °", () => {
@@ -19,7 +28,7 @@ describe("withUnit", () => {
 describe("valueView", () => {
   it("keeps the level, the bar and the dot", () => {
     expect(valueView(figure("5", "A"), NOW)).toMatchObject({ text: "5 A", level: "warn", fill: null });
-    const bar: Reading = { kind: "bar", text: "76", unit: "%", level: "normal", fill: 76 };
+    const bar: ValueReading = { kind: "bar", text: "76", unit: "%", level: "normal", fill: 76 };
     expect(valueView(bar, NOW)).toMatchObject({ text: "76%", fill: 76 });
     expect(valueView({ kind: "dot", tone: "bad", text: "" }, NOW)).toMatchObject({ dot: "bad", text: "" });
     expect(valueView({ kind: "text", text: "eco" }, NOW)).toMatchObject({ text: "eco", prose: true });
@@ -38,7 +47,7 @@ describe("valueView", () => {
   });
 
   it("draws one line per run and a dot for a single point", () => {
-    const graph: Reading = {
+    const graph: ValueReading = {
       kind: "graph",
       text: "1",
       unit: "",
@@ -66,7 +75,7 @@ const data = (cards: CustomapiData["cards"], stale = false): CustomapiData => ({
 
 describe("pageView", () => {
   it("names the time of a graph beside its name", () => {
-    const reading: Reading = {
+    const reading: ValueReading = {
       kind: "graph",
       text: "1",
       unit: "",
@@ -80,38 +89,27 @@ describe("pageView", () => {
       { label: "", reading },
       { label: "Load", reading: figure("1") },
     ];
-    const [card] = pageView(data([{ type: "values", title: "Solar", fields }]), NOW).cards;
-    expect(card?.type === "values" && card.fields.map(({ label }) => label)).toEqual([
-      "Power · 1 h",
-      "1 h",
-      "Load",
-    ]);
+    const [card] = pageView(data([{ title: "Solar", fields }]), NOW).cards;
+    expect(card?.fields.map(({ label }) => label)).toEqual(["Power · 1 h", "1 h", "Load"]);
   });
 
   it("marks outdated values", () => {
-    const cards: CustomapiData["cards"] = [{ type: "list", title: "", total: 0, rows: [] }];
+    const cards: CustomapiData["cards"] = [{ title: "", fields: [{ label: "", reading: figure("1") }] }];
     expect(pageView(data(cards), NOW).stale).toBe(false);
     expect(pageView(data(cards, true), NOW).badge).not.toBe(pageView(data(cards), NOW).badge);
   });
 
-  it("knows a list with bars, one without values, an empty one and none", () => {
-    const bar: Reading = { kind: "bar", text: "7", unit: "", level: "normal", fill: 7 };
-    const { cards } = pageView(
-      data([
-        { type: "list", title: "a", total: 5, rows: [{ label: "x", reading: bar }] },
-        { type: "list", title: "b", total: 1, rows: [{ label: "x", reading: null }] },
-        { type: "list", title: "c", total: 0, rows: [] },
-        { type: "list", title: "d", total: null, rows: [] },
-      ]),
-      NOW,
-    );
-    const lists = cards.flatMap((card) => (card.type === "list" ? [card] : []));
-    expect(lists.map(({ bars }) => bars)).toEqual([true, false, false, false]);
-    expect(lists.map(({ total }) => total)).toEqual([5, 1, 0, 0]);
-    expect(lists[1]?.rows[0]?.text).toBe("");
-    const notes = lists.map(({ note }) => note);
-    expect(notes.slice(0, 2)).toEqual(["", ""]);
-    expect(notes[2]).not.toBe("");
-    expect(notes[3]).not.toBe(notes[2]);
+  it("writes the names and the attributes of a list, and says when there is nothing", () => {
+    const readings = [list({}), list({ total: 0, rows: [] }), list({ total: null, rows: [] })];
+    const fields = readings.map((reading) => ({ label: "Rooms", reading }));
+    const [card] = pageView(data([{ title: "", fields }]), NOW).cards;
+    const [full, empty, none] = card?.fields.map(({ entries }) => entries) ?? [];
+    expect(card?.fields[0]).toMatchObject({ label: "Rooms", text: "" });
+    expect(full).toMatchObject({ show: "table", labels: ["Load"], total: 5, note: "" });
+    expect(full?.rows).toMatchObject([{ name: "Cellar", cells: [{ text: "7%", level: "warn" }] }]);
+    expect([empty?.total, none?.total]).toEqual([0, 0]);
+    expect(empty?.note).not.toBe("");
+    expect(none?.note).not.toBe("");
+    expect(none?.note).not.toBe(empty?.note);
   });
 });

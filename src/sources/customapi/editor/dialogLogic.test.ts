@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS } from "../model";
+import { CUSTOMAPI_MAX_FIELDS } from "../model";
 import type { Sample } from "../sample";
 import { numberDisplay, pathOf, valuesSetup } from "../testData";
 import type { TypedConnection } from "./connectionForm";
@@ -129,7 +129,6 @@ describe("values of the sample", () => {
   it("does nothing without a sample", () => {
     const session = new EditorSession(SETUP);
     expect(session.toggled(rowOf("power"))).toBeNull();
-    expect(session.withList(rowOf("rooms"))).toBeNull();
     expect(session.usedRows().size).toBe(1);
   });
 
@@ -158,14 +157,14 @@ describe("values of the sample", () => {
     expect(session.toggled(rowOf("inverter"))).toBeNull();
   });
 
-  it("puts a list on a card of its own while there is room", () => {
+  it("tells which options to open after a list was added", () => {
     const session = loadedSession();
-    const result = session.withList(rowOf("rooms"));
-    if (result === null || result === "full") throw new Error("expected a card");
-    expect([result.draft.cards.length, result.active]).toEqual([2, 1]);
-    const cards = Array.from({ length: CUSTOMAPI_MAX_CARDS }, () => SETUP.cards[0]!);
-    session.change({ ...session.draft, cards });
-    expect(session.withList(rowOf("rooms"))).toBe("full");
+    const added = session.toggled(rowOf("rooms"));
+    if (added === null || !("added" in added)) throw new Error("expected a list");
+    expect(added.open).toBe(rowOf("rooms").key);
+    expect(added.added.cards[0]?.fields.at(-1)?.display.kind).toBe("entries");
+    session.change({ ...session.draft, cards: [{ type: "values", title: "", fields: [] }] });
+    expect(session.toggled(rowOf("power"))).toMatchObject({ open: null });
   });
 });
 
@@ -176,7 +175,7 @@ describe("what may be sent", () => {
     const session = new EditorSession(SETUP);
     const fields = [{ ...FIELD, display: numberDisplay("bar", { min: 5, max: 1 }) }];
     session.change({ ...session.draft, cards: [{ type: "values", title: "", fields }] });
-    expect(session.check()).toMatchObject({ contradiction: { card: 0, path: FIELD.path } });
+    expect(session.check()).toMatchObject({ contradiction: { card: 0, open: [JSON.stringify(FIELD.path)] } });
   });
 
   const typed: TypedConnection = {
@@ -337,11 +336,12 @@ describe("the controls", () => {
       fill: null,
       graph: null,
       prose: false,
+      entries: null,
     } as const;
     expect(
       fitOf([
-        { fields: [], hidden: 2 },
-        { fields: [view], hidden: 1 },
+        { fields: [], missing: [], hidden: 2 },
+        { fields: [view], missing: [null], hidden: 1 },
       ]),
     ).toEqual({
       hidden: 3,

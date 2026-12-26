@@ -8,10 +8,13 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
-- Custom API: intervals of 2 and 5 seconds, and numbers that the API gives in kilobytes or megabytes, also per second; their limits are typed in the same unit.
+- Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its card with others. It is shown as a table, as boxes or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
+- Custom API: a number that stands for "not known", such as `-1`, can be shown as "—".
+- Custom API: intervals of 2 and 5 seconds, and numbers that the API gives in kilobytes, megabytes or gigabytes, also per second; their limits are typed in the same unit.
 
 ### Changed
 
+- Custom API: saved list cards and counts are converted to the new lists and look as before. **Going back to 0.19.0 afterwards loses the set up cards.**
 - Custom API: an API that answers, also with an error, is asked no more often than the chosen interval, and the `Retry-After` of "too many requests" is kept. A redirect, a missing login (401/403 without one) and the status of an error now have texts of their own, and 401/403 without a login no longer ends the requests.
 - Custom API: an end you type for the axis of a graph is now exactly its end.
 - Custom API, editor: it says so when a login would go over plain `http://` and when `1.000` is read as 1. Saving no longer waits for a sample that is still loading, and a number has its unit, factor and decimals again when its format is changed and changed back.
@@ -21,7 +24,7 @@ version is the one in `package.json`. An entry is written together with the chan
 - Custom API: an answer without any of the picked values, such as an error message sent with status 200, was shown as "Live". It is now a failure with the card "Values not found".
 - Custom API, editor: a number that cannot be used, such as `8x`, lost its mark when something else was changed, and the old number was saved. It now stays marked and is not saved over.
 - Custom API, editor: after saving, another card was open when an empty one before it was dropped; taking the value off a list can be undone; and cards that are saved but cannot be shown no longer count as unsaved.
-- Custom API, XML: a list with no or only one element no longer says "No list in the answer" or lacks the list button.
+- Custom API, XML: a list with no or only one element no longer says "No list in the answer" or cannot be added as a list.
 - Custom API: a graph no longer draws a vertical line for points from before an outage, and a graph added to the cards shows a value at once.
 - Custom API: a status dot stayed red when the expected text had several spaces, values such as `0x1F` or `5E3 W` were read as wrong numbers, long ids lost digits, and a damaged stored login said that the address points to Glimmer itself.
 

@@ -23,7 +23,7 @@ import { buildBody, recordGraphs } from "../../src/sources/customapi/body";
 import { CustomapiHistory } from "../../src/sources/customapi/history";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../../src/sources/customapi/model";
 import type { CustomapiCard, CustomapiSetup } from "../../src/sources/customapi/model";
-import { numberDisplay, pathOf } from "../../src/sources/customapi/testData";
+import { entriesDisplay, numberDisplay, pathOf } from "../../src/sources/customapi/testData";
 import { RSS_DEFAULT_STYLE } from "../../src/sources/rss/model";
 import type { RssCard } from "../../src/sources/rss/model";
 import type { AdguardhomeCard } from "../../src/sources/adguardhome/model";
@@ -479,14 +479,27 @@ const customapiSetup: CustomapiSetup = {
       ],
     },
     {
-      type: "list",
+      type: "values",
       title: "Rooms",
-      path: pathOf("rooms"),
-      name: pathOf("name"),
-      value: {
-        path: pathOf("humidity"),
-        display: numberDisplay("bar", { format: percent, alert: { when: "above", warn: 65, critical: 80 } }),
-      },
+      fields: [
+        {
+          label: "",
+          path: pathOf("rooms"),
+          display: entriesDisplay({
+            columns: [
+              {
+                label: "",
+                path: pathOf("humidity"),
+                display: numberDisplay("bar", {
+                  format: percent,
+                  max: 100,
+                  alert: { when: "above", warn: 65, critical: 80 },
+                }),
+              },
+            ],
+          }),
+        },
+      ],
     },
   ],
 };

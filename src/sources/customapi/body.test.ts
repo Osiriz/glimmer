@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
-import type { CustomapiSetup, Display, Reading } from "./model";
-import { NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
+import type { Column, CustomapiSetup, Display, EntriesDisplay, EntriesReading, Reading } from "./model";
+import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
 import { beyondBar, buildBody, hasPickedValues, recordGraphs, seedGraphs } from "./body";
 import { CustomapiHistory } from "./history";
 
@@ -16,7 +16,7 @@ function bodyOf(setup: CustomapiSetup, data: DataValue, history = new CustomapiH
 function readingOf(display: Display, value?: DataValue): Reading {
   const setup = valuesSetup([{ label: "x", path: pathOf("x"), display }]);
   const [card] = bodyOf(setup, value === undefined ? {} : { x: value }).cards;
-  if (card?.type !== "values" || !card.fields[0]) throw new Error("expected a value");
+  if (!card?.fields[0]) throw new Error("expected a value");
   return card.fields[0].reading;
 }
 
@@ -28,24 +28,18 @@ function textOf(value?: DataValue): string | null {
   const reading = readingOf({ kind: "text" }, value);
   return reading.kind === "text" ? reading.text : null;
 }
-const listSetup = (value: Display | null): CustomapiSetup => ({
-  title: "Home",
-  intervalS: 30,
-  cards: [
-    {
-      type: "list",
-      title: "Rooms",
-      path: pathOf("rooms"),
-      name: pathOf("name"),
-      value: value === null ? null : { path: pathOf("humidity"), display: value },
-    },
-  ],
+const column = (name: string, display: Column["display"]): Column => ({
+  label: name,
+  path: pathOf(name),
+  display,
 });
+const listSetup = (changes: Partial<EntriesDisplay> = {}): CustomapiSetup =>
+  valuesSetup([{ label: "Rooms", path: pathOf("rooms"), display: entriesDisplay(changes) }]);
 
-const listOf = (value: Display | null, data: DataValue) => {
-  const [card] = bodyOf(listSetup(value), data).cards;
-  if (card?.type !== "list") throw new Error("expected a list");
-  return card;
+const listOf = (changes: Partial<EntriesDisplay>, data: DataValue): EntriesReading => {
+  const reading = bodyOf(listSetup(changes), data).cards[0]?.fields[0]?.reading;
+  if (reading?.kind !== "entries") throw new Error("expected a list");
+  return reading;
 };
 
 describe("buildBody: numbers", () => {
@@ -123,7 +117,14 @@ describe("buildBody: other values", () => {
     expect(readingOf(status)).toMatchObject({ tone: "unknown" });
   });
 
-  it("counts entries", () => {
+  it("shows the number that stands for unknown as unknown", () => {
+    const display = numberDisplay("bar", { unknown: -1, min: -10 });
+    expect(readingOf(display, -1)).toMatchObject({ text: "—", fill: 0 });
+    expect(readingOf(display, "-1.0")).toMatchObject({ text: "—" });
+    expect(readingOf(display, 1)).toMatchObject({ text: "1" });
+  });
+
+  it("counts the entries of a list", () => {
     expect(readingOf({ kind: "count" }, [1, 2, 3])).toEqual({
       kind: "figure",
       text: "3",
@@ -163,7 +164,7 @@ describe("buildBody: graphs", () => {
       recordGraphs(history, setup, { power, load: 1 }, NOW - (2 - index) * INTERVAL);
     }
     const [card] = bodyOf(setup, { power: 100, load: 1 }, history).cards;
-    if (card?.type !== "values") throw new Error("expected values");
+    if (card === undefined) throw new Error("expected values");
     const [first, second, third] = card.fields.map(({ reading }) => reading);
     if (first?.kind !== "graph") throw new Error("expected a graph");
     expect(first).toEqual(second);
@@ -176,7 +177,7 @@ describe("buildBody: graphs", () => {
       [1000, 1000],
     ]);
     expect(first).toMatchObject({ axis: ["100", "50", "0"], span: "1 h" });
-    expect(history.runs(pathOf("load"))).toEqual([]);
+    expect(history.runs(JSON.stringify(pathOf("load")))).toEqual([]);
   });
 
   it("keeps points inside the graph whatever its limits are", () => {
@@ -189,7 +190,7 @@ describe("buildBody: graphs", () => {
     expect(() => bodyOf(limited, { power: 1 }, history)).not.toThrow();
     recordGraphs(history, limited, { power: 12 }, NOW);
     const [card] = bodyOf(limited, { power: 1 }, history).cards;
-    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    const reading = card?.fields[0]?.reading;
     expect(reading?.kind === "graph" && reading.runs.flat().map(([, y]) => y)).toEqual([1000, 0, 200]);
   });
 
@@ -202,7 +203,7 @@ describe("buildBody: graphs", () => {
     for (const [index, power] of [1e299, 1e308, -1e299].entries())
       recordGraphs(history, large, { power }, NOW - (2 - index) * INTERVAL);
     const [card] = bodyOf(large, { power: 1 }, history).cards;
-    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    const reading = card?.fields[0]?.reading;
     if (reading?.kind !== "graph") throw new Error("expected a graph");
     expect(reading.runs.flat()).toHaveLength(2);
     expect(reading.runs.flat(2).every(Number.isFinite)).toBe(true);
@@ -213,7 +214,7 @@ describe("buildBody: graphs", () => {
     const history = new CustomapiHistory(INTERVAL);
     recordGraphs(history, setup, {}, NOW);
     const [card] = bodyOf(setup, {}, history).cards;
-    expect(card?.type === "values" && card.fields[0]?.reading).toMatchObject({
+    expect(card?.fields[0]?.reading).toMatchObject({
       kind: "graph",
       runs: [],
       text: "—",
@@ -221,35 +222,118 @@ describe("buildBody: graphs", () => {
   });
 });
 
+const fills = (some: DataValue[], filters: EntriesDisplay["filters"] = []) =>
+  listOf({ columns: [column("v", numberDisplay("bar"))], filters }, { rooms: some }).rows.map(
+    ({ cells }) => cells[0]?.kind === "bar" && cells[0].fill,
+  );
+
 describe("buildBody: lists", () => {
-  it("has a row per entry with its name and its value", () => {
-    const data = { rooms: [{ name: "Cellar", humidity: 71 }, { humidity: "?" }] };
-    const { rows, total } = listOf(numberDisplay("bar", { alert: { ...NO_ALERT, warn: 70 } }), data);
-    expect(total).toBe(2);
-    expect(rows).toMatchObject([
-      { label: "Cellar", reading: { kind: "bar", fill: 71, level: "warn" } },
-      { label: "—", reading: { kind: "bar", text: "—" } },
-    ]);
-    expect(listOf(null, data).rows[0]).toEqual({ label: "Cellar", reading: null });
+  it("has the name and the attributes of every entry", () => {
+    const data = { rooms: [{ name: "Cellar", humidity: 71, open: true }, { humidity: "?" }] };
+    const columns = [
+      column("humidity", numberDisplay("bar", { max: 100, alert: { ...NO_ALERT, warn: 70 } })),
+      column("open", { kind: "boolean", meaning: "neutral" }),
+    ];
+    expect(listOf({ columns }, data)).toMatchObject({
+      show: "table",
+      labels: ["humidity", "open"],
+      total: 2,
+      rows: [
+        { name: { text: "Cellar" }, cells: [{ kind: "bar", fill: 71, level: "warn" }, { tone: "on" }] },
+        { name: { text: "—" }, cells: [{ kind: "bar", text: "—" }, { tone: "unknown" }] },
+      ],
+    });
+    expect(listOf({ show: "tiles" }, data)).toMatchObject({ show: "tiles", rows: [{ cells: [] }, {}] });
+  });
+
+  it("measures bars by all values of the list, also by those that are not shown", () => {
+    const rooms = [
+      { name: "a", v: 5 },
+      { name: "b", v: 20 },
+      { name: "c", v: -20 },
+    ];
+    expect(fills(rooms.slice(0, 2))).toEqual([25, 100]);
+    expect(fills(rooms.slice(0, 2), [{ path: pathOf("v"), op: "below", value: "10" }])).toEqual([25]);
+    expect(fills(rooms)).toEqual([62.5, 100, 0]);
+    expect(fills([{ name: "a", v: 0 }])).toEqual([0]);
   });
 
   it("has no graphs in its rows", () => {
-    const { rows } = listOf(numberDisplay("graph"), { rooms: [{ name: "a", humidity: 5 }] });
-    expect(rows[0]?.reading?.kind).toBe("bar");
+    const columns = [column("humidity", numberDisplay("graph"))];
+    const data = { rooms: [{ name: "a", humidity: 5 }] };
+    expect(listOf({ columns }, data).rows[0]?.cells[0]).toMatchObject({ kind: "bar", fill: 100 });
     const history = new CustomapiHistory(INTERVAL);
-    recordGraphs(history, listSetup(numberDisplay("graph")), { humidity: 5 }, NOW);
-    expect(history.runs(pathOf("humidity"))).toEqual([]);
+    recordGraphs(history, listSetup({ columns, number: numberDisplay("graph") }), data, NOW);
+    expect(history.has(JSON.stringify(pathOf("rooms")))).toBe(false);
   });
 
   it("carries a limited number of rows but counts all", () => {
     const rooms = Array.from({ length: 5000 }, (_value, index) => ({ name: `${index}` }));
-    const { rows, total } = listOf(null, { rooms });
+    const { rows, total } = listOf({}, { rooms });
     expect([rows.length, total]).toEqual([CUSTOMAPI_MAX_ROWS, 5000]);
   });
 
   it("tells an empty list from a missing one", () => {
-    expect(listOf(null, { rooms: [] }).total).toBe(0);
-    expect(listOf(null, {}).total).toBeNull();
+    expect(listOf({}, { rooms: [] }).total).toBe(0);
+    expect(listOf({}, {}).total).toBeNull();
+  });
+});
+
+const field = (changes: Partial<EntriesDisplay>): CustomapiSetup["cards"][number]["fields"][number] => ({
+  label: "",
+  path: pathOf("rooms"),
+  display: entriesDisplay({ show: "single", of: pathOf("mb"), ...changes }),
+});
+
+describe("buildBody: one number of a list", () => {
+  const data = { rooms: [{ mb: 1 }, { mb: 3 }, { mb: 0 }] };
+  const shown = (changes: Partial<EntriesDisplay>) =>
+    bodyOf(valuesSetup([field(changes)]), data).cards[0]?.fields[0]?.reading;
+
+  it("has a bar that moves with a negative factor", () => {
+    const format = { type: "plain", unit: "", factor: -1, decimals: null } as const;
+    const number = numberDisplay("bar", { format });
+    expect(shown({ fn: "avg", number })).toMatchObject({ fill: 55.6 });
+    expect(shown({ fn: "max", number })).toMatchObject({ text: "-3", fill: 0 });
+  });
+
+  it("is written like any other number, its bar measured by the list", () => {
+    const format = { type: "plain", unit: "g", factor: 1000, decimals: null } as const;
+    const number = numberDisplay("bar", { format });
+    expect(shown({ fn: "max", number })).toMatchObject({ text: "3,000", unit: "g", fill: 100 });
+    expect(shown({ fn: "min", number: { ...number, unknown: 0 } })).toMatchObject({
+      text: "1,000",
+      fill: 33.3,
+    });
+    expect(
+      shown({ number: numberDisplay("bar"), filters: [{ path: pathOf("mb"), op: "above", value: "2" }] }),
+    ).toMatchObject({ text: "1", fill: 33.3 });
+  });
+
+  it("can be the number that stands for unknown in an entry", () => {
+    const filters = [{ path: pathOf("mb"), op: "above", value: "9" } as const];
+    expect(shown({ fn: "sum", filters, number: numberDisplay("figure", { unknown: 0 }) })).toMatchObject({
+      text: "0",
+    });
+  });
+
+  it("has a graph of its own for every calculation", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    const number = numberDisplay("graph");
+    const columns = [column("mb", numberDisplay("figure")), column("x", { kind: "text" })];
+    const setup = valuesSetup([field({ fn: "max", number, columns }), field({ fn: "count", number })]);
+    recordGraphs(history, setup, data, NOW - INTERVAL);
+    recordGraphs(history, setup, data, NOW);
+    const fields = bodyOf(setup, data, history).cards[0]?.fields ?? [];
+    expect(
+      fields.map(({ reading }) => reading.kind === "graph" && [reading.text, reading.runs.flat().length]),
+    ).toEqual([
+      ["3", 2],
+      ["3", 2],
+    ]);
+    const other = valuesSetup([field({ fn: "min", number })]);
+    seedGraphs(history, other, data, NOW);
+    expect(bodyOf(other, data, history).cards[0]?.fields[0]?.reading).toMatchObject({ runs: [[[1000, 0]]] });
   });
 });
 
@@ -261,7 +345,7 @@ describe("the graph after a pause", () => {
     // Nothing was asked for a long time since, so no later value has pushed the first one out.
     recordGraphs(history, setup, { x: 5 }, NOW - history.spanMs / 2);
     const [card] = bodyOf(setup, { x: 5 }, history).cards;
-    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    const reading = card?.fields[0]?.reading;
     if (reading?.kind !== "graph") throw new Error("expected a graph");
     expect(reading.runs).toEqual([[[500, expect.any(Number)]]]);
     expect(reading.axis[0]).not.toContain(",");
@@ -294,9 +378,12 @@ describe("hasPickedValues", () => {
     expect(hasPickedValues(values, data)).toBe(found);
   });
 
-  it("goes by the list of a list card", () => {
-    expect(hasPickedValues(listSetup(null), { rooms: [] })).toBe(true);
-    expect(hasPickedValues(listSetup(null), { error: 1 })).toBe(false);
+  it("goes by the list itself", () => {
+    expect(hasPickedValues(listSetup(), { rooms: [] })).toBe(true);
+    expect(hasPickedValues(listSetup(), { error: 1 })).toBe(false);
+    const whole = valuesSetup([{ label: "", path: [], display: entriesDisplay() }]);
+    expect(hasPickedValues(whole, [{ name: "a" }])).toBe(true);
+    expect(hasPickedValues(whole, { error: 1 })).toBe(false);
   });
 });
 
@@ -312,7 +399,7 @@ describe("seedGraphs", () => {
       ["a", 1],
       ["b", 2],
     ] as const) {
-      expect(history.runs(pathOf(name))).toEqual([[{ at: NOW - INTERVAL, value }]]);
+      expect(history.runs(JSON.stringify(pathOf(name)))).toEqual([[{ at: NOW - INTERVAL, value }]]);
     }
   });
 });

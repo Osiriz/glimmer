@@ -55,6 +55,7 @@ describe("figureOf", () => {
     [0.5, { ...BYTES, unit: "KB" }, "512", "B"],
     [1536, { ...BYTES, unit: "KB" }, "1.5", "MB"],
     [2048, { ...RATE, unit: "MB" }, "2.0", "GB/s"],
+    [1536, { ...BYTES, unit: "GB" }, "1.5", "TB"],
     [90, SECONDS, "1 min", ""],
   ])("writes %j", (value, format, text, unit) => {
     expect(figureOf(value, format)).toEqual({ text, unit });
