@@ -4,9 +4,9 @@ import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
-import type { Display } from "../model";
+import type { NumberDisplay, ValueDisplay } from "../model";
 import { limitUnit } from "./checks";
-import { dropdown, el, labelled, textField } from "./dom";
+import { dropdown, labelled, textField } from "./dom";
 import {
   FORMATS,
   formatName,
@@ -16,15 +16,18 @@ import {
   typedNumber,
   withPresentation,
 } from "./presentations";
-import type { FormatName, NumberDisplay, PlainFormat, Presentation } from "./presentations";
+import type { FormatName, PlainFormat, Presentation } from "./presentations";
 
 /** A display and how it is changed. */
 export interface DisplayEditing {
-  readonly display: Display;
+  readonly display: ValueDisplay;
   /** The value of the sample. */
   readonly value: DataValue | undefined;
-  /** Whether the value can have a graph (a row of a list cannot). */
-  readonly graph: boolean;
+  /**
+   * Where the value stands: on a card, in the entries of a list (which have no graphs), or calculated from a list (it is
+   * always a number). In and from a list, the ends of a bar follow its values.
+   */
+  readonly role: "single" | "column" | "calculated";
   /** The start of the keys that find a control again. */
   readonly focusKey: string;
   /** The plain formats that were left, and the key of this value in them. */
@@ -34,7 +37,7 @@ export interface DisplayEditing {
    * Called with the new display.
    * @param redraw whether other controls belong to it now
    */
-  readonly onChange: (display: Display, redraw: boolean) => void;
+  readonly onChange: (display: ValueDisplay, redraw: boolean) => void;
 }
 
 const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
@@ -42,9 +45,11 @@ const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
   bytes: "customapi.formatBytes",
   kilobytes: "customapi.formatKilobytes",
   megabytes: "customapi.formatMegabytes",
+  gigabytes: "customapi.formatGigabytes",
   bytesPerSecond: "customapi.formatBytesPerSecond",
   kilobytesPerSecond: "customapi.formatKilobytesPerSecond",
   megabytesPerSecond: "customapi.formatMegabytesPerSecond",
+  gigabytesPerSecond: "customapi.formatGigabytesPerSecond",
   ms: "customapi.formatMs",
   s: "customapi.formatS",
   min: "customapi.formatMin",
@@ -57,14 +62,19 @@ const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
  * @returns the dropdown
  */
 export function lookControl(editing: DisplayEditing): HTMLSelectElement {
-  return dropdown(
-    t("customapi.look"),
-    PRESENTATION_GROUPS.map(({ type, looks }) => ({
+  const { role, display } = editing;
+  const groups = PRESENTATION_GROUPS.filter(({ type }) => role !== "calculated" || type === "number").map(
+    ({ type, looks }) => ({
       label: t(`customapi.type.${type}`),
       choices: looks
-        .filter((look) => editing.graph || look !== "graph")
+        .filter((look) => role !== "column" || look !== "graph")
         .map((look) => ({ value: look, text: t(`customapi.look.${look}`) })),
-    })),
+    }),
+  );
+  return dropdown(
+    t("customapi.look"),
+    // A list in an entry can only be counted.
+    display.kind === "count" ? [{ choices: [{ value: "count", text: t("customapi.look.count") }] }] : groups,
     presentationOf(editing.display),
     (look) => editing.onChange(withPresentation(editing.display, look as Presentation, editing.value), true),
     `${editing.focusKey}look`,
@@ -166,20 +176,21 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
   if (display.show !== "figure") {
     const isBar = display.show === "bar";
     const auto = t("customapi.auto");
+    const usual = editing.role === "single";
     controls.push(
       numberField(
         isBar ? "customapi.barEmpty" : "customapi.axisFrom",
         display.min,
         (min) => change({ ...latest, min }),
-        isBar ? "0" : auto,
-        isBar ? ["customapi.barInfo"] : [],
+        isBar && usual ? "0" : auto,
+        isBar ? [usual ? "customapi.barInfo" : "customapi.barInfoList"] : [],
         limitsIn,
       ),
       numberField(
         isBar ? "customapi.barFull" : "customapi.axisTo",
         display.max,
         (max) => change({ ...latest, max }),
-        isBar ? "100" : auto,
+        isBar && usual ? "100" : auto,
         [],
         limitsIn,
       ),
@@ -211,6 +222,9 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       [],
       limitsIn,
     ),
+    numberField("customapi.unknown", display.unknown, (unknown) => change({ ...latest, unknown }), "", [
+      "customapi.unknownInfo",
+    ]),
   );
   return controls;
 }
@@ -236,13 +250,4 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
       }),
     ),
   ];
-}
-
-/**
- * Lay out the controls below a value.
- * @param controls the controls
- * @returns the block
- */
-export function detailBlock(controls: readonly HTMLElement[]): HTMLElement {
-  return el("div", { class: "capi-details" }, ...controls);
 }

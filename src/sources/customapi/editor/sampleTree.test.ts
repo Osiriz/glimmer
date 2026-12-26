@@ -2,21 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import type { Path } from "../model";
 import { pathOf } from "../testData";
-import {
-  fieldOf,
-  labelOf,
-  lastName,
-  listChoices,
-  listOf,
-  offersList,
-  pathsInEntries,
-  pathText,
-  rowKey,
-  rowPaths,
-  rowValueOf,
-  stepsTo,
-  treeRows,
-} from "./sampleTree";
+import { labelOf, lastName, listChoices, pathText, rowKey, stepsTo, treeRows } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
 const ROOMS = [
@@ -137,6 +123,17 @@ describe("treeRows", () => {
     expect(treeRows(large(298), new Map([[closed[1]!.key, true]]), "")).toHaveLength(300);
   });
 
+  it("shows an object that is itself made of entries as a row of its own", () => {
+    const data = { a: { load: 1 }, b: { load: 2 } };
+    expect(treeRows(data, CLOSED, "").map(({ depth, type }) => [depth, type])).toEqual([
+      [0, "object"],
+      [1, "object"],
+      [2, "number"],
+      [1, "object"],
+      [2, "number"],
+    ]);
+  });
+
   it("shows an answer that is no object as a row of its own", () => {
     expect(outline(treeRows([1, 2], new Map([["[]", true]]), ""))).toEqual([
       "0  list 2",
@@ -198,20 +195,12 @@ describe("the names an entry is known by", () => {
   });
 });
 
-describe("a click on a value", () => {
-  it("chooses an entry by a well-known name, else by its place", () => {
-    expect(fieldOf(rowOf(DATA, "rooms[name = Bath].humidity"))).toMatchObject({
-      label: "Humidity",
-      path: [...pathOf("rooms"), byName("Bath"), ...pathOf("humidity")],
-      display: { kind: "number" },
-    });
+describe("the row of an entry", () => {
+  it("chooses it by a well-known name, else by its place", () => {
+    const path = [...pathOf("rooms"), byName("Bath"), ...pathOf("humidity")];
+    expect(rowOf(DATA, "rooms[name = Bath].humidity").path).toEqual(path);
     const unknown = { sensors: [{ note: "a", v: 1 }] };
     expect(rowOf(unknown, "sensors[0].v").path).toEqual([...pathOf("sensors"), at(0), ...pathOf("v")]);
-  });
-
-  it("makes no field of an object", () => {
-    expect(fieldOf(rowOf(DATA, "inverter"))).toBeNull();
-    expect(fieldOf(rowOf(DATA, "rooms"))?.display).toEqual({ kind: "count" });
   });
 });
 
@@ -239,51 +228,6 @@ describe("the name of a value", () => {
     expect(lastName(pathOf("a", "b"))).toBe("b");
     expect(lastName([at(0)])).toBe("");
     expect(lastName([])).toBe("");
-  });
-});
-
-describe("a card for a list", () => {
-  it("shows the name of each entry and the first number", () => {
-    const rooms = [{ note: "x", name: "Cellar", humidity: 71 }];
-    expect(listOf(pathOf("rooms"), { rooms })).toMatchObject({
-      type: "list",
-      title: "Rooms",
-      path: pathOf("rooms"),
-      name: pathOf("name"),
-      value: { path: pathOf("humidity"), display: { kind: "number" } },
-    });
-  });
-
-  it("takes another value when there is no number, and none when there is only the name", () => {
-    const states = [{ name: "a", state: "on" }];
-    expect(listOf([], states).value).toMatchObject({ path: pathOf("state") });
-    expect(listOf([], [{ name: "a" }]).value).toBeNull();
-    expect(listOf([], ["a", "b"])).toMatchObject({ name: [], value: null });
-  });
-
-  it("leaves out lists in the entries, and prefers the name of the entry itself", () => {
-    const entries = [{ owner: { name: "x" }, tags: ["t"], name: "a", power: 5 }];
-    expect(listOf([], entries)).toMatchObject({ name: pathOf("name"), value: { path: pathOf("power") } });
-    expect(listOf([], [{ name: "a", tags: ["t"] }]).value).toBeNull();
-  });
-
-  it("needs no identity and no entries", () => {
-    const same = [
-      { room: "a", humidity: 1 },
-      { room: "a", humidity: 2 },
-    ];
-    expect(listOf([], same)).toMatchObject({ name: pathOf("room"), value: { path: pathOf("humidity") } });
-    expect(listOf(pathOf("rooms"), { rooms: [] })).toMatchObject({ name: [], value: null });
-    expect(listOf(pathOf("gone"), {})).toMatchObject({ name: [], value: null });
-  });
-
-  it("offers every value of the entries once, with the first one that is there", () => {
-    const entries = [{ a: { b: null }, list: [1] }, { a: { b: 5 } }, { a: { b: 6 }, c: 1 }];
-    expect(pathsInEntries(entries)).toEqual([
-      { path: pathOf("a", "b"), value: 5 },
-      { path: pathOf("list"), value: [1] },
-      { path: pathOf("c"), value: 1 },
-    ]);
   });
 });
 
@@ -321,33 +265,5 @@ describe("rowKey", () => {
     for (const path of [humidityOf(at(7)), humidityOf(byName("Attic")), pathOf("a", "b")])
       expect(rowKey(path, DATA)).toBe(JSON.stringify(path));
     expect(rowKey(humidityOf(at(1)), null)).toBe(JSON.stringify(humidityOf(at(1))));
-  });
-});
-
-describe("the value of a row", () => {
-  const found = pathsInEntries(ROOMS);
-
-  it("can be every value of the entries, and the saved one also when the sample lacks it", () => {
-    expect(rowPaths(found, null)).toEqual([pathOf("name"), pathOf("humidity")]);
-    expect(rowPaths(found, pathOf("humidity"))).toEqual([pathOf("name"), pathOf("humidity")]);
-    expect(rowPaths(found, pathOf("gone"))).toEqual([pathOf("gone"), pathOf("name"), pathOf("humidity")]);
-    expect(rowPaths([], null)).toEqual([]);
-  });
-
-  it("starts with the display that suits it", () => {
-    expect(rowValueOf(found, JSON.stringify(pathOf("humidity")))).toMatchObject({
-      path: pathOf("humidity"),
-      display: { kind: "number" },
-    });
-    expect(rowValueOf(found, "")).toBeNull();
-  });
-});
-
-describe("offersList", () => {
-  it("is true for a list, and in XML also for an object, which can be a list of one", () => {
-    expect(offersList("list", "json")).toBe(true);
-    expect(offersList("object", "xml")).toBe(true);
-    expect(offersList("object", "json")).toBe(false);
-    expect(offersList("text", "xml")).toBe(false);
   });
 });

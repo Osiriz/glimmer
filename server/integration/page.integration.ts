@@ -419,17 +419,26 @@ describe("the editor of the Custom API", () => {
       await login.nth(1).fill("X-API-Key");
       await login.nth(2).fill(PASSWORD);
       await load.click();
-      // A value, and the list on a card of its own.
+      // A value, and the list on a second card; its options are open at once.
       await dialog.locator('.capi-row [data-focus^="add"]').first().click();
-      await dialog.locator('.capi-row [data-focus^="list"]').first().click();
-      expect(await dialog.locator(".capi-rows li").count()).toBe(1);
+      await dialog.locator(".capi-tab-new").click();
+      await dialog.locator(".capi-row", { hasText: "rooms" }).locator('[data-focus^="add"]').click();
+      expect(await dialog.locator(".capi-part").count()).toBe(2);
+      expect(await dialog.locator(".capi-part .capi-field").count()).toBe(1);
       await dialog.locator(".capi-footer .btn-primary").click();
       await eventually(async () => {
         const state = await stateOf();
         expect(state.mode).toBe("customapi");
         expect(state.settings.customapiSetup?.cards).toMatchObject([
           { type: "values", fields: [{ label: "Level", path: [{ key: "battery" }, { key: "level" }] }] },
-          { type: "list", title: "Rooms" },
+          {
+            fields: [
+              {
+                label: "Rooms",
+                display: { kind: "entries", show: "table", columns: [{ path: [{ key: "humidity" }] }] },
+              },
+            ],
+          },
         ]);
         expect(JSON.stringify(state)).not.toMatch(/private-path|integration-test-password/);
       });
@@ -451,7 +460,7 @@ describe("the editor of the Custom API", () => {
       expect(await dialog.locator('[data-focus="tab 0"]').getAttribute("aria-pressed")).toBe("true");
       expect((await stateOf()).settings.customapiSetup?.cards).toMatchObject([
         { fields: [{ display: { show: "figure" } }] },
-        { type: "list" },
+        { fields: [{ display: { kind: "entries" } }] },
       ]);
       // A mark ends with the mistake, also after a text that is no number.
       await empty.fill("x");
@@ -471,13 +480,13 @@ describe("the editor of the Custom API", () => {
       expect(await message.textContent()).toBe(t("customapi.numberInvalid"));
       await warn.fill("");
       await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("bar");
-      // The value of a list that is taken off can be had back.
+      // An attribute of a list that is taken off can be had back.
       await dialog.locator('[data-focus="tab 1"]').click();
-      const rowValue = dialog.locator('[data-focus="list value"]');
-      const picked = await rowValue.inputValue();
-      await rowValue.selectOption("");
+      const attribute = dialog.locator(".capi-part .capi-field");
+      await attribute.locator('[data-focus$=" remove"]').click();
+      expect(await attribute.count()).toBe(0);
       await dialog.getByRole("button", { name: t("customapi.undo") }).click();
-      expect(await rowValue.inputValue()).toBe(picked);
+      expect(await attribute.count()).toBe(1);
       await dialog.locator('[data-focus="tab 0"]').click();
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");

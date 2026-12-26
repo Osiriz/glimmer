@@ -13,7 +13,7 @@ export interface Figure {
 /** Seconds of one unit of a duration. */
 const SECONDS = { ms: 0.001, s: 1, min: 60, h: 3600 } as const;
 /** Bytes of one unit of an amount of data. */
-const BYTES = { B: 1, KB: 1024, MB: 1024 ** 2 } as const;
+const BYTES = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 } as const;
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
 /** From here on a number is written in short ("12.3M"): it would not fit otherwise. */
 const COMPACT_FROM = 10_000_000;

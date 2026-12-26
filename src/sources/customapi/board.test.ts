@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardOf, CARD_GAP, planBoard } from "./board";
 import type { BlockPlan, BoardPlan, CardPlan, Room } from "./board";
-import type { CardView, FieldView, ListView, ValuesView } from "./view";
+import type { CardView, EntriesView, FieldView } from "./view";
 
 const PLAIN: FieldView = {
   label: "Load",
@@ -11,6 +11,7 @@ const PLAIN: FieldView = {
   fill: null,
   graph: null,
   prose: false,
+  entries: null,
 };
 const small = (changes: Partial<FieldView> = {}): FieldView => ({ ...PLAIN, ...changes });
 const graph = (): FieldView => small({ graph: { line: "", axis: ["2", "1", "0"] } });
@@ -19,15 +20,28 @@ const dot = (): FieldView => small({ label: "Grid", text: "", dot: "good" });
 const prose = (text: string): FieldView => small({ label: "Note", text, prose: true });
 const LONG = "a long message ".repeat(12);
 
-const values = (fields: FieldView[], title = "Solar"): ValuesView => ({ type: "values", title, fields });
-const list = (total: number, changes: Partial<ListView> = {}): ListView => ({
-  type: "list",
-  title: "Rooms",
-  total,
-  rows: Array.from({ length: Math.min(40, total) }, () => bar()),
-  bars: true,
-  note: "",
-  ...changes,
+const values = (fields: FieldView[], title = "Solar"): CardView => ({ title, fields });
+// Entries with as many attributes as there are labels, a bar for the first of them.
+const entries = (total: number, changes: Partial<EntriesView> = {}): EntriesView => {
+  const { labels = [""] } = changes;
+  return {
+    show: "table",
+    labels,
+    total,
+    rows: Array.from({ length: Math.min(40, total) }, () => ({
+      name: "Load",
+      cells: labels.map((_label, index) => (index === 0 ? bar() : small())),
+    })),
+    note: "",
+    ...changes,
+  };
+};
+const listField = (label: string, view: EntriesView): FieldView => small({ label, text: "", entries: view });
+// A list as the only field of its card, named by the title: how lists of version 0.19.0 are read.
+const list = (total: number, changes: Partial<EntriesView> = {}, title = "Rooms"): CardView =>
+  values([listField("", entries(total, changes))], title);
+const NO_BARS = (total: number): Partial<EntriesView> => ({
+  rows: Array.from({ length: total }, () => ({ name: "Load", cells: [small()] })),
 });
 
 /** The rooms below the header, from the smallest display to the largest. */
@@ -77,9 +91,10 @@ describe.each(BOARDS)("planBoard: %s", (_name, cards) => {
       expect(card.column).toBeLessThan(columns);
       expect(card.row + card.rowSpan).toBeLessThanOrEqual(rows.length);
       const view = cards[index] as CardView;
-      if (view.type === "list") {
+      const total = view.fields[0]?.entries?.total;
+      if (total !== undefined) {
         const [block] = blocksOf(card);
-        expect(block?.type === "rows" && block.shown + card.hidden).toBe(view.total);
+        expect(block?.type === "table" && block.shown + card.hidden).toBe(total);
         return;
       }
       const shown = shownFields(card);
@@ -88,7 +103,7 @@ describe.each(BOARDS)("planBoard: %s", (_name, cards) => {
       for (const block of blocksOf(card)) {
         if (block.type !== "tiles") continue;
         // Rows without a hole.
-        expect(block.tiles.reduce((total, { span }) => total + span, 0)).toBe(block.columns);
+        expect(block.tiles.reduce((sum, { span }) => sum + span, 0)).toBe(block.columns);
       }
     });
   });
@@ -102,6 +117,11 @@ describe.each(BOARDS)("planBoard: %s", (_name, cards) => {
     }
   });
 });
+
+const columnsShown = (width: number, view: EntriesView): number => {
+  const block = blockOf(plan([values([listField("", view)])], { width, height: 200 }).cards[0], "table");
+  return block.type === "table" ? block.widths.length : 0;
+};
 
 describe("planBoard: the division", () => {
   const cards = [values([bar()]), values([bar()]), values([bar()]), values([bar()])];
@@ -222,22 +242,138 @@ describe("planBoard: a list", () => {
     const [wide] = plan([list(20)], { width: 1900, height: 420 }).cards;
     expect(narrow?.hidden).toBe(0);
     expect(wide?.hidden).toBe(0);
-    expect(blocksOf(wide)[0]).toMatchObject({ type: "rows", shown: 20 });
+    expect(blocksOf(wide)[0]).toMatchObject({ type: "table", shown: 20 });
     const [block] = blocksOf(wide);
-    expect(block?.type === "rows" && block.columns).toBeGreaterThan(1);
+    expect(block?.type === "table" && block.columns).toBeGreaterThan(1);
   });
 
   it("keeps a line for the number of missing entries when it has no title", () => {
     const room = { width: 300, height: 430 };
-    const [untitled] = plan([list(300, { title: "" })], room).cards;
+    const [untitled] = plan([list(300, {}, "")], room).cards;
     const [titled] = plan([list(300)], room).cards;
     expect(untitled?.hidden).toBe(titled?.hidden);
   });
 
   it("has room for a list without entries", () => {
-    const [card] = plan([list(0, { bars: false, note: "Nothing" })]).cards;
+    const [card] = plan([list(0, { note: "Nothing" })]).cards;
     expect(card?.hidden).toBe(0);
-    expect(blocksOf(card)[0]).toMatchObject({ type: "rows", shown: 0 });
+    expect(blocksOf(card)[0]).toMatchObject({ type: "table", shown: 0 });
+  });
+});
+
+const LABELS = ["Used", "Free", "Temp", "Active"];
+const TABLE = listField("Disks", entries(12, { labels: LABELS }));
+const BOXES = listField("Disks", entries(12, { labels: LABELS, show: "tiles" }));
+const MIXED: readonly [string, CardView[]][] = [
+  ["a table between values", [values([small(), TABLE, small(), dot()], "")]],
+  ["boxes and a graph", [values([BOXES, graph()])]],
+  ["two lists", [values([TABLE, listField("", entries(3))], "")]],
+  ["many lists", [values([TABLE, BOXES, TABLE]), values([BOXES]), list(200), values([bar(), TABLE])]],
+];
+
+// The height of what stands in a column of a card.
+function contentHeight(card: CardPlan): number {
+  const heights = card.columns.map((sections) => {
+    const each = sections.map(({ blocks }) =>
+      blocks.reduce((total, { height }) => total + height, 3 * (blocks.length - 1)),
+    );
+    return each.reduce((total, height) => total + height, card.gap * (each.length - 1));
+  });
+  return Math.max(...heights);
+}
+const blockOf = (card: CardPlan | undefined, type: "table" | "boxes") => {
+  const block = blocksOf(card).find((each) => each.type === type);
+  if (block?.type !== "table" && block?.type !== "boxes") throw new Error(`no ${type}`);
+  return block;
+};
+
+describe.each(MIXED)("planBoard: %s", (_name, cards) => {
+  it.each(ROOMS)("stays inside its cards on $width x $height and counts what is missing", (room) => {
+    const { rows, cards: plans } = plan(cards, room);
+    plans.forEach((card, index) => {
+      const view = cards[index] as CardView;
+      const own = rows
+        .slice(card.row, card.row + card.rowSpan)
+        .reduce((total, row) => total + row + CARD_GAP);
+      const title = view.title === "" && card.more === 0 ? 0 : 24;
+      // One line of a list is always there, even when the card is too low for it.
+      const least = blocksOf(card).length <= 2;
+      if (!least) expect(contentHeight(card)).toBeLessThanOrEqual(own - 20 - title + 0.01);
+      const missing = blocksOf(card).flatMap((block) =>
+        "shown" in block ? [(view.fields[block.field]?.entries?.total ?? 0) - block.shown] : [],
+      );
+      expect(card.hidden).toBe(card.dropped + missing.reduce((total, each) => total + each, 0));
+    });
+  });
+});
+
+describe("planBoard: a list among values", () => {
+  it("shows every entry before a graph gets the height that is left", () => {
+    const [card] = plan([values([graph(), TABLE])], { width: 460, height: 1860 }).cards;
+    expect(card?.hidden).toBe(0);
+    expect(plotHeight(card)).toBeGreaterThan(64);
+  });
+
+  it("tells the missing entries beside its name, without one in the title of the card", () => {
+    const room = { width: 300, height: 200 };
+    const [named] = plan([values([listField("Disks", entries(30))], "")], room).cards;
+    expect(named?.more).toBe(0);
+    const [first] = blocksOf(named);
+    expect(first?.type === "heading" && first.more).toBe(named?.hidden);
+    const [unnamed] = plan([values([listField("", entries(30))], "")], room).cards;
+    expect(unnamed?.more).toBe(unnamed?.hidden);
+  });
+
+  it("leaves out the last attributes that have no room, but always has the first", () => {
+    const long = small({ text: "a very long text" });
+    const rows = [{ name: "A rather long name", cells: LABELS.map(() => long) }];
+    const wide = entries(1, { labels: LABELS, rows });
+    expect([columnsShown(700, wide), columnsShown(326, wide), columnsShown(140, wide)]).toEqual([4, 2, 1]);
+    const single = entries(1, { labels: ["Used"], rows: [{ name: "a", cells: [long] }] });
+    expect(columnsShown(140, single)).toBe(1);
+    expect(columnsShown(300, entries(3, { labels: [] }))).toBe(0);
+  });
+
+  it("does not write larger at the expense of an attribute", () => {
+    const { scale, cards } = plan([values([TABLE])], { width: 700, height: 1200 });
+    const block = blockOf(cards[0], "table");
+    expect(scale).toBeGreaterThan(1);
+    expect(block.type === "table" && block.widths).toHaveLength(LABELS.length);
+  });
+
+  it("has room for a dot, alone and beside its text", () => {
+    const cells = [dot(), small({ text: "ok", dot: "good" }), small({ text: "ok" })];
+    const view = entries(1, { labels: ["", "", ""], rows: [{ name: "a", cells }] });
+    const block = blockOf(plan([values([listField("", view)])]).cards[0], "table");
+    const [alone = 0, both = 0, text = 0] = block.type === "table" ? block.widths : [];
+    expect(alone).toBeGreaterThanOrEqual(9);
+    expect(both).toBeGreaterThanOrEqual(text + 14);
+  });
+
+  it("gives several bars a width of their own", () => {
+    const rows = [{ name: "a", cells: [bar(), small({ text: "1", fill: 5 })] }];
+    const block = blockOf(
+      plan([values([listField("", entries(1, { labels: ["", ""], rows }))])]).cards[0],
+      "table",
+    );
+    expect(block.type === "table" && block.widths.every((width) => width >= 44)).toBe(true);
+  });
+
+  it("has boxes with fewer attributes where they are too high", () => {
+    const cells = (height: number): number => {
+      const block = blockOf(plan([values([BOXES])], { width: 300, height }).cards[0], "boxes");
+      return block.type === "boxes" ? block.cells : 0;
+    };
+    expect(cells(400)).toBe(4);
+    expect(cells(130)).toBeLessThan(4);
+    const names = listField("", entries(4, { labels: [], show: "tiles" }));
+    expect(plan([values([names])], { width: 300, height: 300 }).cards[0]?.hidden).toBe(0);
+  });
+
+  it("rather shows a list with few entries than none", () => {
+    const [card] = plan([values([small(), BOXES], "")], { width: 296, height: 118 }).cards;
+    expect(card?.dropped).toBe(0);
+    expect(card?.hidden).toBeGreaterThan(0);
   });
 });
 
@@ -250,8 +386,12 @@ function describeBlock(block: BlockPlan): string {
       return `prose ${block.field} ${block.height} ${block.lines}`;
     case "tiles":
       return `tiles ${block.height} ${block.columns}(${block.tiles.map(({ field, span }) => `${field}x${span}`).join()})`;
-    case "rows":
-      return `rows ${block.shown}/${block.columns}x${block.perColumn}x${block.rowHeight}=${block.height}`;
+    case "table":
+      return `table ${block.shown}/${block.columns}x${block.perColumn}x${block.rowHeight}=${block.height}`;
+    case "boxes":
+      return `boxes ${block.shown}/${block.columns}x${block.boxHeight}=${block.height} cells ${block.cells}`;
+    case "heading":
+      return `heading ${block.height} +${block.more}`;
     default:
       return `${block.type} ${block.field} ${block.height}`;
   }
@@ -389,19 +529,19 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     "list wide",
     [list(20)],
     { width: 1900, height: 420 },
-    ["1.85 | 1 | 227", "0/0/1 gap 6 hidden 0: rows 20/4x5x33=181"],
+    ["1.85 | 1 | 227", "0/0/1 gap 12 hidden 0: table 20/4x5x33=181"],
   ],
   [
     "list low",
     [list(30)],
     { width: 460, height: 120 },
-    ["1 | 1 | 120", "0/0/1 gap 6 hidden 26: rows 4/2x2x36=76"],
+    ["1 | 1 | 120", "0/0/1 gap 12 hidden 26: table 4/2x2x36=76"],
   ],
   [
     "list untitled fits",
-    [list(3, { title: "" })],
+    [list(3, {}, "")],
     { width: 300, height: 120 },
-    ["1.1 | 1 | 109", "0/0/1 gap 6 hidden 0: rows 3/1x3x27=89"],
+    ["1.1 | 1 | 109", "0/0/1 gap 12 hidden 0: table 3/1x3x27=89"],
   ],
   [
     "two high",
@@ -410,7 +550,7 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [
       "1 | 1 | 177 246",
       "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 64 ; line 1 18, bar 1 9",
-      "0/1/1 gap 6 hidden 4: rows 6/1x6x30=200",
+      "0/1/1 gap 12 hidden 4: table 6/1x6x30=200",
     ],
   ],
   [
@@ -420,7 +560,7 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [
       "1.1 | 3 | 390",
       "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 277 ; line 1 18, bar 1 9",
-      "1/0/1 gap 6 hidden 0: rows 10/1x10x31=346",
+      "1/0/1 gap 12 hidden 0: table 10/1x10x31=346",
       "2/0/1 gap 12 hidden 0: figure 0 30 26 ; tiles 48 2(1x1,2x1)",
     ],
   ],
@@ -454,16 +594,16 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
       "1 | 2 | 105 87",
       "0/0/2 gap 6 hidden 5: line 0 18, plot 0 35 ; line 1 18, bar 1 9 ; line 2 18, plot 2 35",
       "1/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
-      "1/1/1 gap 6 hidden 4: rows 1/1x1x37=37",
+      "1/1/1 gap 12 hidden 4: table 1/1x1x37=37",
     ],
   ],
   [
     "list and value",
-    [list(12, { bars: false }), values([bar()])],
+    [list(12, NO_BARS(12)), values([bar()])],
     { width: 300, height: 430 },
     [
       "1.2 | 1 | 265 86",
-      "0/0/1 gap 6 hidden 2: rows 10/1x10x18=216",
+      "0/0/1 gap 12 hidden 2: table 10/1x10x18=216",
       "0/1/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
     ],
   ],

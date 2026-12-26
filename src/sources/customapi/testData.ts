@@ -1,6 +1,15 @@
 /** Invented setups for the tests of the Custom API source. */
 
-import type { Alert, CustomapiSetup, Display, Field, NumberFormat, Path } from "./model";
+import { PLAIN_ENTRIES } from "./model";
+import type {
+  Alert,
+  CustomapiSetup,
+  EntriesDisplay,
+  Field,
+  NumberDisplay,
+  NumberFormat,
+  Path,
+} from "./model";
 
 /** Nothing is drawn as a warning. */
 export const NO_ALERT: Alert = { when: "above", warn: null, critical: null };
@@ -21,17 +30,36 @@ export const pathOf = (...keys: string[]): Path => keys.map((key) => ({ step: "k
  */
 export function numberDisplay(
   show: "figure" | "bar" | "graph",
-  changes: Partial<Extract<Display, { kind: "number" }>> = {},
-): Display {
-  return { kind: "number", show, format: PLAIN, min: null, max: null, alert: NO_ALERT, ...changes };
+  changes: Partial<NumberDisplay> = {},
+): NumberDisplay {
+  return {
+    kind: "number",
+    show,
+    format: PLAIN,
+    min: null,
+    max: null,
+    alert: NO_ALERT,
+    unknown: null,
+    ...changes,
+  };
 }
 
 /**
- * A setup with one card of single values.
+ * A setup with one card.
  * @param fields the values
  * @param intervalS the interval
  * @returns the setup
  */
 export function valuesSetup(fields: Field[], intervalS = 30): CustomapiSetup {
   return { title: "Home", intervalS, cards: [{ type: "values", title: "Solar", fields }] };
+}
+
+/**
+ * How a list is shown.
+ * @param changes what differs from a table with the attribute `name` alone
+ * @returns the display
+ */
+export function entriesDisplay(changes: Partial<EntriesDisplay> = {}): EntriesDisplay {
+  const name: EntriesDisplay["name"] = { path: pathOf("name"), display: { kind: "text" } };
+  return { ...PLAIN_ENTRIES, show: "table", name, ...changes };
 }

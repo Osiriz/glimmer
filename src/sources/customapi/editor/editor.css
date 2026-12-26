@@ -83,7 +83,7 @@
 }
 .capi-tree,
 .capi-fields,
-.capi-rows {
+.capi-filters {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -297,19 +297,79 @@
   display: flex;
   gap: 6px;
 }
-.capi-rows li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-  border-top: var(--border);
-  font-size: var(--text-sm);
+/* A button among the options has a line of its own, so that its text has room. */
+.capi-details > .capi-add {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
-.capi-rows li > :first-child {
+/* The options of a list: each question is a part of its own, over the whole width. */
+.capi-field.is-list > .capi-details {
+  margin-left: 0;
+}
+.capi-part {
+  grid-column: 1 / -1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 2px;
+  border-top: var(--border);
+}
+.capi-part-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.capi-part .capi-details,
+.capi-part .capi-hint {
+  margin: 0;
+}
+.capi-part > .capi-details {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.capi-part .capi-field {
+  background: var(--surface-container-low);
+}
+.capi-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.capi-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) var(--sign);
+  gap: 6px;
+  align-items: center;
+}
+.capi-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.capi-attributes {
+  max-height: 120px;
+  overflow-y: auto;
+}
+.capi-add {
+  max-width: 100%;
+  padding: 3px 10px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border: 1px dashed var(--outline);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+}
+.capi-add:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.capi-counted {
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
 }
 .capi-pane-display {
   overflow-y: auto;
@@ -394,7 +454,15 @@
   .capi-tree,
   .capi-card {
     max-height: 60vh;
-  } /* What the buttons say stays in view. */
+  }
+  /* How a value is shown goes below its name: beside each other, both are too narrow to read. */
+  .capi-field-row {
+    grid-template-columns: var(--sign) minmax(0, 1fr) minmax(0, 70px) var(--sign) var(--sign);
+  }
+  .capi-field-row > :nth-child(3) {
+    grid-area: 2 / 2 / auto / -1;
+  }
+  /* What the buttons say stays in view. */
   .capi-footer {
     position: sticky;
     bottom: -18px;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOMAPI_UNIT_MAX_LENGTH, DisplaySchema } from "../model";
-import type { Display } from "../model";
+import type { ValueDisplay } from "../model";
 import { NO_ALERT, numberDisplay } from "../testData";
 import {
   FORMATS,
@@ -13,12 +13,13 @@ import {
   typedNumber,
   withPresentation,
 } from "./presentations";
+import type { Presentation } from "./presentations";
 
-const TEXT: Display = { kind: "text" };
-const LOOKS = PRESENTATION_GROUPS.flatMap(({ looks }) => [...looks]);
+const TEXT: ValueDisplay = { kind: "text" };
+const LOOKS = PRESENTATION_GROUPS.flatMap(({ looks }): Presentation[] => [...looks]);
 
 describe("the looks of a value", () => {
-  it.each(LOOKS)("%s gives a display that has this look", (look) => {
+  it.each([...LOOKS, "count" as const])("%s gives a display that has this look", (look) => {
     const display = withPresentation(TEXT, look, "ok");
     expect(DisplaySchema.safeParse(display).success).toBe(true);
     expect(presentationOf(display)).toBe(look);
@@ -52,6 +53,7 @@ describe("the looks of a value", () => {
       min: null,
       max: null,
       alert: NO_ALERT,
+      unknown: null,
     });
   });
 

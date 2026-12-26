@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOMAPI_GRAPH_INTERVALS } from "./intervals";
-import { pathOf } from "./testData";
 import { CustomapiHistory } from "./history";
 
 const INTERVAL = 30_000;
-const POWER = pathOf("power");
+const POWER = "power";
 
 function filled(times: number[], value: (index: number) => number | null = (index) => index) {
   const history = new CustomapiHistory(INTERVAL);
@@ -56,9 +55,9 @@ describe("CustomapiHistory", () => {
 
   it("forgets the graphs that are no longer shown", () => {
     const history = filled([0, 1]);
-    history.add(pathOf("other"), 0, 1);
-    history.keep([pathOf("other")]);
+    history.add("other", 0, 1);
+    history.keep(["other"]);
     expect(history.runs(POWER)).toEqual([]);
-    expect(history.runs(pathOf("other"))).toHaveLength(1);
+    expect(history.runs("other")).toHaveLength(1);
   });
 });

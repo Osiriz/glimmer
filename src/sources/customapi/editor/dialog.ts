@@ -3,12 +3,12 @@
  * the login at the top, below them the values of the sample, the cards, and the picture of the display.
  *
  * Thin DOM code: what the dialog remembers and decides is in dialogLogic.ts, which builds on draft.ts, sampleTree.ts,
- * preview.ts and connectionForm.ts (all tested). Its parts are in connectionFields.ts, sampleList.ts, cardTabs.ts and
- * cardPane.ts. Values of the API are only ever written as text. Nothing is stored before "Save & show".
+ * listSetup.ts, preview.ts and connectionForm.ts (all tested). Its parts are in connectionFields.ts, sampleList.ts,
+ * cardTabs.ts and cardPane.ts, which draws its rows with valueRow.ts and listPane.ts. Values of the API are only ever written as text. Nothing is stored before "Save & show".
  */
 
 import { t } from "../../../shared/i18n/translate";
-import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
+import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { CustomapiSetup } from "../model";
 import type { SampleAnswer } from "../sample";
 import { cardPane } from "./cardPane";
@@ -64,7 +64,7 @@ export interface EditorHost {
 }
 
 /** The numbers the texts of the problems name. */
-const LIMITS = { full: CUSTOMAPI_MAX_FIELDS, cardsFull: CUSTOMAPI_MAX_CARDS } as const;
+const LIMITS = { full: CUSTOMAPI_MAX_FIELDS } as const;
 
 /** The current values are written again at this pace (they hold times such as "3 h ago"). */
 const TICK_MS = 20_000;
@@ -78,6 +78,7 @@ export function openCustomapiEditor(host: EditorHost): void {
   const session = new EditorSession(host.saved());
   let saving = false;
   const expanded = new Set<string>();
+  // By the places of the cards: forgotten when these change.
   const formats = new Map<string, PlainFormat>();
 
   // ---- the parts ----
@@ -101,6 +102,7 @@ export function openCustomapiEditor(host: EditorHost): void {
   const undo = button(t("customapi.undo"), () => {
     const before = session.undo();
     if (before === null) return;
+    formats.clear();
     change(before, true);
     pane.querySelector("input")?.focus();
   });
@@ -199,10 +201,8 @@ export function openCustomapiEditor(host: EditorHost): void {
       sample: session.sample,
       isStored: host.hasConnection(),
       used: session.usedRows(),
-      takesValues: session.draft.cards[session.active]?.type === "values",
     }),
     {
-      list: (row) => putList(row),
       toggle: (row) => toggle(row),
     },
   );
@@ -222,18 +222,10 @@ export function openCustomapiEditor(host: EditorHost): void {
     if (result === null) return;
     if ("problem" in result) say(t(`customapi.${result.problem}`, { max: LIMITS.full }), true);
     else if ("removed" in result) takeAway(result.removed, result.name);
-    else change(result.added, true);
-  };
-
-  /**
-   * Put a list on a card of its own.
-   * @param row the list
-   */
-  const putList = (row: TreeRow): void => {
-    if (session.sample === null || mustStay()) return;
-    const result = session.withList(row);
-    if (result === "full") say(t("customapi.cardsFull", { max: LIMITS.cardsFull }), true);
-    else if (result !== null) change(result.draft, true, result.active);
+    else {
+      if (result.open !== null) expanded.add(result.open);
+      change(result.added, true);
+    }
   };
 
   // ---- the cards ----
@@ -246,6 +238,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       active: () => session.active,
       data: () => session.sample?.data ?? null,
       hasSample: () => session.sample !== null,
+      format: () => session.sample?.format ?? "json",
       change,
       remove: takeAway,
       mustStay,
@@ -285,10 +278,13 @@ export function openCustomapiEditor(host: EditorHost): void {
         },
         move: (step) => {
           const next = session.movedCard(step);
-          if (next !== null) change(next.draft, true, next.active);
+          if (next === null) return;
+          formats.clear();
+          change(next.draft, true, next.active);
         },
         remove: (name) => {
           const next = session.removedCard();
+          formats.clear();
           takeAway(next.draft, name, next.active);
         },
       },
@@ -370,9 +366,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     const sent = session.draft;
     const result = session.check();
     if ("contradiction" in result) {
-      const { card, path, problem } = result.contradiction;
+      const { card, open, problem } = result.contradiction;
       // Go to the value whose options contradict each other.
-      if (path !== null) expanded.add(JSON.stringify(path));
+      for (const key of open) expanded.add(key);
       openCard(card);
       pane.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       say(t(problem.text, problem.values), true);
@@ -397,6 +393,8 @@ export function openCustomapiEditor(host: EditorHost): void {
     }
     const wasLoading = session.isLoading;
     const isNew = session.saved(result.setup, sent, text);
+    // Empty cards are dropped, and the others get other places.
+    if (result.setup.cards.length < sent.cards.length) formats.clear();
     lockButtons();
     // Nobody waits for that sample any more.
     if (wasLoading && !session.isLoading) tellSample();

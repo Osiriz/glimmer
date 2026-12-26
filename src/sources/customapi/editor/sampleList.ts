@@ -3,7 +3,8 @@
 import { t } from "../../../shared/i18n/translate";
 import type { Sample } from "../sample";
 import { el, redraw, signButton, textField } from "./dom";
-import { offersList, pathText, treeRows } from "./sampleTree";
+import { canAdd } from "./listSetup";
+import { pathText, treeRows } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
 /** What the list shows. */
@@ -13,13 +14,10 @@ export interface SampleListState {
   readonly isStored: boolean;
   /** The rows that are on the open card. */
   readonly used: ReadonlySet<string>;
-  /** Whether the open card takes single values. */
-  readonly takesValues: boolean;
 }
 
 /** What a click in the list does. */
 export interface SampleListActions {
-  readonly list: (row: TreeRow) => void;
   readonly toggle: (row: TreeRow) => void;
 }
 
@@ -66,18 +64,12 @@ export function sampleList(state: () => SampleListState, actions: SampleListActi
     if (row.type !== "none")
       node.append(el("span", { class: "capi-chip", text: t(`customapi.type.${row.type}`) }));
     node.append(el("span", { class: "capi-value", text: row.text }));
-    if (offersList(row.type, now.sample?.format ?? "json")) {
-      node.append(
-        signButton("☰", t("customapi.addList", { name }), () => actions.list(row), `list ${row.key}`),
-      );
-    }
-    if (row.type !== "object") {
-      const isField = isUsed && now.takesValues;
-      const add = row.type === "list" ? "customapi.addCount" : "customapi.addField";
+    if (canAdd(row, now.sample?.format ?? "json")) {
+      const add = row.type === "list" || row.type === "object" ? "customapi.addList" : "customapi.addField";
       node.append(
         signButton(
-          isField ? "✓" : "+",
-          t(isField ? "customapi.takeOff" : add, { name }),
+          isUsed ? "✓" : "+",
+          t(isUsed ? "customapi.takeOff" : add, { name }),
           () => actions.toggle(row),
           `add ${row.key}`,
         ),

@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS } from "../model";
-import type { Field, ListSetup } from "../model";
-import { pathOf } from "../testData";
+import type { Field } from "../model";
+import { entriesDisplay, pathOf } from "../testData";
 import {
   addCard,
-  addList,
   changeCard,
-  changeFields,
+  duplicateField,
   hasRoomForCard,
   moved,
   NEW_DRAFT,
@@ -23,13 +22,7 @@ const field = (...keys: string[]): Field => ({
   display: { kind: "text" },
 });
 const names = (length: number): string[] => Array.from({ length }, (_, index) => `v${index}`);
-const ROOMS: ListSetup = {
-  type: "list",
-  title: "Rooms",
-  path: pathOf("rooms"),
-  name: pathOf("name"),
-  value: null,
-};
+const ROOMS: Field = { label: "Rooms", path: pathOf("rooms"), display: entriesDisplay() };
 
 /**
  * Put a field on the first card.
@@ -70,21 +63,6 @@ describe("the cards of a draft", () => {
     const changed = changeCard(addCard(NEW_DRAFT), 1, (card) => ({ ...card, title: "Second" }));
     expect(changed.cards.map(({ title }) => title)).toEqual(["", "Second"]);
   });
-
-  it("take a list where the open card is empty, and keep a name the user typed", () => {
-    expect(addList(NEW_DRAFT, 0, ROOMS)).toEqual({ draft: { ...NEW_DRAFT, cards: [ROOMS] }, index: 0 });
-    const named = changeCard(NEW_DRAFT, 0, (card) => ({ ...card, title: "Climate" }));
-    expect(addList(named, 0, ROOMS)?.draft.cards).toEqual([{ ...ROOMS, title: "Climate" }]);
-  });
-
-  it("take a list on a new card when the open one is in use, and not when there is no room", () => {
-    const used = withField(NEW_DRAFT, field("power"));
-    expect(addList(used, 0, ROOMS)).toEqual({
-      draft: { ...used, cards: [...used.cards, ROOMS] },
-      index: 1,
-    });
-    expect(addList(withField(fullDraft(), field("power")), 0, ROOMS)).toBeNull();
-  });
 });
 
 describe("the fields of a card", () => {
@@ -94,10 +72,7 @@ describe("the fields of a card", () => {
     expect(withField(on, { ...field("power"), label: "Renamed" })).toEqual(NEW_DRAFT);
   });
 
-  it("are refused on a card with a list, on a full one and when they are too deep", () => {
-    const list = { ...NEW_DRAFT, cards: [ROOMS] };
-    expect(toggleField(list, 0, field("power"), null)).toEqual({ problem: "list" });
-    expect(toggleField(NEW_DRAFT, 9, field("power"), null)).toEqual({ problem: "list" });
+  it("are refused on a full card and when they are too deep", () => {
     const full = names(CUSTOMAPI_MAX_FIELDS).reduce(
       (draft, name) => withField(draft, field(name)),
       NEW_DRAFT,
@@ -123,14 +98,24 @@ describe("the fields of a card", () => {
     expect([...usedRows(draft.cards[0], data)]).toEqual([JSON.stringify(row.path)]);
   });
 
-  it("are marked in the sample: the list of a card with a list, nothing without a card", () => {
-    expect([...usedRows(ROOMS, null)]).toEqual([JSON.stringify(pathOf("rooms"))]);
+  it("are marked in the sample, nothing without a card", () => {
+    const { cards } = withField(NEW_DRAFT, ROOMS);
+    expect([...usedRows(cards[0], null)]).toEqual([JSON.stringify(ROOMS.path)]);
     expect([...usedRows(undefined, null)]).toEqual([]);
+    expect(toggleField(NEW_DRAFT, 9, ROOMS, null)).toEqual({ draft: NEW_DRAFT });
   });
 
-  it("do not exist on a card with a list", () => {
-    const list = { ...NEW_DRAFT, cards: [ROOMS] };
-    expect(changeFields(list, 0, () => [field("power")])).toEqual(list);
+  it("can be there twice, are taken off together, and need room", () => {
+    const one = withField(withField(NEW_DRAFT, ROOMS), field("power"));
+    const two = duplicateField(one, 0, 0);
+    expect(two?.cards[0]?.fields).toEqual([ROOMS, ROOMS, field("power")]);
+    expect(withField(two ?? NEW_DRAFT, ROOMS).cards[0]?.fields).toEqual([field("power")]);
+    const full = names(CUSTOMAPI_MAX_FIELDS).reduce(
+      (draft, name) => withField(draft, field(name)),
+      NEW_DRAFT,
+    );
+    expect(duplicateField(full, 0, 0)).toBeNull();
+    expect(duplicateField(NEW_DRAFT, 9, 0)).toEqual(NEW_DRAFT);
   });
 });
 
@@ -158,12 +143,13 @@ describe("moved", () => {
 
 describe("setupOf", () => {
   it("leaves out the empty cards", () => {
-    const draft = addCard(withField(NEW_DRAFT, field("power")));
-    expect(setupOf({ ...draft, cards: [...draft.cards, ROOMS] })).toEqual({
+    const { cards } = withField(NEW_DRAFT, field("power"));
+    const rooms = withField(NEW_DRAFT, ROOMS).cards;
+    expect(setupOf({ ...NEW_DRAFT, cards: [...cards, ...NEW_DRAFT.cards, ...rooms] })).toEqual({
       setup: {
         title: "Custom API",
         intervalS: 30,
-        cards: [{ type: "values", title: "", fields: [field("power")] }, ROOMS],
+        cards: [...cards, ...rooms],
       },
     });
   });

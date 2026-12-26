@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Field } from "../model";
-import { numberDisplay, pathOf } from "../testData";
+import { entriesDisplay, numberDisplay, pathOf } from "../testData";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft } from "./draft";
 import { previewOf } from "./preview";
@@ -10,30 +10,19 @@ const DATA = { power: 2984, rooms: [{ name: "Cellar" }, { name: "Bath" }] };
 const POWER: Field = { label: "Power", path: pathOf("power"), display: numberDisplay("figure") };
 const EMPTY: CardDraft = { type: "values", title: "", fields: [] };
 const VALUES: CardDraft = { type: "values", title: "Solar", fields: [POWER] };
-const ROOMS: CardDraft = {
-  type: "list",
-  title: "Rooms",
-  path: pathOf("rooms"),
-  name: pathOf("name"),
-  value: null,
-};
+const LIST: Field = { label: "Rooms", path: pathOf("rooms"), display: entriesDisplay() };
+const ROOMS: CardDraft = { type: "values", title: "", fields: [LIST] };
 
 describe("previewOf", () => {
   it("has nothing to say about empty cards", () => {
     const draft = { ...NEW_DRAFT, cards: [EMPTY, EMPTY] };
-    expect(previewOf(draft, DATA, SIZE, 0)).toEqual([
-      { fields: [], hidden: 0 },
-      { fields: [], hidden: 0 },
-    ]);
+    const nothing = { fields: [], missing: [], hidden: 0 };
+    expect(previewOf(draft, DATA, SIZE, 0)).toEqual([nothing, nothing]);
   });
 
   it("gives every card its own values, also behind an empty one", () => {
     const cards = previewOf({ ...NEW_DRAFT, cards: [VALUES, EMPTY, ROOMS] }, DATA, SIZE, 0);
-    expect(cards.map(({ fields }) => fields.map(({ label }) => label))).toEqual([
-      ["Power"],
-      [],
-      ["Cellar", "Bath"],
-    ]);
+    expect(cards.map(({ fields }) => fields.map(({ label }) => label))).toEqual([["Power"], [], ["Rooms"]]);
     expect(cards.every(({ hidden }) => hidden === 0)).toBe(true);
   });
 
@@ -51,5 +40,27 @@ describe("previewOf", () => {
       previewOf(draft, DATA, { width, height }, 0).reduce((sum, each) => sum + each.hidden, 0);
     expect(hidden(160, 80)).toBeGreaterThan(0);
     expect(hidden(160, 80)).toBeGreaterThan(hidden(1920, 1080));
+  });
+
+  it("tells the entries and the attributes a list has no place for", () => {
+    const rooms = Array.from({ length: 30 }, (_value, index) => ({ name: `Room ${index}`, a: 12345678901 }));
+    const shown = (show: "table" | "tiles", height: number) => {
+      const display = { kind: "text" } as const;
+      const list = entriesDisplay({
+        show,
+        columns: ["A", "B", "C", "D"].map((label) => ({ label, path: pathOf("a"), display })),
+      });
+      const card: CardDraft = { ...ROOMS, fields: [POWER, { ...LIST, display: list }] };
+      const size = { width: 320, height };
+      return previewOf({ ...NEW_DRAFT, cards: [card] }, { power: 1, rooms }, size, 0)[0];
+    };
+    const table = shown("table", 480);
+    expect(table?.missing[0]).toBeNull();
+    expect(table?.missing[1]?.entries).toBeGreaterThan(0);
+    expect(table?.missing[1]?.columns).toEqual(["C", "D"]);
+    expect(table?.hidden).toBe((table?.missing[1]?.entries ?? 0) + 2);
+    expect(shown("tiles", 480)?.missing[1]?.columns).toEqual([]);
+    expect(shown("tiles", 170)?.missing[1]?.columns.length).toBeGreaterThan(0);
+    expect(previewOf({ ...NEW_DRAFT, cards: [ROOMS] }, DATA, SIZE, 0)[0]?.missing).toEqual([null]);
   });
 });

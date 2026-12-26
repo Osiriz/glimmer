@@ -1,10 +1,11 @@
-/** The sample as the editor lists it, and what a click on a value makes of it. */
+/** The sample as the editor lists it. */
 
 import { isDataObject } from "../answer";
 import type { DataValue } from "../answer";
 import { CUSTOMAPI_NAME_MAX_LENGTH, CUSTOMAPI_TEXT_MAX_LENGTH } from "../model";
-import type { Field, ListSetup, Path, PathStep } from "../model";
-import { entriesOf, scalarText, valueAt } from "../paths";
+import { formOf } from "../entries";
+import type { Path, PathStep } from "../model";
+import { scalarText, valueAt } from "../paths";
 import { detectDisplay } from "../values";
 
 /** Names an entry of a list is known by, the best first. */
@@ -74,7 +75,7 @@ function rankOf(name: string): number {
  * @param entries the entries
  * @returns the names, the best first
  */
-function identitiesOf(entries: readonly DataValue[]): readonly string[] {
+export function identitiesOf(entries: readonly DataValue[]): readonly string[] {
   const [first] = entries;
   if (!isDataObject(first)) return [];
   return Object.keys(first)
@@ -163,7 +164,7 @@ export function pathText(path: Path): string {
  * @param value the value
  * @returns the type
  */
-function typeOf(name: string, value: DataValue): RowType {
+export function typeOf(name: string, value: DataValue): RowType {
   if (value === null || value === "") return "none";
   if (Array.isArray(value)) return "list";
   const kind = detectDisplay(name, value)?.kind;
@@ -248,19 +249,9 @@ export function treeRows(
     const text = Array.isArray(value) ? String(value.length) : own;
     return [{ key, path, depth, name, type, text, value, open: wanted === "" ? open : null }, ...below];
   };
-  // The answer itself is only a row when it is no object: then it can be a list or a value.
-  if (!isDataObject(data)) return rowsOf(data, [], 0);
+  // The answer itself is only a row when it can be on a card: as a value, a list or an object with entries.
+  if (!isDataObject(data) || formOf(data) !== null) return rowsOf(data, [], 0);
   return childrenOf(data).flatMap((child) => rowsOf(child.value, [child.step], 0));
-}
-
-/**
- * Whether a row can be put on a card as a list.
- * @param type what stands in the row
- * @param format the format of the answer
- * @returns true for a list, and in XML for an object: a list with one element looks like one
- */
-export function offersList(type: RowType, format: "json" | "xml"): boolean {
-  return type === "list" || (type === "object" && format === "xml");
 }
 
 /**
@@ -291,60 +282,6 @@ export function lastName(path: Path): string {
   return last?.step === "key" ? last.key : "";
 }
 
-/**
- * A field for a value of the sample.
- * @param row its row
- * @returns the field, null for an object, which has no value of its own
- */
-export function fieldOf(row: TreeRow): Field | null {
-  const display = detectDisplay(lastName(row.path), row.value);
-  return display && { label: labelOf(row.path), path: row.path, display };
-}
-
-/**
- * The values in the entries of a list, as paths that start at the entry.
- * @param entries the entries of the sample
- * @returns the paths in the order of the answer; the empty one is the entry itself
- */
-export function pathsInEntries(entries: readonly DataValue[]): readonly { path: Path; value: DataValue }[] {
-  const found = new Map<string, { path: Path; value: DataValue }>();
-  const visit = (value: DataValue, path: Path): void => {
-    if (isDataObject(value)) {
-      for (const [key, inside] of Object.entries(value)) visit(inside, [...path, { step: "key", key }]);
-      return;
-    }
-    const key = JSON.stringify(path);
-    const known = found.get(key);
-    // An entry may not have the value; the first one that has it tells its type.
-    if (known === undefined || known.value === null) found.set(key, { path, value });
-  };
-  for (const entry of entries) visit(entry, []);
-  return [...found.values()];
-}
-
-/**
- * A card for a list of the sample.
- * @param path where the list is
- * @param data the sample
- * @returns the card: the name of each entry and, when there is one, a value
- */
-export function listOf(path: Path, data: DataValue): ListSetup {
-  const entries = entriesOf(valueAt(data, path)) ?? [];
-  const values = pathsInEntries(entries).filter(({ value }) => !Array.isArray(value));
-  const identity = identitiesOf(entries)[0];
-  const name = values.find((each) => each.path.length === 1 && lastName(each.path) === identity) ?? values[0];
-  const others = values.filter((each) => each !== name);
-  const value = others.find((each) => typeOf(lastName(each.path), each.value) === "number") ?? others[0];
-  const display = value && detectDisplay(lastName(value.path), value.value);
-  return {
-    type: "list",
-    title: labelOf(path),
-    path,
-    name: name?.path ?? [],
-    value: value && display ? { path: value.path, display } : null,
-  };
-}
-
 /** A list on the way to a value, and the ways to choose the entry the path goes through. */
 export interface ListChoice {
   /** The place of the step in the path. */
@@ -366,28 +303,4 @@ export function listChoices(path: Path, data: DataValue): readonly ListChoice[] 
     const known = steps.some((each) => JSON.stringify(each) === JSON.stringify(step));
     return [{ at, steps: known ? steps : [step, ...steps] }];
   });
-}
-
-/**
- * What a dropdown for a value in the entries of a list offers.
- * @param found the values of the sample
- * @param path the path that is set, null for none
- * @returns the paths of the sample, before them the one that is set when the sample does not have it
- */
-export function rowPaths(found: ReturnType<typeof pathsInEntries>, path: Path | null): readonly Path[] {
-  const paths = found.map((each) => each.path);
-  const known = path === null || paths.some((each) => JSON.stringify(each) === JSON.stringify(path));
-  return known ? paths : [path, ...paths];
-}
-
-/**
- * The value of a row for a picked path.
- * @param found the values of the sample
- * @param picked the path as JSON, empty for none
- * @returns the value with the display it starts with, null for none
- */
-export function rowValueOf(found: ReturnType<typeof pathsInEntries>, picked: string): ListSetup["value"] {
-  const value = found.find(({ path }) => JSON.stringify(path) === picked);
-  const display = value && detectDisplay(lastName(value.path), value.value);
-  return value && display ? { path: value.path, display } : null;
 }

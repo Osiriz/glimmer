@@ -41,7 +41,17 @@ describe("the Custom API template page", () => {
   it("has a template for every part board.ts can place and for all the page script copies", () => {
     const copied = [...script.matchAll(/copyOf\("([\w-]+)"\)/g)].map((match) => match[1] ?? "");
     expect(BLOCKS).toEqual(
-      expect.arrayContaining(["figure", "line", "bar", "plot", "prose", "tiles", "rows"]),
+      expect.arrayContaining([
+        "figure",
+        "line",
+        "bar",
+        "plot",
+        "prose",
+        "tiles",
+        "heading",
+        "table",
+        "boxes",
+      ]),
     );
     for (const id of [...BLOCKS, ...copied]) expect(markup, id).toContain(`<template id="${id}">`);
   });
@@ -71,7 +81,14 @@ describe("the Custom API template page", () => {
     [".prose .label", "line-height", ["PROSE_LABEL"]],
     [".prose-text", "line-height", ["PROSE_LINE"]],
     [".tiles", "gap", ["TILE_GAP"]],
-    [".rows", "gap", ["ROW_GAP", "COLUMN_GAP"]],
+    [".heading", "line-height", ["LINE_HEIGHT"]],
+    [".table", "column-gap", ["COLUMN_GAP"]],
+    [".table-part", "row-gap", ["ROW_GAP"]],
+    [".table-head", "height", ["TABLE_HEAD"]],
+    [".cells", "column-gap", ["CELL_GAP"]],
+    [".boxes", "gap", ["TILE_GAP"]],
+    [".box-name", "line-height", ["BOX_NAME"]],
+    [".box-line", "height", ["BOX_LINE"]],
   ])("has the %s %s that board.ts counts with", (selector, property, names) => {
     const sizes = names.map((name) => `${sizeOf(name)}px`).join(" ");
     expect(ruleOf(selector)).toContain(`\n  ${property}: ${sizes};`);

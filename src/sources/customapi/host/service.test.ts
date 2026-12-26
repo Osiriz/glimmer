@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
 import { CUSTOMAPI_DEFAULT_STYLE, CustomapiCardSchema } from "../model";
 import type { CustomapiCard, CustomapiData } from "../model";
-import { numberDisplay, pathOf, valuesSetup } from "../testData";
+import { numberDisplay, pathOf, valuesSetup, entriesDisplay } from "../testData";
 import type { Connection } from "../connection";
 import {
   CustomapiService,
+  REBUILD_MS,
   RESUME_DELAY_MS,
   RETRY_BASE_MS,
   RETRY_MAX_MS,
@@ -68,7 +69,7 @@ function data(card: CustomapiCard | undefined): CustomapiData {
 }
 function powerOf(card: CustomapiCard | undefined): string {
   const [first] = data(card).cards;
-  const reading = first?.type === "values" ? first.fields[0]?.reading : undefined;
+  const reading = first?.fields[0]?.reading;
   return reading?.kind === "graph" ? reading.text : "";
 }
 const reasonOf = (card: CustomapiCard | undefined): string | null =>
@@ -182,7 +183,7 @@ describe("the change between content sources", () => {
     await pass(0);
     expect(s.requests).toHaveLength(before);
     const [card] = data(s.cards.at(-1)).cards;
-    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    const reading = card?.fields[0]?.reading;
     expect(reading?.kind === "graph" && reading.runs.flat()).toHaveLength(4);
     await pass(INTERVAL / 2);
     expect(s.requests).toHaveLength(before + 1);
@@ -335,7 +336,7 @@ describe("failures", () => {
     await pass(0);
     expect(s.requests).toHaveLength(3);
     const [card] = data(s.cards.at(-1)).cards;
-    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    const reading = card?.fields[0]?.reading;
     expect(reading?.kind === "graph" && reading.runs.flat()).toHaveLength(2);
   });
 
@@ -541,17 +542,10 @@ describe("an answer without the picked values", () => {
 
   it("is not an empty XML list", async () => {
     s.world.answer = () => answerOf(200, '<jobs total="0"/>');
-    start(
-      {},
-      {
-        title: "Home",
-        intervalS: 30,
-        cards: [{ type: "list", title: "Jobs", path: pathOf("job"), name: pathOf("name"), value: null }],
-      },
-    );
+    start({}, valuesSetup([{ label: "Jobs", path: pathOf("job"), display: entriesDisplay() }]));
     await pass(0);
     const [card] = data(s.cards[0]).cards;
-    expect(card?.type === "list" && card.total).toBe(0);
+    expect(card?.fields[0]?.reading).toMatchObject({ kind: "entries", total: 0 });
   });
 
   it("shows the status in the card of a server error", async () => {
@@ -654,11 +648,36 @@ describe("a graph that was added", () => {
     s.service.stop();
     start({}, valuesSetup([field("power"), field("load")]));
     const [card] = data(s.cards.at(-1)).cards;
-    const runs =
-      card?.type === "values"
-        ? card.fields.map(({ reading }) => reading.kind === "graph" && reading.runs.flat().length)
-        : [];
+    const runs = card?.fields.map(({ reading }) => reading.kind === "graph" && reading.runs.flat().length);
     expect(runs).toEqual([1, 1]);
     expect(s.requests).toHaveLength(1);
+  });
+});
+
+const totalOf = (card: CustomapiCard | undefined): unknown => {
+  const reading = data(card).cards[0]?.fields[0]?.reading;
+  return reading?.kind === "entries" && reading.total;
+};
+
+describe("a condition that goes by the time", () => {
+  const filters = [{ path: pathOf("at"), op: "future", value: "" } as const];
+  const trains = { label: "", path: pathOf("trains"), display: entriesDisplay({ filters }) };
+  it("is checked between the requests as well", async () => {
+    const at = new Date(Date.now() + REBUILD_MS * 1.5).toISOString();
+    s.world.answer = () => answerOf(200, JSON.stringify({ trains: [{ name: "a", at }] }));
+    start({}, valuesSetup([trains], 3600));
+    await pass(REBUILD_MS);
+    expect(s.cards.map(totalOf)).toEqual([1]);
+    await pass(REBUILD_MS);
+    expect(s.cards.map(totalOf)).toEqual([1, 0]);
+    expect(s.requests).toHaveLength(1);
+  });
+
+  it("leaves an error on the display alone", async () => {
+    s.world.answer = () => answerOf(404);
+    start({}, valuesSetup([trains], 3600));
+    await pass(REBUILD_MS * 2);
+    expect(s.cards).toHaveLength(1);
+    expect(reasonOf(s.cards[0])).not.toBeNull();
   });
 });

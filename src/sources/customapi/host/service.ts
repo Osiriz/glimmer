@@ -5,6 +5,7 @@
  *  - Nothing runs while the mode is inactive (stop() cancels the timer and the request).
  *  - One request per interval. The last answer is kept over stop()/start() (D25), so the change between content sources
  *    asks no more often than the interval; so is the history of the graphs.
+ *  - With a condition that goes by the time, the card is built again from the last answer in between, without a request.
  *  - Unchanged cards are not published, so the display is not touched.
  *  - A failed request keeps the last card; after a few failures in a row it is marked as outdated. An answer without
  *    any of the picked values is a failure too (`mismatch`), and then an error card takes their place.
@@ -32,7 +33,7 @@ import type { DataValue } from "../answer";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../model";
 import type { CustomapiBody, CustomapiCard, CustomapiSetup } from "../model";
 import { CustomapiError, requestAnswer } from "./api";
-import { buildBody, hasPickedValues, recordGraphs, seedGraphs } from "../body";
+import { buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs } from "../body";
 import { connectionText } from "../connection";
 import type { Connection } from "../connection";
 import { CustomapiHistory } from "../history";
@@ -45,6 +46,8 @@ export const RETRY_MAX_MS = 60_000;
 export const STALE_AFTER_FAILURES = 3;
 /** Delay of the refresh after the system resumed from sleep. */
 export const RESUME_DELAY_MS = 5000;
+/** How often a card with a condition that goes by the time is built again, when the interval is longer. */
+export const REBUILD_MS = 30_000;
 /** The longest wait an API can ask for with `Retry-After`. */
 export const RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000;
 
@@ -88,6 +91,8 @@ interface Run {
   readonly memo: Memo;
   /** The content of the last published card (republished with a new style). */
   body: CustomapiBody | null;
+  /** Builds the card again in between, undefined when nothing on it goes by the time. */
+  rebuild?: ReturnType<typeof setInterval>;
 }
 
 /** The polling service (one run at a time). */
@@ -137,6 +142,11 @@ export class CustomapiService {
       this.publish(run, REFUSED);
       return;
     }
+    if (intervalMs > REBUILD_MS && changesWithTime(setup)) {
+      run.rebuild = setInterval(() => {
+        if (memo.last !== null) this.publishAnswer(run, memo.last);
+      }, REBUILD_MS);
+    }
     // Other values were picked since the answer had none: ask at once.
     const recheck =
       memo.poll?.lastErrorKind === "mismatch" && memo.mismatched !== JSON.stringify(setup.cards);
@@ -161,6 +171,7 @@ export class CustomapiService {
     this.run = null;
     if (!run.memo.refused) run.memo.poll = run.loop.snapshot();
     run.loop.stop();
+    clearInterval(run.rebuild);
     run.abort.abort();
   }
 

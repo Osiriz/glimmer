@@ -32,7 +32,7 @@ export function entriesOf(value: DataValue | undefined): readonly DataValue[] | 
  * @param value the value
  * @returns true for an empty text and an object of attributes only
  */
-function isEmptyElement(value: DataValue | undefined): boolean {
+export function isEmptyElement(value: DataValue | undefined): boolean {
   if (value === "") return true;
   if (!isDataObject(value)) return false;
   const names = Object.keys(value);

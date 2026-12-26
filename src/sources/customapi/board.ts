@@ -12,7 +12,7 @@
  */
 
 import { displayScale } from "../../shared/display/displayScale";
-import type { CardView, FieldView, ListView, ValuesView } from "./view";
+import type { CardView, EntriesView, FieldView, ValueView } from "./view";
 
 /** A room in layout pixels. */
 export interface Room {
@@ -33,7 +33,9 @@ export interface TilePlan {
  * - `bar`, `plot`: the bar and the graph of the value above
  * - `prose`: a name and below it a longer text
  * - `tiles`: small boxes side by side
- * - `rows`: the entries of a list
+ * - `heading`: the name of a list, and how many of its entries have no room
+ * - `table`: the entries of a list, one per row with its attributes in columns
+ * - `boxes`: the entries of a list as boxes
  */
 export type BlockPlan =
   | {
@@ -54,13 +56,36 @@ export type BlockPlan =
       readonly tiles: readonly TilePlan[];
     }
   | {
-      readonly type: "rows";
+      readonly type: "heading";
+      readonly field: number;
       readonly height: number;
+      /** The entries without room. */
+      readonly more: number;
+    }
+  | {
+      readonly type: "table";
+      readonly field: number;
+      readonly height: number;
+      /** How often the table stands side by side. */
       readonly columns: number;
-      /** The rows of one column and the height of each. */
+      /** The rows of one of them and the height of each. */
       readonly perColumn: number;
       readonly rowHeight: number;
+      /** Whether the attributes are named above them. */
+      readonly head: boolean;
+      /** The widths of the attributes that are shown; the name of the entry gets the rest. */
+      readonly widths: readonly number[];
       /** The entries that are shown. */
+      readonly shown: number;
+    }
+  | {
+      readonly type: "boxes";
+      readonly field: number;
+      readonly height: number;
+      readonly columns: number;
+      readonly boxHeight: number;
+      /** The attributes and the entries that are shown. */
+      readonly cells: number;
       readonly shown: number;
     };
 
@@ -78,8 +103,12 @@ export interface CardPlan {
   readonly columns: readonly (readonly SectionPlan[])[];
   /** The space between two sections. */
   readonly gap: number;
-  /** Values or entries without room. */
+  /** Values and entries without room. */
   readonly hidden: number;
+  /** Those of them that are told beside the title: the entries of a list with a name are told there. */
+  readonly more: number;
+  /** The values and lists without any room. */
+  readonly dropped: number;
 }
 
 /** The whole page below the header. */
@@ -122,7 +151,7 @@ const ALONE_MAX_SIZE = 110;
 const LINE_HEIGHT = 18;
 const BAR_HEIGHT = 9;
 /** The least height of a graph, and the one it should have. */
-const PLOT_HEIGHT = { wanted: 64, least: 40, compact: 28 } as const;
+const PLOT_HEIGHT = { all: 64, wanted: 64, least: 40, compact: 28 } as const;
 const PROSE_LABEL = 14;
 const PROSE_LINE = 17;
 const PROSE_MAX_LINES = 3;
@@ -146,15 +175,34 @@ const ROW_STRETCH = 1.4;
 const ROW_MIN_WIDTH = 200;
 const ROW_LEAST_WIDTH = 150;
 /** The entries a list shows, by how large it is drawn. */
-const ROWS = { wanted: 10, least: 2, compact: 1 } as const;
+const ROWS = { all: Infinity, wanted: 10, least: 2, compact: 1 } as const;
+/** The names of the attributes above a table. */
+const TABLE_HEAD = 14;
+/** The space between two attributes. */
+const CELL_GAP = 8;
+/** The most an attribute gets before all of them have room, as pixels, and beside a name only, as a share. */
+const CELL_WIDTH = 84;
+const CELL_SHARE = 0.65;
+/** The least width of a bar that stands in its own column, and of the name of an entry. */
+const CELL_BAR_WIDTH = 44;
+const ENTRY_NAME_WIDTH = 70;
+
+/** The box of an entry: its padding, its name, a line per attribute and the bar below one. */
+const BOX_PAD_Y = 8;
+const BOX_NAME = 14;
+const BOX_LINE = 16;
+const BOX_BAR = 9;
+/** The least width of a box with one attribute, and with more, which have their names beside them. */
+const BOX_WIDTH = { one: 88, more: 128 } as const;
 
 /** The width of a character at the sizes of card.css, on the safe side. */
-const CHAR = { large: 15.4, medium: 11, label: 6.6, prose: 7.2, tile: 7.9, tileLabel: 7 } as const;
+const CHAR = { large: 15.4, medium: 11, label: 6.6, prose: 7.2, head: 6.6, tile: 7.9, tileLabel: 7 } as const;
 
 /** The divisions into columns by the number of cards; the first of three cards is as high as the other two. */
 const COLUMNS = [[1], [1, 2], [1, 2, 3], [1, 2, 4]] as const;
 
-/** How large a card is drawn: as it should be, with low graphs, or with the first value no larger than the others. */
+/** How large a card is drawn: as it should be, with low graphs, or with the first value no larger than the others;
+ * `all` is only used to measure how much height a card could use. */
 type Fit = keyof typeof PLOT_HEIGHT;
 
 /** A section that is being planned. */
@@ -277,7 +325,8 @@ const tilesInRow = (width: number): number =>
  * @param view the value
  * @returns true without a graph and a bar
  */
-const isSmall = (view: FieldView): boolean => view.graph === null && view.fill === null;
+const isSmall = (view: FieldView): boolean =>
+  view.graph === null && view.fill === null && view.entries === null;
 
 /**
  * Put small values side by side, as many rows as they need.
@@ -319,9 +368,223 @@ function tileSections(
   });
 }
 
+/** The room of an attribute in a table. */
+interface CellSize {
+  /** What it needs, a long text cut. */
+  readonly least: number;
+  /** What it needs for its longest text. */
+  readonly full: number;
+}
+
 /**
- * The sections of a card with single values: the first one large, then graphs, bars and longer texts, then the others
- * as tiles.
+ * The width of a value in a list.
+ * @param view the value
+ * @returns the width of its dot and its text
+ */
+const cellWidth = (view: ValueView): number =>
+  (view.dot === null ? 0 : view.text === "" ? 9 : 14) + view.text.length * CHAR.prose;
+
+/**
+ * The widths the attributes of a list need.
+ * @param list the list
+ * @returns one per attribute
+ */
+function cellSizes(list: EntriesView): CellSize[] {
+  const hasOwnBars = barsIn(list) > 1;
+  return list.labels.map((label, index) => {
+    const cells = list.rows.flatMap(({ cells: each }) => each.slice(index, index + 1));
+    const bar = hasOwnBars && cells.some(({ fill }) => fill !== null) ? CELL_BAR_WIDTH : 0;
+    const widest = Math.max(bar, label.length * CHAR.head, ...cells.map(cellWidth));
+    const full = Math.ceil(widest);
+    return { full, least: Math.min(full, CELL_WIDTH) };
+  });
+}
+
+/**
+ * The attributes of a list that are drawn with a bar. A single one goes over the whole row, more stand in their columns.
+ * @param list the list
+ * @returns how many there are
+ */
+export function barsIn(list: EntriesView): number {
+  return list.labels.filter((_label, index) => list.rows.some(({ cells }) => cells[index]?.fill != null))
+    .length;
+}
+
+/**
+ * The width the names of the entries should have at least.
+ * @param list the list
+ * @returns the width
+ */
+const nameWidth = (list: EntriesView): number =>
+  Math.min(ENTRY_NAME_WIDTH, Math.max(0, ...list.rows.map(({ name }) => name.length * CHAR.prose)));
+
+/**
+ * The width a table needs to show every attribute.
+ * @param list the list
+ * @returns the width
+ */
+const tableWidth = (list: EntriesView): number =>
+  list.labels.length < 2 ? 0 : nameWidth(list) + sum(cellSizes(list).map(({ least }) => least + CELL_GAP));
+
+/**
+ * Divide the width of a table between the attributes.
+ * @param list the list
+ * @param width the width of the table
+ * @returns the widths of those that have room; the first one always has
+ */
+function cellWidths(list: EntriesView, width: number): number[] {
+  const sizes = cellSizes(list);
+  if (sizes.length === 1) return sizes.map(({ full }) => Math.min(full, Math.floor(width * CELL_SHARE)));
+  const room = width - nameWidth(list);
+  const widths: number[] = [];
+  let used = 0;
+  for (const { least } of sizes) {
+    if (widths.length > 0 && used + least + CELL_GAP > room) break;
+    widths.push(least);
+    used += least + CELL_GAP;
+  }
+  // What the names do not need goes to the longer texts.
+  const longest = Math.max(0, ...list.rows.map(({ name }) => name.length * CHAR.prose));
+  let spare = Math.max(0, width - Math.min(longest, width / 2) - used);
+  return widths.map((each, index) => {
+    const more = Math.min(spare, (sizes[index] as CellSize).full - each);
+    spare -= more;
+    return Math.floor(each + more);
+  });
+}
+
+/** How the entries of a list are drawn in a certain width. */
+interface Grid {
+  /** The least height of a row, the space between two and what stands above them. */
+  readonly row: number;
+  readonly gap: number;
+  readonly head: number;
+  /** How many entries can stand side by side. */
+  readonly columns: number;
+}
+
+/**
+ * The height of the box of an entry.
+ * @param list the list
+ * @param cells the attributes in it
+ * @returns the height
+ */
+function boxHeight(list: EntriesView, cells: number): number {
+  const bars = list.labels
+    .slice(0, cells)
+    .filter((_label, index) => list.rows.some((row) => row.cells[index]?.fill != null)).length;
+  return BOX_PAD_Y + BOX_NAME + cells * BOX_LINE + bars * BOX_BAR;
+}
+
+/**
+ * How the entries of a list are drawn.
+ * @param list the list
+ * @param width the width for it
+ * @param cells the attributes in a box
+ * @returns the grid
+ */
+function gridOf(list: EntriesView, width: number, cells: number): Grid {
+  const most = Math.max(1, list.rows.length);
+  if (list.show === "tiles") {
+    const least = cells > 1 ? BOX_WIDTH.more : BOX_WIDTH.one;
+    const columns = Math.max(1, Math.min(most, Math.floor((width + TILE_GAP) / (least + TILE_GAP))));
+    return { row: boxHeight(list, cells), gap: TILE_GAP, head: 0, columns };
+  }
+  const least = Math.max(ROW_MIN_WIDTH, tableWidth(list));
+  const columns = Math.max(1, Math.min(most, Math.floor((width + COLUMN_GAP) / (least + COLUMN_GAP))));
+  return {
+    row: barsIn(list) > 0 ? ROW_BAR_HEIGHT : ROW_HEIGHT,
+    gap: ROW_GAP,
+    head: list.rows.length > 0 && list.labels.some((label) => label !== "") ? TABLE_HEAD : 0,
+    columns,
+  };
+}
+
+/** A list with its place on the card. */
+interface ListBox {
+  readonly field: number;
+  readonly label: string;
+  readonly list: EntriesView;
+  readonly width: number;
+}
+
+/**
+ * Place the entries of a list.
+ * @param box the list
+ * @param height the height for its name and its entries
+ * @param stretched whether the rows get higher when there is room
+ * @returns the section
+ */
+function placeEntries(box: ListBox, height: number, stretched: boolean): Section {
+  const { field, label, list, width } = box;
+  const room = height - (label === "" ? 0 : LINE_HEIGHT + BLOCK_GAP);
+  // A box that is too high does without its last attributes.
+  let cells = list.labels.length;
+  if (list.show === "tiles") while (cells > 1 && boxHeight(list, cells) > room) cells -= 1;
+  const grid = gridOf(list, width, cells);
+  const { row, gap, head } = grid;
+  const most = Math.max(1, Math.floor((room - head + gap) / (row + gap)));
+  const columns = Math.min(grid.columns, Math.max(1, Math.ceil(list.rows.length / most)));
+  const shown = Math.min(list.rows.length, most * columns);
+  const perColumn = Math.max(1, Math.ceil(shown / columns));
+  const share = (room - head + gap) / perColumn - gap;
+  const rowHeight = stretched ? Math.floor(Math.min(row * ROW_STRETCH, Math.max(row, share))) : row;
+  const block = { field, columns, shown, height: head + perColumn * (rowHeight + gap) - gap };
+  const entries: BlockPlan =
+    list.show === "tiles"
+      ? { type: "boxes", ...block, boxHeight: rowHeight, cells }
+      : {
+          type: "table",
+          ...block,
+          perColumn,
+          rowHeight,
+          head: head > 0,
+          widths: cellWidths(list, (width + COLUMN_GAP) / columns - COLUMN_GAP),
+        };
+  const heading: BlockPlan = { type: "heading", field, height: LINE_HEIGHT, more: list.total - shown };
+  return section(label === "" ? [entries] : [heading, entries]);
+}
+
+/**
+ * The section of a list with some of its entries.
+ * @param box the list
+ * @param fit how many entries it shows
+ * @returns the section
+ */
+function entriesSection(box: ListBox, fit: Fit): Section {
+  const { label, list, width } = box;
+  const { row, gap, head, columns } = gridOf(list, width, fit === "compact" ? 1 : list.labels.length);
+  const rows = Math.ceil(Math.min(ROWS[fit], Math.max(1, list.rows.length)) / columns);
+  const name = label === "" ? 0 : LINE_HEIGHT + BLOCK_GAP;
+  return placeEntries(box, name + head + rows * (row + gap) - gap, false);
+}
+
+/**
+ * The lists of a card in a certain width.
+ * @param card the card
+ * @param width the width
+ * @returns the lists by the index of their value
+ */
+const listsOf = (card: CardView, width: number): ReadonlyMap<number, ListBox> =>
+  new Map(
+    card.fields.flatMap(({ entries: list, label }, field) =>
+      list === null ? [] : [[field, { field, label, list, width }] as const],
+    ),
+  );
+
+/**
+ * The list a section shows.
+ * @param part the section
+ * @param lists the lists of the card
+ * @returns the list, undefined for single values
+ */
+function listIn(part: SectionPlan, lists: ReadonlyMap<number, ListBox>): ListBox | undefined {
+  const block = part.blocks.at(-1);
+  return block?.type === "table" || block?.type === "boxes" ? lists.get(block.field) : undefined;
+}
+
+/**
+ * The sections of a card: the first value large, then graphs, bars, longer texts and lists, then the others as tiles.
  * @param fields the values
  * @param width the width of the card
  * @param fit how high the graphs are
@@ -331,7 +594,9 @@ function valueSections(fields: readonly FieldView[], width: number, fit: Fit): S
   const sections: Section[] = [];
   const small: { field: number; view: FieldView }[] = [];
   fields.forEach((view, field) => {
-    if (field === 0 && view.dot === null) sections.push(firstSection(view, width, fit));
+    if (view.entries !== null) {
+      sections.push(entriesSection({ field, label: view.label, list: view.entries, width }, fit));
+    } else if (field === 0 && view.dot === null) sections.push(firstSection(view, width, fit));
     else if (view.graph !== null || view.fill !== null) {
       sections.push(numberSection(field, view, { type: "line", field, height: LINE_HEIGHT }, fit));
     } else if (view.prose && view.text.length * CHAR.tile + TILE_PAD_X > width) {
@@ -371,14 +636,22 @@ interface CardBox extends Place {
 
 /**
  * Divide the sections of a wide card between two columns that are about equally high; a graph counts more than its least
- * height, because it takes what is left.
+ * height, because it takes what is left, and a list with as many entries as it should show.
  * @param sections the sections, two or more
+ * @param lists the lists of the card
  * @returns the two columns
  */
-function intoColumns(sections: readonly Section[]): readonly (readonly Section[])[] {
+function intoColumns(
+  sections: readonly Section[],
+  lists: ReadonlyMap<number, ListBox>,
+): readonly (readonly Section[])[] {
   const height = (part: readonly Section[]): number =>
     stacked(
-      part.map((each) => each.height + (hasPlot(each) ? PLOT_HEIGHT.wanted : 0)),
+      part.map((each) => {
+        const list = listIn(each, lists);
+        if (list !== undefined) return entriesSection(list, "wanted").height;
+        return each.height + (hasPlot(each) ? PLOT_HEIGHT.wanted : 0);
+      }),
       SECTION_GAP,
     );
   const cuts = sections
@@ -389,6 +662,15 @@ function intoColumns(sections: readonly Section[]): readonly (readonly Section[]
 }
 
 /**
+ * Whether the attributes of every list have room.
+ * @param card the card
+ * @param width the width
+ * @returns true when no table has to leave one out
+ */
+const hasRoomForCells = (card: CardView, width: number): boolean =>
+  card.fields.every(({ entries }) => entries?.show !== "table" || tableWidth(entries) <= width);
+
+/**
  * The sections of a card in their columns; a wide card plans its values for half of its width.
  * @param card the card
  * @param width its width inside
@@ -397,43 +679,16 @@ function intoColumns(sections: readonly Section[]): readonly (readonly Section[]
  * @returns the columns
  */
 function sectionColumns(
-  card: ValuesView,
+  card: CardView,
   width: number,
   fit: Fit,
   count = Infinity,
 ): readonly (readonly Section[])[] {
   const half = (width - COLUMN_GAP) / 2;
-  const wide = width >= TWO_COLUMNS_FROM ? valueSections(card.fields, half, fit).slice(0, count) : [];
-  if (wide.length >= 2) return intoColumns(wide);
+  const isWide = width >= TWO_COLUMNS_FROM && hasRoomForCells(card, half);
+  const wide = isWide ? valueSections(card.fields, half, fit).slice(0, count) : [];
+  if (wide.length >= 2) return intoColumns(wide, listsOf(card, half));
   return [valueSections(card.fields, width, fit).slice(0, count)];
-}
-
-/**
- * The height of the rows of a list.
- * @param list the list
- * @returns the height of one
- */
-const rowHeightOf = (list: ListView): number => (list.bars ? ROW_BAR_HEIGHT : ROW_HEIGHT);
-
-/**
- * The columns a list can have.
- * @param list the list
- * @param width the width of the card
- * @returns the most columns
- */
-const listColumns = (list: ListView, width: number): number =>
-  Math.max(1, Math.min(Math.floor((width + COLUMN_GAP) / (ROW_MIN_WIDTH + COLUMN_GAP)), list.rows.length));
-
-/**
- * The height a list needs for some of its rows.
- * @param list the list
- * @param width the width of the card
- * @param count the rows
- * @returns the height
- */
-function listHeight(list: ListView, width: number, count: number): number {
-  const perColumn = Math.ceil(Math.min(count, Math.max(1, list.rows.length)) / listColumns(list, width));
-  return perColumn * (rowHeightOf(list) + ROW_GAP) - ROW_GAP;
 }
 
 /**
@@ -446,11 +701,7 @@ function listHeight(list: ListView, width: number, count: number): number {
 function cardHeight(box: CardBox, fit: Fit, count = Infinity): number {
   const { card, width } = box;
   const title = card.title === "" ? 0 : TITLE_HEIGHT + SECTION_GAP;
-  const content =
-    card.type === "list"
-      ? listHeight(card, width, ROWS[fit])
-      : Math.max(...sectionColumns(card, width, fit, count).map(stackedSections));
-  return CARD_PAD_Y + title + content;
+  return CARD_PAD_Y + title + Math.max(...sectionColumns(card, width, fit, count).map(stackedSections));
 }
 
 /**
@@ -459,11 +710,7 @@ function cardHeight(box: CardBox, fit: Fit, count = Infinity): number {
  * @param fit how large it is drawn
  * @returns the height beyond the one it needs
  */
-function wishOf(box: CardBox, fit: Fit): number {
-  const { card, width } = box;
-  if (card.type === "values") return cardHeight(box, "wanted") - cardHeight(box, fit);
-  return listHeight(card, width, Infinity) - listHeight(card, width, ROWS[fit]);
-}
+const wishOf = (box: CardBox, fit: Fit): number => Math.max(0, cardHeight(box, "all") - cardHeight(box, fit));
 
 /**
  * How much height a card can use when every wish is fulfilled.
@@ -471,39 +718,41 @@ function wishOf(box: CardBox, fit: Fit): number {
  * @returns any height for a graph, nothing for the others
  */
 const plotWish = (box: CardBox): number =>
-  box.card.type === "values" && box.card.fields.some(({ graph }) => graph !== null) ? Infinity : 0;
+  box.card.fields.some(({ graph }) => graph !== null) ? Infinity : 0;
 
 /** What is in a card of a certain size. */
-type CardContent = Pick<CardPlan, "columns" | "gap" | "hidden">;
+type CardContent = Pick<CardPlan, "columns" | "gap" | "hidden" | "more" | "dropped">;
 
 /**
- * Place the entries of a list.
- * @param list the list
- * @param width the width of the card
- * @param height the height for the rows, without a title
- * @returns the content of the card
+ * Give the lists of a column the height that is left, in equal shares; what one does not need goes to the others.
+ * @param sections the sections
+ * @param lists the lists of the card
+ * @param room the height of the column
+ * @returns the sections with as many entries as there is room for
  */
-function placeList(list: ListView, width: number, height: number): CardContent {
-  const least = rowHeightOf(list);
-  const title = list.title === "" ? 0 : TITLE_HEIGHT + SECTION_GAP;
-  const most = Math.max(1, Math.floor((height - title + ROW_GAP) / (least + ROW_GAP)));
-  const columns = Math.min(listColumns(list, width), Math.max(1, Math.ceil(list.rows.length / most)));
-  const shown = Math.min(list.rows.length, most * columns);
-  const hidden = list.total - shown;
-  // The number of the missing ones stands in the line of the title.
-  if (hidden > 0 && list.title === "") return placeList({ ...list, title: " " }, width, height);
-  const perColumn = Math.max(1, Math.ceil(shown / columns));
-  const room = (height - title + ROW_GAP) / perColumn - ROW_GAP;
-  const rowHeight = Math.floor(Math.min(least * ROW_STRETCH, Math.max(least, room)));
-  const block: BlockPlan = {
-    type: "rows",
-    columns,
-    perColumn,
-    rowHeight,
-    shown,
-    height: perColumn * (rowHeight + ROW_GAP) - ROW_GAP,
-  };
-  return { columns: [[{ blocks: [block] }]], gap: SECTION_GAP, hidden };
+function growLists(
+  sections: readonly Section[],
+  lists: ReadonlyMap<number, ListBox>,
+  room: number,
+): readonly Section[] {
+  const growing = sections
+    .flatMap((each) => {
+      const list = listIn(each, lists);
+      return list === undefined
+        ? []
+        : [{ each, list, wish: entriesSection(list, "all").height - each.height }];
+    })
+    .toSorted((a, b) => a.wish - b.wish);
+  // Rows are only made higher when no graph can use the height.
+  const stretched = !sections.some(hasPlot);
+  let spare = Math.max(0, room - stackedSections(sections));
+  const grown = new Map<Section, Section>();
+  growing.forEach(({ each, list }, index) => {
+    const larger = placeEntries(list, each.height + spare / (growing.length - index), stretched);
+    grown.set(each, larger);
+    spare = Math.max(0, spare - (larger.height - each.height));
+  });
+  return sections.map((each) => grown.get(each) ?? each);
 }
 
 /**
@@ -529,6 +778,28 @@ function stretch(sections: readonly Section[], width: number, room: number): Sec
 }
 
 /**
+ * The entries without room.
+ * @param columns the sections of the card
+ * @param lists the lists of the card
+ * @returns their number: of all lists, and of those without a name, where no heading tells it
+ */
+function missingEntries(
+  columns: readonly (readonly Section[])[],
+  lists: ReadonlyMap<number, ListBox>,
+): { readonly all: number; readonly untold: number } {
+  const missing = columns.flat().flatMap((each) => {
+    const box = listIn(each, lists);
+    const block = each.blocks.at(-1);
+    if (box === undefined || block === undefined || !("shown" in block)) return [];
+    return [{ count: box.list.total - block.shown, isTold: box.label !== "" }];
+  });
+  return {
+    all: sum(missing.map(({ count }) => count)),
+    untold: sum(missing.map(({ count, isTold }) => (isTold ? 0 : count))),
+  };
+}
+
+/**
  * Place the values of a card with as many sections as there is room for.
  * @param card the card
  * @param width its width inside
@@ -536,19 +807,37 @@ function stretch(sections: readonly Section[], width: number, room: number): Sec
  * @param fit how large it is drawn
  * @returns the content
  */
-function placeValues(card: ValuesView, width: number, height: number, fit: Fit): CardContent {
+function placeValues(card: CardView, width: number, height: number, fit: Fit): CardContent {
+  const half = (width - COLUMN_GAP) / 2;
   for (let count = sectionColumns(card, width, fit).flat().length; ; count -= 1) {
     const columns = sectionColumns(card, width, fit, count);
-    const hidden = card.fields.length - sum(columns.flat().map((each) => each.fields));
-    const room = height - (card.title === "" && hidden === 0 ? 0 : TITLE_HEIGHT + SECTION_GAP);
+    const missing = card.fields.length - sum(columns.flat().map((each) => each.fields));
+    const lists = listsOf(card, columns.length > 1 ? half : width);
+    const titled = height - TITLE_HEIGHT - SECTION_GAP;
+    const grow = (within: number): (readonly Section[])[] =>
+      columns.map((sections) => growLists(sections, lists, within));
+    let room = card.title === "" && missing === 0 ? height : titled;
+    let grown = grow(room);
+    // The number of the missing entries stands in the line of the title, unless their list has a name.
+    if (room > titled && missingEntries(grown, lists).untold > 0) {
+      room = titled;
+      grown = grow(room);
+    }
     // The first value always stays: a card without any says nothing.
-    if (count > 1 && columns.some((sections) => stackedSections(sections) > room)) continue;
-    const stretched = columns.map((sections) => stretch(sections, width, room));
+    if (count > 1 && grown.some((sections) => stackedSections(sections) > room)) continue;
+    const entries = missingEntries(grown, lists);
+    const stretched = grown.map((sections) => stretch(sections, width, room));
     const gaps = stretched
       .filter((sections) => sections.length > 1)
       .map((sections) => SECTION_GAP + (room - stackedSections(sections)) / (sections.length - 1));
     const gap = Math.floor(Math.min(SECTION_GAP_MAX, ...gaps));
-    return { columns: stretched, gap: Math.max(SECTION_GAP, gap), hidden };
+    return {
+      columns: stretched,
+      gap: Math.max(SECTION_GAP, gap),
+      hidden: missing + entries.all,
+      more: missing + entries.untold,
+      dropped: missing,
+    };
   }
 }
 
@@ -566,8 +855,18 @@ function placeAlone(view: FieldView, width: number, room: number): CardContent {
   const widest = (width / (characters * CHAR.large)) * FIGURE_SIZE;
   const size = Math.floor(Math.min(ALONE_MAX_SIZE, widest, (room - label) * 0.7));
   const block: BlockPlan = { type: "figure", field: 0, height: room, size, alone: true };
-  return { columns: [[{ blocks: [block] }]], gap: SECTION_GAP, hidden: 0 };
+  return { columns: [[{ blocks: [block] }]], gap: SECTION_GAP, hidden: 0, more: 0, dropped: 0 };
 }
+
+/** A value or a list without any room is worse than any number of entries without room. */
+const DROPPED_LOSS = 1e6;
+/**
+ * How much of a card is lost.
+ * @param content the content of the card
+ * @returns a number to compare it with another content
+ */
+const lossOf = (content: Pick<CardPlan, "dropped" | "hidden">): number =>
+  content.dropped * DROPPED_LOSS + content.hidden;
 
 /**
  * Place the content of a card.
@@ -577,7 +876,6 @@ function placeAlone(view: FieldView, width: number, room: number): CardContent {
  */
 function placeCard(box: CardBox, height: number): CardContent {
   const { card, width } = box;
-  if (card.type === "list") return placeList(card, width, height);
   const [only, second] = card.fields;
   const room = height - (card.title === "" ? 0 : TITLE_HEIGHT + SECTION_GAP);
   if (only && !second && only.dot === null && !only.prose && isSmall(only) && room >= ALONE_HEIGHT) {
@@ -587,7 +885,7 @@ function placeCard(box: CardBox, height: number): CardContent {
   const fits = height + CARD_PAD_Y >= cardHeight(box, "least", 1);
   if (usual.hidden === 0 && fits) return usual;
   const compact = placeValues(card, width, height, "compact");
-  return compact.hidden < usual.hidden || !fits ? compact : usual;
+  return lossOf(compact) < lossOf(usual) || !fits ? compact : usual;
 }
 
 /**
@@ -615,8 +913,8 @@ interface Attempt {
   readonly needs: readonly number[];
 }
 
-/** How much a larger text may narrow a card: three tiles stay in a row, or only two. */
-type Width = "roomy" | "narrow" | "any";
+/** How much a card may be narrowed: three tiles stay in a row, only two, or just every attribute of a list. */
+type Width = "roomy" | "narrow" | "cells" | "any";
 /** On a high display with little to show, larger texts are worth more than three tiles in a row: below this share. */
 const LITTLE_SHARE = 0.5;
 
@@ -630,9 +928,13 @@ const LITTLE_SHARE = 0.5;
 function isWideEnough(box: CardBox, demand: Width): boolean {
   const { card, width } = box;
   if (demand === "any") return true;
-  if (card.type === "list") return width >= (demand === "roomy" ? ROW_MIN_WIDTH : ROW_LEAST_WIDTH);
+  if (!hasRoomForCells(card, width)) return false;
+  if (demand === "cells") return true;
+  const hasList = card.fields.some(({ entries }) => entries !== null);
+  if (hasList && width < (demand === "roomy" ? ROW_MIN_WIDTH : ROW_LEAST_WIDTH)) return false;
   const [first] = card.fields;
-  if (first && first.dot === null && !first.prose && !isRoomy(first, width)) return false;
+  if (first && first.entries === null && first.dot === null && !first.prose && !isRoomy(first, width))
+    return false;
   const tiles = card.fields.filter((view, index) => view.dot !== null || (index > 0 && isSmall(view))).length;
   return tilesInRow(width) >= Math.min(demand === "roomy" ? 3 : 2, tiles);
 }
@@ -781,10 +1083,12 @@ export function planBoard(cards: readonly CardView[], room: Room, landscape: boo
   const largest = (scales: readonly number[], fit: Fit, demand: Width): Fitting | null => {
     for (const scale of scales) {
       const { height } = at(scale);
-      for (const columns of order) {
-        const tried = attempt(cards, at(scale), columns, fit, scale > 1 ? demand : "any");
-        const need = tried === null ? Infinity : stacked(tried.needs, CARD_GAP);
-        if (tried !== null && need <= height) return { tried, scale, share: need / height };
+      for (const least of scale > 1 ? [demand] : (["cells", "any"] as const)) {
+        for (const columns of order) {
+          const tried = attempt(cards, at(scale), columns, fit, least);
+          const need = tried === null ? Infinity : stacked(tried.needs, CARD_GAP);
+          if (tried !== null && need <= height) return { tried, scale, share: need / height };
+        }
       }
     }
     return null;
@@ -801,6 +1105,6 @@ export function planBoard(cards: readonly CardView[], room: Room, landscape: boo
     .map((tried) => finish(tried, 1));
   const usable = plans.filter(({ rows }) => stacked(rows, CARD_GAP) <= room.height);
   const best = usable.length > 0 ? usable : plans;
-  const hidden = best.map((plan) => sum(plan.cards.map((card) => card.hidden)));
-  return best[hidden.indexOf(Math.min(...hidden))] as BoardPlan;
+  const losses = best.map((plan) => sum(plan.cards.map(lossOf)));
+  return best[losses.indexOf(Math.min(...losses))] as BoardPlan;
 }

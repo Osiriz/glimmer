@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Alert, Display, NumberFormat } from "../model";
-import { pathOf } from "../testData";
-import { PLAIN_FIGURE } from "../values";
+import { PLAIN_FIGURE } from "../model";
+import type { Alert, Display, EntriesDisplay, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
+import { entriesDisplay, pathOf } from "../testData";
 import { firstProblem, limitUnit, problemsOf } from "./checks";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft, Draft } from "./draft";
 import { formatOf } from "./presentations";
-import type { NumberDisplay } from "./presentations";
 
 /**
  * A number with some options of its own.
@@ -37,13 +36,13 @@ function values(...displays: Display[]): CardDraft {
 }
 
 /**
- * A card with a list.
- * @param display how the value of a row is shown, null for names only
- * @returns the card
+ * A list with an attribute.
+ * @param display how the attribute is shown
+ * @param changes more about the list
+ * @returns the display of the list
  */
-function list(display: Display | null): CardDraft {
-  const value = display && { path: pathOf("load"), display };
-  return { type: "list", title: "", path: [], name: [], value };
+function list(display: ValueDisplay, changes: Partial<EntriesDisplay> = {}): EntriesDisplay {
+  return entriesDisplay({ columns: [{ label: "", path: pathOf("load"), display }], ...changes });
 }
 
 /**
@@ -107,6 +106,17 @@ describe("problemsOf", () => {
       [50, 100],
     ] as const) {
       expect(problemsOf(number({ show: "graph", min, max }))).toEqual([]);
+    }
+  });
+
+  it("lets one end of a bar in a list follow the values", () => {
+    for (const [min, max, isFine] of [
+      [150, null, true],
+      [null, -5, true],
+      [0, 100, true],
+      [100, 50, false],
+    ] as const) {
+      expect(problemsOf(number({ show: "bar", min, max }), true)).toHaveLength(isFine ? 0 : 1);
     }
   });
 
@@ -179,15 +189,32 @@ describe("firstProblem", () => {
     const [problem] = problemsOf(REVERSED_BAR);
     expect(firstProblem(draft(values(FINE), values(FINE, REVERSED_BAR)))).toEqual({
       card: 1,
-      path: pathOf("v1"),
+      open: [JSON.stringify(pathOf("v1"))],
       problem,
     });
-    expect(firstProblem(draft(list(REVERSED_BAR)))).toEqual({ card: 0, path: null, problem });
+  });
+
+  it("finds what a list shows, not what its look leaves out", () => {
+    const [problem] = problemsOf(REVERSED_BAR);
+    const key = JSON.stringify(pathOf("v0"));
+    expect(firstProblem(draft(values(list(REVERSED_BAR))))).toEqual({
+      card: 0,
+      open: [key, `${key} ${JSON.stringify(pathOf("load"))}`],
+      problem,
+    });
+    const one = list(REVERSED_BAR, { show: "single" });
+    expect(firstProblem(draft(values(one)))).toBeNull();
+    expect(firstProblem(draft(values({ ...one, number: REVERSED_BAR })))).toEqual({
+      card: 0,
+      open: [key],
+      problem,
+    });
+    expect(firstProblem(draft(values(list(FINE, { number: REVERSED_BAR }))))).toBeNull();
   });
 
   it("finds nothing when all is well", () => {
     expect(firstProblem(NEW_DRAFT)).toBeNull();
-    expect(firstProblem(draft(values(FINE), list(FINE), list(null)))).toBeNull();
+    expect(firstProblem(draft(values(FINE), values(list(FINE), entriesDisplay())))).toBeNull();
   });
 });
 
