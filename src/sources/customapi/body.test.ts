@@ -82,6 +82,20 @@ describe("buildBody: numbers", () => {
     expect(beyondBar("x", { kind: "text" })).toBeNull();
   });
 
+  it("has its limits in the unit of the number", () => {
+    const format = { type: "bytes", unit: "MB", perSecond: false } as const;
+    const alert = { when: "above", warn: 500, critical: 900 } as const;
+    const bar = numberDisplay("bar", { format, max: 1000, alert });
+    expect(readingOf(bar, 600)).toMatchObject({
+      kind: "bar",
+      text: "600",
+      unit: "MB",
+      level: "warn",
+      fill: 60,
+    });
+    expect(beyondBar(1001, bar)).toEqual({ end: "full", limit: 1000 });
+  });
+
   it("does not show a number beyond all bounds", () => {
     const format = { type: "plain", unit: "W", factor: 1e300, decimals: null } as const;
     expect(readingOf(numberDisplay("figure", { format }), 1e300)).toMatchObject({ text: "—", unit: "" });

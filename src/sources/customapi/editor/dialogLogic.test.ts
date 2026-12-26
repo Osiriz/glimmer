@@ -12,6 +12,7 @@ import {
   intervalText,
   loginView,
 } from "./dialogLogic";
+import { CUSTOMAPI_MIN_INTERVAL_S } from "../intervals";
 import { NEW_DRAFT } from "./draft";
 import type { Draft } from "./draft";
 import { treeRows } from "./sampleTree";
@@ -311,7 +312,8 @@ describe("a sample on its way", () => {
 describe("the controls", () => {
   it("offers the intervals, also a saved one that is none of them", () => {
     expect(intervalChoices(30)).not.toContain(45);
-    expect(intervalChoices(45).slice(2, 5)).toEqual([30, 45, 60]);
+    expect(intervalChoices(30)[0]).toBe(CUSTOMAPI_MIN_INTERVAL_S);
+    expect(intervalChoices(45).slice(4, 7)).toEqual([30, 45, 60]);
     expect([10, 90, 60, 300].map(intervalText)).toEqual(["10 s", "90 s", "1 min", "5 min"]);
   });
 

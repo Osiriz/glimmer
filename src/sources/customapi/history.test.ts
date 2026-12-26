@@ -33,6 +33,12 @@ describe("CustomapiHistory", () => {
     ]);
   });
 
+  it("bridges a slow answer or a retry at a short interval", () => {
+    const history = new CustomapiHistory(2000);
+    [0, 12_000, 37_000, 62_001].forEach((at, index) => history.add(POWER, at, index));
+    expect(valuesOf(history)).toEqual([[0, 1, 2], [3]]);
+  });
+
   it("has a gap where the value was missing", () => {
     expect(valuesOf(filled([0, 1, 2, 3], (index) => (index === 1 ? null : index)))).toEqual([[0], [2, 3]]);
     expect(valuesOf(filled([0, 1], () => null))).toEqual([]);

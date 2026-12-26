@@ -26,7 +26,7 @@ describe("the looks of a value", () => {
 
   it("keep the format and the limits of a number", () => {
     const display = numberDisplay("figure", {
-      format: { type: "bytes", perSecond: true },
+      format: { type: "bytes", unit: "B", perSecond: true },
       min: 1,
       max: 9,
       alert: { when: "below", warn: 3, critical: 2 },
@@ -68,8 +68,10 @@ describe("the formats of a number", () => {
 
   it("are what the card reads", () => {
     expect(formatOf("plain")).toEqual({ type: "plain", unit: "", factor: 1, decimals: null });
-    expect(formatOf("bytes")).toEqual({ type: "bytes", perSecond: false });
-    expect(formatOf("bytesPerSecond")).toEqual({ type: "bytes", perSecond: true });
+    expect(formatOf("bytes")).toEqual({ type: "bytes", unit: "B", perSecond: false });
+    expect(formatOf("kilobytes")).toEqual({ type: "bytes", unit: "KB", perSecond: false });
+    expect(formatOf("bytesPerSecond")).toEqual({ type: "bytes", unit: "B", perSecond: true });
+    expect(formatOf("megabytesPerSecond")).toEqual({ type: "bytes", unit: "MB", perSecond: true });
     expect(formatOf("min")).toEqual({ type: "duration", unit: "min" });
   });
 });

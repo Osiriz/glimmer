@@ -16,6 +16,8 @@ export interface HistoryPoint {
 
 /** A pause of more than this many intervals is a gap: one failed request is none. */
 const GAP_INTERVALS = 2.5;
+/** But never a shorter one: a slow answer, or the wait after a failed request, is longer than a short interval. */
+const GAP_MIN_MS = 25_000;
 
 /** The history of all graphs. */
 export class CustomapiHistory {
@@ -79,11 +81,12 @@ export class CustomapiHistory {
    * @returns the runs, oldest first, none of them empty
    */
   runs(path: Path): readonly (readonly { readonly at: number; readonly value: number }[])[] {
+    const gapMs = Math.max(this.intervalMs * GAP_INTERVALS, GAP_MIN_MS);
     const runs: { at: number; value: number }[][] = [];
     let before: number | null = null;
     for (const { at, value } of this.series.get(JSON.stringify(path)) ?? []) {
       if (value !== null) {
-        if (before === null || at - before > this.intervalMs * GAP_INTERVALS) runs.push([]);
+        if (before === null || at - before > gapMs) runs.push([]);
         runs.at(-1)?.push({ at, value });
       }
       before = value === null ? null : at;

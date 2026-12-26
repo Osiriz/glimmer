@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMAPI_DEFAULT_INTERVAL_S } from "./intervals";
+import { CUSTOMAPI_DEFAULT_INTERVAL_S, CUSTOMAPI_MIN_INTERVAL_S } from "./intervals";
 import {
   CUSTOMAPI_MAX_CARDS,
   CUSTOMAPI_MAX_FIELDS,
   CUSTOMAPI_MAX_STEPS,
   CustomapiSetupSchema,
+  DisplaySchema,
   PathSchema,
 } from "./model";
 import type { CustomapiSetup, Display, NumberFormat, Path } from "./model";
@@ -39,7 +40,7 @@ describe("CustomapiSetupSchema", () => {
 
   it.each<Display>([
     ...(["ms", "s", "min", "h"] as const).map((unit) => formatted({ type: "duration", unit })),
-    formatted({ type: "bytes", perSecond: true }),
+    ...(["B", "KB", "MB"] as const).map((unit) => formatted({ type: "bytes", unit, perSecond: true })),
     formatted({ type: "plain", unit: "W", factor: 1, decimals: 4 }),
     numberDisplay("figure", { alert: { when: "above", warn: 1, critical: null } }),
     numberDisplay("figure", { alert: { when: "below", warn: null, critical: 1 } }),
@@ -64,7 +65,19 @@ describe("CustomapiSetupSchema", () => {
     expect(accepts(valuesSetup([{ ...FIELD, display: formatted(format) }]))).toBe(false);
   });
 
-  it.each([9, 30.5, 3601, Number.NaN])("refuses an interval of %s seconds", (intervalS) => {
+  it("reads bytes that were saved without a unit", () => {
+    const saved = { ...FIELD.display, format: { type: "bytes", perSecond: true } };
+    expect(DisplaySchema.parse(saved)).toEqual({
+      ...FIELD.display,
+      format: { type: "bytes", unit: "B", perSecond: true },
+    });
+  });
+
+  it.each([CUSTOMAPI_MIN_INTERVAL_S, 5])("takes an interval of %s seconds", (intervalS) => {
+    expect(accepts({ ...SETUP, intervalS })).toBe(true);
+  });
+
+  it.each([1, 30.5, 3601, Number.NaN])("refuses an interval of %s seconds", (intervalS) => {
     expect(accepts({ ...SETUP, intervalS })).toBe(false);
   });
 

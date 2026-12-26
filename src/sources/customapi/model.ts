@@ -60,7 +60,7 @@ export type Path = z.infer<typeof PathSchema>;
 /**
  * How a number is written.
  * - `plain`: multiplied by a factor, with a unit; `decimals` null picks them by the size of the number
- * - `bytes`: a number of bytes as KB, MB, ... (1 KB = 1024 B), per second if wanted
+ * - `bytes`: a number of the given unit as B, KB, MB, ... (1 KB = 1024 B), per second if wanted
  * - `duration`: a number of the given unit as days, hours, minutes and seconds
  */
 export const NumberFormatSchema = z.discriminatedUnion("type", [
@@ -70,14 +70,19 @@ export const NumberFormatSchema = z.discriminatedUnion("type", [
     factor: z.number(),
     decimals: z.number().int().min(0).max(4).nullable(),
   }),
-  z.object({ type: z.literal("bytes"), perSecond: z.boolean() }),
+  z.object({
+    type: z.literal("bytes"),
+    /** Setups saved before there was a choice have none. */
+    unit: z.enum(["B", "KB", "MB"]).default("B"),
+    perSecond: z.boolean(),
+  }),
   z.object({ type: z.literal("duration"), unit: z.enum(["ms", "s", "min", "h"]) }),
 ]);
 export type NumberFormat = z.infer<typeof NumberFormatSchema>;
 
 /**
  * When a number is drawn as a warning. The limits, like those of a bar or a graph, are in the unit of the figure for a
- * plain number, in bytes and in seconds for the others.
+ * plain number, in the unit of the format for bytes and in seconds for a duration.
  */
 export const AlertSchema = z.object({
   /** `below` for a battery, `above` for a disk. */

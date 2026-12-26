@@ -6,6 +6,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- Custom API: intervals of 2 and 5 seconds, and numbers that the API gives in kilobytes or megabytes, also per second; their limits are typed in the same unit.
+
 ### Changed
 
 - Custom API: an API that answers, also with an error, is asked no more often than the chosen interval, and the `Retry-After` of "too many requests" is kept. A redirect, a missing login (401/403 without one) and the status of an error now have texts of their own, and 401/403 without a login no longer ends the requests.

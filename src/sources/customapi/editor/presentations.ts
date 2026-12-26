@@ -19,8 +19,21 @@ export const PRESENTATION_GROUPS = [
 export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number];
 
 /** The formats of a number, in the order of the dropdown. */
-export const FORMATS = ["plain", "bytes", "bytesPerSecond", "ms", "s", "min", "h"] as const;
+export const FORMATS = [
+  "plain",
+  "bytes",
+  "kilobytes",
+  "megabytes",
+  "bytesPerSecond",
+  "kilobytesPerSecond",
+  "megabytesPerSecond",
+  "ms",
+  "s",
+  "min",
+  "h",
+] as const;
 export type FormatName = (typeof FORMATS)[number];
+const BYTE_NAMES = { B: "bytes", KB: "kilobytes", MB: "megabytes" } as const;
 
 /**
  * The look of a display.
@@ -95,7 +108,8 @@ export function withPresentation(
 export function formatName(format: NumberFormat): FormatName {
   if (format.type === "plain") return "plain";
   if (format.type === "duration") return format.unit;
-  return format.perSecond ? "bytesPerSecond" : "bytes";
+  const name = BYTE_NAMES[format.unit];
+  return format.perSecond ? `${name}PerSecond` : name;
 }
 
 /**
@@ -104,11 +118,21 @@ export function formatName(format: NumberFormat): FormatName {
  * @returns the format
  */
 export function formatOf(name: FormatName): NumberFormat {
-  if (name === "plain") return PLAIN_FIGURE.format;
-  if (name === "bytes" || name === "bytesPerSecond") {
-    return { type: "bytes", perSecond: name === "bytesPerSecond" };
+  switch (name) {
+    case "plain":
+      return PLAIN_FIGURE.format;
+    case "bytes":
+    case "bytesPerSecond":
+      return { type: "bytes", unit: "B", perSecond: name === "bytesPerSecond" };
+    case "kilobytes":
+    case "kilobytesPerSecond":
+      return { type: "bytes", unit: "KB", perSecond: name === "kilobytesPerSecond" };
+    case "megabytes":
+    case "megabytesPerSecond":
+      return { type: "bytes", unit: "MB", perSecond: name === "megabytesPerSecond" };
+    default:
+      return { type: "duration", unit: name };
   }
-  return { type: "duration", unit: name };
 }
 
 /** A plain number with its unit, factor and decimals. */
