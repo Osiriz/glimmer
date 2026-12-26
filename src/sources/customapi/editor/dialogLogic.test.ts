@@ -198,6 +198,31 @@ describe("what may be sent", () => {
   });
 });
 
+/**
+ * A card with a value, or an empty one.
+ * @param title its name
+ * @param isEmpty whether it has no value
+ * @returns the card
+ */
+function card(title: string, isEmpty = false): Draft["cards"][number] {
+  return { type: "values", title, fields: isEmpty ? [] : [FIELD] };
+}
+
+/**
+ * Save cards.
+ * @param cards the cards
+ * @param active the open one
+ * @returns the name of the card that is open afterwards
+ */
+function openAfter(cards: Draft["cards"], active: number): string | undefined {
+  const session = new EditorSession(SETUP);
+  session.change({ ...session.draft, cards }, active);
+  const checked = session.check();
+  if (!("setup" in checked)) throw new Error("expected a setup");
+  session.saved(checked.setup, session.draft, null);
+  return session.draft.cards[session.active]?.title;
+}
+
 describe("after saving", () => {
   it("takes the saved setup, and keeps what was changed while it was saved", () => {
     const session = new EditorSession(null);
@@ -229,10 +254,57 @@ describe("after saving", () => {
     expect([session.sample, session.storedHost]).toEqual([null, null]);
   });
 
+  it("keeps the open card open when empty ones before it are dropped", () => {
+    const cards = [card("A", true), card("B"), card("C")];
+    expect(openAfter(cards, 1)).toBe("B");
+    expect(openAfter(cards, 2)).toBe("C");
+    // The open one is dropped itself: the next one takes its place, or the last one.
+    expect(openAfter(cards, 0)).toBe("B");
+    expect(openAfter([card("A"), card("B", true)], 1)).toBe("A");
+    expect(openAfter([card("A"), card("B")], 1)).toBe("B");
+  });
+
   it("knows no host without a sample", () => {
     const session = new EditorSession(SETUP);
     expect(session.saved(SETUP, session.draft, "another")).toBe(true);
     expect(session.storedHost).toBeNull();
+  });
+});
+
+describe("a sample on its way", () => {
+  it("is waited for until it is there", () => {
+    const session = new EditorSession(SETUP);
+    expect(session.isLoading).toBe(false);
+    const request = session.ask(null);
+    expect(session.isLoading).toBe(true);
+    expect(session.arrived(request)).toBe(true);
+    expect(session.isLoading).toBe(false);
+    expect(session.arrived(request)).toBe(false);
+  });
+
+  it("stays welcome when the address stays", () => {
+    const session = new EditorSession(SETUP);
+    const request = session.ask(null);
+    expect(session.saved(SETUP, session.draft, null)).toBe(false);
+    expect(session.arrived(request)).toBe(true);
+  });
+
+  it("is of no use when another address was saved meanwhile", () => {
+    const session = new EditorSession(SETUP);
+    const request = session.ask(null);
+    expect(session.saved(SETUP, session.draft, "typed")).toBe(true);
+    expect(session.isLoading).toBe(false);
+    expect(session.arrived(request)).toBe(false);
+  });
+
+  it("is not asked for again when its address was saved meanwhile, and tells the stored host", () => {
+    const session = loadedSession();
+    const request = session.ask("typed");
+    expect(session.saved(SETUP, session.draft, "typed")).toBe(false);
+    expect([session.sample, session.storedHost]).toEqual([null, null]);
+    expect(session.arrived(request)).toBe(true);
+    session.loaded(sampleOf("new.example"), request.from);
+    expect(session.storedHost).toBe("new.example");
   });
 });
 

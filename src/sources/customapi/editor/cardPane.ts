@@ -13,6 +13,8 @@ import type { DisplayEditing } from "./displayControls";
 import { announce, dropdown, el, labelled, markInvalid, signButton, textField } from "./dom";
 import { changeCard, changeFields, moved } from "./draft";
 import type { Draft, ValuesDraft } from "./draft";
+import { thousandsIn } from "./presentations";
+import type { PlainFormat } from "./presentations";
 import type { CardPreview } from "./preview";
 import { listChoices, pathsInEntries, pathText, rowPaths, rowValueOf, stepText } from "./sampleTree";
 
@@ -33,6 +35,13 @@ export interface CardPaneDeps {
    * @param name what was removed
    */
   readonly remove: (draft: Draft, name: string) => void;
+  /**
+   * Whether a part of the pane has a number that cannot be used, which would be lost with it: then it gets the focus.
+   * @param part the part
+   */
+  readonly mustStay: (part: ParentNode) => boolean;
+  /** The plain formats that were left, by value. */
+  readonly formats: Map<string, PlainFormat>;
   /** The fields whose details are open, by their path. */
   readonly expanded: Set<string>;
   readonly redraw: () => void;
@@ -68,7 +77,8 @@ function hintLine(): HTMLElement {
 }
 
 /**
- * Say which options contradict each other and mark them, or why a bar does not move: its value is beyond one of its ends.
+ * Say which options contradict each other and mark them, how a number was read that can be meant in another way, or why a
+ * bar does not move: its value is beyond one of its ends.
  * @param place where the hint and the controls are
  * @param display the display, undefined when there is none
  * @param value the value of the sample
@@ -80,12 +90,18 @@ function writeHint(place: HintPlace, display: Display | undefined, value?: DataV
   const barKey = beyond?.end === "full" ? "customapi.barStaysFull" : "customapi.barStaysEmpty";
   const barText = beyond === null ? "" : t(barKey, { limit: beyond.limit });
   const [first] = problems;
-  const text = first === undefined ? barText : t(first.text, first.values);
+  const inputs = [...controls.querySelectorAll<HTMLInputElement>("input[data-focus]")];
+  const unclear = inputs
+    .filter(({ dataset, value: typed }) => dataset["number"] !== undefined && dataset["number"] !== typed)
+    .map((input) => thousandsIn(input.value))
+    .find((each) => each !== null);
+  const usual = unclear ? t("customapi.numberRead", unclear) : barText;
+  const text = first === undefined ? usual : t(first.text, first.values);
   announce(hint, text);
   hint.hidden = text === "";
   hint.classList.toggle("is-error", first !== undefined);
   const wrong = problems.flatMap((problem) => problem.controls);
-  for (const input of controls.querySelectorAll<HTMLInputElement>("input[data-focus]")) {
+  for (const input of inputs) {
     const key = input.dataset["focus"] ?? "";
     const isWrong = wrong.some((label) => key.endsWith(` ${label}`));
     markInvalid(input, isWrong || input.hasAttribute("data-unusable"));
@@ -193,12 +209,16 @@ function fieldRow(
     value: valueAt(deps.data(), field.path),
     graph: true,
     focusKey,
+    formats: deps.formats,
+    formatKey: key,
     onChange: (display, redraw) => update((each) => ({ ...each, display }), redraw),
   };
   const details = [
     ...detailControls(editing),
     ...entryControls(deps, field.path, focusKey, (path) => {
-      // The new path is a new key: the details stay open.
+      // The new path is a new key, under which a number that cannot be used is not found again.
+      if (deps.mustStay(row)) return deps.redraw();
+      // The details stay open.
       deps.expanded.add(JSON.stringify(path));
       update((each) => ({ ...each, path }), true);
     }),
@@ -246,6 +266,7 @@ function fieldRow(
             open ? "▴" : "▾",
             t("customapi.moreOptions", { name: field.label }),
             () => {
+              if (open && deps.mustStay(row)) return;
               if (open) deps.expanded.delete(key);
               else deps.expanded.add(key);
               deps.redraw();
@@ -363,7 +384,15 @@ function listPart(deps: CardPaneDeps, card: ListSetup): Part {
           { choices: choicesFor(card.value?.path ?? null) },
         ],
         card.value ? JSON.stringify(card.value.path) : "",
-        (picked) => update({ value: rowValueOf(found, picked) }, true),
+        (picked) => {
+          const value = rowValueOf(found, picked);
+          if (value !== null || card.value === null) return update({ value }, true);
+          // Its options are gone with it, and without a sample it cannot be picked again.
+          deps.remove(
+            changeCard(deps.draft(), active, (each) => (each.type === "list" ? { ...each, value } : each)),
+            pathText(card.value.path) || t("customapi.wholeEntry"),
+          );
+        },
         "list value",
       ),
     ),
@@ -378,6 +407,8 @@ function listPart(deps: CardPaneDeps, card: ListSetup): Part {
       value: sample,
       graph: false,
       focusKey: "list ",
+      formats: deps.formats,
+      formatKey: JSON.stringify([card.path, value.path]),
       onChange: (display: Display, redraw) => update({ value: { path: value.path, display } }, redraw),
     };
     controls.append(...detailControls(editing));

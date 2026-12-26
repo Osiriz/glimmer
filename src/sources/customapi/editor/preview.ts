@@ -7,7 +7,8 @@ import { buildBody, recordGraphs } from "../body";
 import { CustomapiHistory } from "../history";
 import { pageView } from "../view";
 import type { FieldView } from "../view";
-import type { CardDraft, Draft } from "./draft";
+import { isFilled } from "./draft";
+import type { Draft } from "./draft";
 
 /** A card of the draft as it would be shown. */
 export interface CardPreview {
@@ -21,15 +22,6 @@ export interface CardPreview {
 export interface DisplaySize {
   readonly width: number;
   readonly height: number;
-}
-
-/**
- * Whether a card has something to show.
- * @param card the card
- * @returns false for a card without fields
- */
-function isFilled(card: CardDraft): boolean {
-  return card.type === "list" || card.fields.length > 0;
 }
 
 /**

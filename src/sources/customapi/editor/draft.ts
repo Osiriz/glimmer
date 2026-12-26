@@ -31,6 +31,15 @@ export const NEW_DRAFT: Draft = {
 };
 
 /**
+ * Whether a card has something to show.
+ * @param card the card
+ * @returns false for a card without fields
+ */
+export function isFilled(card: CardDraft): boolean {
+  return card.type === "list" || card.fields.length > 0;
+}
+
+/**
  * Change one card.
  * @param draft the draft
  * @param index the place of the card

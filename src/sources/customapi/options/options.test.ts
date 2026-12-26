@@ -190,7 +190,7 @@ describe("a sample", () => {
 
 describe("saving", () => {
   it("stores a typed address first, then the cards, then starts", async () => {
-    expect(await saveCustomapi(SETUP, "text")).toBeNull();
+    expect(await saveCustomapi(SETUP, "text")).toEqual({ saved: true, problem: null });
     expect(bridge.saveSecret).toHaveBeenCalledWith("text");
     expect(order).toEqual(["secret", "settings", "start"]);
     expect(customapiState).toEqual({ setup: SETUP, hasConnection: true });
@@ -203,17 +203,21 @@ describe("saving", () => {
 
   it("changes nothing when the address cannot be stored", async () => {
     bridge.saveSecret.mockRejectedValue(new Error("no encryption"));
-    expect(await saveCustomapi(SETUP, "text")).toContain("no encryption");
+    expect(await saveCustomapi(SETUP, "text")).toEqual({
+      saved: false,
+      problem: expect.stringContaining("no encryption"),
+    });
     expect(customapiState.setup).toBeNull();
     expect(order).toEqual([]);
   });
 
-  it("says why the card did not start", async () => {
+  it("is done also when the card does not start, and says why", async () => {
     vi.mocked(startTemplateCard).mockImplementationOnce((spec) => {
       spec.setStatus("no view");
       return Promise.resolve("no view");
     });
-    expect(await saveCustomapi(SETUP, null)).toBe("no view");
+    expect(await saveCustomapi(SETUP, null)).toEqual({ saved: true, problem: "no view" });
+    expect(customapiState.setup).toBe(SETUP);
   });
 });
 

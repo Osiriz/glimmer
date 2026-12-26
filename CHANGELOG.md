@@ -10,10 +10,13 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - Custom API: an API that answers, also with an error, is asked no more often than the chosen interval, and the `Retry-After` of "too many requests" is kept. A redirect, a missing login (401/403 without one) and the status of an error now have texts of their own, and 401/403 without a login no longer ends the requests.
 - Custom API: an end you type for the axis of a graph is now exactly its end.
+- Custom API, editor: it says so when a login would go over plain `http://` and when `1.000` is read as 1. Saving no longer waits for a sample that is still loading, and a number has its unit, factor and decimals again when its format is changed and changed back.
 
 ### Fixed
 
 - Custom API: an answer without any of the picked values, such as an error message sent with status 200, was shown as "Live". It is now a failure with the card "Values not found".
+- Custom API, editor: a number that cannot be used, such as `8x`, lost its mark when something else was changed, and the old number was saved. It now stays marked and is not saved over.
+- Custom API, editor: after saving, another card was open when an empty one before it was dropped; taking the value off a list can be undone; and cards that are saved but cannot be shown no longer count as unsaved.
 - Custom API, XML: a list with no or only one element no longer says "No list in the answer" or lacks the list button.
 - Custom API: a graph no longer draws a vertical line for points from before an outage, and a graph added to the cards shows a value at once.
 - Custom API: a status dot stayed red when the expected text had several spaces, values such as `0x1F` or `5E3 W` were read as wrong numbers, long ids lost digits, and a damaged stored login said that the address points to Glimmer itself.

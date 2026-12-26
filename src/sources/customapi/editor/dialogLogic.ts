@@ -8,7 +8,17 @@ import type { Sample } from "../sample";
 import { firstProblem } from "./checks";
 import { checkConnection, LOGIN_FIELDS } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
-import { addCard, addList, moved, NEW_DRAFT, removeCard, setupOf, toggleField, usedRows } from "./draft";
+import {
+  addCard,
+  addList,
+  isFilled,
+  moved,
+  NEW_DRAFT,
+  removeCard,
+  setupOf,
+  toggleField,
+  usedRows,
+} from "./draft";
 import type { Draft, ToggleResult } from "./draft";
 import type { CardPreview } from "./preview";
 import { fieldOf, listOf } from "./sampleTree";
@@ -31,6 +41,17 @@ export type Toggled =
   | { readonly added: Draft }
   | { readonly removed: Draft; readonly name: string }
   | Extract<ToggleResult, { readonly problem: string }>;
+
+/** What came of saving: a card that is saved may still not start. */
+export type SaveResult =
+  | { readonly saved: false; readonly problem: string }
+  | { readonly saved: true; readonly problem: string | null };
+
+/** A sample that was asked for. */
+export interface SampleRequest {
+  /** The typed connection it is asked with, null for the stored one. */
+  readonly from: string | null;
+}
 
 /** Whether the setup of the draft may be sent, and why not. */
 export type SaveCheck =
@@ -124,6 +145,10 @@ export class EditorSession {
   /** The connection the sample came from, null: the stored one. */
   private sampleFrom: string | null = null;
   private host: string | null = null;
+  /** The sample that is on its way. */
+  private request: SampleRequest | null = null;
+  /** The connection that was saved in this dialog. */
+  private savedConnection: string | null = null;
   private discarded = false;
 
   /** @param stored the saved setup, null when there is none; changes that were kept for it are taken up again */
@@ -257,6 +282,32 @@ export class EditorSession {
     return JSON.stringify([this.current.cards[this.open]?.type, ...this.usedRows()]);
   }
 
+  /** @returns whether a sample is on its way */
+  get isLoading(): boolean {
+    return this.request !== null;
+  }
+
+  /**
+   * A sample is asked for.
+   * @param from the typed connection, null for the stored one
+   * @returns the request, for {@link arrived}
+   */
+  ask(from: string | null): SampleRequest {
+    this.request = { from };
+    return this.request;
+  }
+
+  /**
+   * The answer to a request is there.
+   * @param request the request
+   * @returns false when nobody waits for it any more: another connection was saved meanwhile
+   */
+  arrived(request: SampleRequest): boolean {
+    if (this.request !== request) return false;
+    this.request = null;
+    return true;
+  }
+
   /**
    * A sample was answered.
    * @param sample the sample
@@ -265,7 +316,7 @@ export class EditorSession {
   loaded(sample: Sample, from: string | null): void {
     this.loadedSample = sample;
     this.sampleFrom = from;
-    if (from === null) this.host = sample.host;
+    if (from === null || from === this.savedConnection) this.host = sample.host;
   }
 
   /**
@@ -289,20 +340,25 @@ export class EditorSession {
    * @param setup what was saved
    * @param sent the draft it was made of
    * @param connection the connection that was saved with it, null when the stored one stays
-   * @returns true when the sample is that of another address and has to be loaded again
+   * @returns true when the sample is that of another address and has to be asked for
    */
   saved(setup: CustomapiSetup, sent: Draft, connection: string | null): boolean {
     this.savedText = JSON.stringify(setup);
     // What was changed while it was saved stays, as an unsaved change.
     if (this.current === sent) {
       this.current = setup;
-      this.open = Math.min(this.open, setup.cards.length - 1);
+      // The empty cards before the open one are gone.
+      const place = sent.cards.slice(0, this.open).filter(isFilled).length;
+      this.open = Math.min(place, setup.cards.length - 1);
     }
+    // A sample on its way stays welcome when it comes from what is stored now.
+    if (this.request?.from !== connection) this.request = null;
     if (connection === null) return false;
+    this.savedConnection = connection;
     const isNew = connection !== this.sampleFrom;
     if (isNew) this.loadedSample = null;
     this.host = this.loadedSample?.host ?? null;
-    return isNew;
+    return isNew && !this.isLoading;
   }
 
   /** The user gave up the changes, or deleted the source. */

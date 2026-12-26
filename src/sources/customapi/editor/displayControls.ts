@@ -10,13 +10,13 @@ import { dropdown, el, labelled, textField } from "./dom";
 import {
   FORMATS,
   formatName,
-  formatOf,
   PRESENTATION_GROUPS,
   presentationOf,
+  switchFormat,
   typedNumber,
   withPresentation,
 } from "./presentations";
-import type { FormatName, NumberDisplay, Presentation } from "./presentations";
+import type { FormatName, NumberDisplay, PlainFormat, Presentation } from "./presentations";
 
 /** A display and how it is changed. */
 export interface DisplayEditing {
@@ -27,6 +27,9 @@ export interface DisplayEditing {
   readonly graph: boolean;
   /** The start of the keys that find a control again. */
   readonly focusKey: string;
+  /** The plain formats that were left, and the key of this value in them. */
+  readonly formats: Map<string, PlainFormat>;
+  readonly formatKey: string;
   /**
    * Called with the new display.
    * @param redraw whether other controls belong to it now
@@ -86,21 +89,20 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     unit = "",
   ): HTMLElement => {
     const name = unit === "" ? t(label) : `${t(label)} (${unit})`;
-    return labelled(
-      name,
-      textField({
-        label: name,
-        value: value === null ? "" : String(value),
-        maxLength: 20,
-        placeholder,
-        focusKey: `${editing.focusKey}${label}`,
-        onInput: (text) => {
-          const typed = typedNumber(text);
-          return typed === undefined ? false : apply(typed);
-        },
-      }),
-      info,
-    );
+    const input = textField({
+      label: name,
+      value: value === null ? "" : String(value),
+      maxLength: 20,
+      placeholder,
+      focusKey: `${editing.focusKey}${label}`,
+      onInput: (text) => {
+        const typed = typedNumber(text);
+        return typed === undefined ? false : apply(typed);
+      },
+    });
+    // Tells a number the user types from one that was there.
+    input.dataset["number"] = input.value;
+    return labelled(name, input, info);
   };
   const pick = (
     label: MessageKey,
@@ -117,7 +119,10 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       "customapi.format",
       FORMATS.map((name) => ({ value: name, text: t(FORMAT_TEXTS[name]) })),
       formatName(format),
-      (name) => change({ ...latest, format: formatOf(name as FormatName) }, true),
+      (name) => {
+        const next = switchFormat(latest.format, name as FormatName, editing.formats, editing.formatKey);
+        change({ ...latest, format: next }, true);
+      },
     ),
   ];
   if (format.type === "plain") {

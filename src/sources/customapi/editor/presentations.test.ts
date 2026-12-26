@@ -8,6 +8,8 @@ import {
   formatOf,
   PRESENTATION_GROUPS,
   presentationOf,
+  switchFormat,
+  thousandsIn,
   typedNumber,
   withPresentation,
 } from "./presentations";
@@ -70,6 +72,43 @@ describe("the formats of a number", () => {
     expect(formatOf("bytesPerSecond")).toEqual({ type: "bytes", perSecond: true });
     expect(formatOf("min")).toEqual({ type: "duration", unit: "min" });
   });
+});
+
+describe("switchFormat", () => {
+  const PLAIN = { type: "plain", unit: "kW", factor: 0.001, decimals: 2 } as const;
+
+  it("has the unit, the factor and the decimals again after a detour", () => {
+    const kept = new Map();
+    const bytes = switchFormat(PLAIN, "bytes", kept, "a");
+    expect(bytes).toEqual(formatOf("bytes"));
+    const hours = switchFormat(bytes, "h", kept, "a");
+    expect(hours).toEqual(formatOf("h"));
+    expect(switchFormat(hours, "plain", kept, "a")).toEqual(PLAIN);
+  });
+
+  it("starts anew for a value that was never plain", () => {
+    const kept = new Map([["a", PLAIN]]);
+    expect(switchFormat(formatOf("bytes"), "plain", kept, "b")).toEqual(formatOf("plain"));
+  });
+});
+
+describe("thousandsIn", () => {
+  it.each([
+    ["1.000", 1, 1000],
+    [" 12,500 ", 12.5, 12500],
+    ["-1.234", -1.234, -1234],
+    ["+999.999", 999.999, 999999],
+  ])("sees that %j can be meant in two ways", (text, read, thousands) => {
+    expect(thousandsIn(text)).toEqual({ read, thousands });
+    expect(typedNumber(text)).toBe(read);
+  });
+
+  it.each(["", "1000", "0.001", "1.5", "1.0000", "1234.567", "1.000.000", "1.000 W", "abc"])(
+    "has nothing to say about %j",
+    (text) => {
+      expect(thousandsIn(text)).toBeNull();
+    },
+  );
 });
 
 describe("typedNumber", () => {

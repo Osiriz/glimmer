@@ -111,6 +111,38 @@ export function formatOf(name: FormatName): NumberFormat {
   return { type: "duration", unit: name };
 }
 
+/** A plain number with its unit, factor and decimals. */
+export type PlainFormat = Extract<NumberFormat, { type: "plain" }>;
+
+/**
+ * Give a number another format. The unit, the factor and the decimals are there again when it goes back to a plain one.
+ * @param format the format now
+ * @param name the picked entry of the dropdown
+ * @param kept the plain formats that were left, by value; the one of now is added
+ * @param key tells the values apart
+ * @returns the new format
+ */
+export function switchFormat(
+  format: NumberFormat,
+  name: FormatName,
+  kept: Map<string, PlainFormat>,
+  key: string,
+): NumberFormat {
+  if (format.type === "plain") kept.set(key, format);
+  return (name === "plain" ? kept.get(key) : undefined) ?? formatOf(name);
+}
+
+/**
+ * Whether a typed number may be meant with a separator of thousands, such as "1.000", which is read as 1.
+ * @param text the text
+ * @returns how it is read and what may be meant, null when it is clear
+ */
+export function thousandsIn(text: string): { readonly read: number; readonly thousands: number } | null {
+  const typed = text.trim();
+  if (!/^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(typed)) return null;
+  return { read: Number(typed.replace(",", ".")), thousands: Number(typed.replace(/[.,]/, "")) };
+}
+
 /**
  * Read a number the user typed.
  * @param text the text; a comma may be the decimal separator

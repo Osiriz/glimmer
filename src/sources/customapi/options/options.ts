@@ -23,6 +23,7 @@ import {
   wireCardSignals,
 } from "../../../sourcekit/options/templateCard";
 import { openCustomapiEditor } from "../editor/dialog";
+import type { SaveResult } from "../editor/dialogLogic";
 import { CustomapiStatusSchema } from "../model";
 import type { CustomapiSetup, CustomapiStatus } from "../model";
 import { SampleAnswerSchema } from "../sample";
@@ -101,21 +102,18 @@ export async function loadCustomapiSample(connection: string | null): Promise<Sa
  * Save what the editor hands over and show it.
  * @param setup the cards
  * @param connection the typed address and login, null to keep the stored ones
- * @returns what went wrong, null when the card was started
+ * @returns whether it is saved, and why it is not or why the card did not start
  */
-export async function saveCustomapi(
-  setup: CustomapiSetup,
-  connection: string | null,
-): Promise<string | null> {
+export async function saveCustomapi(setup: CustomapiSetup, connection: string | null): Promise<SaveResult> {
   try {
     if (connection !== null) await customapi.saveSecret(connection);
   } catch (error) {
-    return ipcErrorMessage(error);
+    return { saved: false, problem: ipcErrorMessage(error) };
   }
   customapiState.setup = setup;
   saveSettings();
   await refreshCustomapiStatus();
-  return loadCustomapi(setup);
+  return { saved: true, problem: await loadCustomapi(setup) };
 }
 
 /**

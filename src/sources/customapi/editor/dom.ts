@@ -225,17 +225,18 @@ export function redraw(host: HTMLElement, nodes: readonly Node[]): void {
   const before = controls();
   const place = before.findIndex((each) => each === document.activeElement);
   const key = before[place]?.dataset["focus"];
-  const wrong = [...host.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]')];
+  const unusable = [...host.querySelectorAll<HTMLInputElement>("input[data-unusable]")];
   const scroll = host.scrollTop;
   host.replaceChildren(...nodes);
   host.scrollTop = scroll;
   const after = controls();
   const find = (name: string | undefined): HTMLElement | undefined =>
     after.find((each) => each.dataset["focus"] === name);
-  for (const input of wrong) {
+  for (const input of unusable) {
     const again = find(input.dataset["focus"]);
     if (!(again instanceof HTMLInputElement)) continue;
     again.value = input.value;
+    again.setAttribute("data-unusable", "");
     markInvalid(again, true);
   }
   if (key === undefined) return;

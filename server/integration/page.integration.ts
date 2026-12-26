@@ -459,6 +459,26 @@ describe("the editor of the Custom API", () => {
       expect(await wrong.count()).toBe(0);
       await dialog.locator(".capi-footer .btn-primary").click();
       await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
+      // A number that cannot be used stays marked, whatever else is clicked, and is never saved over.
+      const warn = dialog.locator('[data-focus$=" customapi.warn"]');
+      const unusable = dialog.locator("[data-unusable]");
+      await warn.fill("8x");
+      await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("graph");
+      expect([await warn.inputValue(), await unusable.count()]).toEqual(["8x", 1]);
+      await dialog.locator('.capi-field [data-focus$=" more"]').click();
+      expect(await unusable.count()).toBe(1);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      expect(await message.textContent()).toBe(t("customapi.numberInvalid"));
+      await warn.fill("");
+      await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("bar");
+      // The value of a list that is taken off can be had back.
+      await dialog.locator('[data-focus="tab 1"]').click();
+      const rowValue = dialog.locator('[data-focus="list value"]');
+      const picked = await rowValue.inputValue();
+      await rowValue.selectOption("");
+      await dialog.getByRole("button", { name: t("customapi.undo") }).click();
+      expect(await rowValue.inputValue()).toBe(picked);
+      await dialog.locator('[data-focus="tab 0"]').click();
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
