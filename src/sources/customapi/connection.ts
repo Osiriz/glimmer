@@ -63,7 +63,8 @@ export function parseApiAddress(
   const text = input.trim();
   if (text === "" || text.length > CUSTOMAPI_ADDRESS_MAX_LENGTH || /[\s\\]/.test(text))
     return { problem: "invalid" };
-  // "http:/host" is a typo, not a host without a scheme.
+  // "http//host" and "http:/host" are typos, not hosts without a scheme.
+  if (/^https?[;.]?\/\//i.test(text)) return { problem: "invalid" };
   const withScheme = /^[a-z][a-z0-9+.-]*:\//i.test(text) ? text : `http://${text}`;
   if (!/^https?:\/\/[^/]/i.test(withScheme) || !URL.canParse(withScheme)) return { problem: "invalid" };
   const url = new URL(withScheme);
@@ -72,6 +73,9 @@ export function parseApiAddress(
   if (isLinkLocalHostname(url.hostname) || (!allowLoopback && isLoopbackHostname(url.hostname))) {
     return { problem: "refused" };
   }
+  // "192.168.1" is read as 192.168.0.1: another device than the one that was meant.
+  const host = /^https?:\/\/([\d.]+)(?=[:/?#]|$)/i.exec(withScheme)?.[1];
+  if (host !== undefined && host !== url.hostname) return { problem: "invalid" };
   url.hash = "";
   return url.href.length > CUSTOMAPI_ADDRESS_MAX_LENGTH ? { problem: "invalid" } : { address: url.href };
 }

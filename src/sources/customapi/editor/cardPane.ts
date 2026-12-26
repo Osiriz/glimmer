@@ -170,7 +170,8 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
     );
     if (views.length < 2) return false;
     if (views.some((each) => !(isRemoved && each === row) && deps.mustStay(each))) return true;
-    deps.formats.clear();
+    deps.formats.plain.clear();
+    deps.formats.limits.clear();
     return false;
   };
   const { row, now, hint } = valueRow({
@@ -219,7 +220,8 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
       // The row stays while the user types, so its field comes from the draft of now.
       const latest = fieldsOf(deps)[index];
       if (latest === undefined || latest.display.kind === "entries") return list?.check();
-      writeHint({ hint, controls: row }, latest.display, valueAt(deps.data(), latest.path));
+      const hasOldLimits = deps.formats.limits.has(`${active} ${key}`);
+      writeHint({ hint, controls: row, hasOldLimits }, latest.display, [valueAt(deps.data(), latest.path)]);
     },
   };
 }

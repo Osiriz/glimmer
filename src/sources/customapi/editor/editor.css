@@ -337,7 +337,7 @@
 }
 .capi-filter {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) var(--sign);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.9fr) var(--sign);
   gap: 6px;
   align-items: center;
 }
