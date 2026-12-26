@@ -2,12 +2,13 @@
 
 import type { DataValue } from "../answer";
 import { boardOf, planBoard } from "../board";
-import type { BlockPlan, CardPlan } from "../board";
+import type { CardPlan } from "../board";
+import type { BlockPlan } from "../boardPlan";
 import { buildBody, recordGraphs } from "../body";
 import { CustomapiHistory } from "../history";
 import { pageView } from "../view";
 import type { FieldView } from "../view";
-import { isFilled } from "./draft";
+import { filledCards, isFilled } from "./draft";
 import type { Draft } from "./draft";
 
 /** A card of the draft as it would be shown. */
@@ -65,7 +66,7 @@ export function previewOf(
   size: DisplaySize,
   now: number,
 ): readonly CardPreview[] {
-  const cards = draft.cards.filter(isFilled).map((card) => ({ ...card, fields: [...card.fields] }));
+  const cards = filledCards(draft);
   if (cards.length === 0) return draft.cards.map(() => NOTHING);
   const setup = { title: draft.title, intervalS: draft.intervalS, cards };
   const history = new CustomapiHistory(draft.intervalS * 1000);

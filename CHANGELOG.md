@@ -27,6 +27,13 @@ version is the one in `package.json`. An entry is written together with the chan
 - Custom API, XML: a list with no or only one element no longer says "No list in the answer" or cannot be added as a list.
 - Custom API: a graph no longer draws a vertical line for points from before an outage, and a graph added to the cards shows a value at once.
 - Custom API: a status dot stayed red when the expected text had several spaces, values such as `0x1F` or `5E3 W` were read as wrong numbers, long ids lost digits, and a damaged stored login said that the address points to Glimmer itself.
+- Custom API, editor: a limit, unit or other option typed just before another look was picked was lost without a word. The hint about `1.000` now also stands below conditions, and the info about a bar for one number of a list says what it really goes by.
+- Custom API: a small answer with one long list beside many empty ones could end the app or the server for lack of memory. It is now refused as too large.
+- Custom API: after "too many requests" with a long `Retry-After`, old values stayed "Live" for up to hours. They are now marked as outdated at once, and conditions that go by the time are still checked.
+- Custom API: an empty list in place of an object, or empty lists beside a number, said "Values not found" instead of "No entries". A bar of an attribute without room is no longer drawn.
+- Custom API: sorting long lists by a text and planning cards with several lists take a fraction of the time.
+- Custom API: a very large setup of 0.19.0 could be dropped when it was converted.
+- Docker variant, Custom API: when a new address could not be saved, the new cards were saved all the same.
 
 ## [0.19.0] - 2026-12-25
 

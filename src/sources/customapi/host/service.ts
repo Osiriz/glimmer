@@ -11,8 +11,8 @@
  *    any of the picked values is a failure too (`mismatch`), and then an error card takes their place.
  *  - An API that answers is not asked more often than the interval, also after a failure, and no sooner than its
  *    `Retry-After` asks.
- *  - A refused login ends the requests until {@link CustomapiService.forget}: some servers lock out an address that
- *    goes on with a wrong password. Without a login there is nothing to lock out, so the requests go on.
+ *  - A refused login ends the requests until {@link CustomapiService.forget} or a sample is answered
+ *    ({@link CustomapiService.sampleAnswered}): some servers lock out an address that goes on with a wrong password. Without a login there is nothing to lock out, so the requests go on.
  *
  * Logs contain error kinds, HTTP statuses and cause codes only: never the address, the login, a name or a value.
  */
@@ -142,7 +142,7 @@ export class CustomapiService {
       this.publish(run, REFUSED);
       return;
     }
-    if (intervalMs > REBUILD_MS && changesWithTime(setup)) {
+    if (changesWithTime(setup)) {
       run.rebuild = setInterval(() => {
         if (memo.last !== null) this.publishAnswer(run, memo.last);
       }, REBUILD_MS);
@@ -216,12 +216,19 @@ export class CustomapiService {
     run.output.publish({ style: this.style, body });
   }
 
-  private publishAnswer(run: Run, { data, at }: LastAnswer): void {
+  private isStale(run: Run, { at }: LastAnswer): boolean {
+    const { failures } = run.loop;
     const now = this.now();
     // Also at the first failure when it was not asked for a while (another source was on the display).
     const oldAfterMs = STALE_AFTER_FAILURES * Math.max(run.setup.intervalS * 1000, RETRY_MAX_MS);
-    const stale = run.loop.failures >= STALE_AFTER_FAILURES || isOlderThan(at, oldAfterMs, now);
-    this.publish(run, buildBody(run.setup, data, run.memo.history, now, stale));
+    // After a failure it counts how old the answer will be when the next one can come (`Retry-After`).
+    const until = failures > 0 ? Math.max(now, run.loop.snapshot().nextPollAt) : now;
+    return failures >= STALE_AFTER_FAILURES || isOlderThan(at, oldAfterMs, until);
+  }
+
+  private publishAnswer(run: Run, last: LastAnswer): void {
+    const stale = this.isStale(run, last);
+    this.publish(run, buildBody(run.setup, last.data, run.memo.history, this.now(), stale));
   }
 
   private async cycle(run: Run): Promise<void> {
@@ -268,7 +275,7 @@ export class CustomapiService {
     if (memo.last === null) {
       memo.message = failureMessage(kind, error);
       this.publish(run, memo.message);
-    } else if (run.body === null || outdated) this.publishAnswer(run, memo.last);
+    } else if (run.body === null || this.isStale(run, memo.last)) this.publishAnswer(run, memo.last);
   }
 }
 

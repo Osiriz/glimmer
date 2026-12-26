@@ -2,7 +2,7 @@
 
 import { clampPercent, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 import type { DataValue } from "./answer";
-import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
+import { BAR_MAX, BAR_MIN, CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
 import type {
   CustomapiData,
   CustomapiSetup,
@@ -23,9 +23,6 @@ import { entriesOf, scalarText, valueAt } from "./paths";
 import { booleanOf, numberOf, timeOf } from "./values";
 import type { CustomapiHistory } from "./history";
 
-/** The ends of a bar without limits of its own. */
-export const BAR_MIN = 0;
-export const BAR_MAX = 100;
 /** A larger number is taken for unknown: with it, the axis of a graph could leave the range of numbers. */
 const LARGEST = 1e300;
 

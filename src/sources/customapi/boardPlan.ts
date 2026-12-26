@@ -1,0 +1,162 @@
+/**
+ * What the plan of the Custom API page is made of: the parts of a card, the sections they form, and the sizes the single
+ * values (board.ts) and the lists (boardLists.ts) have in common. Without zod, because the card page bundles this file.
+ */
+
+/** A small box with a value; `span` is how many columns it covers. */
+export interface TilePlan {
+  readonly field: number;
+  readonly span: number;
+}
+
+/**
+ * A part of a card, over its whole width.
+ * - `figure`: a large value with its name beside it, or below it when it has the card for itself
+ * - `line`: a name and a value in one line
+ * - `bar`, `plot`: the bar and the graph of the value above
+ * - `prose`: a name and below it a longer text
+ * - `tiles`: small boxes side by side
+ * - `heading`: the name of a list, and how many of its entries have no room
+ * - `table`: the entries of a list, one per row with its attributes in columns
+ * - `boxes`: the entries of a list as boxes
+ */
+export type BlockPlan =
+  | {
+      readonly type: "figure";
+      readonly field: number;
+      readonly height: number;
+      /** The font size. */
+      readonly size: number;
+      readonly alone: boolean;
+    }
+  | { readonly type: "line"; readonly field: number; readonly height: number }
+  | { readonly type: "bar" | "plot"; readonly field: number; readonly height: number }
+  | { readonly type: "prose"; readonly field: number; readonly height: number; readonly lines: number }
+  | {
+      readonly type: "tiles";
+      readonly height: number;
+      readonly columns: number;
+      readonly tiles: readonly TilePlan[];
+    }
+  | {
+      readonly type: "heading";
+      readonly field: number;
+      readonly height: number;
+      /** The entries without room. */
+      readonly more: number;
+    }
+  | {
+      readonly type: "table";
+      readonly field: number;
+      readonly height: number;
+      /** How often the table stands side by side. */
+      readonly columns: number;
+      /** The rows of one of them and the height of each. */
+      readonly perColumn: number;
+      readonly rowHeight: number;
+      /** Whether the attributes are named above them. */
+      readonly head: boolean;
+      /** The widths of the attributes that are shown; the name of the entry gets the rest. */
+      readonly widths: readonly number[];
+      /** The entries that are shown. */
+      readonly shown: number;
+    }
+  | {
+      readonly type: "boxes";
+      readonly field: number;
+      readonly height: number;
+      readonly columns: number;
+      readonly boxHeight: number;
+      /** The attributes and the entries that are shown. */
+      readonly cells: number;
+      readonly shown: number;
+    };
+
+/** A value with all that belongs to it; the parts stand closer together than the sections. */
+export interface SectionPlan {
+  readonly blocks: readonly BlockPlan[];
+}
+
+export const COLUMN_GAP = 18;
+
+/** Between two sections (it grows up to the second one when there is room) and inside of one. */
+export const SECTION_GAP = 6;
+export const BLOCK_GAP = 3;
+export const LINE_HEIGHT = 18;
+export const TILE_GAP = 6;
+
+/** The width of a character at the sizes of card.css, on the safe side. */
+export const CHAR = {
+  large: 15.4,
+  medium: 11,
+  label: 6.6,
+  prose: 7.2,
+  head: 6.6,
+  tile: 7.9,
+  tileLabel: 7,
+} as const;
+
+/**
+ * How large a card is drawn: as it should be, with low graphs, or with the first value no larger than the others;
+ * `all` is only used to measure how much height a card could use.
+ */
+export type Fit = "all" | "wanted" | "least" | "compact";
+
+/** A section that is being planned. */
+export interface Section {
+  readonly blocks: BlockPlan[];
+  readonly height: number;
+  /** The values in it. */
+  readonly fields: number;
+}
+
+/**
+ * Add up numbers.
+ * @param values the numbers
+ * @returns their sum, 0 for none
+ */
+export const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+/**
+ * The height of things below each other.
+ * @param heights their heights
+ * @param gap the space between two of them
+ * @returns the height of all
+ */
+export const stacked = (heights: readonly number[], gap: number): number =>
+  sum(heights) + gap * Math.max(0, heights.length - 1);
+
+/**
+ * A section of its blocks.
+ * @param blocks the blocks
+ * @param fields the values in it
+ * @returns the section
+ */
+export function section(blocks: BlockPlan[], fields = 1): Section {
+  return {
+    blocks,
+    fields,
+    height: stacked(
+      blocks.map(({ height }) => height),
+      BLOCK_GAP,
+    ),
+  };
+}
+
+/**
+ * Whether there is a graph in a section.
+ * @param part the section
+ * @returns true for a graph
+ */
+export const hasPlot = (part: SectionPlan): boolean => part.blocks.some(({ type }) => type === "plot");
+
+/**
+ * The height of sections below each other.
+ * @param sections the sections
+ * @returns the height
+ */
+export const stackedSections = (sections: readonly Section[]): number =>
+  stacked(
+    sections.map(({ height }) => height),
+    SECTION_GAP,
+  );

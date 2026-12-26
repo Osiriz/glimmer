@@ -1,7 +1,7 @@
 /** Which options of a value contradict each other. The card copes with all of them, but it would show nonsense. */
 
 import type { MessageKey } from "../../../shared/i18n/messages";
-import { BAR_MAX, BAR_MIN } from "../body";
+import { BAR_MAX, BAR_MIN } from "../model";
 import type { Alert, Display, NumberDisplay, NumberFormat } from "../model";
 import type { Draft } from "./draft";
 import { columnKey, fieldKey } from "./listSetup";

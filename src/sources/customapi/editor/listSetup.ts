@@ -340,3 +340,23 @@ export function fieldKey(fields: readonly Field[], index: number): string {
 export function columnKey(field: string, column: Column): string {
   return `${field} ${JSON.stringify(column.path)}`;
 }
+
+/**
+ * Let a condition look at another attribute.
+ * @param filter the condition
+ * @param next the picked attribute
+ * @returns the condition with an empty value; the first one of the new type when the old one does not suit it
+ */
+export function withFilterAttribute(filter: Filter, next: Attribute): Filter {
+  return OPS[next.type].includes(filter.op) ? { ...filter, path: next.path, value: "" } : filterOf(next);
+}
+
+/**
+ * Give a condition another comparison.
+ * @param filter the condition
+ * @param op the picked comparison
+ * @returns the condition; its value stays only when the new comparison needs the same kind of value
+ */
+export function withFilterOp(filter: Filter, op: Filter["op"]): Filter {
+  return operandOf(op) === operandOf(filter.op) ? { ...filter, op } : { ...filter, op, value: "" };
+}

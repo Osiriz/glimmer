@@ -39,6 +39,15 @@ export function isFilled(card: CardDraft): boolean {
 }
 
 /**
+ * The cards that are saved and shown: those with something on them.
+ * @param draft the draft
+ * @returns the cards, in order
+ */
+export function filledCards(draft: Draft): CustomapiSetup["cards"] {
+  return draft.cards.filter(isFilled).map((card) => ({ ...card, fields: [...card.fields] }));
+}
+
+/**
  * Change one card.
  * @param draft the draft
  * @param index the place of the card
@@ -160,7 +169,7 @@ export function duplicateField(draft: Draft, index: number, at: number): Draft |
 export function setupOf(
   draft: Draft,
 ): { readonly setup: CustomapiSetup } | { problem: "empty" | "tooLarge" } {
-  const cards = draft.cards.filter(isFilled).map((card) => ({ ...card, fields: [...card.fields] }));
+  const cards = filledCards(draft);
   if (cards.length === 0) return { problem: "empty" };
   const setup = { title: draft.title, intervalS: draft.intervalS, cards };
   return fitsSettings(setup) ? { setup } : { problem: "tooLarge" };

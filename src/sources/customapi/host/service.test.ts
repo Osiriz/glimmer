@@ -673,11 +673,61 @@ describe("a condition that goes by the time", () => {
     expect(s.requests).toHaveLength(1);
   });
 
+  it("is checked during a long wait after a failure, also with a short interval", async () => {
+    const at = new Date(Date.now() + REBUILD_MS * 4).toISOString();
+    s.world.answer = () => answerOf(200, JSON.stringify({ trains: [{ name: "a", at }] }));
+    start({}, valuesSetup([trains], 10));
+    await pass(0);
+    s.world.answer = () => limited("3600");
+    await pass(REBUILD_MS * 5);
+    expect(totalOf(s.cards.at(-1) as CustomapiCard)).toBe(0);
+    expect(s.requests).toHaveLength(2);
+  });
+
   it("leaves an error on the display alone", async () => {
     s.world.answer = () => answerOf(404);
     start({}, valuesSetup([trains], 3600));
     await pass(REBUILD_MS * 2);
     expect(s.cards).toHaveLength(1);
     expect(reasonOf(s.cards[0])).not.toBeNull();
+  });
+});
+
+describe("what a mistake in a condition of the service would change", () => {
+  it("builds nothing again between two requests when nothing on the card goes by the time", async () => {
+    start({}, { ...SETUP, intervalS: 600 });
+    await pass(599_000);
+    expect(s.cards).toHaveLength(1);
+  });
+
+  it("does not ask a refused login again after a resume", async () => {
+    s.world.answer = () => answerOf(401);
+    start();
+    await pass(0);
+    s.service.refreshSoon();
+    await pass(RESUME_DELAY_MS);
+    expect(s.requests).toHaveLength(1);
+  });
+
+  it("does not call an answer of a short interval outdated after a short absence", async () => {
+    const fast = { ...SETUP, intervalS: 2 };
+    start({}, fast);
+    await pass(0);
+    s.service.stop();
+    await pass(RETRY_MAX_MS);
+    s.world.answer = down;
+    start({}, fast);
+    await pass(0);
+    expect(data(s.cards.at(-1)).stale).toBe(false);
+  });
+});
+
+describe("a long wait", () => {
+  it("marks the values as outdated at once when the API asks for it", async () => {
+    start();
+    await pass(0);
+    s.world.answer = () => limited("3600");
+    await pass(INTERVAL);
+    expect(data(s.cards.at(-1)).stale).toBe(true);
   });
 });

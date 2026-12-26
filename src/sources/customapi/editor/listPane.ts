@@ -4,7 +4,7 @@ import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { entriesIn, selected } from "../entries";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_FILTERS } from "../model";
+import { CALCULATIONS, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_FILTERS } from "../model";
 import type { Column, EntriesDisplay, Filter, Path, ValueDisplay } from "../model";
 import type { FieldView } from "../view";
 import { detailControls, lookControl } from "./displayControls";
@@ -28,14 +28,15 @@ import {
   unusedAttributes,
   withAttributes,
   withCalculation,
+  withFilterAttribute,
+  withFilterOp,
   withForm,
 } from "./listSetup";
 import type { Attribute } from "./listSetup";
-import { LIST_LOOKS, typedNumber } from "./presentations";
+import { LIST_LOOKS, thousandsIn, typedNumber } from "./presentations";
 import { hintLine, valueRow, writeHint, writeValue } from "./valueRow";
 import type { CardPaneDeps } from "./valueRow";
 
-const CALCULATIONS = ["count", "max", "min", "avg", "sum"] as const;
 /** How a name can be written: as it is, or as a time. */
 const NAME_LOOKS = ["text", "relative", "clock", "date"] as const;
 
@@ -174,6 +175,9 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
   // A number that cannot be used goes with the condition it was typed for.
   const forget = (): void => row.querySelector("[data-unusable]")?.removeAttribute("data-unusable");
   const operand = operandOf(filter.op);
+  // Says how a number was read that can be meant in another way, like the hint below a value.
+  const hint = hintLine();
+  hint.hidden = true;
   let value: HTMLElement = el("span");
   if (operand !== null) {
     const label = t(operand === "hours" ? "customapi.filterHours" : "customapi.filterValue");
@@ -186,6 +190,9 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
       onInput: (text) => {
         if (operand === "text") return update({ value: text }, false);
         const typed = typedNumber(text);
+        const unclear = thousandsIn(text);
+        announce(hint, unclear === null ? "" : t("customapi.numberRead", unclear));
+        hint.hidden = unclear === null;
         if (typed === undefined) return false;
         update({ value: typed === null ? "" : String(typed) }, false);
       },
@@ -211,8 +218,7 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
         if (next === undefined) return;
         forget();
         // The condition stays when it suits the new attribute as well.
-        const fits = opChoices(next, filter.op).length === opChoices(next, "present").length;
-        update(fits ? { path: next.path, value: "" } : filterOf(next), true);
+        update(withFilterAttribute(filter, next), true);
       },
       `${own}path`,
     ),
@@ -229,9 +235,8 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
       filter.op,
       (picked) => {
         const op = opChoices(attribute, filter.op).find((each) => each === picked) ?? filter.op;
-        const stays = operandOf(op) === operand;
-        if (!stays) forget();
-        update(stays ? { op } : { op, value: "" }, true);
+        if (operandOf(op) !== operand) forget();
+        update(withFilterOp(filter, op), true);
       },
       `${own}op`,
     ),
@@ -248,6 +253,7 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
       },
       `${own}remove`,
     ),
+    hint,
   );
   return row;
 }
@@ -394,6 +400,7 @@ function columnsGroup(context: ListContext): ListPart {
     const own = columnKey(key, column);
     const editing: DisplayEditing = {
       display: column.display,
+      latest: () => latest().columns[index]?.display ?? column.display,
       value: attributeAt(attributes, column.path)?.value,
       role: "column",
       focusKey: `field ${own} `,
@@ -467,6 +474,7 @@ function numberGroup(context: ListContext): ListPart {
   const offered = CALCULATIONS.filter((fn) => fn === "count" || fn === display.fn || numeric.length > 0);
   const editing: DisplayEditing = {
     display: display.number,
+    latest: () => latest().number,
     value: attributeAt(attributes, display.of)?.value,
     role: "calculated",
     focusKey: `${focusKey}number `,

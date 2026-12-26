@@ -36,6 +36,11 @@ export const CUSTOMAPI_KEY_MAX_LENGTH = 200;
 export const CUSTOMAPI_MAX_STEPS = 12;
 /** Longest unit. */
 export const CUSTOMAPI_UNIT_MAX_LENGTH = 12;
+/** The ends of a bar without limits of its own. */
+export const BAR_MIN = 0;
+export const BAR_MAX = 100;
+/** How one number is made of the entries of a list. */
+export const CALCULATIONS = ["count", "max", "min", "avg", "sum"] as const;
 /** Longest text on the card. */
 export const CUSTOMAPI_TEXT_MAX_LENGTH = 200;
 /** The default look: the default colours of the app, on dark surfaces. */
@@ -168,7 +173,7 @@ const EntriesDisplaySchema = z.object({
   name: z.object({ path: PathSchema, display: ValueDisplaySchema }),
   columns: z.array(ColumnSchema).max(CUSTOMAPI_MAX_COLUMNS),
   /** For the one number: how it is calculated, the attribute it is made of (not for `count`) and how it is shown. */
-  fn: z.enum(["count", "max", "min", "avg", "sum"]),
+  fn: z.enum(CALCULATIONS),
   of: PathSchema,
   number: NumberDisplaySchema,
 });
@@ -234,7 +239,7 @@ const ListSetupSchema = z.object({
  */
 function columnDisplay(display: ValueDisplay): ValueDisplay {
   if (display.kind !== "number" || display.show === "figure") return display;
-  return { ...display, show: "bar", min: display.min ?? 0, max: display.max ?? 100 };
+  return { ...display, show: "bar", min: display.min ?? BAR_MIN, max: display.max ?? BAR_MAX };
 }
 
 /** One card. An old card with a list becomes one that has the list as its only field. */
@@ -274,13 +279,17 @@ export type CustomapiStatus = z.infer<typeof CustomapiStatusSchema>;
 /** The largest setup in bytes: with the other settings it has to fit into one request of the configuration page. */
 const CUSTOMAPI_SETUP_MAX_BYTES = 40_000;
 
+/** The same for a setup that is read: one of 0.19.0 grows when it is converted. */
+export const CUSTOMAPI_STORED_MAX_BYTES = 55_000;
+
 /**
  * Whether a setup is small enough to be saved (only very long paths make it larger).
  * @param setup the setup
+ * @param most the limit in bytes
  * @returns true when it is
  */
-export function fitsSettings(setup: CustomapiSetup): boolean {
-  return new TextEncoder().encode(JSON.stringify(setup)).length <= CUSTOMAPI_SETUP_MAX_BYTES;
+export function fitsSettings(setup: CustomapiSetup, most = CUSTOMAPI_SETUP_MAX_BYTES): boolean {
+  return new TextEncoder().encode(JSON.stringify(setup)).length <= most;
 }
 
 const Text = z.string().max(CUSTOMAPI_TEXT_MAX_LENGTH);

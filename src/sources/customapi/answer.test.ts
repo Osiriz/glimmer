@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnswerError, isDataObject, readAnswer } from "./answer";
+import { AnswerError, isDataObject, readAnswer, isTooWide } from "./answer";
 import type { AnswerErrorKind } from "./answer";
 
 // Why an answer is refused.
@@ -107,5 +107,21 @@ describe("readAnswer: long whole numbers", () => {
     const depth = 100_000;
     const source = `${"[".repeat(depth)}12345678901234567890${"]".repeat(depth)}`;
     expect(Array.isArray(readAnswer(source).data)).toBe(true);
+  });
+});
+
+const zeros = (count: number): number[] => Array.from({ length: count }, () => 0);
+
+describe("isTooWide", () => {
+  it("finds one long list beside many others, also further inside", () => {
+    const wide = Object.fromEntries(zeros(100).map((_, index) => [`k${index}`, []]));
+    expect(isTooWide([{ a: { ...wide, long: zeros(10_000) } }])).toBe(true);
+    expect(isTooWide([{ a: { ...wide, long: zeros(1000) } }])).toBe(false);
+  });
+
+  it("lets a long list of entries pass", () => {
+    expect(isTooWide(zeros(600_000))).toBe(false);
+    expect(isTooWide({ list: zeros(100_000), more: 1 })).toBe(false);
+    expect(isTooWide(null)).toBe(false);
   });
 });

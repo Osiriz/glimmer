@@ -109,7 +109,8 @@ export class PollLoop {
    */
   resume(state: PollState): void {
     this.state = state;
-    this.schedule(timeLeft(state.nextPollAt, state.pollDelayMs, this.options.now()));
+    // The time of an overdue request is over: it is asked at once.
+    this.schedule(Math.max(0, timeLeft(state.nextPollAt, state.pollDelayMs, this.options.now())));
   }
 
   /**

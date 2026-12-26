@@ -11,8 +11,10 @@ import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 import type { MessageCard } from "../../../sourcekit/messageCard";
-import { barsIn, boardOf, planBoard } from "../board";
-import type { BlockPlan, CardPlan } from "../board";
+import { boardOf, planBoard } from "../board";
+import type { CardPlan } from "../board";
+import { hasOwnBars } from "../boardLists";
+import type { BlockPlan } from "../boardPlan";
 import type { CustomapiCard } from "../model";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
 import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView } from "../view";
@@ -122,10 +124,10 @@ function noteElement(note: string): HTMLElement {
  * An entry of a table.
  * @param entry the entry
  * @param block where the table stands
- * @param hasOwnBars whether each bar stands in its column; else the only one goes over the whole row
+ * @param ownBars whether each bar stands in its column; else the only one goes over the whole row
  * @returns the row
  */
-function rowElement(entry: EntryView, block: TableBlock, hasOwnBars: boolean): HTMLElement {
+function rowElement(entry: EntryView, block: TableBlock, ownBars: boolean): HTMLElement {
   const row = copyOf("row");
   part(row, ".row-name").textContent = entry.name;
   const cells = part(row, ".cells");
@@ -134,10 +136,10 @@ function rowElement(entry: EntryView, block: TableBlock, hasOwnBars: boolean): H
       const cell = copyOf("cell");
       cell.dataset["level"] = view.level;
       writeValue(part(cell, ".value"), view);
-      if (hasOwnBars && view.fill !== null) cell.append(barElement(view));
+      if (ownBars && view.fill !== null) cell.append(barElement(view));
       cells.append(cell);
     }
-    if (!hasOwnBars && view.fill !== null) row.append(barElement(view));
+    if (!ownBars && index < block.widths.length && view.fill !== null) row.append(barElement(view));
   });
   return row;
 }
@@ -157,7 +159,7 @@ function tableElement(list: EntriesView, block: TableBlock): HTMLElement {
     "--cells",
     ["minmax(0, 1fr)", ...block.widths.map((width) => `${width}px`)].join(" "),
   );
-  const hasOwnBars = barsIn(list) > 1;
+  const ownBars = hasOwnBars(list);
   for (let start = 0; start < block.shown; start += block.perColumn) {
     const side = copyOf("table-part");
     if (block.head) {
@@ -170,7 +172,7 @@ function tableElement(list: EntriesView, block: TableBlock): HTMLElement {
       side.append(head);
     }
     const entries = list.rows.slice(start, Math.min(block.shown, start + block.perColumn));
-    side.append(...entries.map((entry) => rowElement(entry, block, hasOwnBars)));
+    side.append(...entries.map((entry) => rowElement(entry, block, ownBars)));
     table.append(side);
   }
   return table;

@@ -478,8 +478,11 @@ describe("the editor of the Custom API", () => {
       expect(await unusable.count()).toBe(1);
       await dialog.locator(".capi-footer .btn-primary").click();
       expect(await message.textContent()).toBe(t("customapi.numberInvalid"));
-      await warn.fill("");
+      // What was typed just before goes along to another look.
+      await warn.fill("80");
       await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("bar");
+      expect(await warn.inputValue()).toBe("80");
+      await warn.fill("");
       // An attribute of a list that is taken off can be had back.
       await dialog.locator('[data-focus="tab 1"]').click();
       const attribute = dialog.locator(".capi-part .capi-field");

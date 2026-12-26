@@ -67,6 +67,9 @@ export const PLOT_VIEWBOX = "0 -20 1000 1040";
 export const PLOT_MIDLINE = "M0 500H1000";
 export const PLOT_GRID = "M0 250H1000M0 750H1000";
 
+/** One for all dates: making it takes much longer than using it. */
+const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
 /** What a value without anything special is. */
 const PLAIN: ValueView = {
   text: PLACEHOLDER,
@@ -119,8 +122,7 @@ export function valueView(reading: ValueReading, now: number): ValueView {
       if (at === null) return PLAIN;
       if (show === "relative") return { ...PLAIN, text: relativeText(at, now) };
       if (show === "clock") return { ...PLAIN, text: formatClock(at) };
-      const options = { day: "numeric", month: "short", year: "numeric" } as const;
-      return { ...PLAIN, text: new Date(at).toLocaleDateString("en-GB", options) };
+      return { ...PLAIN, text: DATE.format(at) };
     }
     default: {
       const view = { ...PLAIN, text: withUnit(reading.text, reading.unit), level: reading.level };
