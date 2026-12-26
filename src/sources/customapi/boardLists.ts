@@ -26,21 +26,30 @@ const ROW_BAR_HEIGHT = 27;
 const ROW_GAP = 4;
 
 /** How much higher a row gets when there is room. */
-const ROW_STRETCH = 1.4;
+const ROW_STRETCH = 1.6;
 export const ROW_MIN_WIDTH = 200;
+
+/** The least width of a table that stands beside another one. */
+const SIDE_MIN_WIDTH = 72;
 
 /** The entries a list shows, by how large it is drawn. */
 const ROWS = { all: Infinity, wanted: 10, least: 2, compact: 1 } as const;
+
+/** The same for `wanted` when they stand side by side, where more of them need little height. */
+const ROWS_BESIDE = 16;
 
 /** The names of the attributes above a table. */
 const TABLE_HEAD = 14;
 
 /** The space between two attributes. */
-const CELL_GAP = 8;
+const CELL_GAP = 10;
 
 /** The most an attribute gets before all of them have room, as pixels, and beside a name only, as a share. */
 const CELL_WIDTH = 84;
 const CELL_SHARE = 0.65;
+
+/** The width of "+2 columns" above the names, which tells that attributes are missing. */
+const NOTE_WIDTH = 64;
 
 /** The space a table without bars adds to its names and to each attribute when there is room. */
 const TABLE_AIR = 16;
@@ -172,7 +181,7 @@ function cellWidths(list: EntriesView, width: number): number[] {
     used += least + CELL_GAP;
   }
   // What the names do not need goes to the longer texts.
-  const longest = longestName(list);
+  const longest = Math.max(longestName(list), widths.length < sizes.length ? NOTE_WIDTH : 0);
   let spare = Math.max(0, width - Math.min(longest, width / 2) - used);
   return widths.map((each, index) => {
     const more = Math.min(spare, (sizes[index] as CellSize).full - each);
@@ -190,10 +199,29 @@ function cellWidths(list: EntriesView, width: number): number[] {
  */
 function drawnWidth(list: EntriesView, width: number, widths: readonly number[]): number {
   if (widths.length === 0 || barColumns(list).includes(true)) return width;
-  return Math.min(
-    width,
-    Math.ceil(longestName(list) + TABLE_AIR + sum(widths.map((each) => each + CELL_GAP))),
-  );
+  const isCut = widths.length < list.labels.length;
+  const names = Math.max(longestName(list), isCut ? NOTE_WIDTH : 0);
+  return Math.min(width, Math.ceil(names + TABLE_AIR + sum(widths.map((each) => each + CELL_GAP))));
+}
+
+/**
+ * How many attributes of a table have no room. Tables only stand side by side when none is missing.
+ * @param list the list
+ * @param width the width of the card
+ * @returns the number
+ */
+const missingCells = (list: EntriesView, width: number): number =>
+  list.labels.length - cellWidths(list, width).length;
+
+/**
+ * The least width of a table, by which several of them stand side by side: short entries need little.
+ * @param list the list
+ * @returns the width
+ */
+function sideWidth(list: EntriesView): number {
+  if (barColumns(list).includes(true)) return Math.max(ROW_MIN_WIDTH, tableWidth(list));
+  const own = longestName(list) + sum(cellSizes(list).map(({ least }) => least + CELL_GAP));
+  return Math.max(tableWidth(list), SIDE_MIN_WIDTH, Math.min(ROW_MIN_WIDTH, own));
 }
 
 /** How the entries of a list are drawn in a certain width. */
@@ -231,12 +259,14 @@ function gridOf(list: EntriesView, width: number, cells: number): Grid {
     const columns = Math.max(1, Math.min(most, Math.floor((width + TILE_GAP) / (least + TILE_GAP))));
     return { row: boxHeight(list, cells), gap: TILE_GAP, head: 0, columns };
   }
-  const least = Math.max(ROW_MIN_WIDTH, tableWidth(list));
+  const least = sideWidth(list);
   const columns = Math.max(1, Math.min(most, Math.floor((width + COLUMN_GAP) / (least + COLUMN_GAP))));
+  // Attributes without a name need the line as well when it tells that some are missing.
+  const isNamed = list.labels.some((label) => label !== "") || missingCells(list, width) > 0;
   return {
     row: barColumns(list).includes(true) ? ROW_BAR_HEIGHT : ROW_HEIGHT,
     gap: ROW_GAP,
-    head: list.rows.length > 0 && list.labels.some((label) => label !== "") ? TABLE_HEAD : 0,
+    head: list.rows.length > 0 && isNamed ? TABLE_HEAD : 0,
     columns,
   };
 }
@@ -272,10 +302,11 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
   const rowHeight = stretched ? Math.floor(Math.min(row * ROW_STRETCH, Math.max(row, share))) : row;
   const side = (width + COLUMN_GAP) / columns - COLUMN_GAP;
   const widths = cellWidths(list, side);
+  const drawn = drawnWidth(list, side, widths);
   const block = { field, columns, shown, height: head + perColumn * (rowHeight + gap) - gap };
   const entries: BlockPlan =
     list.show === "tiles"
-      ? { type: "boxes", ...block, boxHeight: rowHeight, cells }
+      ? { type: "boxes", ...block, boxHeight: rowHeight, cells, cut: list.labels.length - cells }
       : {
           type: "table",
           ...block,
@@ -283,7 +314,9 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
           rowHeight,
           head: head > 0,
           widths,
-          width: drawnWidth(list, side, widths),
+          width: drawn,
+          hasNote: drawn - sum(widths.map((each) => each + CELL_GAP)) >= NOTE_WIDTH,
+          cut: list.labels.length - widths.length,
         };
   const heading: BlockPlan = { type: "heading", field, height: LINE_HEIGHT, more: list.total - shown };
   return section(label === "" ? [entries] : [heading, entries]);
@@ -298,7 +331,10 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
 export function entriesSection(box: ListBox, fit: Fit): Section {
   const { label, list, width } = box;
   const { row, gap, head, columns } = gridOf(list, width, fit === "compact" ? 1 : list.labels.length);
-  const rows = Math.ceil(Math.min(ROWS[fit], Math.max(1, list.rows.length)) / columns);
+  const rows = Math.ceil(
+    Math.min(fit === "wanted" && columns > 1 ? ROWS_BESIDE : ROWS[fit], Math.max(1, list.rows.length)) /
+      columns,
+  );
   const name = label === "" ? 0 : LINE_HEIGHT + BLOCK_GAP;
   return placeEntries(box, name + head + rows * (row + gap) - gap, false);
 }
@@ -336,6 +372,27 @@ export function listIn(part: SectionPlan, lists: ReadonlyMap<number, ListBox>): 
 export const hasRoomForCells = (card: CardView, width: number): boolean =>
   card.fields.every(({ entries }) => entries?.show !== "table" || tableWidth(entries) <= width);
 
+/** The width a longer name keeps when the text gets larger although an attribute has no room. */
+const KEPT_NAME_WIDTH = 110;
+
+/**
+ * Whether a larger text costs a card with tables nothing: all attributes have room, or as many as in the usual size.
+ * @param card the card
+ * @param width the width in the larger size
+ * @param usual the width in the usual size
+ * @returns true when no table loses an attribute or much of its names
+ */
+export const keepsCells = (card: CardView, width: number, usual: number): boolean =>
+  card.fields.every(({ entries }) => {
+    if (entries?.show !== "table" || tableWidth(entries) <= width) return true;
+    const widths = cellWidths(entries, width);
+    const names = width - sum(widths.map((each) => each + CELL_GAP));
+    return (
+      widths.length === cellWidths(entries, usual).length &&
+      names >= Math.min(KEPT_NAME_WIDTH, longestName(entries))
+    );
+  });
+
 /**
  * Give the lists of a column the height that is left, in equal shares; what one does not need goes to the others.
  * @param sections the sections
@@ -360,11 +417,17 @@ export function growLists(
   const stretched = !sections.some(hasPlot);
   let spare = Math.max(0, room - stackedSections(sections));
   const grown = new Map<Section, Section>();
-  growing.forEach(({ each, list }, index) => {
-    const larger = placeEntries(list, each.height + spare / (growing.length - index), stretched);
-    grown.set(each, larger);
-    spare = Math.max(0, spare - (larger.height - each.height));
-  });
+  // First more entries for all of them, then higher rows: a short list must not take the room of a long one.
+  for (const isHigher of stretched ? [false, true] : [false]) {
+    growing.forEach(({ each, list, wish }, index) => {
+      const { height } = grown.get(each) ?? each;
+      const share = spare / (growing.length - index);
+      const more = isHigher ? share : Math.min(share, Math.max(0, wish));
+      const larger = placeEntries(list, height + more, isHigher);
+      grown.set(each, larger);
+      spare = Math.max(0, spare - (larger.height - height));
+    });
+  }
   return sections.map((each) => grown.get(each) ?? each);
 }
 

@@ -14,12 +14,14 @@
  */
 
 import { displayScale } from "../../shared/display/displayScale";
+import { PLACEHOLDER } from "../../sourcekit/format";
 import {
   ROW_MIN_WIDTH,
   entriesSection,
   listsOf,
   listIn,
   hasRoomForCells,
+  keepsCells,
   growLists,
   missingEntries,
 } from "./boardLists";
@@ -92,7 +94,7 @@ const CARD_MIN_WIDTH = 150;
 /** From this width on the sections of a card stand in two columns, with this space between them. */
 const TWO_COLUMNS_FROM = 460;
 const TITLE_HEIGHT = 18;
-const SECTION_GAP_MAX = 12;
+const SECTION_GAP_MAX = 14;
 const FIGURE_HEIGHT = 30;
 const FIGURE_SIZE = 26;
 const FIGURE_SMALL_SIZE = 18;
@@ -100,6 +102,8 @@ const FIGURE_SMALL_SIZE = 18;
 /** A value that has a card for itself: from this height on, and its largest size. */
 const ALONE_HEIGHT = 60;
 const ALONE_MAX_SIZE = 110;
+/** The size of its text as a share of the height. */
+const ALONE_SHARE = 0.7;
 const BAR_HEIGHT = 9;
 
 /** The least height of a graph, and the one it should have. */
@@ -112,7 +116,13 @@ const TILE_MIN_WIDTH = 78;
 const TILE_MAX_COLUMNS = 4;
 
 /** How much higher a tile gets when there is room. */
-const TILE_STRETCH = 14;
+const TILE_STRETCH = 18;
+
+/** A row of tiles with nothing but dots, which stand beside their names. */
+const DOTS_HEIGHT = 26;
+
+/** The largest size of a first value that takes the height that is left. */
+const FIGURE_MAX_SIZE = 44;
 
 /** What the padding and the border of a tile take. */
 const TILE_PAD_X = 14;
@@ -210,6 +220,13 @@ const isSmall = (view: FieldView): boolean =>
   view.graph === null && view.fill === null && view.entries === null;
 
 /**
+ * Whether a value is nothing but a dot, which stands beside its name.
+ * @param view the value
+ * @returns true for a yes or no
+ */
+const isDot = (view: FieldView): boolean => view.dot !== null && view.text === "";
+
+/**
  * Put small values side by side, as many rows as they need.
  * @param fields the values with their index
  * @param width the width of the card
@@ -226,8 +243,8 @@ function tileSections(
   const rows: { used: number; tiles: { field: number; span: number }[] }[] = [];
   for (const { field, view } of fields) {
     const dot = view.dot === null ? 0 : 14;
-    const text =
-      Math.max(view.text.length * CHAR.tile + dot, view.label.length * CHAR.tileLabel) + TILE_PAD_X;
+    const name = view.label.length * CHAR.tileLabel + (isDot(view) ? dot : 0);
+    const text = Math.max(view.text.length * CHAR.tile + dot, name) + TILE_PAD_X;
     // The name may be cut, but only a little; the value decides how wide the tile is.
     const wanted = Math.max(
       view.text.length * CHAR.tile + dot + TILE_PAD_X,
@@ -245,7 +262,11 @@ function tileSections(
     const filled = tiles.map((tile, index) =>
       index === tiles.length - 1 ? { ...tile, span: tile.span + columns - used } : tile,
     );
-    return section([{ type: "tiles", height: TILE_HEIGHT, columns, tiles: filled }], tiles.length);
+    const isDots = tiles.every(({ field }) =>
+      fields.some((each) => each.field === field && isDot(each.view)),
+    );
+    const height = isDots ? DOTS_HEIGHT : TILE_HEIGHT;
+    return section([{ type: "tiles", height, columns, tiles: filled }], tiles.length);
   });
 }
 
@@ -359,8 +380,63 @@ const wishOf = (box: CardBox, fit: Fit): number => Math.max(0, cardHeight(box, "
 const plotWish = (box: CardBox): number =>
   box.card.fields.some(({ graph }) => graph !== null) ? Infinity : 0;
 
+/**
+ * How much higher a card has to be for a large first value, which comes before more entries of a list.
+ * @param fit how large it is drawn
+ * @returns the height beyond the one it needs, by card
+ */
+const figureWish =
+  (fit: Fit) =>
+  (box: CardBox): number =>
+    fit === "compact" ? Math.max(0, cardHeight(box, "least") - cardHeight(box, fit)) : 0;
+
+/** More height than any card can use. */
+const ENDLESS = 4000;
+
+/**
+ * How much height a card without a graph can fill with larger values, rows and tiles.
+ * @param box the card
+ * @param fit how large it is drawn
+ * @returns the height beyond the one it needs
+ */
+function stretchWish(box: CardBox, fit: Fit): number {
+  const content = placeCard(box, ENDLESS);
+  const isTitled = box.card.title !== "";
+  const first = content.columns[0]?.[0]?.blocks[0];
+  const most =
+    first?.type === "figure" && first.alone
+      ? contentHeight({ columns: [], gap: 0 }, isTitled) + first.size / ALONE_SHARE + PROSE_LABEL
+      : contentHeight(content, isTitled);
+  return Math.max(0, CARD_PAD_Y + most - Math.max(cardHeight(box, "all"), cardHeight(box, fit)));
+}
+
 /** What is in a card of a certain size. */
 type CardContent = Pick<CardPlan, "columns" | "gap" | "hidden" | "more" | "dropped">;
+
+/**
+ * Write the first value of a card larger when there is height left.
+ * @param sections the sections of a column
+ * @param card the card
+ * @param width the width of the column
+ * @param room the height of the column
+ * @returns the sections
+ */
+function enlarge(sections: readonly Section[], card: CardView, width: number, room: number): Section[] {
+  const spare = room - stackedSections(sections);
+  return sections.map((each) => {
+    const [head, ...others] = each.blocks;
+    if (head?.type !== "figure" || head.size < FIGURE_SIZE) return each;
+    const view = card.fields[head.field] as FieldView;
+    // A large dash says no more than a small one.
+    if (view.text === PLACEHOLDER) return each;
+    const label = view.label === "" ? 0 : view.label.length * CHAR.label + 8;
+    const widest = ((width - label) / (view.text.length * CHAR.large)) * FIGURE_SIZE;
+    const highest = ((FIGURE_HEIGHT + spare) / FIGURE_HEIGHT) * FIGURE_SIZE;
+    const size = Math.floor(Math.max(FIGURE_SIZE, Math.min(FIGURE_MAX_SIZE, widest, highest)));
+    const height = Math.floor((size * FIGURE_HEIGHT) / FIGURE_SIZE);
+    return section([{ ...head, size, height }, ...others], each.fields);
+  });
+}
 
 /**
  * Give a column the height that is left: to its graphs, otherwise a little to its tiles.
@@ -411,7 +487,10 @@ function placeValues(card: CardView, width: number, height: number, fit: Fit): C
     // The first value always stays: a card without any says nothing.
     if (count > 1 && grown.some((sections) => stackedSections(sections) > room)) continue;
     const entries = missingEntries(grown, lists);
-    const stretched = grown.map((sections) => stretch(sections, width, room));
+    const within = columns.length > 1 ? half : width;
+    const stretched = grown.map((sections) =>
+      stretch(sections.some(hasPlot) ? sections : enlarge(sections, card, within, room), width, room),
+    );
     const gaps = stretched
       .filter((sections) => sections.length > 1)
       .map((sections) => SECTION_GAP + (room - stackedSections(sections)) / (sections.length - 1));
@@ -438,7 +517,7 @@ function placeAlone(view: FieldView, width: number, room: number): CardContent {
   // A percent sign and an M are much wider than a digit; that adds up at this size.
   const characters = [...view.text].reduce((total, each) => total + (/[%MW@]/.test(each) ? 1.7 : 1), 0);
   const widest = (width / (characters * CHAR.large)) * FIGURE_SIZE;
-  const size = Math.floor(Math.min(ALONE_MAX_SIZE, widest, (room - label) * 0.7));
+  const size = Math.floor(Math.min(ALONE_MAX_SIZE, widest, (room - label) * ALONE_SHARE));
   const block: BlockPlan = { type: "figure", field: 0, height: room, size, alone: true };
   return { columns: [[{ blocks: [block] }]], gap: SECTION_GAP, hidden: 0, more: 0, dropped: 0 };
 }
@@ -446,13 +525,43 @@ function placeAlone(view: FieldView, width: number, room: number): CardContent {
 /** A value or a list without any room is worse than any number of entries without room. */
 const DROPPED_LOSS = 1e6;
 
+/** An attribute without room is as bad as this many entries. */
+const CUT_LOSS = 3;
+
 /**
  * How much of a card is lost.
  * @param content the content of the card
  * @returns a number to compare it with another content
  */
-const lossOf = (content: Pick<CardPlan, "dropped" | "hidden">): number =>
-  content.dropped * DROPPED_LOSS + content.hidden;
+const lossOf = (content: Pick<CardPlan, "columns" | "dropped" | "hidden">): number => {
+  const { columns, dropped, hidden } = content;
+  const cut = sum(
+    columns.flat().map(({ blocks }) => sum(blocks.map((block) => ("cut" in block ? block.cut : 0)))),
+  );
+  return dropped * DROPPED_LOSS + hidden + cut * CUT_LOSS;
+};
+
+/**
+ * The height of what is in a card.
+ * @param content the content
+ * @param isTitled whether it has the line of the title
+ * @returns the height, without the padding
+ */
+function contentHeight(content: Pick<CardContent, "columns" | "gap">, isTitled: boolean): number {
+  const { columns, gap } = content;
+  const heights = columns.map((sections) =>
+    stacked(
+      sections.map(({ blocks }) =>
+        stacked(
+          blocks.map((block) => block.height),
+          BLOCK_GAP,
+        ),
+      ),
+      gap,
+    ),
+  );
+  return (isTitled ? TITLE_HEIGHT + SECTION_GAP : 0) + Math.max(0, ...heights);
+}
 
 /**
  * Place the content of a card.
@@ -468,7 +577,7 @@ function placeCard(box: CardBox, height: number): CardContent {
     return placeAlone(only, width, room);
   }
   const usual = placeValues(card, width, height, "least");
-  const fits = height + CARD_PAD_Y >= cardHeight(box, "least", 1);
+  const fits = contentHeight(usual, card.title !== "" || usual.more > 0) <= height;
   if (usual.hidden === 0 && fits) return usual;
   const compact = placeValues(card, width, height, "compact");
   return lossOf(compact) < lossOf(usual) || !fits ? compact : usual;
@@ -499,8 +608,11 @@ interface Attempt {
   readonly needs: readonly number[];
 }
 
-/** How much a card may be narrowed: three tiles stay in a row, only two, or just every attribute of a list. */
-type Width = "roomy" | "narrow" | "cells" | "any";
+/**
+ * How much a card may be narrowed: three tiles stay in a row, only two, or just every attribute of a list; `kept`: as
+ * many of them as with the usual text size.
+ */
+type Width = "roomy" | "narrow" | "cells" | "kept" | "any";
 
 /** On a high display with little to show, larger texts are worth more than three tiles in a row: below this share. */
 const LITTLE_SHARE = 0.5;
@@ -510,11 +622,13 @@ const LITTLE_SHARE = 0.5;
  * with room for its names.
  * @param box the card
  * @param demand how much room it should have
+ * @param usual its width in the smallest text size
  * @returns true when nothing is squeezed
  */
-function isWideEnough(box: CardBox, demand: Width): boolean {
+function isWideEnough(box: CardBox, demand: Width, usual: number): boolean {
   const { card, width } = box;
   if (demand === "any") return true;
+  if (demand === "kept") return keepsCells(card, width, usual);
   if (!hasRoomForCells(card, width)) return false;
   if (demand === "cells") return true;
   const hasList = card.fields.some(({ entries }) => entries !== null);
@@ -542,6 +656,7 @@ const boxesOfRow = (boxes: readonly CardBox[], row: number): CardBox[] =>
  * @param columns the number of columns
  * @param fit how large the cards are drawn
  * @param demand how wide the cards have to be
+ * @param usualRoom the room at the smallest text size
  * @returns the division, null when the columns are too narrow
  */
 function attempt(
@@ -550,11 +665,13 @@ function attempt(
   columns: number,
   fit: Fit,
   demand: Width,
+  usualRoom = room,
 ): Attempt | null {
   const width = (room.width + CARD_GAP) / columns - CARD_GAP - CARD_PAD_X;
+  const usual = (usualRoom.width + CARD_GAP) / columns - CARD_GAP - CARD_PAD_X;
   if (width < CARD_MIN_WIDTH && columns > 1) return null;
   const boxes = cards.map((card, index) => ({ card, width, ...placeOf(index, cards.length, columns) }));
-  if (!boxes.every((box) => isWideEnough(box, demand))) return null;
+  if (!boxes.every((box) => isWideEnough(box, demand, usual))) return null;
   const needs = Array.from(
     { length: Math.max(0, ...boxes.map(({ row, rowSpan }) => row + rowSpan)) },
     (_value, row) => Math.max(0, ...boxesOfRow(boxes, row).map((box) => cardHeight(box, fit))),
@@ -582,6 +699,82 @@ interface Fitting {
   readonly share: number;
 }
 
+/** How much a value on a card is worth beside the entries of its lists. */
+const VALUE_WORTH = 100;
+
+/** The same for a first value that is written large. */
+const LARGE_WORTH = 1;
+
+/**
+ * What can be seen of a card. Each further entry of a list is worth less than the one before, so that no long list
+ * takes the room of a short one.
+ * @param box the card
+ * @param height its height
+ * @returns a number to compare it with another height
+ */
+function worthOf(box: CardBox, height: number): number {
+  const { columns, dropped, hidden } = placeCard(box, height - CARD_PAD_Y);
+  const large = columns[0]?.[0]?.blocks[0]?.type === "figure" ? LARGE_WORTH : 0;
+  const entries = sum(box.card.fields.map(({ entries: list }) => list?.total ?? 0));
+  return large + Math.log2(1 + Math.max(0, entries - (hidden - dropped))) - dropped * VALUE_WORTH;
+}
+
+/**
+ * The height a card needs for its first value, and for the line that tells how many others are missing.
+ * @param box the card
+ * @returns the height
+ */
+function firstHeight(box: CardBox): number {
+  const first = cardHeight(box, "compact", 1);
+  const isTold = box.card.title !== "" || cardHeight(box, "compact") === first;
+  return isTold ? first : first + TITLE_HEIGHT + SECTION_GAP;
+}
+
+/** The steps in which rows of cards are made higher while not everything fits. */
+const HEIGHT_STEP = 6;
+
+/**
+ * The heights of the rows when not everything fits: each card gets the room for its first value, then always the row
+ * with which the most can be seen for its height.
+ * @param tried the division
+ * @param height the height of the room
+ * @returns the heights of the rows; more than the room when the first values alone are too high
+ */
+function scarceHeights(tried: Attempt, height: number): number[] {
+  const { needs, boxes } = tried;
+  const heights = needs.map((need, row) =>
+    Math.min(need, Math.max(...boxes.filter((box) => box.row === row).map(firstHeight))),
+  );
+  const known = new Map<string, number>();
+  const worth = (rows: readonly number[], row: number): number =>
+    sum(
+      boxes.map((box, index) => {
+        if (row < box.row || row >= box.row + box.rowSpan) return 0;
+        const own = stacked(rows.slice(box.row, box.row + box.rowSpan), CARD_GAP);
+        const key = `${index} ${own}`;
+        const value = known.get(key) ?? worthOf(box, own);
+        known.set(key, value);
+        return value;
+      }),
+    );
+  let spare = Math.max(0, height - stacked(heights, CARD_GAP));
+  for (;;) {
+    let best = { row: -1, more: 0, gain: 0 };
+    for (const row of heights.keys()) {
+      const before = worth(heights, row);
+      for (let more = HEIGHT_STEP; more <= spare; more += HEIGHT_STEP) {
+        const higher = heights.map((each, index) => (index === row ? each + more : each));
+        const gain = (worth(higher, row) - before) / more;
+        if (gain > best.gain) best = { row, more, gain };
+      }
+    }
+    if (best.row < 0) break;
+    heights[best.row] = (heights[best.row] as number) + best.more;
+    spare -= best.more;
+  }
+  return heights.map((each) => Math.floor(each + spare / heights.length));
+}
+
 /**
  * Give the rows of cards the height that is left: first to those that can use it, then to all.
  * @param tried the division
@@ -591,22 +784,14 @@ interface Fitting {
 function rowHeights(tried: Attempt, height: number): number[] {
   const { needs, boxes, fit } = tried;
   let spare = height - stacked(needs, CARD_GAP);
-  if (spare < 0) {
-    // Every card gets the room for its first value, and the rest by what each is missing.
-    const base = needs.map((need, row) =>
-      Math.min(
-        need,
-        Math.max(...boxes.filter((box) => box.row === row).map((box) => cardHeight(box, "compact", 1))),
-      ),
-    );
-    const rest = Math.max(0, height - stacked(base, CARD_GAP));
-    const missing = sum(needs) - sum(base);
-    // Nothing is missing when the first values alone are too much already.
-    const share = missing === 0 ? 0 : rest / missing;
-    return base.map((each, row) => Math.floor(each + share * ((needs[row] as number) - each)));
-  }
+  if (spare < 0) return scarceHeights(tried, height);
   const heights = [...needs];
-  for (const wish of [(box: CardBox) => wishOf(box, fit), plotWish]) {
+  for (const wish of [
+    figureWish(fit),
+    (box: CardBox) => wishOf(box, fit),
+    plotWish,
+    (box: CardBox) => stretchWish(box, fit),
+  ]) {
     const open = needs.map((_need, row) => Math.max(0, ...boxesOfRow(boxes, row).map((box) => wish(box))));
     // Equal shares; what one row does not need goes to the others.
     for (let rows = openRows(open); rows.length > 0 && spare >= 1; rows = openRows(open)) {
@@ -641,6 +826,26 @@ export function boardOf(width: number, height: number): { readonly room: Room; r
 }
 
 /**
+ * How much of a page is lost.
+ * @param plan the plan
+ * @returns the sum of its cards
+ */
+const planLoss = (plan: BoardPlan): number => sum(plan.cards.map(lossOf));
+
+/** Low graphs, or a small first value with even lower ones, are as bad as this many entries without room. */
+const FIT_LOSS = { wanted: 0, least: 1, compact: 4 } as const;
+
+/**
+ * The plan that leaves out the least, of equal ones the first.
+ * @param plans the plans with what they lose, one or more
+ * @returns the plan
+ */
+function leastLoss(plans: readonly { readonly plan: BoardPlan; readonly loss: number }[]): BoardPlan {
+  const least = Math.min(...plans.map(({ loss }) => loss));
+  return (plans.find(({ loss }) => loss === least) as (typeof plans)[number]).plan;
+}
+
+/**
  * Divide the page below the header.
  * @param cards the cards
  * @param room the room
@@ -661,37 +866,44 @@ export function planBoard(cards: readonly CardView[], room: Room, landscape: boo
     return { scale, columns: tried.columns, rows, cards: plans };
   };
   /**
-   * The division with the largest text with which everything fits.
-   * @param scales the text sizes, the largest first
-   * @param fit how large the cards are drawn
+   * The division with the largest text with which everything fits, every attribute of the lists included.
    * @param demand how wide the cards have to be at a size above 1
-   * @returns the division, its text size and the share of the height it needs; null when nothing fits
+   * @returns the division, its text size and the share of the height it needs; null when not everything fits
    */
-  const largest = (scales: readonly number[], fit: Fit, demand: Width): Fitting | null => {
-    for (const scale of scales) {
+  const largest = (demand: Width): Fitting | null => {
+    for (const scale of SCALES) {
       const { height } = at(scale);
-      for (const least of scale > 1 ? [demand] : (["cells", "any"] as const)) {
-        for (const columns of order) {
-          const tried = attempt(cards, at(scale), columns, fit, least);
-          const need = tried === null ? Infinity : stacked(tried.needs, CARD_GAP);
-          if (tried !== null && need <= height) return { tried, scale, share: need / height };
-        }
+      for (const columns of order) {
+        const tried = attempt(cards, at(scale), columns, "wanted", scale > 1 ? demand : "cells");
+        const need = tried === null ? Infinity : stacked(tried.needs, CARD_GAP);
+        if (tried !== null && need <= height) return { tried, scale, share: need / height };
       }
     }
     return null;
   };
-  let found = largest(SCALES, "wanted", "roomy");
-  if (found !== null && found.share < LITTLE_SHARE) found = largest(SCALES, "wanted", "narrow");
-  found ??= largest([1], "least", "any") ?? largest([1], "compact", "any");
+  let found = largest("roomy");
+  if (found !== null && found.share < LITTLE_SHARE) found = largest("narrow");
   if (found !== null) return finish(found.tried, found.scale);
 
   // Not everything fits: the division that leaves out the least, as long as its cards have room at all.
-  const plans = order
-    .map((columns) => attempt(cards, room, columns, "least", "any"))
-    .filter((tried) => tried !== null)
-    .map((tried) => finish(tried, 1));
-  const usable = plans.filter(({ rows }) => stacked(rows, CARD_GAP) <= room.height);
-  const best = usable.length > 0 ? usable : plans;
-  const losses = best.map((plan) => sum(plan.cards.map(lossOf)));
-  return best[losses.indexOf(Math.min(...losses))] as BoardPlan;
+  const plans = (["wanted", "least", "compact"] as const).flatMap((fit) =>
+    order.flatMap((columns) => {
+      const tried = attempt(cards, room, columns, fit, "any");
+      // Without room for all, the heights come out the same however large the cards should be: once is enough.
+      const isScarce = tried !== null && stacked(tried.needs, CARD_GAP) > room.height;
+      if (tried === null || (isScarce && fit !== "wanted")) return [];
+      const each = finish(tried, 1);
+      return [{ plan: each, loss: planLoss(each) + FIT_LOSS[fit] }];
+    }),
+  );
+  const usable = plans.filter(({ plan }) => stacked(plan.rows, CARD_GAP) <= room.height);
+  const best = leastLoss(usable.length > 0 ? usable : plans);
+  // A larger text when that costs nothing more.
+  for (const scale of SCALES) {
+    const tried = scale > 1 ? attempt(cards, at(scale), best.columns, "wanted", "kept", room) : null;
+    if (tried === null || stacked(tried.needs, CARD_GAP) > at(scale).height) continue;
+    const larger = finish(tried, scale);
+    if (planLoss(larger) <= planLoss(best)) return larger;
+  }
+  return best;
 }

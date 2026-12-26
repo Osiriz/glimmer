@@ -197,7 +197,7 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 16px;
-  line-height: 20px;
+  line-height: 22px;
   font-weight: 600;
 }
 
@@ -370,7 +370,10 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: var(--size);
-  line-height: 30px;
+  line-height: var(--line);
+  /* The tail of a g reaches below the line. */
+  padding-bottom: 6px;
+  margin-bottom: -6px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -432,8 +435,8 @@ body {
   align-items: flex-end;
   padding: 1px 0;
   font-family: var(--font-mono);
-  font-size: 9px;
-  line-height: 9px;
+  font-size: 10px;
+  line-height: 10px;
   color: var(--subline-2);
 }
 .plot-area {
@@ -502,6 +505,12 @@ body {
   background: var(--panel-inner);
   border: var(--line-width) solid var(--panel-line);
 }
+.tile[data-dot] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
 .tile-label {
   overflow: hidden;
   white-space: nowrap;
@@ -553,7 +562,7 @@ body {
 .table-head {
   height: 14px;
   overflow: hidden;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 12px;
   font-weight: 600;
   color: var(--subline-2);
@@ -564,7 +573,7 @@ body {
 .cells {
   display: grid;
   grid-template-columns: var(--cells);
-  column-gap: 8px;
+  column-gap: 10px;
   align-items: center;
 }
 .table-head > span {
@@ -572,6 +581,10 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: right;
+}
+.table-head > .cut {
+  text-align: left;
+  font-weight: 400;
 }
 .row {
   min-width: 0;
@@ -625,8 +638,21 @@ body {
   background: var(--panel-inner);
   border: var(--line-width) solid var(--panel-line);
 }
-.box-name {
+.box-head {
   flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.box-cut {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--subline-2);
+}
+.box-name {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -648,8 +674,8 @@ body {
   font-size: 13px;
 }
 .box-label {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
+  max-width: 50%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

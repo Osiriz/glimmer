@@ -21,6 +21,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Fixed
 
+- Custom API: the cards use their room better. Short lists stand side by side instead of leaving entries out, cards get their height by what they can show, a first value is written larger where there is room, a yes or no stands beside its name, and larger text is used more often. When not everything fits, the division that leaves out the least is taken.
+- Custom API: attributes of a list without room are now told on the card ("+1 column"); they were left out without a word.
+- Custom API: the bar of a percentage in a list ends at 100 unless you type an end. The largest value filled it completely, also with 61%.
+- Custom API: the tail of letters such as "g" was cut off in large values.
 - Custom API: a table is only as wide as its own entries need. A short value no longer stands at the far edge of the card, away from its name; tables with bars keep the full width.
 - Custom API: an answer without any of the picked values, such as an error message sent with status 200, was shown as "Live". It is now a failure with the card "Values not found".
 - Custom API, editor: a number that cannot be used, such as `8x`, lost its mark when something else was changed, and the old number was saved. It now stays marked and is not saved over.
