@@ -3,6 +3,7 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { BAR_MAX, BAR_MIN } from "../model";
 import type { Alert, Display, NumberDisplay, NumberFormat } from "../model";
+import { scaled } from "../numbers";
 import type { Draft } from "./draft";
 import { columnKey, fieldKey } from "./listSetup";
 
@@ -112,4 +113,34 @@ export function limitUnit(format: NumberFormat): string {
   if (format.type === "plain") return "";
   if (format.type === "duration") return "s";
   return format.perSecond ? `${format.unit}/s` : format.unit;
+}
+
+/**
+ * Whether a number has limits that can be seen: those of a warning, and the ends of its bar or axis.
+ * @param display the display
+ * @returns true when at least one is typed
+ */
+function hasLimits(display: NumberDisplay): boolean {
+  const { show, min, max, alert } = display;
+  const ends = show === "figure" ? [] : [min, max];
+  return [alert.warn, alert.critical, ...ends].some((limit) => limit !== null);
+}
+
+/**
+ * Remember that the limits of a number were typed for another format: they keep their numbers when it is changed.
+ * @param display the display before the change
+ * @param next the new format
+ * @param typedFor the formats the limits were typed for, by value; only of those that count in another unit now
+ * @param key tells the values apart
+ */
+export function noteLimits(
+  display: NumberDisplay,
+  next: NumberFormat,
+  typedFor: Map<string, NumberFormat>,
+  key: string,
+): void {
+  const from = typedFor.get(key) ?? display.format;
+  const isSame = limitUnit(from) === limitUnit(next) && scaled(1, from) === scaled(1, next);
+  if (isSame || !hasLimits(display)) typedFor.delete(key);
+  else typedFor.set(key, from);
 }

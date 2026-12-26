@@ -84,22 +84,25 @@ function barFill(number: number | null, from: number, to: number): number {
 }
 
 /**
- * Whether a value lies outside of its bar, which is then empty or full whatever the value does.
- * @param value the value of the answer
- * @param display how it is shown
- * @returns the end it is beyond and the number of that end; null inside of the bar, without a number or a bar
+ * Whether all values lie beyond the same end of their bar or axis, which then shows nothing whatever they do.
+ * @param values the values of the answer: one, or those of the entries of a list
+ * @param display how they are shown
+ * @param inList whether an end that is not typed follows the values
+ * @returns the end they are beyond and the number of that end; null otherwise, and without a number, a bar or an axis
  */
-export function beyondBar(
-  value: DataValue | undefined,
+export function beyondEnds(
+  values: readonly (DataValue | undefined)[],
   display: Display,
-): { readonly end: "empty" | "full"; readonly limit: number } | null {
-  if (display.kind !== "number" || display.show !== "bar") return null;
-  const number = scaledNumber(value, display);
-  const from = display.min ?? BAR_MIN;
-  const to = display.max ?? BAR_MAX;
-  if (number === null) return null;
-  if (number < from) return { end: "empty", limit: from };
-  return number > to ? { end: "full", limit: to } : null;
+  inList = false,
+): { readonly end: "low" | "high"; readonly limit: number } | null {
+  if (display.kind !== "number" || display.show === "figure") return null;
+  const numbers = values.map((value) => scaledNumber(value, display)).filter((number) => number !== null);
+  if (numbers.length === 0) return null;
+  const isFixed = display.show === "bar" && !inList;
+  const from = display.min ?? (isFixed ? BAR_MIN : -Infinity);
+  const to = display.max ?? (isFixed ? BAR_MAX : Infinity);
+  if (numbers.every((number) => number < from)) return { end: "low", limit: from };
+  return numbers.every((number) => number > to) ? { end: "high", limit: to } : null;
 }
 
 /**

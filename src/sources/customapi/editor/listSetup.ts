@@ -7,9 +7,11 @@ import { isDataObject } from "../answer";
 import type { DataValue } from "../answer";
 import { entriesIn, formOf } from "../entries";
 import { CUSTOMAPI_MAX_COLUMNS, PLAIN_ENTRIES } from "../model";
+import type { MessageKey } from "../../../shared/i18n/messages";
 import type { Column, EntriesDisplay, Field, Filter, Path, ValueDisplay } from "../model";
 import { scalarText, valueAt } from "../paths";
 import { detectDisplay, numberOf } from "../values";
+import { thousandsIn, typedNumber } from "./presentations";
 import { identitiesOf, labelOf, lastName, pathText, typeOf } from "./sampleTree";
 import type { RowType, TreeRow } from "./sampleTree";
 
@@ -349,6 +351,34 @@ export function columnKey(field: string, column: Column): string {
  */
 export function withFilterAttribute(filter: Filter, next: Attribute): Filter {
   return OPS[next.type].includes(filter.op) ? { ...filter, path: next.path, value: "" } : filterOf(next);
+}
+
+/** What there is to say about the value of a condition. */
+export interface OperandHint {
+  readonly text: MessageKey;
+  readonly values: Readonly<Record<string, number>>;
+  /** Whether the value cannot be used. */
+  readonly isWrong: boolean;
+}
+
+/**
+ * What there is to say about the typed value of a condition.
+ * @param operand what the condition needs
+ * @param typed the text
+ * @returns that it cannot be used, that the condition does nothing without one, or how it was read; null for nothing
+ */
+export function operandHint(operand: ReturnType<typeof operandOf>, typed: string): OperandHint | null {
+  if (operand === null) return null;
+  if (typed.trim() === "") return { text: "customapi.filterIdle", values: {}, isWrong: false };
+  if (operand === "text") return null;
+  const number = typedNumber(typed);
+  if (typeof number !== "number") return { text: "customapi.numberInvalid", values: {}, isWrong: true };
+  // The direction is in the condition: no entry could meet it.
+  if (operand === "hours" && number <= 0) {
+    return { text: "customapi.hoursInvalid", values: {}, isWrong: true };
+  }
+  const unclear = thousandsIn(typed);
+  return unclear && { text: "customapi.numberRead", values: { ...unclear }, isWrong: false };
 }
 
 /**

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PLAIN_FIGURE } from "../model";
 import type { Alert, Display, EntriesDisplay, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
-import { firstProblem, limitUnit, problemsOf } from "./checks";
+import { firstProblem, limitUnit, noteLimits, problemsOf } from "./checks";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft, Draft } from "./draft";
 import { formatOf } from "./presentations";
@@ -229,5 +229,44 @@ describe("limitUnit", () => {
     [formatOf("h"), "s"],
   ])("names the unit of the limits of %o", (format, unit) => {
     expect(limitUnit(format)).toBe(unit);
+  });
+});
+
+/**
+ * Change the format of a number once.
+ * @param display the display before
+ * @param next the new format
+ * @returns whether its limits count in another unit then
+ */
+const isNoted = (display: NumberDisplay, next: NumberFormat): boolean => {
+  const typedFor = new Map<string, NumberFormat>();
+  noteLimits(display, next, typedFor, "a");
+  return typedFor.has("a");
+};
+
+describe("noteLimits", () => {
+  const alert: Alert = { when: "above", warn: 80, critical: null };
+
+  it("notes limits that count in another unit", () => {
+    expect(isNoted(number({ alert }), formatOf("gigabytes"))).toBe(true);
+    expect(isNoted(number({ alert: { ...alert, warn: null, critical: 5 } }), formatOf("s"))).toBe(true);
+    expect(isNoted(number({ show: "bar", max: 5 }), formatOf("bytes"))).toBe(true);
+    expect(isNoted(number({ show: "graph", min: 5 }), formatOf("bytes"))).toBe(true);
+    // Both are typed in seconds, but the value is another one.
+    expect(isNoted(number({ alert, format: formatOf("ms") }), formatOf("h"))).toBe(true);
+  });
+
+  it("notes nothing without limits that can be seen", () => {
+    expect(isNoted(number({}), formatOf("bytes"))).toBe(false);
+    expect(isNoted(number({ min: 1, max: 5 }), formatOf("bytes"))).toBe(false);
+  });
+
+  it("forgets it when the format is the one they were typed for again", () => {
+    const typedFor = new Map<string, NumberFormat>();
+    noteLimits(number({ alert }), formatOf("bytes"), typedFor, "a");
+    noteLimits(number({ alert, format: formatOf("bytes") }), formatOf("gigabytes"), typedFor, "a");
+    expect(typedFor.get("a")).toEqual(PLAIN_FIGURE.format);
+    noteLimits(number({ alert, format: formatOf("gigabytes") }), formatOf("plain"), typedFor, "a");
+    expect(typedFor.has("a")).toBe(false);
   });
 });

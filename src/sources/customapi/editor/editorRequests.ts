@@ -133,8 +133,9 @@ export function editorRequests(parts: RequestParts): EditorRequests {
     lockButtons();
     // Nobody waits for that sample any more.
     if (wasLoading && !session.isLoading) tellSample();
-    parts.saved(result.setup.cards.length < sent.cards.length);
-    if (problem === null) say(t("customapi.savedAndShown"));
+    const dropped = result.setup.cards.length < sent.cards.length;
+    parts.saved(dropped);
+    if (problem === null) say(t(dropped ? "customapi.savedWithoutEmpty" : "customapi.savedAndShown"));
     else say(t("customapi.savedNotShown", { reason: problem }), true);
     // The values listed until now were those of another address.
     if (isNew) await loadSample();

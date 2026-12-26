@@ -8,6 +8,7 @@ import {
   formatOf,
   PRESENTATION_GROUPS,
   presentationOf,
+  mixedUnits,
   switchFormat,
   thousandsIn,
   typedNumber,
@@ -93,6 +94,17 @@ describe("switchFormat", () => {
   it("starts anew for a value that was never plain", () => {
     const kept = new Map([["a", PLAIN]]);
     expect(switchFormat(formatOf("bytes"), "plain", kept, "b")).toEqual(formatOf("plain"));
+  });
+});
+
+describe("mixedUnits", () => {
+  it("names the units of texts that do not have the same one", () => {
+    expect(mixedUnits(["900 MB", "2 GB", "1 GB", 5, "7", null, undefined])).toEqual(["MB", "GB"]);
+  });
+
+  it("finds nothing with one unit or none", () => {
+    expect(mixedUnits(["900 MB", "2MB", "7", 5])).toEqual([]);
+    expect(mixedUnits(["ok", "failed"])).toEqual([]);
   });
 });
 

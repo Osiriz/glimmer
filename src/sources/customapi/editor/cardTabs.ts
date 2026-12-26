@@ -41,7 +41,10 @@ export function drawCardTabs(place: HTMLElement, state: TabState, actions: TabAc
       text: hidden > 0 ? `${name} +${hidden}` : name,
       attrs: { "aria-pressed": String(index === active), "data-focus": `tab ${index}` },
     });
-    if (hidden > 0) tab.title = t("customapi.tabHidden", { count: hidden });
+    if (hidden > 0) {
+      tab.title = t("customapi.tabHidden", { count: hidden });
+      tab.setAttribute("aria-label", `${name}. ${tab.title}`);
+    }
     return tab;
   });
   if (hasRoomForCard(draft)) {

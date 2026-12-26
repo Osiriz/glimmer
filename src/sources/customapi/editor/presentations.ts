@@ -66,6 +66,17 @@ function unitIn(value: DataValue | undefined): string {
 }
 
 /**
+ * The units the values of an attribute carry in their texts, when they are not all the same: a number has one unit, so
+ * "2 GB" beside "900 MB" would be shown, sorted and calculated as 2 MB.
+ * @param values the values of the entries
+ * @returns the different units, empty when there is at most one
+ */
+export function mixedUnits(values: readonly (DataValue | undefined)[]): readonly string[] {
+  const units = new Set(values.map(unitIn).filter((unit) => unit !== ""));
+  return units.size > 1 ? [...units] : [];
+}
+
+/**
  * Give a value another look. A number keeps its format and its limits.
  * @param display the display now
  * @param look the picked look
@@ -142,6 +153,14 @@ export function formatOf(name: FormatName): NumberFormat {
 
 /** A plain number with its unit, factor and decimals. */
 export type PlainFormat = Extract<NumberFormat, { type: "plain" }>;
+
+/** What the editor remembers about the formats of the numbers, by value. */
+export interface FormatMemory {
+  /** The plain formats that were left. */
+  readonly plain: Map<string, PlainFormat>;
+  /** The formats the limits were typed for, when they count in another unit now. */
+  readonly limits: Map<string, NumberFormat>;
+}
 
 /**
  * Give a number another format. The unit, the factor and the decimals are there again when it goes back to a plain one.

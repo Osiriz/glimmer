@@ -240,5 +240,10 @@ export function redraw(host: HTMLElement, nodes: readonly Node[]): void {
     markInvalid(again, true);
   }
   if (key === undefined) return;
-  (find(key) ?? after[Math.min(place, after.length - 1)])?.focus({ preventScroll: true });
+  const next = find(key) ?? after[Math.min(place, after.length - 1)];
+  // A value that was moved to the end cannot go on: the button for the other way takes over.
+  const other = next?.matches(":disabled")
+    ? next.parentElement?.querySelector<HTMLElement>("[data-focus]:enabled")
+    : null;
+  (other ?? next)?.focus({ preventScroll: true });
 }

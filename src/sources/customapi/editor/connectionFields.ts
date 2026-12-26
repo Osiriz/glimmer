@@ -54,8 +54,21 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     label: string,
     maxLength: number,
     more: { placeholder?: string; type?: "password" } = {},
-  ): HTMLInputElement =>
-    textField({ ...more, label, value: "", maxLength, focusKey: "", onInput: () => events.input() });
+  ): HTMLInputElement => {
+    const input = textField({
+      ...more,
+      label,
+      value: "",
+      maxLength,
+      focusKey: "",
+      onInput: () => {
+        // What was wrong is about the text from before.
+        input.removeAttribute("aria-describedby");
+        events.input();
+      },
+    });
+    return input;
+  };
   const login = dropdown(
     t("customapi.login"),
     [{ choices: LOGIN_TYPES.map((type) => ({ value: type, text: t(`customapi.login.${type}`) })) }],

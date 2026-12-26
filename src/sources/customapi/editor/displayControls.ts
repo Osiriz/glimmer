@@ -5,7 +5,7 @@ import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { BAR_MAX, BAR_MIN, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
 import type { NumberDisplay, ValueDisplay } from "../model";
-import { limitUnit } from "./checks";
+import { limitUnit, noteLimits } from "./checks";
 import { dropdown, labelled, textField } from "./dom";
 import {
   FORMATS,
@@ -16,7 +16,7 @@ import {
   typedNumber,
   withPresentation,
 } from "./presentations";
-import type { FormatName, PlainFormat, Presentation } from "./presentations";
+import type { FormatMemory, FormatName, Presentation } from "./presentations";
 
 /** A display and how it is changed. */
 export interface DisplayEditing {
@@ -32,8 +32,8 @@ export interface DisplayEditing {
   readonly role: "single" | "column" | "calculated";
   /** The start of the keys that find a control again. */
   readonly focusKey: string;
-  /** The plain formats that were left, and the key of this value in them. */
-  readonly formats: Map<string, PlainFormat>;
+  /** What is remembered about the formats, and the key of this value in it. */
+  readonly formats: FormatMemory;
   readonly formatKey: string;
   /**
    * Called with the new display.
@@ -127,6 +127,11 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     input.dataset["number"] = input.value;
     return labelled(name, input, info);
   };
+  // A limit that is typed now is meant in the unit of now.
+  const changeLimit = (next: NumberDisplay): void => {
+    editing.formats.limits.delete(editing.formatKey);
+    change(next);
+  };
   const pick = (
     label: MessageKey,
     choices: readonly { value: string; text: string }[],
@@ -143,7 +148,9 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       FORMATS.map((name) => ({ value: name, text: t(FORMAT_TEXTS[name]) })),
       formatName(format),
       (name) => {
-        const next = switchFormat(latest.format, name as FormatName, editing.formats, editing.formatKey);
+        const { formats, formatKey } = editing;
+        const next = switchFormat(latest.format, name as FormatName, formats.plain, formatKey);
+        noteLimits(latest, next, formats.limits, formatKey);
         change({ ...latest, format: next }, true);
       },
     ),
@@ -190,7 +197,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       numberField(
         isBar ? "customapi.barEmpty" : "customapi.axisFrom",
         display.min,
-        (min) => change({ ...latest, min }),
+        (min) => changeLimit({ ...latest, min }),
         isBar && usual ? String(BAR_MIN) : auto,
         isBar ? [BAR_INFOS[editing.role]] : [],
         limitsIn,
@@ -198,7 +205,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       numberField(
         isBar ? "customapi.barFull" : "customapi.axisTo",
         display.max,
-        (max) => change({ ...latest, max }),
+        (max) => changeLimit({ ...latest, max }),
         isBar && usual ? String(BAR_MAX) : auto,
         [],
         limitsIn,
@@ -218,7 +225,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     numberField(
       "customapi.warn",
       alert.warn,
-      (warn) => change({ ...latest, alert: { ...latest.alert, warn } }),
+      (warn) => changeLimit({ ...latest, alert: { ...latest.alert, warn } }),
       "",
       [],
       limitsIn,
@@ -226,7 +233,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     numberField(
       "customapi.critical",
       alert.critical,
-      (critical) => change({ ...latest, alert: { ...latest.alert, critical } }),
+      (critical) => changeLimit({ ...latest, alert: { ...latest.alert, critical } }),
       "",
       [],
       limitsIn,

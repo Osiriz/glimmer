@@ -3,9 +3,10 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { entriesIn, selected } from "../entries";
+import { calculate, entriesIn, selected } from "../entries";
 import { CALCULATIONS, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_FILTERS } from "../model";
 import type { Column, EntriesDisplay, Filter, Path, ValueDisplay } from "../model";
+import { valueAt } from "../paths";
 import type { FieldView } from "../view";
 import { detailControls, lookControl } from "./displayControls";
 import type { DisplayEditing } from "./displayControls";
@@ -22,6 +23,7 @@ import {
   formChoices,
   numericAttributes,
   opChoices,
+  operandHint,
   operandOf,
   pathChoices,
   suggestionsFor,
@@ -33,7 +35,7 @@ import {
   withForm,
 } from "./listSetup";
 import type { Attribute } from "./listSetup";
-import { LIST_LOOKS, thousandsIn, typedNumber } from "./presentations";
+import { LIST_LOOKS, typedNumber } from "./presentations";
 import { hintLine, valueRow, writeHint, writeValue } from "./valueRow";
 import type { CardPaneDeps } from "./valueRow";
 
@@ -175,9 +177,20 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
   // A number that cannot be used goes with the condition it was typed for.
   const forget = (): void => row.querySelector("[data-unusable]")?.removeAttribute("data-unusable");
   const operand = operandOf(filter.op);
-  // Says how a number was read that can be meant in another way, like the hint below a value.
   const hint = hintLine();
-  hint.hidden = true;
+  /**
+   * Say what there is to say about the value.
+   * @param text the typed value
+   * @returns whether it can be used
+   */
+  const judge = (text: string): boolean => {
+    const found = operandHint(operand, text);
+    announce(hint, found === null ? "" : t(found.text, found.values));
+    hint.hidden = found === null;
+    hint.classList.toggle("is-error", found?.isWrong === true);
+    return found?.isWrong !== true;
+  };
+  judge(filter.value);
   let value: HTMLElement = el("span");
   if (operand !== null) {
     const label = t(operand === "hours" ? "customapi.filterHours" : "customapi.filterValue");
@@ -188,15 +201,12 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
       placeholder: label,
       focusKey: `${own}value`,
       onInput: (text) => {
-        if (operand === "text") return update({ value: text }, false);
-        const typed = typedNumber(text);
-        const unclear = thousandsIn(text);
-        announce(hint, unclear === null ? "" : t("customapi.numberRead", unclear));
-        hint.hidden = unclear === null;
-        if (typed === undefined) return false;
-        update({ value: typed === null ? "" : String(typed) }, false);
+        if (!judge(text)) return false;
+        update({ value: operand === "text" ? text : String(typedNumber(text) ?? "") }, false);
+        return true;
       },
     });
+    input.setAttribute("aria-describedby", hint.id);
     if (operand !== "hours") {
       const id = newId();
       input.setAttribute("list", id);
@@ -456,9 +466,13 @@ function columnsGroup(context: ListContext): ListPart {
     show: (view) => rows.forEach(({ now }, index) => writeValue(now, view?.entries?.rows[0]?.cells[index])),
     check: () => {
       const now = latest().columns;
-      rows.forEach(({ row, hint }, index) =>
-        writeHint({ hint, controls: row }, now[index]?.display, undefined, true),
-      );
+      rows.forEach(({ row, hint }, index) => {
+        const column = now[index];
+        const values = column === undefined ? [] : entries.map((entry) => valueAt(entry, column.path));
+        const hasOldLimits =
+          column !== undefined && deps.formats.limits.has(`${deps.active()} ${columnKey(key, column)}`);
+        writeHint({ hint, controls: row, hasOldLimits }, column?.display, values, true);
+      });
     },
   };
 }
@@ -469,7 +483,7 @@ function columnsGroup(context: ListContext): ListPart {
  * @returns the group and how its hint is written
  */
 function numberGroup(context: ListContext): ListPart {
-  const { deps, display, attributes, key, focusKey, latest, onChange } = context;
+  const { deps, display, attributes, entries, key, focusKey, latest, onChange } = context;
   const numeric = numericAttributes(attributes);
   const offered = CALCULATIONS.filter((fn) => fn === "count" || fn === display.fn || numeric.length > 0);
   const editing: DisplayEditing = {
@@ -519,7 +533,13 @@ function numberGroup(context: ListContext): ListPart {
   return {
     nodes: [group("customapi.whichNumber", hint, controls)],
     show: () => undefined,
-    check: () => writeHint({ hint, controls }, latest().number, undefined, true),
+    check: () => {
+      const now = latest();
+      const { number } = calculate(context.value, now, Date.now());
+      const made = now.fn === "count" ? [] : entries.map((entry) => valueAt(entry, now.of));
+      const hasOldLimits = deps.formats.limits.has(editing.formatKey);
+      writeHint({ hint, controls, hasOldLimits }, now.number, [number], true, made);
+    },
   };
 }
 

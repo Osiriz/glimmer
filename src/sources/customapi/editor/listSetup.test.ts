@@ -17,6 +17,7 @@ import {
   filterOf,
   numericAttributes,
   opChoices,
+  operandHint,
   operandOf,
   pathChoices,
   suggestionsFor,
@@ -322,5 +323,28 @@ describe("a changed condition", () => {
   it("keeps its value only for a comparison that needs the same", () => {
     expect(withFilterOp(filter, "below")).toEqual({ ...filter, op: "below" });
     expect(withFilterOp(filter, "present")).toEqual({ ...filter, op: "present", value: "" });
+  });
+});
+
+describe("operandHint", () => {
+  const idle = { text: "customapi.filterIdle", values: {}, isWrong: false };
+  const invalid = { text: "customapi.numberInvalid", values: {}, isWrong: true };
+  const hours = { text: "customapi.hoursInvalid", values: {}, isWrong: true };
+  const read = { text: "customapi.numberRead", values: { read: 1, thousands: 1000 }, isWrong: false };
+
+  it.each([
+    [null, "", null],
+    ["text", " ", idle],
+    ["text", "8x", null],
+    ["number", "", idle],
+    ["number", "8x", invalid],
+    ["number", "-24", null],
+    ["number", "1.000", read],
+    ["hours", "", idle],
+    ["hours", "-24", hours],
+    ["hours", "0", hours],
+    ["hours", "0.5", null],
+  ] as const)("says about %s with '%s'", (operand, typed, expected) => {
+    expect(operandHint(operand, typed)).toEqual(expected);
   });
 });

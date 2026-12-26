@@ -20,7 +20,7 @@ import type { Draft } from "./draft";
 import { editorFooter } from "./editorFooter";
 import { editorRequests } from "./editorRequests";
 import type { RequestHost } from "./editorRequests";
-import type { PlainFormat } from "./presentations";
+import type { FormatMemory } from "./presentations";
 import { previewOf } from "./preview";
 import type { CardPreview, DisplaySize } from "./preview";
 import { sampleList } from "./sampleList";
@@ -64,7 +64,11 @@ export function openCustomapiEditor(host: EditorHost): void {
   const session = new EditorSession(host.saved());
   const expanded = new Set<string>();
   // By the places of the cards: forgotten when these change.
-  const formats = new Map<string, PlainFormat>();
+  const formats: FormatMemory = { plain: new Map(), limits: new Map() };
+  const forgetFormats = (): void => {
+    formats.plain.clear();
+    formats.limits.clear();
+  };
 
   // ---- the parts ----
   const title = el("h2", { text: t("customapi.title"), attrs: { tabindex: "-1" } });
@@ -86,7 +90,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     undo: () => {
       const before = session.undo();
       if (before === null) return;
-      formats.clear();
+      forgetFormats();
       change(before, true);
       pane.querySelector("input")?.focus();
     },
@@ -239,12 +243,12 @@ export function openCustomapiEditor(host: EditorHost): void {
         move: (step) => {
           const next = session.movedCard(step);
           if (next === null) return;
-          formats.clear();
+          forgetFormats();
           change(next.draft, true, next.active);
         },
         remove: (name) => {
           const next = session.removedCard();
-          formats.clear();
+          forgetFormats();
           takeAway(next.draft, name, next.active);
         },
       },
@@ -330,7 +334,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     },
     saved: (dropped) => {
       // The cards after a dropped one got other places.
-      if (dropped) formats.clear();
+      if (dropped) forgetFormats();
+      // Saved with the hint in sight: the limits are meant as they are.
+      formats.limits.clear();
       connection.clear();
       footer.showErase();
       showConnection();
@@ -375,6 +381,10 @@ export function openCustomapiEditor(host: EditorHost): void {
   );
   load.type = "submit";
   top.addEventListener("submit", (event) => event.preventDefault());
+  // Such a number does not change the draft, so nothing else writes the hint about it.
+  pane.addEventListener("input", (event) => {
+    if (event.target instanceof HTMLElement && event.target.hasAttribute("data-unusable")) openPane?.check();
+  });
   dialog.append(
     title,
     top,

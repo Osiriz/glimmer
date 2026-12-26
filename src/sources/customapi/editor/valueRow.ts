@@ -2,15 +2,15 @@
 
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { beyondBar } from "../body";
+import { beyondEnds } from "../body";
 import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { ValueDisplay } from "../model";
 import type { ValueView } from "../view";
 import { problemsOf } from "./checks";
-import { announce, el, markInvalid, signButton, textField } from "./dom";
+import { announce, el, markInvalid, newId, signButton, textField } from "./dom";
 import type { Draft } from "./draft";
-import { thousandsIn } from "./presentations";
-import type { PlainFormat } from "./presentations";
+import { mixedUnits, thousandsIn } from "./presentations";
+import type { FormatMemory } from "./presentations";
 import type { CardPreview } from "./preview";
 
 /** What the pane works with. */
@@ -37,8 +37,8 @@ export interface CardPaneDeps {
    * @param part the part
    */
   readonly mustStay: (part: ParentNode) => boolean;
-  /** The plain formats that were left, by value. */
-  readonly formats: Map<string, PlainFormat>;
+  /** What is remembered about the formats of the numbers. */
+  readonly formats: FormatMemory;
   /** The fields whose details are open, by their path. */
   readonly expanded: Set<string>;
   readonly redraw: () => void;
@@ -48,6 +48,13 @@ export interface CardPaneDeps {
 const DRAGGED = "text/x-capi-row";
 /** The list of the row that is dragged; one is dragged at a time. */
 let draggedGroup: string | null = null;
+
+/** Why a bar, the bars of a list or a graph show nothing, by the end the values are beyond. */
+const BEYOND_TEXTS = {
+  bar: { low: "customapi.barStaysEmpty", high: "customapi.barStaysFull" },
+  bars: { low: "customapi.barsStayEmpty", high: "customapi.barsStayFull" },
+  graph: { low: "customapi.graphStaysLow", high: "customapi.graphStaysHigh" },
+} as const;
 
 /** A part of the pane. */
 export interface Part {
@@ -77,6 +84,8 @@ export function writeValue(node: HTMLElement, view: ValueView | undefined): void
 export interface HintPlace {
   readonly hint: HTMLElement;
   readonly controls: ParentNode;
+  /** Whether the limits were typed for a format with another unit. */
+  readonly hasOldLimits: boolean;
 }
 
 /**
@@ -84,44 +93,55 @@ export interface HintPlace {
  * @returns the empty line
  */
 export function hintLine(): HTMLElement {
-  return el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
+  return el("p", { class: "capi-hint", attrs: { "aria-live": "polite", id: newId() } });
 }
 
 /**
- * Say which options contradict each other and mark them, how a number was read that can be meant in another way, or why a
- * bar does not move: its value is beyond one of its ends.
+ * Say that a number cannot be used, which options contradict each other, how a number was read that can be meant in another
+ * way, that the limits were typed for another format, or why a bar or a graph does not move: its values are beyond one of its ends. The fields are marked.
  * @param place where the hint and the controls are
  * @param display the display, undefined when there is none
- * @param value the value of the sample
+ * @param values the value of the sample, or those of the entries of a list
  * @param inList whether the value is part of a list
+ * @param entries the values a calculated number is made of
  */
 export function writeHint(
   place: HintPlace,
   display: ValueDisplay | undefined,
-  value?: DataValue,
+  values: readonly (DataValue | undefined)[],
   inList = false,
+  entries = values,
 ): void {
-  const { hint, controls } = place;
+  const { hint, controls, hasOldLimits } = place;
   const problems = display === undefined ? [] : problemsOf(display, inList);
-  const beyond = display === undefined ? null : beyondBar(value, display);
-  const barKey = beyond?.end === "full" ? "customapi.barStaysFull" : "customapi.barStaysEmpty";
-  const barText = beyond === null ? "" : t(barKey, { limit: beyond.limit });
+  const beyond = display === undefined ? null : beyondEnds(values, display, inList);
+  const isGraph = display?.kind === "number" && display.show === "graph";
+  const beyondKey =
+    BEYOND_TEXTS[isGraph ? "graph" : values.length > 1 ? "bars" : "bar"][beyond?.end ?? "low"];
+  const beyondText = beyond === null ? "" : t(beyondKey, { limit: beyond.limit });
   const [first] = problems;
   const inputs = [...controls.querySelectorAll<HTMLInputElement>("input[data-focus]")];
   const unclear = inputs
     .filter(({ dataset, value: typed }) => dataset["number"] !== undefined && dataset["number"] !== typed)
     .map((input) => thousandsIn(input.value))
     .find((each) => each !== null);
-  const usual = unclear ? t("customapi.numberRead", unclear) : barText;
-  const text = first === undefined ? usual : t(first.text, first.values);
+  const units = display?.kind === "number" ? mixedUnits(entries) : [];
+  const unitsText = units.length === 0 ? beyondText : t("customapi.mixedUnits", { units: units.join(", ") });
+  const formatText = hasOldLimits ? t("customapi.limitsKept") : unitsText;
+  const usual = unclear ? t("customapi.numberRead", unclear) : formatText;
+  const isUnusable = inputs.some((input) => input.hasAttribute("data-unusable"));
+  const contradiction = first === undefined ? null : t(first.text, first.values);
+  const text = isUnusable ? t("customapi.numberInvalid") : (contradiction ?? usual);
   announce(hint, text);
   hint.hidden = text === "";
-  hint.classList.toggle("is-error", first !== undefined);
+  hint.classList.toggle("is-error", isUnusable || first !== undefined);
   const wrong = problems.flatMap((problem) => problem.controls);
   for (const input of inputs) {
     const key = input.dataset["focus"] ?? "";
-    const isWrong = wrong.some((label) => key.endsWith(` ${label}`));
-    markInvalid(input, isWrong || input.hasAttribute("data-unusable"));
+    const isWrong = input.hasAttribute("data-unusable") || wrong.some((label) => key.endsWith(` ${label}`));
+    markInvalid(input, isWrong);
+    if (isWrong) input.setAttribute("aria-describedby", hint.id);
+    else input.removeAttribute("aria-describedby");
   }
 }
 

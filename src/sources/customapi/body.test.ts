@@ -3,7 +3,7 @@ import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
 import type { Column, CustomapiSetup, Display, EntriesDisplay, EntriesReading, Reading } from "./model";
 import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
-import { beyondBar, buildBody, hasPickedValues, recordGraphs, seedGraphs } from "./body";
+import { beyondEnds, buildBody, hasPickedValues, recordGraphs, seedGraphs } from "./body";
 import { CustomapiHistory } from "./history";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -64,16 +64,35 @@ describe("buildBody: numbers", () => {
 
   it("tells when a value lies outside of its bar", () => {
     const bar = numberDisplay("bar", { min: 70, max: 90 });
-    expect(beyondBar(24.9, bar)).toEqual({ end: "empty", limit: 70 });
-    expect(beyondBar(95, bar)).toEqual({ end: "full", limit: 90 });
-    for (const value of [70, 80, 90, "much", undefined]) expect(beyondBar(value, bar)).toBeNull();
-    expect(beyondBar(101, numberDisplay("bar"))).toEqual({ end: "full", limit: 100 });
-    expect(beyondBar(-1, numberDisplay("bar"))).toEqual({ end: "empty", limit: 0 });
+    expect(beyondEnds([24.9], bar)).toEqual({ end: "low", limit: 70 });
+    expect(beyondEnds([95], bar)).toEqual({ end: "high", limit: 90 });
+    for (const value of [70, 80, 90, "much", undefined]) expect(beyondEnds([value], bar)).toBeNull();
+    expect(beyondEnds([101], numberDisplay("bar"))).toEqual({ end: "high", limit: 100 });
+    expect(beyondEnds([-1], numberDisplay("bar"))).toEqual({ end: "low", limit: 0 });
     // The limits are in the unit of the card.
     const format = { type: "plain", unit: "kW", factor: 0.001, decimals: null } as const;
-    expect(beyondBar(5000, numberDisplay("bar", { format }))).toBeNull();
-    expect(beyondBar(500, numberDisplay("figure"))).toBeNull();
-    expect(beyondBar("x", { kind: "text" })).toBeNull();
+    expect(beyondEnds([5000], numberDisplay("bar", { format }))).toBeNull();
+    expect(beyondEnds([500], numberDisplay("figure"))).toBeNull();
+    expect(beyondEnds(["x"], { kind: "text" })).toBeNull();
+  });
+
+  it("tells when all values of a list lie beyond a typed end", () => {
+    // An end that is not typed follows the values.
+    expect(beyondEnds([50, 500], numberDisplay("bar"), true)).toBeNull();
+    expect(beyondEnds([50, 80, null], numberDisplay("bar", { min: 200 }), true)).toEqual({
+      end: "low",
+      limit: 200,
+    });
+    expect(beyondEnds([50, 80], numberDisplay("bar", { min: 60 }), true)).toBeNull();
+    expect(beyondEnds([50, 80], numberDisplay("bar", { max: 60 }), true)).toBeNull();
+    expect(beyondEnds([50, 80], numberDisplay("bar", { max: -5 }), true)).toEqual({ end: "high", limit: -5 });
+    expect(beyondEnds([], numberDisplay("bar", { min: 200 }), true)).toBeNull();
+  });
+
+  it("tells when a value lies beyond a typed end of its axis", () => {
+    expect(beyondEnds([20], numberDisplay("graph", { min: 100 }))).toEqual({ end: "low", limit: 100 });
+    expect(beyondEnds([20], numberDisplay("graph", { max: 10 }))).toEqual({ end: "high", limit: 10 });
+    expect(beyondEnds([2000], numberDisplay("graph"))).toBeNull();
   });
 
   it("has its limits in the unit of the number", () => {
@@ -87,7 +106,7 @@ describe("buildBody: numbers", () => {
       level: "warn",
       fill: 60,
     });
-    expect(beyondBar(1001, bar)).toEqual({ end: "full", limit: 1000 });
+    expect(beyondEnds([1001], bar)).toEqual({ end: "high", limit: 1000 });
   });
 
   it("does not show a number beyond all bounds", () => {
