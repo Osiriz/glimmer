@@ -121,7 +121,7 @@ describe("startTemplateCard", () => {
         Promise.reject(new Error("Error invoking remote method 'steam:start': Error: No key")),
       ),
     });
-    await startTemplateCard(t.spec);
+    expect(await startTemplateCard(t.spec)).toBe("No key");
     expect(state.websiteLoaded).toBe(false);
     expect(t.bridge.stop).toHaveBeenCalledTimes(1);
     expect(elements.connectedBadge.hidden).toBe(true);
@@ -138,7 +138,7 @@ describe("startTemplateCard", () => {
         return Promise.resolve();
       }),
     });
-    await startTemplateCard(t.spec);
+    expect(await startTemplateCard(t.spec)).toBeNull();
     expect(saveSettings).not.toHaveBeenCalled();
     expect(t.statuses).toEqual([]);
     expect(t.loadButton.disabled).toBe(false);
@@ -153,7 +153,7 @@ describe("startTemplateCard", () => {
         return Promise.reject(new Error("late"));
       }),
     });
-    await startTemplateCard(t.spec);
+    expect(await startTemplateCard(t.spec)).toBeNull();
     expect(state.websiteLoaded).toBe(true);
     expect(t.bridge.stop).not.toHaveBeenCalled();
     expect(t.statuses).toEqual([]);
@@ -166,7 +166,7 @@ describe("removeStoredSecret", () => {
     elements.connectedBadge.hidden = false;
     const statuses: string[] = [];
     const refresh = vi.fn(() => Promise.resolve());
-    await removeStoredSecret({
+    const problem = await removeStoredSecret({
       clear: () => Promise.resolve(),
       setStatus: (text) => void statuses.push(text),
       message: "deleted",
@@ -175,6 +175,7 @@ describe("removeStoredSecret", () => {
     expect(state.websiteLoaded).toBe(false);
     expect(elements.connectedBadge.hidden).toBe(true);
     expect(statuses).toEqual(["deleted"]);
+    expect(problem).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -182,7 +183,7 @@ describe("removeStoredSecret", () => {
     state.websiteLoaded = true;
     const statuses: string[] = [];
     const refresh = vi.fn(() => Promise.resolve());
-    await removeStoredSecret({
+    const problem = await removeStoredSecret({
       clear: () => Promise.reject(new Error("Error invoking remote method 'x:y': disk full")),
       setStatus: (text) => void statuses.push(text),
       message: "deleted",
@@ -190,6 +191,7 @@ describe("removeStoredSecret", () => {
     });
     expect(state.websiteLoaded).toBe(true);
     expect(statuses).toEqual(["disk full"]);
+    expect(problem).toBe("disk full");
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

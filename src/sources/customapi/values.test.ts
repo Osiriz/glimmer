@@ -154,3 +154,30 @@ describe("detectDisplay", () => {
     expect(detectDisplay("FaultActive", false)).toEqual({ kind: "boolean", meaning: "bad" });
   });
 });
+
+describe("numbers that are not what they look like", () => {
+  it.each<[string, number | null]>([
+    ["0x1F", null],
+    ["-0XfF", null],
+    ["5E3 W", 5000],
+    ["2,5e3 Hz", 2500],
+    ["5e-1 V", 0.5],
+    ["5e3 4", null],
+    ["5kW", 5],
+    ["21.5°C", 21.5],
+    ["12 %", 12],
+    ["3h", 3],
+    ["5 EUR", 5],
+    ["5e", 5],
+    ["5eV", 5],
+    ["0 x", 0],
+    ["12345678901234567890", 12345678901234567000],
+  ])("reads %j as %j", (value, expected) => {
+    expect(numberOf(value)).toBe(expected);
+  });
+
+  it("starts a whole number with more digits than a number holds as a text", () => {
+    expect(detectDisplay("serial", "12345678901234567890")?.kind).toBe("text");
+    expect(detectDisplay("serial", "9007199254740991")?.kind).toBe("number");
+  });
+});

@@ -6,7 +6,13 @@
  * answer.
  */
 
-import { BodyTooLargeError, discardBody, networkCause, readBodyBytes } from "../../../core/http";
+import {
+  BodyTooLargeError,
+  discardBody,
+  isRedirectError,
+  networkCause,
+  readBodyBytes,
+} from "../../../core/http";
 import type { FetchLike, FetchResponse } from "../../../core/http";
 import { basicAuthHeader } from "../../../sourcekit/host/basicAuth";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
@@ -17,7 +23,8 @@ import type { Connection, Login } from "../connection";
 
 /**
  * Why a request failed.
- * - `network`: no (complete) answer, or one that leads to another address
+ * - `network`: no (complete) answer
+ * - `redirect`: an answer that leads to another address
  * - `refused`: the login is missing or wrong (401, 403)
  * - `notFound`: there is nothing at this address (404, 410)
  * - `rate`: too many requests (429)
@@ -27,19 +34,45 @@ import type { Connection, Login } from "../connection";
  * - `shape`: neither JSON nor XML
  */
 export type CustomapiErrorKind =
-  "network" | "refused" | "notFound" | "rate" | "server" | "tooLarge" | "html" | "shape";
+  "network" | "redirect" | "refused" | "notFound" | "rate" | "server" | "tooLarge" | "html" | "shape";
 
 /** A failed request. */
 export class CustomapiError extends SourceApiError<CustomapiErrorKind> {
+  /** How long the API asks to wait (`Retry-After` of a 429), null without. */
+  readonly retryAfterMs: number | null;
+
   /**
    * @param kind the failure category
    * @param status the HTTP status (0 when there was none)
    * @param causeCode why, as a code that is safe to log
+   * @param retryAfterMs how long the API asks to wait
    */
-  constructor(kind: CustomapiErrorKind, status: number, causeCode: string | null = null) {
+  constructor(
+    kind: CustomapiErrorKind,
+    status: number,
+    causeCode: string | null = null,
+    retryAfterMs: number | null = null,
+  ) {
     super("Custom API request", kind, status, causeCode);
     this.name = "CustomapiError";
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+/**
+ * Read a `Retry-After` header: seconds or an HTTP date.
+ * @param value the header
+ * @returns the wait in ms, null when there is none, it is invalid or over
+ */
+function retryAfter(value: string | null): number | null {
+  const text = value?.trim() ?? "";
+  // A date starts with the name of the day; Date.parse alone would also take "-5" for one.
+  const wait = /^\d+$/.test(text)
+    ? Number(text) * 1000
+    : /^[a-z]{3}/i.test(text)
+      ? Date.parse(text) - Date.now()
+      : Number.NaN;
+  return wait > 0 ? wait : null;
 }
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -94,12 +127,16 @@ export async function requestAnswer(
       headers: { ...HEADERS, ...loginHeaders(connection.login) },
     });
   } catch (error) {
+    // The address it leads to is neither followed nor kept.
+    if (isRedirectError(error)) throw new CustomapiError("redirect", 0);
     throw new CustomapiError("network", 0, networkCause(error));
   }
   const { status, headers } = response;
   if (status < 200 || status >= 300) {
     await discardBody(response);
-    throw new CustomapiError(statusKind(status), status);
+    const kind = statusKind(status);
+    const wait = kind === "rate" ? retryAfter(headers.get("retry-after")) : null;
+    throw new CustomapiError(kind, status, null, wait);
   }
   let bytes: Uint8Array;
   try {

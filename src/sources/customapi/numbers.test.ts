@@ -216,3 +216,44 @@ describe("axisOf", () => {
     expect(axis([864_000], SECONDS).labels[0]).toMatch(/d$/);
   });
 });
+
+const typedAxis = (values: number[], min: number | null, max: number | null) =>
+  axisOf(values, plain(), min, max);
+
+describe("axisOf with one typed end", () => {
+  it("ends exactly there and picks a round number for the other end", () => {
+    expect(typedAxis([50, 70], 45, null)).toMatchObject({
+      bottom: 45,
+      top: 80,
+      labels: ["80", "62.5", "45"],
+    });
+    expect(typedAxis([60, 70], null, 87)).toMatchObject({ bottom: 60, top: 87 });
+    expect(typedAxis([10, 20], null, 45)).toMatchObject({ bottom: 0, top: 45, labels: ["45", "22.5", "0"] });
+  });
+
+  it("leaves values beyond the typed end outside of the axis", () => {
+    expect(typedAxis([10, 70], 45, null).bottom).toBe(45);
+    expect(typedAxis([10, 70], null, 45).top).toBe(45);
+  });
+
+  it.each<[number[], number | null, number | null]>([
+    [[1, 2], 45, null],
+    [[45], 45, null],
+    [[50, 60], null, 45],
+    [[45], null, 45],
+    [[], 0, null],
+    [[], 45, null],
+    [[], null, 0],
+    [[], null, -5],
+    [[1], -3, null],
+    [[1e17 + 16], 1e17, null],
+    [[1e17], null, 1e17 + 16],
+    [[0.0000001], null, 0],
+  ])("is upright with %j from %s to %s", (values, min, max) => {
+    const { bottom, top, labels } = typedAxis(values, min, max);
+    expect(top).toBeGreaterThan(bottom);
+    if (min !== null) expect(bottom).toBe(min);
+    if (max !== null) expect(top).toBe(max);
+    expect(labels.join(" ")).not.toMatch(/NaN|∞/);
+  });
+});

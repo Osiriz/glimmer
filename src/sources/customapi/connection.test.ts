@@ -118,6 +118,12 @@ describe("the stored connection", () => {
     expect(readConnection(connectionText(longest), false)).toEqual(longest);
   });
 
+  it("tells an address that may not be asked from a damaged record", () => {
+    const own = '{"address":"http://127.0.0.1/","login":{"type":"none"}}';
+    expect(readConnection(own, false)).toBe("refused");
+    expect(readConnection(own, true)).toMatchObject({ address: "http://127.0.0.1/" });
+  });
+
   it.each([
     "",
     "{",
@@ -125,8 +131,8 @@ describe("the stored connection", () => {
     '{"address":"http://192.0.2.1/"}',
     '{"address":"http://192.0.2.1/","login":{"type":"other"}}',
     '{"address":"ftp://192.0.2.1/","login":{"type":"none"}}',
-    '{"address":"http://127.0.0.1/","login":{"type":"none"}}',
-  ])("is not used when it is damaged or not allowed: %s", (text) => {
-    expect(readConnection(text, false)).toBeNull();
+    '{"address":"http://192.0.2.1/","login":{"type":"basic","user":"a:b","password":"x"}}',
+  ])("is not used when it is damaged: %s", (text) => {
+    expect(readConnection(text, false)).toBe("damaged");
   });
 });

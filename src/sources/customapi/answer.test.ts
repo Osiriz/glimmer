@@ -80,3 +80,32 @@ describe("isDataObject", () => {
     for (const value of [null, undefined, [], "x", 1, false]) expect(isDataObject(value)).toBe(false);
   });
 });
+
+describe("readAnswer: long whole numbers", () => {
+  it("keeps every digit of one that does not fit into a number", () => {
+    const { data } = readAnswer(
+      '{"id":12345678901234567890,"minus":-9007199254740993,"safe":9007199254740991,"big":1e300,' +
+        '"part":0.1234567890123456789,"text":"12345678901234567890"}',
+    );
+    expect(data).toEqual({
+      id: "12345678901234567890",
+      minus: "-9007199254740993",
+      safe: 9007199254740991,
+      big: 1e300,
+      part: 0.12345678901234568,
+      text: "12345678901234567890",
+    });
+  });
+
+  it("keeps __proto__ as data with them", () => {
+    const { data } = readAnswer('{"__proto__":{"x":12345678901234567890}}');
+    expect(isDataObject(data) && Object.hasOwn(data, "__proto__")).toBe(true);
+    expect(({} as Record<string, unknown>)["x"]).toBeUndefined();
+  });
+
+  it("still reads an answer that is nested very deeply", () => {
+    const depth = 100_000;
+    const source = `${"[".repeat(depth)}12345678901234567890${"]".repeat(depth)}`;
+    expect(Array.isArray(readAnswer(source).data)).toBe(true);
+  });
+});

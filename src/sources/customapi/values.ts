@@ -18,7 +18,10 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d{1,3})?$/i;
  * A number at the start of a text with a unit behind it; a comma may be the decimal separator. Not the start of something
  * longer such as "1 234", "12:30" or "2026-12-25".
  */
-const LEADING_NUMBER = /^([+-]?\d{1,15})(?:([.,])(\d{1,15}))?(?=$|[^\d.,])(?![\s'’:/-]?\d)/;
+const LEADING_NUMBER =
+  /^(?![+-]?0x[\da-f])([+-]?\d{1,15})(?:([.,])(\d{1,15}))?(?:(e[+-]?\d{1,3})|(?!e[+-]?\d))(?=$|[^\d.,])(?![\s'’:/-]?\d)/i;
+/** A whole number: beyond the safe integers it is an id or the like, which only its digits say exactly. */
+const WHOLE_NUMBER = /^[+-]?\d+$/;
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?\s?(?:Z|[+-]\d{2}:?\d{2})?)?$/i;
 const MAIL_TIME = /^(?:[a-z]{3}, )?\d{1,2} [a-z]{3} \d{4} \d{2}:\d{2}/i;
@@ -43,10 +46,10 @@ export function numberOf(value: DataValue | undefined): number | null {
     const text = value.trim();
     if (PLAIN_NUMBER.test(text)) number = Number(text);
     else {
-      const [, whole = "", separator, fraction = ""] = LEADING_NUMBER.exec(text) ?? [];
+      const [, whole = "", separator, fraction = "", exponent = ""] = LEADING_NUMBER.exec(text) ?? [];
       // "1,234" can be both 1.234 and 1234: better nothing than a wrong number.
       if (whole !== "" && !(separator === "," && fraction.length === 3))
-        number = Number(`${whole}.${fraction}`);
+        number = Number(`${whole}.${fraction}${exponent}`);
     }
   }
   return Number.isFinite(number) ? number : null;
@@ -110,9 +113,10 @@ export function detectDisplay(name: string, value: DataValue): Display | null {
   if (typeof value === "boolean" || isWord) {
     return { kind: "boolean", meaning: FAULT_NAME.test(name) ? "bad" : "good" };
   }
+  const text = typeof value === "string" ? value.trim() : "";
+  const isLong = WHOLE_NUMBER.test(text) && !Number.isSafeInteger(Number(text));
   const isNumber =
-    typeof value === "number" ||
-    (typeof value === "string" && PLAIN_NUMBER.test(value.trim()) && !/^[+-]?0\d/.test(value.trim()));
+    typeof value === "number" || (PLAIN_NUMBER.test(text) && !/^[+-]?0\d/.test(text) && !isLong);
   if (timeOf(value) !== null && (!isNumber || TIME_NAME.test(name)))
     return { kind: "time", show: "relative" };
   return isNumber ? PLAIN_FIGURE : { kind: "text" };

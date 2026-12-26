@@ -308,14 +308,20 @@ describe("a changed list while the card is on the display", () => {
   });
 
   it("restarts the card and says again what was added", async () => {
-    vi.mocked(startTemplateCard).mockImplementationOnce(async (spec) => spec.setStatus(""));
+    vi.mocked(startTemplateCard).mockImplementationOnce(async (spec) => {
+      spec.setStatus("");
+      return null;
+    });
     await add(URL_A);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
     expect(controls.calendarStatus.textContent).toContain("7");
   });
 
   it("keeps the reason when the start failed", async () => {
-    vi.mocked(startTemplateCard).mockImplementationOnce(async (spec) => spec.setStatus("no page"));
+    vi.mocked(startTemplateCard).mockImplementationOnce(async (spec) => {
+      spec.setStatus("no page");
+      return "no page";
+    });
     await add(URL_A);
     expect(controls.calendarStatus.textContent).toBe("no page");
   });

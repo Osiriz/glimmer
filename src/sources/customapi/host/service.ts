@@ -6,9 +6,12 @@
  *  - One request per interval. The last answer is kept over stop()/start() (D25), so the change between content sources
  *    asks no more often than the interval; so is the history of the graphs.
  *  - Unchanged cards are not published, so the display is not touched.
- *  - A failed request keeps the last card; after a few failures in a row it is marked as outdated.
+ *  - A failed request keeps the last card; after a few failures in a row it is marked as outdated. An answer without
+ *    any of the picked values is a failure too (`mismatch`), and then an error card takes their place.
+ *  - An API that answers is not asked more often than the interval, also after a failure, and no sooner than its
+ *    `Retry-After` asks.
  *  - A refused login ends the requests until {@link CustomapiService.forget}: some servers lock out an address that
- *    goes on with a wrong password.
+ *    goes on with a wrong password. Without a login there is nothing to lock out, so the requests go on.
  *
  * Logs contain error kinds, HTTP statuses and cause codes only: never the address, the login, a name or a value.
  */
@@ -22,13 +25,14 @@ import { OutageLog } from "../../../sourcekit/host/polling/outageLog";
 import type { SourceLog } from "../../../sourcekit/host/polling/outageLog";
 import { backoffDelay, PollLoop } from "../../../sourcekit/host/polling/pollLoop";
 import type { PollState } from "../../../sourcekit/host/polling/pollLoop";
+import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 import { messageCard } from "../../../sourcekit/messageCard";
 import type { MessageCard } from "../../../sourcekit/messageCard";
 import type { DataValue } from "../answer";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../model";
 import type { CustomapiBody, CustomapiCard, CustomapiSetup } from "../model";
-import { requestAnswer } from "./api";
-import { buildBody, recordGraphs } from "../body";
+import { CustomapiError, requestAnswer } from "./api";
+import { buildBody, hasPickedValues, recordGraphs, seedGraphs } from "../body";
 import { connectionText } from "../connection";
 import type { Connection } from "../connection";
 import { CustomapiHistory } from "../history";
@@ -41,6 +45,8 @@ export const RETRY_MAX_MS = 60_000;
 export const STALE_AFTER_FAILURES = 3;
 /** Delay of the refresh after the system resumed from sleep. */
 export const RESUME_DELAY_MS = 5000;
+/** The longest wait an API can ask for with `Retry-After`. */
+export const RETRY_AFTER_MAX_MS = 24 * 60 * 60 * 1000;
 
 /** What the service needs from its environment. */
 export interface CustomapiServiceDeps {
@@ -67,6 +73,10 @@ interface Memo {
   /** The login was refused: nothing more is asked with it. */
   refused: boolean;
   poll: PollState | null;
+  /** The cards none of whose values the last answer had, as JSON. */
+  mismatched: string | null;
+  /** The failure on the display while there is no answer to show. */
+  message: MessageCard | null;
 }
 
 interface Run {
@@ -108,7 +118,8 @@ export class CustomapiService {
     const key = `${intervalMs} ${connectionText(connection)}`;
     if (this.memo?.key !== key) {
       this.outage.reset();
-      this.memo = { key, history: new CustomapiHistory(intervalMs), last: null, refused: false, poll: null };
+      const history = new CustomapiHistory(intervalMs);
+      this.memo = { key, history, last: null, refused: false, poll: null, mismatched: null, message: null };
     }
     const { memo } = this;
     this.style = style;
@@ -126,11 +137,21 @@ export class CustomapiService {
       this.publish(run, REFUSED);
       return;
     }
-    const fresh = memo.poll !== null && memo.poll.nextPollAt > this.now();
+    // Other values were picked since the answer had none: ask at once.
+    const recheck =
+      memo.poll?.lastErrorKind === "mismatch" && memo.mismatched !== JSON.stringify(setup.cards);
+    const fresh = !recheck && memo.poll !== null && memo.poll.nextPollAt > this.now();
     if (memo.poll === null) run.loop.schedule(0);
-    else run.loop.resume(memo.poll);
+    else run.loop.resume(recheck ? { ...memo.poll, nextPollAt: this.now(), pollDelayMs: 0 } : memo.poll);
     // An answer that is overdue waits for the next one; it is only shown when that fails.
-    if (memo.last !== null && fresh) this.publishAnswer(run, memo.last);
+    if (!fresh) return;
+    if (memo.last !== null) {
+      seedGraphs(memo.history, setup, memo.last.data, memo.last.at);
+      this.publishAnswer(run, memo.last);
+    } else if (memo.message !== null) {
+      // The next request can be an hour away: until then the display says what is wrong.
+      this.publish(run, memo.message);
+    }
   }
 
   /** Stop polling and cancel the request. */
@@ -148,11 +169,19 @@ export class CustomapiService {
     this.memo = null;
   }
 
-  /** The API took the stored login again (the editor asked it): a refusal from before is over. */
-  loginAccepted(): void {
-    if (this.memo?.refused !== true) return;
-    this.memo = null;
-    if (this.run) this.start(this.run.connection, this.run.setup, this.style);
+  /**
+   * The editor got an answer at the stored address: a refused login or the wait after a failure is over. The graphs and
+   * the last answer stay.
+   */
+  sampleAnswered(): void {
+    const { memo, run } = this;
+    if (memo === null) return;
+    const failures = run?.loop.failures ?? memo.poll?.failures ?? 0;
+    if (!memo.refused && failures === 0) return;
+    this.stop();
+    memo.refused = false;
+    memo.poll = null;
+    if (run) this.start(run.connection, run.setup, this.style);
   }
 
   /**
@@ -189,6 +218,7 @@ export class CustomapiService {
     try {
       const { data } = await requestAnswer(this.deps.fetchFn, run.connection, run.abort.signal);
       if (this.run !== run) return;
+      if (!hasPickedValues(setup, data)) throw new SourceApiError("Custom API request", "mismatch", 0);
       const last = { data, at: this.now() };
       recordGraphs(memo.history, setup, data, last.at);
       // Built first: only an answer that makes a card is a success and may be shown again later.
@@ -207,20 +237,46 @@ export class CustomapiService {
   private handleFailure(run: Run, error: unknown): void {
     const { memo, loop } = run;
     const { kind, report } = loop.noteFailure(error);
-    this.outage.failed(kind, report);
-    if (kind === "refused") {
+    if (kind === "refused" && run.connection.login.type !== "none") {
+      this.outage.failed(kind, report, "stopped until the login is saved or a sample with it is loaded");
       memo.refused = true;
       memo.last = null;
       this.publish(run, REFUSED);
       return;
     }
+    this.outage.failed(kind, report);
     loop.countFailure();
+    const outdated = loop.failures >= STALE_AFTER_FAILURES;
+    if (kind === "mismatch") {
+      memo.mismatched = JSON.stringify(run.setup.cards);
+      // Values that are gone are not shown as merely outdated: the card has to say that they will not come back.
+      if (outdated) memo.last = null;
+    }
     // Planned before the card: nothing that goes wrong with it can end the retries.
-    const longest = Math.max(RETRY_MAX_MS, run.setup.intervalS * 1000);
-    loop.backOff(kind === "rate" ? longest : backoffDelay(RETRY_BASE_MS, longest, loop.kindFailures));
-    if (memo.last === null) this.publish(run, failureMessage(kind, error));
-    else if (run.body === null || loop.failures >= STALE_AFTER_FAILURES) this.publishAnswer(run, memo.last);
+    loop.backOff(retryDelay(kind, error, run.setup.intervalS * 1000, loop.kindFailures));
+    if (memo.last === null) {
+      memo.message = failureMessage(kind, error);
+      this.publish(run, memo.message);
+    } else if (run.body === null || outdated) this.publishAnswer(run, memo.last);
   }
+}
+
+/**
+ * The wait after a failure.
+ * @param kind the failure category
+ * @param error the failure itself
+ * @param intervalMs the interval of the user
+ * @param failures failures of this kind in a row
+ * @returns the wait in ms
+ */
+function retryDelay(kind: string, error: unknown, intervalMs: number, failures: number): number {
+  const longest = Math.max(RETRY_MAX_MS, intervalMs);
+  const backoff = kind === "rate" ? longest : backoffDelay(RETRY_BASE_MS, longest, failures);
+  // An API that answers is not asked more often than the user set; one that is away is looked for sooner.
+  const answered =
+    kind === "mismatch" || kind === "redirect" || (error instanceof SourceApiError && error.status !== 0);
+  const asked = error instanceof CustomapiError ? (error.retryAfterMs ?? 0) : 0;
+  return Math.max(backoff, answered ? intervalMs : 0, Math.min(asked, RETRY_AFTER_MAX_MS));
 }
 
 /** Shown from a refused login until the connection is saved again or a sample of the stored one was answered. */
@@ -244,7 +300,33 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       "The certificate of this address is not trusted. Set up a trusted one. Retrying automatically.",
     );
   }
+  const status = error instanceof SourceApiError ? error.status : 0;
   switch (kind) {
+    case "mismatch":
+      return messageCard(
+        "unsupported",
+        "Values not found",
+        "The picked values are no longer in the answer. Check Content → Custom API. Retrying automatically.",
+      );
+    // Only without a login: a refused login has its own card (REFUSED).
+    case "refused":
+      return status === 401
+        ? messageCard(
+            "unauthorized",
+            "Login needed",
+            "The API wants a login. Enter it under Content → Custom API. Retrying automatically.",
+          )
+        : messageCard(
+            "forbidden",
+            "Access denied",
+            `The API denies access (${status}). Retrying automatically.`,
+          );
+    case "redirect":
+      return messageCard(
+        "unsupported",
+        "The address redirects",
+        "Enter the address it leads to under Content → Custom API. Retrying automatically.",
+      );
     case "network":
       return messageCard(
         "offline",
@@ -282,7 +364,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
         "The answer is neither JSON nor XML. Retrying automatically.",
       );
     case "server":
-      return messageCard("unresponsive", "The API reports an error", "Retrying automatically.");
+      return messageCard("unresponsive", `API error (${status})`, "Retrying automatically.");
     default:
       return messageCard("internal", "Custom API unavailable", "Retrying automatically.");
   }

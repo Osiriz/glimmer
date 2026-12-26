@@ -3,7 +3,7 @@ import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
 import type { CustomapiSetup, Display, Reading } from "./model";
 import { NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
-import { beyondBar, buildBody, recordGraphs } from "./body";
+import { beyondBar, buildBody, hasPickedValues, recordGraphs, seedGraphs } from "./body";
 import { CustomapiHistory } from "./history";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -236,5 +236,69 @@ describe("buildBody: lists", () => {
   it("tells an empty list from a missing one", () => {
     expect(listOf(null, { rooms: [] }).total).toBe(0);
     expect(listOf(null, {}).total).toBeNull();
+  });
+});
+
+describe("the graph after a pause", () => {
+  it("leaves out points that are older than it covers, also for its axis", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    const setup = valuesSetup([{ label: "x", path: pathOf("x"), display: numberDisplay("graph") }]);
+    recordGraphs(history, setup, { x: 9000 }, NOW - history.spanMs - 1);
+    // Nothing was asked for a long time since, so no later value has pushed the first one out.
+    recordGraphs(history, setup, { x: 5 }, NOW - history.spanMs / 2);
+    const [card] = bodyOf(setup, { x: 5 }, history).cards;
+    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    if (reading?.kind !== "graph") throw new Error("expected a graph");
+    expect(reading.runs).toEqual([[[500, expect.any(Number)]]]);
+    expect(reading.axis[0]).not.toContain(",");
+  });
+});
+
+describe("the dot of a status", () => {
+  it("is green when both texts differ in white space only", () => {
+    const reading = readingOf({ kind: "status", good: "All  good " }, "All \n good");
+    expect(reading.kind === "dot" && reading.tone).toBe("good");
+  });
+});
+
+describe("hasPickedValues", () => {
+  const values = valuesSetup([
+    { label: "a", path: pathOf("a", "b"), display: { kind: "text" } },
+    { label: "c", path: pathOf("c"), display: { kind: "text" } },
+  ]);
+
+  it.each<[DataValue, boolean]>([
+    [{ a: { b: 1 } }, true],
+    [{ c: null }, true],
+    [{ a: null }, true],
+    [{ a: [] }, true],
+    [{ a: {} }, false],
+    [{ error: "down" }, false],
+    ["down", false],
+    [[1], false],
+  ])("finds something in %j: %s", (data, found) => {
+    expect(hasPickedValues(values, data)).toBe(found);
+  });
+
+  it("goes by the list of a list card", () => {
+    expect(hasPickedValues(listSetup(null), { rooms: [] })).toBe(true);
+    expect(hasPickedValues(listSetup(null), { error: 1 })).toBe(false);
+  });
+});
+
+const graphField = (name: string) => ({ label: name, path: pathOf(name), display: numberDisplay("graph") });
+
+describe("seedGraphs", () => {
+  it("gives only a graph without a value the one of the earlier answer", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, valuesSetup([graphField("a")]), { a: 1, b: 2 }, NOW - INTERVAL);
+    seedGraphs(history, valuesSetup([graphField("a"), graphField("b")]), { a: 1, b: 2 }, NOW - INTERVAL);
+    seedGraphs(history, valuesSetup([graphField("a"), graphField("b")]), { a: 1, b: 2 }, NOW);
+    for (const [name, value] of [
+      ["a", 1],
+      ["b", 2],
+    ] as const) {
+      expect(history.runs(pathOf(name))).toEqual([[{ at: NOW - INTERVAL, value }]]);
+    }
   });
 });

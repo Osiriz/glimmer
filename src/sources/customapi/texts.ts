@@ -42,11 +42,14 @@ export const customapiTexts = defineTexts({
     "customapi.loading": "Loading the sample…",
     "customapi.detected": "{format} detected",
     "customapi.cut": "only a part is listed",
-    "customapi.problem.network":
-      "The address does not answer. Check it and the network. Redirects aren't followed.",
+    "customapi.problem.network": "The address does not answer. Check it and the network.",
+    "customapi.problem.redirect":
+      "The address redirects to another one, which isn't followed. Enter the address it leads to.",
+    "customapi.problem.damaged":
+      "The address and login can't be read: the record is damaged or invalid. Enter both again.",
     "customapi.problem.certificate": "The certificate of this address is not trusted.",
     "customapi.problem.refused":
-      "The API refused the login ({status}). To change it, enter the address and the login again.",
+      "Access was refused ({status}): the API wants a login or does not accept this one. To set it, enter the address and the login again.",
     "customapi.problem.notFound": "There is nothing at this address ({status}).",
     "customapi.problem.rate": "The API received too many requests. Try again later.",
     "customapi.problem.server": "The API reports an error ({status}).",
@@ -203,11 +206,14 @@ export const customapiTexts = defineTexts({
     "customapi.loading": "Das Beispiel wird geladen…",
     "customapi.detected": "{format} erkannt",
     "customapi.cut": "nur ein Teil ist aufgeführt",
-    "customapi.problem.network":
-      "Die Adresse antwortet nicht. Adresse und Netzwerk prüfen. Weiterleitungen werden nicht verfolgt.",
+    "customapi.problem.network": "Die Adresse antwortet nicht. Adresse und Netzwerk prüfen.",
+    "customapi.problem.redirect":
+      "Die Adresse leitet auf eine andere weiter, der nicht gefolgt wird. Die Zieladresse eingeben.",
+    "customapi.problem.damaged":
+      "Adresse und Anmeldung sind nicht lesbar: Der Eintrag ist beschädigt oder ungültig. Beides neu eingeben.",
     "customapi.problem.certificate": "Dem Zertifikat dieser Adresse wird nicht vertraut.",
     "customapi.problem.refused":
-      "Die API hat die Anmeldung abgelehnt ({status}). Zum Ändern Adresse und Anmeldung neu eingeben.",
+      "Der Zugriff wurde abgelehnt ({status}): Die API verlangt eine Anmeldung oder akzeptiert diese nicht. Dazu Adresse und Anmeldung neu eingeben.",
     "customapi.problem.notFound": "Unter dieser Adresse gibt es nichts ({status}).",
     "customapi.problem.rate": "Die API hat zu viele Anfragen erhalten. Später erneut versuchen.",
     "customapi.problem.server": "Die API meldet einen Fehler ({status}).",
@@ -366,11 +372,14 @@ export const customapiTexts = defineTexts({
     "customapi.loading": "Chargement de l'exemple…",
     "customapi.detected": "{format} détecté",
     "customapi.cut": "seule une partie est affichée",
-    "customapi.problem.network":
-      "L'adresse ne répond pas. Vérifiez-la, ainsi que le réseau. Les redirections ne sont pas suivies.",
+    "customapi.problem.network": "L'adresse ne répond pas. Vérifiez-la, ainsi que le réseau.",
+    "customapi.problem.redirect":
+      "L'adresse redirige vers une autre, qui n'est pas suivie. Saisissez l'adresse de destination.",
+    "customapi.problem.damaged":
+      "L'adresse et les identifiants sont illisibles\u00A0: l'enregistrement est endommagé ou non valide. Saisissez-les à nouveau.",
     "customapi.problem.certificate": "Le certificat de cette adresse n'est pas approuvé.",
     "customapi.problem.refused":
-      "L'API a refusé l'authentification ({status}). Pour la modifier, saisissez à nouveau l'adresse et les identifiants.",
+      "L'accès a été refusé ({status})\u00A0: l'API demande une authentification ou n'accepte pas celle-ci. Pour la définir, saisissez à nouveau l'adresse et les identifiants.",
     "customapi.problem.notFound": "Il n'y a rien à cette adresse ({status}).",
     "customapi.problem.rate": "L'API a reçu trop de requêtes. Réessayez plus tard.",
     "customapi.problem.server": "L'API signale une erreur ({status}).",
@@ -537,11 +546,14 @@ export const customapiTexts = defineTexts({
     "customapi.loading": "Cargando el ejemplo…",
     "customapi.detected": "{format} detectado",
     "customapi.cut": "solo se muestra una parte",
-    "customapi.problem.network":
-      "La dirección no responde. Compruébala, y también la red. No se siguen redirecciones.",
+    "customapi.problem.network": "La dirección no responde. Compruébala, y también la red.",
+    "customapi.problem.redirect":
+      "La dirección redirige a otra, que no se sigue. Introduce la dirección de destino.",
+    "customapi.problem.damaged":
+      "No se pueden leer la dirección y las credenciales: el registro está dañado o no es válido. Vuelve a introducir ambas.",
     "customapi.problem.certificate": "El certificado de esta dirección no es de confianza.",
     "customapi.problem.refused":
-      "La API ha rechazado la autenticación ({status}). Para cambiarla, vuelve a introducir la dirección y las credenciales.",
+      "Se ha denegado el acceso ({status}): la API pide autenticación o no acepta esta. Para configurarla, vuelve a introducir la dirección y las credenciales.",
     "customapi.problem.notFound": "No hay nada en esta dirección ({status}).",
     "customapi.problem.rate": "La API ha recibido demasiadas solicitudes. Inténtalo más tarde.",
     "customapi.problem.server": "La API informa de un error ({status}).",

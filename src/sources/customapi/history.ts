@@ -42,6 +42,15 @@ export class CustomapiHistory {
   }
 
   /**
+   * Whether a graph has been given a value before.
+   * @param path the path of the graph
+   * @returns true when it has
+   */
+  has(path: Path): boolean {
+    return this.series.has(JSON.stringify(path));
+  }
+
+  /**
    * Add a value.
    * @param path the path of the graph
    * @param at when it was read

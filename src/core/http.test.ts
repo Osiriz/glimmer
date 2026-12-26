@@ -3,6 +3,7 @@ import * as z from "zod";
 import {
   BodyTooLargeError,
   discardBody,
+  isRedirectError,
   networkCause,
   readBodyBytes,
   readJsonBody,
@@ -190,5 +191,21 @@ describe("shapeCause", () => {
   it("copes with an error without an issue or a code", () => {
     expect(shapeCause({ issues: [] })).toBeNull();
     expect(shapeCause({ issues: [{ path: [0] }] })).toBe("at * (invalid)");
+  });
+});
+
+describe("isRedirectError", () => {
+  it("knows what Node and Electron say for a redirect that was refused", () => {
+    expect(isRedirectError(new TypeError("fetch failed", { cause: new Error("unexpected redirect") }))).toBe(
+      true,
+    );
+    expect(isRedirectError(new Error("Attempted to redirect, but redirect policy was 'error'"))).toBe(true);
+  });
+
+  it("takes nothing else for one", () => {
+    const failed = new TypeError("fetch failed", { cause: new Error("other side closed") });
+    for (const error of [failed, new Error("net::ERR_CONNECTION_REFUSED"), "unexpected redirect", null]) {
+      expect(isRedirectError(error)).toBe(false);
+    }
   });
 });

@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { isRedirectError } from "../core/http";
 import type { FetchLike } from "../core/http";
 import type { ContractCase } from "./contract";
 
@@ -122,7 +123,11 @@ export const FETCH_CONTRACT: readonly ContractCase<FetchSubject>[] = [
     name: 'refuses a redirect with redirect: "error" and never asks the new address (a key must not follow it)',
     check: async ({ fetchFn, server }) => {
       const before = server.seen.length;
-      await assert.rejects(fetchFn(`${server.origin}/moved`, { signal: never(), redirect: "error" }));
+      // Recognized as a redirect: the Custom API says so instead of "unreachable".
+      await assert.rejects(
+        fetchFn(`${server.origin}/moved`, { signal: never(), redirect: "error" }),
+        (error) => isRedirectError(error),
+      );
       assert.deepEqual(
         server.seen.slice(before).map((request) => request.path),
         ["/moved"],

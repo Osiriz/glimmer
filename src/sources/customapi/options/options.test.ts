@@ -38,7 +38,7 @@ vi.mock("../../../sourcekit/options/templateCard", async (original) => ({
   removeStoredSecret: (await original<typeof TemplateCard>()).removeStoredSecret,
   startTemplateCard: vi.fn(() => {
     order.push("start");
-    return Promise.resolve();
+    return Promise.resolve(null);
   }),
   wireCardSignals: vi.fn(),
 }));
@@ -211,7 +211,7 @@ describe("saving", () => {
   it("says why the card did not start", async () => {
     vi.mocked(startTemplateCard).mockImplementationOnce((spec) => {
       spec.setStatus("no view");
-      return Promise.resolve();
+      return Promise.resolve("no view");
     });
     expect(await saveCustomapi(SETUP, null)).toBe("no view");
   });

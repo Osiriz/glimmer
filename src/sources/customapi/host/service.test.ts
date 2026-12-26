@@ -200,6 +200,29 @@ describe("the change between content sources", () => {
     expect(powerOf(s.cards[1])).toBe("300");
   });
 
+  it("shows the failure again until the next request when there never was an answer", async () => {
+    s.world.answer = () => answerOf(503);
+    start();
+    await pass(0);
+    s.service.stop();
+    start();
+    expect(s.cards).toHaveLength(2);
+    expect(s.cards[1]).toEqual(s.cards[0]);
+    expect(reasonOf(s.cards[1])).toBe("unresponsive");
+    expect(s.requests).toHaveLength(1);
+  });
+
+  it("shows nothing while the first request is still to come", async () => {
+    start();
+    s.service.refreshSoon();
+    s.service.stop();
+    start();
+    expect(s.cards).toHaveLength(0);
+    await pass(RESUME_DELAY_MS);
+    expect(s.requests).toHaveLength(1);
+    expect(powerOf(s.cards[0])).toBe("100");
+  });
+
   it("shows an old answer as outdated when the first request fails", async () => {
     start();
     await pass(0);
@@ -274,13 +297,13 @@ describe("failures", () => {
   });
 
   it("asks again when a sample of the same address and login was answered", async () => {
-    s.service.loginAccepted();
+    s.service.sampleAnswered();
     s.world.answer = () => answerOf(403);
     start();
     await pass(0);
     s.service.stop();
     s.world.answer = null;
-    s.service.loginAccepted();
+    s.service.sampleAnswered();
     start();
     await pass(0);
     expect(s.requests).toHaveLength(2);
@@ -292,13 +315,44 @@ describe("failures", () => {
     start();
     await pass(0);
     s.world.answer = null;
-    s.service.loginAccepted();
+    s.service.sampleAnswered();
     await pass(0);
     expect(powerOf(s.cards.at(-1))).toBe("100");
     // Without a refusal there is nothing to do.
-    s.service.loginAccepted();
+    s.service.sampleAnswered();
     await pass(0);
     expect(s.requests).toHaveLength(2);
+  });
+
+  it("ends the wait after a failure when a sample was answered, and keeps the graph", async () => {
+    start();
+    await pass(0);
+    s.world.answer = () => answerOf(503);
+    await pass(INTERVAL);
+    s.world.answer = null;
+    s.world.power = 300;
+    s.service.sampleAnswered();
+    await pass(0);
+    expect(s.requests).toHaveLength(3);
+    const [card] = data(s.cards.at(-1)).cards;
+    const reading = card?.type === "values" ? card.fields[0]?.reading : undefined;
+    expect(reading?.kind === "graph" && reading.runs.flat()).toHaveLength(2);
+  });
+
+  it("ends the wait after a failure also while another source is on the display", async () => {
+    s.world.answer = () => answerOf(503);
+    start();
+    await pass(0);
+    s.service.stop();
+    s.world.answer = null;
+    s.service.sampleAnswered();
+    // A second sample changes nothing.
+    s.service.sampleAnswered();
+    await pass(INTERVAL);
+    expect(s.requests).toHaveLength(1);
+    start();
+    await pass(0);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
   });
 
   it("replaces the values when the login is refused later", async () => {
@@ -432,5 +486,179 @@ describe("failures", () => {
     await pass(RETRY_MAX_MS);
     expect(s.lines.length).toBeGreaterThan(0);
     expect(s.lines.join("\n")).not.toMatch(/192\.0|private|token|secret|power/i);
+  });
+});
+
+const gone = () => answerOf(200, '{"error":"down"}');
+const titleOf = (card: CustomapiCard | undefined) => (card?.body.kind === "message" ? card.body.title : null);
+
+describe("an answer without the picked values", () => {
+  it("is a failure: an error card at once, one line in the log and no graph point", async () => {
+    s.world.answer = gone;
+    start();
+    await pass(0);
+    expect(reasonOf(s.cards[0])).toBe("unsupported");
+    await pass(RETRY_MAX_MS * 3);
+    expect(s.cards).toHaveLength(1);
+    expect(s.lines).toHaveLength(1);
+    expect(s.lines[0]).toContain("mismatch");
+    s.world.answer = null;
+    await pass(RETRY_MAX_MS);
+    expect(data(s.cards.at(-1)).cards).toHaveLength(1);
+  });
+
+  it("keeps the old values at first and replaces them by the error card then", async () => {
+    start();
+    await pass(0);
+    s.world.answer = gone;
+    await pass(INTERVAL * 2);
+    expect(s.requests).toHaveLength(3);
+    expect(s.cards).toHaveLength(1);
+    await pass(INTERVAL);
+    expect(s.requests).toHaveLength(4);
+    expect(reasonOf(s.cards.at(-1))).toBe("unsupported");
+    // Also after another source was on the display.
+    s.service.stop();
+    start();
+    expect(reasonOf(s.cards.at(-1))).toBe("unsupported");
+    expect(s.requests).toHaveLength(4);
+    // The values that are gone do not come back with another failure.
+    s.world.answer = down;
+    await pass(RETRY_MAX_MS);
+    expect(reasonOf(s.cards.at(-1))).toBe("offline");
+  });
+
+  it("asks at once when other values were picked", async () => {
+    s.world.answer = () => answerOf(200, '{"other":1}');
+    start();
+    await pass(0);
+    s.service.stop();
+    start({}, valuesSetup([{ label: "x", path: pathOf("other"), display: { kind: "text" } }]));
+    await pass(0);
+    expect(s.requests).toHaveLength(2);
+    expect(data(s.cards.at(-1)).stale).toBe(false);
+  });
+
+  it("is not an empty XML list", async () => {
+    s.world.answer = () => answerOf(200, '<jobs total="0"/>');
+    start(
+      {},
+      {
+        title: "Home",
+        intervalS: 30,
+        cards: [{ type: "list", title: "Jobs", path: pathOf("job"), name: pathOf("name"), value: null }],
+      },
+    );
+    await pass(0);
+    const [card] = data(s.cards[0]).cards;
+    expect(card?.type === "list" && card.total).toBe(0);
+  });
+
+  it("shows the status in the card of a server error", async () => {
+    s.world.answer = () => answerOf(503);
+    start();
+    await pass(0);
+    expect(titleOf(s.cards[0])).toContain("503");
+  });
+});
+
+describe("a refusal without a login", () => {
+  it.each([
+    [401, "unauthorized"],
+    [403, "forbidden"],
+  ])("goes on after %s", async (status, reason) => {
+    s.world.answer = () => answerOf(status);
+    start({ login: { type: "none" } });
+    await pass(0);
+    expect(reasonOf(s.cards[0])).toBe(reason);
+    s.world.answer = null;
+    await pass(INTERVAL);
+    expect(s.requests).toHaveLength(2);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
+  });
+
+  it("says in the log that a refused login ends the requests", async () => {
+    s.world.answer = () => answerOf(401);
+    start();
+    await pass(0);
+    expect(s.lines[0]).toContain("stopped");
+    s.service.stop();
+    s.service.forget();
+    s.lines.length = 0;
+    start({ login: { type: "none" } });
+    await pass(0);
+    expect(s.lines[0]).not.toContain("stopped");
+  });
+});
+
+const redirect = () => new TypeError("fetch failed", { cause: new Error("unexpected redirect") });
+
+const limited = (retryAfter: string): FetchResponse => ({
+  ...answerOf(429),
+  headers: { get: (name) => (name === "retry-after" ? retryAfter : null) },
+});
+
+describe("the pace after a failure", () => {
+  const slow = { ...SETUP, intervalS: 600 };
+
+  it.each<[string, () => Answer]>([
+    ["an error status", () => answerOf(500)],
+    ["a web page", () => answerOf(200, "<html></html>")],
+    ["an answer without the values", () => answerOf(200, "{}")],
+    ["a redirect", redirect],
+  ])("is not faster than the interval when the API answered: %s", async (_what, answer) => {
+    s.world.answer = answer;
+    start({}, slow);
+    await pass(599_999);
+    expect(s.requests).toHaveLength(1);
+    await pass(1);
+    expect(s.requests).toHaveLength(2);
+  });
+
+  it("is faster when there was no answer", async () => {
+    s.world.answer = down;
+    start({}, slow);
+    await pass(RETRY_BASE_MS);
+    expect(s.requests).toHaveLength(2);
+  });
+
+  it("says that the address redirects", async () => {
+    s.world.answer = redirect;
+    start();
+    await pass(0);
+    expect(reasonOf(s.cards[0])).toBe("unsupported");
+    expect(s.lines[0]).toContain("redirect");
+  });
+
+  it.each([
+    ["600", 600_000],
+    ["5", RETRY_MAX_MS],
+    ["999999999", 86_400_000],
+  ])("waits as long as Retry-After %s asks, within its bounds", async (header, wait) => {
+    s.world.answer = () => limited(header);
+    start();
+    await pass(wait - 1);
+    expect(s.requests).toHaveLength(1);
+    await pass(1);
+    expect(s.requests).toHaveLength(2);
+  });
+});
+
+const field = (name: string) => ({ label: name, path: pathOf(name), display: numberDisplay("graph") });
+
+describe("a graph that was added", () => {
+  it("starts with the value of the remembered answer, without a second point for the others", async () => {
+    s.world.answer = () => answerOf(200, '{"power":1,"load":2}');
+    start({}, valuesSetup([field("power")]));
+    await pass(0);
+    s.service.stop();
+    start({}, valuesSetup([field("power"), field("load")]));
+    const [card] = data(s.cards.at(-1)).cards;
+    const runs =
+      card?.type === "values"
+        ? card.fields.map(({ reading }) => reading.kind === "graph" && reading.runs.flat().length)
+        : [];
+    expect(runs).toEqual([1, 1]);
+    expect(s.requests).toHaveLength(1);
   });
 });

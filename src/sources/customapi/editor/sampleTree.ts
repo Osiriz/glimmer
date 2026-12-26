@@ -254,6 +254,16 @@ export function treeRows(
 }
 
 /**
+ * Whether a row can be put on a card as a list.
+ * @param type what stands in the row
+ * @param format the format of the answer
+ * @returns true for a list, and in XML for an object: a list with one element looks like one
+ */
+export function offersList(type: RowType, format: "json" | "xml"): boolean {
+  return type === "list" || (type === "object" && format === "xml");
+}
+
+/**
  * The name a value gets on the card.
  * @param path the path
  * @returns for example "Battery level" for `battery_level`, or "Cellar" for `[name = Cellar].value`

@@ -8,6 +8,7 @@ import {
   lastName,
   listChoices,
   listOf,
+  offersList,
   pathsInEntries,
   pathText,
   rowKey,
@@ -339,5 +340,14 @@ describe("the value of a row", () => {
       display: { kind: "number" },
     });
     expect(rowValueOf(found, "")).toBeNull();
+  });
+});
+
+describe("offersList", () => {
+  it("is true for a list, and in XML also for an object, which can be a list of one", () => {
+    expect(offersList("list", "json")).toBe(true);
+    expect(offersList("object", "xml")).toBe(true);
+    expect(offersList("object", "json")).toBe(false);
+    expect(offersList("text", "xml")).toBe(false);
   });
 });

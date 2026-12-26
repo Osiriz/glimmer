@@ -20,10 +20,14 @@ export const SAMPLE_PROBLEMS = [
   "tooLarge",
   "html",
   "shape",
+  /** The address leads to another one. */
+  "redirect",
   /** The certificate of the address is not trusted. */
   "certificate",
   /** The address may not be asked from here. */
   "address",
+  /** The stored or typed record of address and login is not valid. */
+  "damaged",
   /** No address is stored. */
   "missing",
 ] as const;

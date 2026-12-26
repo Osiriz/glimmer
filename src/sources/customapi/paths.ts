@@ -28,6 +28,18 @@ export function entriesOf(value: DataValue | undefined): readonly DataValue[] | 
 }
 
 /**
+ * Whether a value is what XML has for an element without children and text: how an empty list looks.
+ * @param value the value
+ * @returns true for an empty text and an object of attributes only
+ */
+function isEmptyElement(value: DataValue | undefined): boolean {
+  if (value === "") return true;
+  if (!isDataObject(value)) return false;
+  const names = Object.keys(value);
+  return names.length > 0 && names.every((name) => name.startsWith("@"));
+}
+
+/**
  * Take one step.
  * @param value where the step starts
  * @param step the step
@@ -35,7 +47,10 @@ export function entriesOf(value: DataValue | undefined): readonly DataValue[] | 
  */
 function take(value: DataValue | undefined, step: PathStep): DataValue | undefined {
   if (step.step === "key") {
-    return isDataObject(value) && Object.hasOwn(value, step.key) ? value[step.key] : undefined;
+    // An element that was there once when the path was picked is a list now.
+    if (Array.isArray(value)) return take(value[0], step);
+    if (isDataObject(value) && Object.hasOwn(value, step.key)) return value[step.key];
+    return !step.key.startsWith("@") && isEmptyElement(value) ? "" : undefined;
   }
   const entries = entriesOf(value) ?? [];
   if (step.step === "index") return entries[step.index];
