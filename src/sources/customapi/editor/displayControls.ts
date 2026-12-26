@@ -40,7 +40,11 @@ export interface DisplayEditing {
 const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
   plain: "customapi.formatPlain",
   bytes: "customapi.formatBytes",
+  kilobytes: "customapi.formatKilobytes",
+  megabytes: "customapi.formatMegabytes",
   bytesPerSecond: "customapi.formatBytesPerSecond",
+  kilobytesPerSecond: "customapi.formatKilobytesPerSecond",
+  megabytesPerSecond: "customapi.formatMegabytesPerSecond",
   ms: "customapi.formatMs",
   s: "customapi.formatS",
   min: "customapi.formatMin",

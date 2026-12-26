@@ -103,5 +103,5 @@ export function firstProblem(
 export function limitUnit(format: NumberFormat): string {
   if (format.type === "plain") return "";
   if (format.type === "duration") return "s";
-  return format.perSecond ? "B/s" : "B";
+  return format.perSecond ? `${format.unit}/s` : format.unit;
 }

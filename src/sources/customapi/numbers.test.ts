@@ -8,16 +8,18 @@ const plain = (unit = "", factor = 1, decimals: number | null = null): NumberFor
   factor,
   decimals,
 });
-const BYTES: NumberFormat = { type: "bytes", perSecond: false };
-const RATE: NumberFormat = { type: "bytes", perSecond: true };
+const BYTES: NumberFormat = { type: "bytes", unit: "B", perSecond: false };
+const RATE: NumberFormat = { type: "bytes", unit: "B", perSecond: true };
 const SECONDS: NumberFormat = { type: "duration", unit: "s" };
 
 describe("scaled", () => {
-  it("applies the factor and turns a duration into seconds", () => {
+  it("applies the factor and turns a duration into seconds, and leaves data in its unit", () => {
     expect(scaled(2840, plain("kW", 0.001))).toBeCloseTo(2.84);
     expect(scaled(1500, { type: "duration", unit: "ms" })).toBe(1.5);
     expect(scaled(2, { type: "duration", unit: "h" })).toBe(7200);
     expect(scaled(2048, BYTES)).toBe(2048);
+    expect(scaled(1.5, { ...BYTES, unit: "KB" })).toBe(1.5);
+    expect(scaled(2, { ...RATE, unit: "MB" })).toBe(2);
   });
 });
 
@@ -50,6 +52,9 @@ describe("figureOf", () => {
     [1_048_200, BYTES, "1.0", "MB"],
     [150 * 1024 ** 2, RATE, "150", "MB/s"],
     [5e18, BYTES, "4,441", "PB"],
+    [0.5, { ...BYTES, unit: "KB" }, "512", "B"],
+    [1536, { ...BYTES, unit: "KB" }, "1.5", "MB"],
+    [2048, { ...RATE, unit: "MB" }, "2.0", "GB/s"],
     [90, SECONDS, "1 min", ""],
   ])("writes %j", (value, format, text, unit) => {
     expect(figureOf(value, format)).toEqual({ text, unit });
@@ -149,6 +154,9 @@ describe("axisOf", () => {
     [plain(), 1e15, ["1.0e+15", "500,000G", "0"]],
     [BYTES, 1000, ["1,000", "500", "0"]],
     [BYTES, 2048, ["2K", "1K", "0"]],
+    [{ ...BYTES, unit: "KB" }, 0.5, ["512", "256", "0"]],
+    [{ ...BYTES, unit: "MB" }, 500, ["500M", "250M", "0"]],
+    [{ ...RATE, unit: "MB" }, 2048, ["2G", "1G", "0"]],
   ])("writes the unit once it is worth it (%#)", (format, max, labels) => {
     expect(axis([1], format, 0, max).labels).toEqual(labels);
   });

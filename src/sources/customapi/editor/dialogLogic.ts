@@ -25,7 +25,7 @@ import { fieldOf, listOf } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
 /** The intervals of the dropdown, in seconds. */
-const INTERVALS = [10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+const INTERVALS = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
 
 /** The changes of a dialog that was closed without a decision (the browser can force that): they are not lost. */
 let kept: { readonly draft: Draft; readonly saved: string } | null = null;

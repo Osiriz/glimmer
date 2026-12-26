@@ -196,6 +196,8 @@ describe("limitUnit", () => {
     [PLAIN_FIGURE.format, ""],
     [formatOf("bytes"), "B"],
     [formatOf("bytesPerSecond"), "B/s"],
+    [formatOf("kilobytesPerSecond"), "KB/s"],
+    [formatOf("megabytes"), "MB"],
     [formatOf("ms"), "s"],
     [formatOf("h"), "s"],
   ])("names the unit of the limits of %o", (format, unit) => {

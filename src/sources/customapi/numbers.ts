@@ -12,6 +12,8 @@ export interface Figure {
 
 /** Seconds of one unit of a duration. */
 const SECONDS = { ms: 0.001, s: 1, min: 60, h: 3600 } as const;
+/** Bytes of one unit of an amount of data. */
+const BYTES = { B: 1, KB: 1024, MB: 1024 ** 2 } as const;
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
 /** From here on a number is written in short ("12.3M"): it would not fit otherwise. */
 const COMPACT_FROM = 10_000_000;
@@ -19,7 +21,8 @@ const COMPACT_FROM = 10_000_000;
 const EXPONENT_FROM = 1e15;
 
 /**
- * A number in the unit of its limits: a plain one multiplied by its factor, a duration in seconds.
+ * A number in the unit of its limits: a plain one multiplied by its factor, a duration in seconds,
+ * an amount of data as it is.
  * @param value the number of the answer
  * @param format how it is written
  * @returns the number
@@ -95,8 +98,9 @@ export function figureOf(value: number | null, format: NumberFormat): Figure {
   if (value === null) return { text: PLACEHOLDER, unit: "" };
   if (format.type === "duration") return { text: durationText(value), unit: "" };
   if (format.type === "plain") return { text: plainText(value, format.decimals), unit: format.unit };
-  const { unit, size } = byteUnit(value);
-  const text = plainText(value / size, Math.abs(value / size) >= 100 || unit === "B" ? 0 : 1);
+  const bytes = value * BYTES[format.unit];
+  const { unit, size } = byteUnit(bytes);
+  const text = plainText(bytes / size, Math.abs(bytes / size) >= 100 || unit === "B" ? 0 : 1);
   return { text, unit: format.perSecond ? `${unit}/s` : unit };
 }
 
@@ -142,8 +146,8 @@ function roundUp(value: number): number {
  */
 function axisUnit(format: NumberFormat, highest: number): { size: number; suffix: string } {
   if (format.type === "bytes") {
-    const { unit, size } = byteUnit(highest);
-    return { size, suffix: unit === "B" ? "" : unit.charAt(0) };
+    const { unit, size } = byteUnit(highest * BYTES[format.unit]);
+    return { size: size / BYTES[format.unit], suffix: unit === "B" ? "" : unit.charAt(0) };
   }
   if (format.type === "duration") {
     if (highest >= 172_800) return { size: 86_400, suffix: "d" };
