@@ -42,6 +42,9 @@ const CELL_GAP = 8;
 const CELL_WIDTH = 84;
 const CELL_SHARE = 0.65;
 
+/** The space a table without bars adds to its names and to each attribute when there is room. */
+const TABLE_AIR = 16;
+
 /** The least width of a bar that stands in its own column, and of the name of an entry. */
 const CELL_BAR_WIDTH = 44;
 const ENTRY_NAME_WIDTH = 70;
@@ -178,6 +181,21 @@ function cellWidths(list: EntriesView, width: number): number[] {
   });
 }
 
+/**
+ * The width a table is drawn with. Without bars, which need the width, a value far from its name is hard to read.
+ * @param list the list
+ * @param width the width there is
+ * @param widths the widths of its attributes
+ * @returns the width for its names and attributes, no more than there is
+ */
+function drawnWidth(list: EntriesView, width: number, widths: readonly number[]): number {
+  if (widths.length === 0 || barColumns(list).includes(true)) return width;
+  return Math.min(
+    width,
+    Math.ceil(longestName(list) + TABLE_AIR + sum(widths.map((each) => each + CELL_GAP))),
+  );
+}
+
 /** How the entries of a list are drawn in a certain width. */
 interface Grid {
   /** The least height of a row, the space between two and what stands above them. */
@@ -252,6 +270,8 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
   const perColumn = Math.max(1, Math.ceil(shown / columns));
   const share = (room - head + gap) / perColumn - gap;
   const rowHeight = stretched ? Math.floor(Math.min(row * ROW_STRETCH, Math.max(row, share))) : row;
+  const side = (width + COLUMN_GAP) / columns - COLUMN_GAP;
+  const widths = cellWidths(list, side);
   const block = { field, columns, shown, height: head + perColumn * (rowHeight + gap) - gap };
   const entries: BlockPlan =
     list.show === "tiles"
@@ -262,7 +282,8 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
           perColumn,
           rowHeight,
           head: head > 0,
-          widths: cellWidths(list, (width + COLUMN_GAP) / columns - COLUMN_GAP),
+          widths,
+          width: drawnWidth(list, side, widths),
         };
   const heading: BlockPlan = { type: "heading", field, height: LINE_HEIGHT, more: list.total - shown };
   return section(label === "" ? [entries] : [heading, entries]);

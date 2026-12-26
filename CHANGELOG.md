@@ -21,6 +21,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Fixed
 
+- Custom API: a table is only as wide as its own entries need. A short value no longer stands at the far edge of the card, away from its name; tables with bars keep the full width.
 - Custom API: an answer without any of the picked values, such as an error message sent with status 200, was shown as "Live". It is now a failure with the card "Values not found".
 - Custom API, editor: a number that cannot be used, such as `8x`, lost its mark when something else was changed, and the old number was saved. It now stays marked and is not saved over.
 - Custom API, editor: after saving, another card was open when an empty one before it was dropped; taking the value off a list can be undone; and cards that are saved but cannot be shown no longer count as unsaved.

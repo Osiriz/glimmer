@@ -58,6 +58,8 @@ export type BlockPlan =
       readonly head: boolean;
       /** The widths of the attributes that are shown; the name of the entry gets the rest. */
       readonly widths: readonly number[];
+      /** The width of one of them: a table without bars is only as wide as its own entries need. */
+      readonly width: number;
       /** The entries that are shown. */
       readonly shown: number;
     }
