@@ -155,6 +155,7 @@ function tableElement(list: EntriesView, block: TableBlock): HTMLElement {
   const table = copyOf("table");
   table.style.setProperty("--columns", String(block.columns));
   table.style.setProperty("--row", `${block.rowHeight}px`);
+  table.style.setProperty("--side", `${block.width}px`);
   table.style.setProperty(
     "--cells",
     ["minmax(0, 1fr)", ...block.widths.map((width) => `${width}px`)].join(" "),

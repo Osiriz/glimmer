@@ -543,6 +543,7 @@ body {
 .table-part {
   list-style: none;
   min-width: 0;
+  max-width: var(--side);
   display: grid;
   align-content: start;
   grid-auto-rows: var(--row);

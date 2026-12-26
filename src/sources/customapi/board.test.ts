@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { boardOf, CARD_GAP, planBoard } from "./board";
 import type { BoardPlan, CardPlan, Room } from "./board";
 import type { BlockPlan } from "./boardPlan";
-import type { CardView, EntriesView, FieldView } from "./view";
+import type { CardView, EntriesView, FieldView, ValueView } from "./view";
 
 const PLAIN: FieldView = {
   label: "Load",
@@ -118,6 +118,13 @@ describe.each(BOARDS)("planBoard: %s", (_name, cards) => {
     }
   });
 });
+
+// The width of a table with one entry on a card of the display.
+const drawnWidth = (cell: ValueView, name = "a"): number => {
+  const view = entries(1, { labels: ["Load"], rows: [{ name, cells: [cell] }] });
+  const block = blockOf(plan([values([listField("", view)])], { width: 300, height: 400 }).cards[0], "table");
+  return block.type === "table" ? block.width : 0;
+};
 
 const columnsShown = (width: number, view: EntriesView): number => {
   const block = blockOf(plan([values([listField("", view)])], { width, height: 200 }).cards[0], "table");
@@ -358,6 +365,16 @@ describe("planBoard: a list among values", () => {
       "table",
     );
     expect(block.type === "table" && block.widths.every((width) => width >= 44)).toBe(true);
+  });
+
+  it("makes a table only as wide as its own entries need, but not one with a bar", () => {
+    const short = drawnWidth(small({ text: "3.52" }));
+    const full = drawnWidth(small({ text: "3.52", fill: 5 }));
+    expect(short).toBeLessThan(full / 2);
+    expect(drawnWidth(small({ text: "3.52" }), "a longer name")).toBeGreaterThan(short);
+    expect(
+      drawnWidth(small({ text: "3.52" }), "a name that is much longer than the whole card is wide"),
+    ).toBe(full);
   });
 
   it("has boxes with fewer attributes where they are too high", () => {
