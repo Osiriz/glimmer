@@ -3,7 +3,7 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
+import { BAR_MAX, BAR_MIN, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
 import type { NumberDisplay, ValueDisplay } from "../model";
 import { limitUnit } from "./checks";
 import { dropdown, labelled, textField } from "./dom";
@@ -21,6 +21,8 @@ import type { FormatName, PlainFormat, Presentation } from "./presentations";
 /** A display and how it is changed. */
 export interface DisplayEditing {
   readonly display: ValueDisplay;
+  /** @returns the display of now: typing changes it without drawing the controls anew */
+  readonly latest: () => ValueDisplay;
   /** The value of the sample. */
   readonly value: DataValue | undefined;
   /**
@@ -39,6 +41,13 @@ export interface DisplayEditing {
    */
   readonly onChange: (display: ValueDisplay, redraw: boolean) => void;
 }
+
+/** What a bar without typed ends goes by. */
+const BAR_INFOS = {
+  single: "customapi.barInfo",
+  column: "customapi.barInfoList",
+  calculated: "customapi.barInfoNumber",
+} as const;
 
 const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
   plain: "customapi.formatPlain",
@@ -76,7 +85,7 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     // A list in an entry can only be counted.
     display.kind === "count" ? [{ choices: [{ value: "count", text: t("customapi.look.count") }] }] : groups,
     presentationOf(editing.display),
-    (look) => editing.onChange(withPresentation(editing.display, look as Presentation, editing.value), true),
+    (look) => editing.onChange(withPresentation(editing.latest(), look as Presentation, editing.value), true),
     `${editing.focusKey}look`,
   );
 }
@@ -182,15 +191,15 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
         isBar ? "customapi.barEmpty" : "customapi.axisFrom",
         display.min,
         (min) => change({ ...latest, min }),
-        isBar && usual ? "0" : auto,
-        isBar ? [usual ? "customapi.barInfo" : "customapi.barInfoList"] : [],
+        isBar && usual ? String(BAR_MIN) : auto,
+        isBar ? [BAR_INFOS[editing.role]] : [],
         limitsIn,
       ),
       numberField(
         isBar ? "customapi.barFull" : "customapi.axisTo",
         display.max,
         (max) => change({ ...latest, max }),
-        isBar && usual ? "100" : auto,
+        isBar && usual ? String(BAR_MAX) : auto,
         [],
         limitsIn,
       ),

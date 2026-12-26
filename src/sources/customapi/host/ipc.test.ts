@@ -283,3 +283,21 @@ it("logs no address, login, name or value", async () => {
   const lines = JSON.stringify([log.info, log.notice, log.warn].map(({ mock }) => mock.calls));
   expect(lines).not.toMatch(/192\.0|private|token|X-API|power|42/i);
 });
+
+const badge = () => sent.findLast(([channel]) => channel === "customapi:connected")?.[1];
+
+describe("the badge", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("goes out when the values on the card are outdated", async () => {
+    await call("customapi:saveSecret", TEXT);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    await call("customapi:start", ...START);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(badge()).toBe(true);
+    fetchFn.mockRejectedValue(new Error("down"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(cards.at(-1)?.body).toMatchObject({ kind: "data", stale: true });
+    expect(badge()).toBe(false);
+  });
+});

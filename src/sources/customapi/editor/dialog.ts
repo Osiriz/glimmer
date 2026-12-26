@@ -4,20 +4,22 @@
  *
  * Thin DOM code: what the dialog remembers and decides is in dialogLogic.ts, which builds on draft.ts, sampleTree.ts,
  * listSetup.ts, preview.ts and connectionForm.ts (all tested). Its parts are in connectionFields.ts, sampleList.ts,
- * cardTabs.ts and cardPane.ts, which draws its rows with valueRow.ts and listPane.ts. Values of the API are only ever written as text. Nothing is stored before "Save & show".
+ * cardTabs.ts, editorFooter.ts and cardPane.ts, which draws its rows with valueRow.ts and listPane.ts; what it asks the
+ * host for is in editorRequests.ts. Values of the API are only ever written as text. Nothing is stored before "Save & show".
  */
 
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { CustomapiSetup } from "../model";
-import type { SampleAnswer } from "../sample";
 import { cardPane } from "./cardPane";
 import { drawCardTabs } from "./cardTabs";
 import { connectionFields } from "./connectionFields";
 import { EditorSession, fitOf, intervalChoices, intervalText } from "./dialogLogic";
-import type { SaveResult } from "./dialogLogic";
 import { announce, button, dropdown, el, labelled, newId, redraw, textField } from "./dom";
 import type { Draft } from "./draft";
+import { editorFooter } from "./editorFooter";
+import { editorRequests } from "./editorRequests";
+import type { RequestHost } from "./editorRequests";
 import type { PlainFormat } from "./presentations";
 import { previewOf } from "./preview";
 import type { CardPreview, DisplaySize } from "./preview";
@@ -25,26 +27,13 @@ import { sampleList } from "./sampleList";
 import type { TreeRow } from "./sampleTree";
 
 /** What the two variants do differently. */
-export interface EditorHost {
+export interface EditorHost extends RequestHost {
   /** Whether the machine Glimmer runs on may be asked. */
   readonly allowLoopback: boolean;
   /** @returns the saved setup, null when there is none */
   readonly saved: () => CustomapiSetup | null;
   /** @returns whether an address is stored */
   readonly hasConnection: () => boolean;
-  /**
-   * Ask the API once.
-   * @param connection the typed address and login, null for the stored ones
-   * @returns the sample or why there is none; a text when the call itself failed
-   */
-  readonly loadSample: (connection: string | null) => Promise<SampleAnswer | string>;
-  /**
-   * Save the setup and put it on the display.
-   * @param setup the setup
-   * @param connection the typed address and login, null to keep the stored ones
-   * @returns whether it is saved, and what went wrong
-   */
-  readonly save: (setup: CustomapiSetup, connection: string | null) => Promise<SaveResult>;
   /** @returns what went wrong, null when the address, the login and the cards are deleted */
   readonly remove: () => Promise<string | null>;
   /** @returns the size of the display */
@@ -63,9 +52,6 @@ export interface EditorHost {
   readonly onClose: () => void;
 }
 
-/** The numbers the texts of the problems name. */
-const LIMITS = { full: CUSTOMAPI_MAX_FIELDS } as const;
-
 /** The current values are written again at this pace (they hold times such as "3 h ago"). */
 const TICK_MS = 20_000;
 
@@ -76,7 +62,6 @@ const TICK_MS = 20_000;
 export function openCustomapiEditor(host: EditorHost): void {
   if (document.querySelector(".capi-dialog") !== null) return;
   const session = new EditorSession(host.saved());
-  let saving = false;
   const expanded = new Set<string>();
   // By the places of the cards: forgotten when these change.
   const formats = new Map<string, PlainFormat>();
@@ -96,22 +81,22 @@ export function openCustomapiEditor(host: EditorHost): void {
   const pane = el("div", { class: "capi-card" });
   const picture = el("div", { class: "capi-picture" });
   const fits = el("p", { class: "capi-fits", attrs: { role: "status" } });
-  const footer = el("div", { class: "capi-footer" });
-  const message = el("p", { class: "form-status", attrs: { role: "status" } });
 
-  const undo = button(t("customapi.undo"), () => {
-    const before = session.undo();
-    if (before === null) return;
-    formats.clear();
-    change(before, true);
-    pane.querySelector("input")?.focus();
+  const footer = editorFooter({
+    undo: () => {
+      const before = session.undo();
+      if (before === null) return;
+      formats.clear();
+      change(before, true);
+      pane.querySelector("input")?.focus();
+    },
+    close: () => close(),
+    save: () => void requests.saveAll(),
+    remove: () => void remove(),
+    canRemove: () => host.hasConnection() || host.saved() !== null,
+    said: () => session.forgetUndo(),
   });
-  const say = (text: string, failed = false): void => {
-    announce(message, text);
-    message.classList.toggle("form-status-error", failed);
-    session.forgetUndo();
-    undo.hidden = true;
-  };
+  const { say } = footer;
   // About the address or the sample: right below the address, where it is seen on a phone as well.
   const tell = (text: string, failed = false): void => {
     announce(state, text);
@@ -163,36 +148,11 @@ export function openCustomapiEditor(host: EditorHost): void {
     (value) => change({ ...session.draft, intervalS: Number(value) }, false),
     "",
   );
-  const load = button(t("customapi.loadSample"), () => void loadSample());
+  const load = button(t("customapi.loadSample"), () => void requests.loadSample());
 
   const showConnection = (): void => connection.show(host.hasConnection(), session.storedHost);
   const readTyped = (): string | null | undefined =>
     connection.read(host.hasConnection(), host.allowLoopback);
-
-  /** Ask the API and list what it answers. */
-  const loadSample = async (): Promise<void> => {
-    const text = readTyped();
-    if (text === undefined || saving || session.isLoading) return;
-    const request = session.ask(text);
-    lockButtons();
-    tell(t("customapi.loading"));
-    const answer = await host.loadSample(text);
-    if (!dialog.open || !session.arrived(request)) return;
-    lockButtons();
-    if (typeof answer === "string" || !answer.ok) {
-      const problem =
-        typeof answer === "string"
-          ? answer
-          : t(`customapi.problem.${answer.problem}`, { status: answer.status });
-      tell(problem, true);
-      return;
-    }
-    session.loaded(answer, text);
-    tellSample();
-    showConnection();
-    drawTree();
-    drawCard();
-  };
 
   // ---- the values of the sample ----
   let marks = "";
@@ -220,7 +180,7 @@ export function openCustomapiEditor(host: EditorHost): void {
   const toggle = (row: TreeRow): void => {
     const result = session.toggled(row);
     if (result === null) return;
-    if ("problem" in result) say(t(`customapi.${result.problem}`, { max: LIMITS.full }), true);
+    if ("problem" in result) say(t(`customapi.${result.problem}`, { max: CUSTOMAPI_MAX_FIELDS }), true);
     else if ("removed" in result) takeAway(result.removed, result.name);
     else {
       if (result.open !== null) expanded.add(result.open);
@@ -327,7 +287,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     change(next, true, open);
     say(t("customapi.removed", { name }));
     session.offerUndo(last);
-    undo.hidden = false;
+    footer.offerUndo();
   };
 
   // ---- the picture of the display ----
@@ -346,91 +306,38 @@ export function openCustomapiEditor(host: EditorHost): void {
     unsaved.hidden = !isDirty();
   };
 
-  // ---- the buttons ----
-  const save = button(t("customapi.save"), () => void saveAll(), { class: "btn-primary" });
-  let pressed: HTMLButtonElement | null = null;
-  /** Lock the buttons that have to wait. Saving does not wait for a sample: an address that does not answer takes long. */
-  const lockButtons = (): void => {
-    // A button that is disabled loses the focus: it gets it back, unless the user went on elsewhere.
-    pressed = [load, save].find((each) => each === document.activeElement) ?? pressed;
-    load.disabled = saving || session.isLoading;
-    save.disabled = saving;
-    if (pressed === null || pressed.disabled) return;
-    if ([document.body, load, save].some((each) => each === document.activeElement)) pressed.focus();
-    pressed = null;
-  };
-
-  /** Save the setup and show it. */
-  const saveAll = async (): Promise<void> => {
-    if (saving || mustStay()) return;
-    const sent = session.draft;
-    const result = session.check();
-    if ("contradiction" in result) {
-      const { card, open, problem } = result.contradiction;
-      // Go to the value whose options contradict each other.
+  // ---- the requests and the buttons ----
+  const requests = editorRequests({
+    host,
+    session,
+    buttons: { load, save: footer.save },
+    isOpen: () => dialog.open,
+    readTyped,
+    mustStay: () => mustStay(),
+    say,
+    tell,
+    tellSample,
+    showContradiction: ({ card, open, problem }) => {
       for (const key of open) expanded.add(key);
       openCard(card);
       pane.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       say(t(problem.text, problem.values), true);
-      return;
-    }
-    if ("problem" in result) {
-      say(t(`customapi.${result.problem}`), true);
-      return;
-    }
-    const text = readTyped();
-    if (text === undefined) return;
-    saving = true;
-    lockButtons();
-    say("");
-    const { saved, problem } = await host.save(result.setup, text);
-    if (!dialog.open) return;
-    saving = false;
-    if (!saved) {
-      lockButtons();
-      say(problem, true);
-      return;
-    }
-    const wasLoading = session.isLoading;
-    const isNew = session.saved(result.setup, sent, text);
-    // Empty cards are dropped, and the others get other places.
-    if (result.setup.cards.length < sent.cards.length) formats.clear();
-    lockButtons();
-    // Nobody waits for that sample any more.
-    if (wasLoading && !session.isLoading) tellSample();
-    connection.clear();
-    showErase();
-    showConnection();
-    drawTree();
-    change(session.draft, true);
-    if (problem === null) say(t("customapi.savedAndShown"));
-    else say(t("customapi.savedNotShown", { reason: problem }), true);
-    // The values listed until now were those of another address.
-    if (isNew) await loadSample();
-  };
-
-  /** Takes the question back while one is shown. */
-  let goOn: (() => void) | null = null;
-
-  /**
-   * Ask before something is lost, in place of the buttons.
-   * @param question the question
-   * @param yes the button that does it
-   * @param action what it does
-   */
-  const ask = (question: string, yes: string, action: () => void): void => {
-    goOn = () => {
-      showButtons();
-      save.focus();
-    };
-    const no = button(t("customapi.goOn"), goOn);
-    footer.replaceChildren(
-      el("p", { class: "capi-question", text: question, attrs: { role: "alert" } }),
-      no,
-      button(yes, action, { class: "btn-secondary capi-danger" }),
-    );
-    no.focus();
-  };
+    },
+    loaded: () => {
+      showConnection();
+      drawTree();
+      drawCard();
+    },
+    saved: (dropped) => {
+      // The cards after a dropped one got other places.
+      if (dropped) formats.clear();
+      connection.clear();
+      footer.showErase();
+      showConnection();
+      drawTree();
+      change(session.draft, true);
+    },
+  });
 
   /** Close, or ask first when something is not saved. */
   const close = (): void => {
@@ -438,7 +345,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       dialog.close();
       return;
     }
-    ask(t("customapi.askDiscard"), t("customapi.discard"), () => {
+    footer.ask(t("customapi.askDiscard"), t("customapi.discard"), () => {
       session.discard();
       dialog.close();
     });
@@ -446,7 +353,7 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   /** Delete the address, the login and the cards. */
   const remove = async (): Promise<void> => {
-    showButtons();
+    footer.showButtons();
     const problem = await host.remove();
     if (problem !== null) {
       say(problem, true);
@@ -454,20 +361,6 @@ export function openCustomapiEditor(host: EditorHost): void {
     }
     session.discard();
     dialog.close();
-  };
-
-  const erase = button(t("customapi.remove"), () =>
-    ask(t("customapi.askRemove"), t("customapi.remove"), () => void remove()),
-  );
-  const showErase = (): void => {
-    erase.hidden = !host.hasConnection() && host.saved() === null;
-  };
-
-  /** Show the buttons at the bottom. */
-  const showButtons = (): void => {
-    goOn = null;
-    showErase();
-    footer.replaceChildren(erase, message, undo, button(t("common.close"), close), save);
   };
 
   // ---- together ----
@@ -505,7 +398,7 @@ export function openCustomapiEditor(host: EditorHost): void {
         unsaved,
       ),
     ),
-    footer,
+    footer.node,
   );
   document.body.append(dialog);
   const endPicture = host.mountPicture(picture);
@@ -517,8 +410,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     // Another dialog on top (the login of the server page) has the key for itself.
     if ([...document.querySelectorAll("dialog:modal")].at(-1) !== dialog) return;
     event.preventDefault();
-    if (goOn === null) close();
-    else goOn();
+    if (!footer.takeBack()) close();
   };
   document.addEventListener("keydown", onKey);
   dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -531,12 +423,12 @@ export function openCustomapiEditor(host: EditorHost): void {
     host.onClose();
   });
   say("");
-  showButtons();
+  footer.showButtons();
   showConnection();
   drawTree();
   drawCard();
   dialog.showModal();
   host.onOpen(() => dialog.close());
-  if (host.hasConnection()) void loadSample();
+  if (host.hasConnection()) void requests.loadSample();
   else connection.focus();
 }

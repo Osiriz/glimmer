@@ -341,6 +341,9 @@
   gap: 6px;
   align-items: center;
 }
+.capi-filter > .capi-hint {
+  grid-column: 1 / -1;
+}
 .capi-add-row {
   display: flex;
   flex-wrap: wrap;

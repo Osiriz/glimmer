@@ -5,11 +5,18 @@
 
 import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
-import { CUSTOMAPI_DEFAULT_STYLE, CustomapiSetupSchema, fitsSettings } from "./model";
+import {
+  CUSTOMAPI_DEFAULT_STYLE,
+  CustomapiSetupSchema,
+  CUSTOMAPI_STORED_MAX_BYTES,
+  fitsSettings,
+} from "./model";
 
 export const customapiSettings = {
   // The cards and their fields (null: nothing is set up). The address and the login are a secret, not a setting.
-  customapiSetup: CustomapiSetupSchema.refine(fitsSettings).nullable().default(null),
+  customapiSetup: CustomapiSetupSchema.refine((setup) => fitsSettings(setup, CUSTOMAPI_STORED_MAX_BYTES))
+    .nullable()
+    .default(null),
   customapiHue: HueSchema.default(CUSTOMAPI_DEFAULT_STYLE.hue),
   customapiHue2: HueSchema.default(CUSTOMAPI_DEFAULT_STYLE.hue2),
   customapiTheme: CardThemeSchema.default(CUSTOMAPI_DEFAULT_STYLE.theme),

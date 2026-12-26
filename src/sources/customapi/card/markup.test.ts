@@ -6,7 +6,8 @@ const read = (file: string): string => readFileSync(new URL(file, import.meta.ur
 const markup = read("./index.html");
 const script = read("./card.ts");
 const styles = read("./card.css");
-const board = read("../board.ts");
+/** Where the sizes and the parts are: board.ts and what belongs to it. */
+const board = ["../board.ts", "../boardLists.ts", "../boardPlan.ts"].map(read).join("\n");
 
 /** The parts board.ts can place, without those that are drawn by a function of their own. */
 const BLOCKS = [
@@ -99,5 +100,16 @@ describe("the Custom API template page", () => {
     expect([2 * Number(x) + 2, 2 * Number(y) + 2]).toEqual([sizeOf("CARD_PAD_X"), sizeOf("CARD_PAD_Y")]);
     const [, tile] = /padding: 0 (\d+)px;/.exec(ruleOf(".tile")) ?? [];
     expect(2 * Number(tile) + 2).toBe(sizeOf("TILE_PAD_X"));
+  });
+});
+
+describe("the heights with a bar", () => {
+  const smallBar = Number(/height: (\d+)px/.exec(ruleOf(":is(.row, .box) .bar"))?.[1]);
+
+  it("are what board.ts counts with for a row and a box", () => {
+    const [, top, bottom] = /margin: (\d+)px 0 (\d+)px;/.exec(ruleOf(".box .bar")) ?? [];
+    expect(Number(top) + smallBar + Number(bottom)).toBe(sizeOf("BOX_BAR"));
+    const [, gap] = /gap: (\d+)px;/.exec(ruleOf(".row")) ?? [];
+    expect(sizeOf("ROW_HEIGHT") + Number(gap) + smallBar).toBe(sizeOf("ROW_BAR_HEIGHT"));
   });
 });

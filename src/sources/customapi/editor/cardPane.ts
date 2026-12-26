@@ -137,6 +137,10 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
   } else {
     const editing: DisplayEditing = {
       display,
+      latest: () => {
+        const now = fieldsOf(deps)[index]?.display;
+        return now === undefined || now.kind === "entries" ? display : now;
+      },
       value,
       role: "single",
       focusKey,

@@ -8,11 +8,10 @@ import { openCustomapiEditor } from "../../../../src/sources/customapi/editor/di
 import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import { setupSummary } from "../../../../src/sources/customapi/summary";
-import { sendForm } from "../../formCheck";
 import type { Context } from "../../ui/context";
 import { button, byId, el } from "../../ui/dom";
 import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
-import { checkCustomapi, editorSave } from "./check";
+import { checkCustomapi, saveEditor } from "./check";
 
 /** The id of the button that opens the editor. */
 const OPEN_ID = "customapi-open";
@@ -60,7 +59,7 @@ function openEditor(ctx: Context, onChanged: () => void): void {
       return sample.success ? sample.data : failure({ kind: "other" });
     },
     save: async (setup, connection) => {
-      const answer = await sendForm(ctx.api, editorSave(setup, connection), "customapi");
+      const answer = await saveEditor(ctx.api, setup, connection);
       ctx.notify("customapi", "", false);
       await ctx.refresh();
       onChanged();

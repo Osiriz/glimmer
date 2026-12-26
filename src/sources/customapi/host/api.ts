@@ -17,7 +17,7 @@ import type { FetchLike, FetchResponse } from "../../../core/http";
 import { basicAuthHeader } from "../../../sourcekit/host/basicAuth";
 import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 import { decodeXmlBytes } from "../../../sourcekit/xml";
-import { AnswerError, readAnswer } from "../answer";
+import { AnswerError, isTooWide, readAnswer } from "../answer";
 import type { Answer } from "../answer";
 import type { Connection, Login } from "../connection";
 
@@ -146,7 +146,9 @@ export async function requestAnswer(
     throw new CustomapiError("network", status, networkCause(error));
   }
   try {
-    return readAnswer(decodeXmlBytes(bytes, headers.get("content-type")));
+    const answer = readAnswer(decodeXmlBytes(bytes, headers.get("content-type")));
+    if (isTooWide(answer.data)) throw new CustomapiError("tooLarge", status);
+    return answer;
   } catch (error) {
     if (!(error instanceof AnswerError)) throw error;
     if (error.kind === "too-complex") throw new CustomapiError("tooLarge", status);

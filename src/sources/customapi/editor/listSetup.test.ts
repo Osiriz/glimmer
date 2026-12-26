@@ -23,6 +23,8 @@ import {
   unusedAttributes,
   withAttributes,
   withCalculation,
+  withFilterAttribute,
+  withFilterOp,
   withForm,
 } from "./listSetup";
 import type { Attribute } from "./listSetup";
@@ -297,5 +299,28 @@ describe("what an entry is", () => {
     expect(next).toMatchObject({ form: "list", show: "tiles", filters: [] });
     expect(next.name.path).toEqual(pathOf("north", "t"));
     expect(withForm(before, "list", undefined).columns).toEqual([]);
+  });
+});
+
+describe("a changed condition", () => {
+  const filter = { path: pathOf("delay"), op: "above", value: "5" } as const;
+  const attributes = attributesOf(TRAINS);
+  const attribute = (name: string): Attribute => attributeAt(attributes, pathOf(name)) as Attribute;
+
+  it("keeps its comparison for an attribute that suits it, with an empty value", () => {
+    expect(withFilterAttribute(filter, attribute("delay"))).toEqual({ ...filter, value: "" });
+  });
+
+  it("starts anew for an attribute of another type", () => {
+    expect(withFilterAttribute(filter, attribute("cancelled"))).toEqual({
+      path: pathOf("cancelled"),
+      op: "yes",
+      value: "",
+    });
+  });
+
+  it("keeps its value only for a comparison that needs the same", () => {
+    expect(withFilterOp(filter, "below")).toEqual({ ...filter, op: "below" });
+    expect(withFilterOp(filter, "present")).toEqual({ ...filter, op: "present", value: "" });
   });
 });

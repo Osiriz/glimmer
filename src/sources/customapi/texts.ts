@@ -176,6 +176,8 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytesPerSecond": "Gigabytes per second",
     "customapi.barInfoList":
       "The bar is empty at the first number and full at the second one; without them it goes from 0 to the largest value of the list. The colour comes from **Warning** and **Critical**.",
+    "customapi.barInfoNumber":
+      "The bar is empty at the first number and full at the second one. Without them it follows all entries, also those the conditions leave out: up to their number for a count, up to their sum for a sum, else up to the largest value. The colour comes from **Warning** and **Critical**.",
     "customapi.unknown": "Unknown at",
     "customapi.unknownInfo":
       "If the API answers with a certain number when it does not know the value, for example `-1`, enter it here. The card then shows a dash.",
@@ -403,6 +405,8 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytesPerSecond": "Gigabytes pro Sekunde",
     "customapi.barInfoList":
       "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll; ohne Angabe geht er von 0 bis zum größten Wert der Liste. Die Farbe kommt von **Warnung** und **Kritisch**.",
+    "customapi.barInfoNumber":
+      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll. Ohne Angabe richtet er sich nach allen Einträgen, auch den durch Bedingungen ausgeblendeten: bei der Anzahl bis zu ihrer Zahl, bei der Summe bis zu ihrer Summe, sonst bis zum größten Wert. Die Farbe kommt von **Warnung** und **Kritisch**.",
     "customapi.unknown": "Unbekannt bei",
     "customapi.unknownInfo":
       "Wenn die API eine bestimmte Zahl liefert, sobald sie den Wert nicht kennt, zum Beispiel `-1`, trag sie hier ein. Die Karte zeigt dann einen Strich.",
@@ -480,7 +484,7 @@ export const customapiTexts = defineTexts({
     "customapi.login.basic": "Nom d'utilisateur et mot de passe",
     "customapi.login.header": "Jeton d'en-tête",
     "customapi.loginStored":
-      "Les identifiants vont avec l'adresse : saisissez d'abord l'adresse. Les identifiants enregistrés restent jusqu'à l'enregistrement d'une autre adresse. Pour changer seulement les identifiants, saisissez à nouveau l'adresse.",
+      "Les identifiants vont avec l'adresse\u00A0: saisissez d'abord l'adresse. Les identifiants enregistrés restent jusqu'à l'enregistrement d'une autre adresse. Pour changer seulement les identifiants, saisissez à nouveau l'adresse.",
     "customapi.header": "En-tête",
     "customapi.headerInfo":
       "Le nom de l'en-tête attendu par l'API, par exemple `X-API-Key`. Avec `Authorization`, le jeton commence le plus souvent par `Bearer `, à saisir aussi.",
@@ -582,9 +586,9 @@ export const customapiTexts = defineTexts({
     "customapi.barEmpty": "Barre vide à",
     "customapi.barFull": "Barre pleine à",
     "customapi.barInfo":
-      "La barre est vide au premier nombre et pleine au second ; sans eux, elle va de 0 à 100. La couleur vient de **Alerte** et **Critique**.",
-    "customapi.barStaysEmpty": "La barre reste vide : la valeur est inférieure à {limit}.",
-    "customapi.barStaysFull": "La barre reste pleine : la valeur est supérieure à {limit}.",
+      "La barre est vide au premier nombre et pleine au second\u00A0; sans eux, elle va de 0 à 100. La couleur vient de **Alerte** et **Critique**.",
+    "customapi.barStaysEmpty": "La barre reste vide\u00A0: la valeur est inférieure à {limit}.",
+    "customapi.barStaysFull": "La barre reste pleine\u00A0: la valeur est supérieure à {limit}.",
     "customapi.axisFrom": "Début de l'axe",
     "customapi.axisTo": "Fin de l'axe",
     "customapi.barRange":
@@ -627,7 +631,7 @@ export const customapiTexts = defineTexts({
     "customapi.order": "Ordre",
     "customapi.factorInfo":
       "La valeur est multipliée par ce facteur. Par exemple, `0.001` convertit les W en kW.",
-    "customapi.removed": "Supprimé : {name}.",
+    "customapi.removed": "Supprimé\u00A0: {name}.",
     "customapi.undo": "Annuler",
     "customapi.goOn": "Continuer",
     "customapi.look.table": "Tableau",
@@ -636,17 +640,19 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytes": "Gigaoctets",
     "customapi.formatGigabytesPerSecond": "Gigaoctets par seconde",
     "customapi.barInfoList":
-      "La barre est vide au premier nombre et pleine au second ; sans indication, elle va de 0 à la plus grande valeur de la liste. La couleur vient de **Alerte** et **Critique**.",
+      "La barre est vide au premier nombre et pleine au second\u00A0; sans indication, elle va de 0 à la plus grande valeur de la liste. La couleur vient de **Alerte** et **Critique**.",
+    "customapi.barInfoNumber":
+      "La barre est vide au premier nombre et pleine au second. Sans indication, elle suit toutes les entrées, même celles écartées par les conditions\u00A0: jusqu'à leur nombre pour un comptage, jusqu'à leur somme pour une somme, sinon jusqu'à la plus grande valeur. La couleur vient de **Alerte** et **Critique**.",
     "customapi.unknown": "Inconnu à",
     "customapi.unknownInfo":
       "Si l’API répond par un nombre précis quand elle ne connaît pas la valeur, par exemple `-1`, saisissez-le ici. La carte affiche alors un tiret.",
-    "customapi.whichEntries": "Quelles entrées ?",
-    "customapi.perEntry": "Quoi par entrée ?",
+    "customapi.whichEntries": "Quelles entrées\u00A0?",
+    "customapi.perEntry": "Quoi par entrée\u00A0?",
     "customapi.entryForm": "Une entrée est",
     "customapi.form.list": "L'élément lui-même, qui peut se répéter",
     "customapi.form.map": "Chaque élément à l'intérieur",
     "customapi.form.columns": "Le même rang dans toutes ses listes",
-    "customapi.whichNumber": "Quel nombre ?",
+    "customapi.whichNumber": "Quel nombre\u00A0?",
     "customapi.addFilter": "+ Condition",
     "customapi.filterAttribute": "Attribut",
     "customapi.filterOp": "Condition",
@@ -654,7 +660,7 @@ export const customapiTexts = defineTexts({
     "customapi.filterHours": "Heures",
     "customapi.removeFilter": "Supprimer la condition pour {name}",
     "customapi.entriesOf": "{shown} entrées sur {total}",
-    "customapi.entryCount": "Entrées : {count}",
+    "customapi.entryCount": "Entrées\u00A0: {count}",
     "customapi.sort": "Ordre des entrées",
     "customapi.sortNone": "Comme dans la réponse",
     "customapi.direction": "Sens",
@@ -668,8 +674,8 @@ export const customapiTexts = defineTexts({
     "customapi.fn.avg": "Moyenne",
     "customapi.fn.sum": "Somme",
     "customapi.duplicate": "Afficher cette liste une fois de plus",
-    "customapi.entriesHidden": "Pas assez de place, entrées omises : {count}.",
-    "customapi.columnsHidden": "Pas de place pour : {names}.",
+    "customapi.entriesHidden": "Pas assez de place, entrées omises\u00A0: {count}.",
+    "customapi.columnsHidden": "Pas de place pour\u00A0: {names}.",
     "customapi.noEntries":
       "Cette liste est vide pour l’instant. Ses attributs pourront être choisis dès qu’elle aura une entrée.",
     "customapi.noEntriesSample": "Chargez un exemple pour choisir des attributs.",
@@ -863,6 +869,8 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytesPerSecond": "Gigabytes por segundo",
     "customapi.barInfoList":
       "La barra está vacía en el primer número y llena en el segundo; si no se indican, va de 0 al valor más alto de la lista. El color viene de **Aviso** y **Crítico**.",
+    "customapi.barInfoNumber":
+      "La barra está vacía en el primer número y llena en el segundo. Si no se indican, sigue a todas las entradas, también las excluidas por las condiciones: hasta su número en un recuento, hasta su suma en una suma y, si no, hasta el valor más alto. El color viene de **Aviso** y **Crítico**.",
     "customapi.unknown": "Desconocido en",
     "customapi.unknownInfo":
       "Si la API responde con un número concreto cuando no conoce el valor, por ejemplo `-1`, escríbelo aquí. La tarjeta muestra entonces un guion.",

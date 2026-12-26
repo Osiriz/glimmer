@@ -2,6 +2,7 @@
 
 import type { AppSettings } from "../../../../src/shared/settings";
 import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
+import type { Api, Result, SaveOutcome } from "../../api";
 import { formCheck, type FormCheck, pick } from "../../formCheck";
 
 /**
@@ -18,18 +19,22 @@ export function checkCustomapi(draft: AppSettings, setup: CustomapiSetup | null)
 }
 
 /**
- * What the editor saves.
+ * Save what the editor hands over.
+ * The address goes first, as in the app: cards are not stored for an address that could not be.
+ * The save of the cards starts the source, once.
+ * @param api the calls
  * @param setup the cards
  * @param connection the typed address and login, null to keep the stored ones
- * @returns what to send
+ * @returns what the save did, or the first problem
  */
-export function editorSave(
+export async function saveEditor(
+  api: Pick<Api, "call" | "saveSettings">,
   setup: CustomapiSetup,
   connection: string | null,
-): Extract<FormCheck, { readonly ok: true }> {
-  return {
-    ok: true,
-    patch: { customapiSetup: setup },
-    secrets: connection === null ? [] : [{ channel: "customapi:saveSecret", args: [connection] }],
-  };
+): Promise<Result<SaveOutcome>> {
+  if (connection !== null) {
+    const stored = await api.call("customapi:saveSecret", [connection], {});
+    if (!stored.ok) return stored;
+  }
+  return api.saveSettings({ customapiSetup: setup, screenMode: "customapi" });
 }

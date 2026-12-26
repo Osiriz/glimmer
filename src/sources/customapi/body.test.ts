@@ -403,3 +403,31 @@ describe("seedGraphs", () => {
     }
   });
 });
+
+describe("buildBody: graphs of one list", () => {
+  it("keeps apart what is calculated in another way", () => {
+    const data = {
+      rooms: [
+        { mb: 1, x: 10 },
+        { mb: 3, x: 20 },
+      ],
+    };
+    const number = numberDisplay("graph", { min: 0, max: 40 });
+    const sum = (changes: Partial<EntriesDisplay> = {}) => field({ fn: "sum", number, ...changes });
+    const above = [{ path: pathOf("mb"), op: "above", value: "0" } as const];
+    const setup = valuesSetup([
+      sum(),
+      sum({ filters: [{ path: pathOf("mb"), op: "above", value: "2" }] }),
+      sum({ of: pathOf("x") }),
+      sum({ number: { ...number, unknown: 3 } }),
+      sum({ filters: above }),
+      sum({ filters: above, columns: [column("mb", numberDisplay("figure", { unknown: 3 }))] }),
+    ]);
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, setup, data, NOW);
+    const heights = bodyOf(setup, data, history).cards[0]?.fields.map(
+      ({ reading }) => reading.kind === "graph" && reading.runs[0]?.[0]?.[1],
+    );
+    expect(heights).toEqual([100, 75, 750, 25, 100, 25]);
+  });
+});

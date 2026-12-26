@@ -47,6 +47,15 @@ describe("PollLoop timing", () => {
     expect(cycle).toHaveBeenCalledTimes(1);
   });
 
+  it("plans an overdue request for now, not for the past", () => {
+    const planned = vi.spyOn(globalThis, "setTimeout");
+    const { loop } = setup();
+    loop.resume({ ...loop.snapshot(), nextPollAt: Date.now() - 1000, pollDelayMs: 5000 });
+    expect(planned).toHaveBeenLastCalledWith(expect.any(Function), 0);
+    loop.stop();
+    planned.mockRestore();
+  });
+
   it("stop() drops the planned request, also when there is none", async () => {
     const { loop, cycle } = setup();
     loop.stop();

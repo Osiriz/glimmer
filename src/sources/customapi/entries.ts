@@ -10,6 +10,8 @@ import { entriesOf, isEmptyElement, scalarText, valueAt } from "./paths";
 import { booleanOf, numberOf, timeOf } from "./values";
 
 const HOUR_MS = 3_600_000;
+/** One for all comparisons: `localeCompare` with options is many times slower. */
+const TEXT_ORDER = new Intl.Collator("en", { numeric: true });
 
 /** Reads an attribute of an entry; a number that stands for "not known" is none. */
 type Reader = (entry: DataValue, path: Path) => DataValue | undefined;
@@ -87,10 +89,18 @@ export function entriesIn(
  * @returns false when the answer is something else
  */
 export function isListAnswer(answer: DataValue, display: EntriesDisplay): boolean {
-  if (!isDataObject(answer)) return display.form === "list" || answer === null || answer === "";
+  // An empty list is how some languages write an empty object.
+  const isEmptyList = Array.isArray(answer) && answer.length === 0;
+  if (!isDataObject(answer))
+    return display.form === "list" || isEmptyList || answer === null || answer === "";
   // An answer that is there has entries, if only none.
   const entries = entriesIn(answer, display.form) as readonly DataValue[];
-  if (entries.length === 0) return isEmptyElement(answer) || Object.values(answer).every(Array.isArray);
+  if (entries.length === 0) {
+    const lists = Object.values(answer).filter(Array.isArray);
+    // Lists side by side can have other values beside them, such as a count.
+    const isEmptyTable = display.form === "columns" && lists.length > 1;
+    return isEmptyElement(answer) || isEmptyTable || lists.length === Object.keys(answer).length;
+  }
   // The key of an entry is always there, and an entry itself says nothing.
   const inside = display.form === "map" ? 1 : 0;
   const picked = [display.name, ...display.columns].map(({ path }) => path);
@@ -123,7 +133,7 @@ function readerOf(display: EntriesDisplay): Reader {
   if (display.show === "single") note(display.of, display.number);
   return (entry, path) => {
     const value = valueAt(entry, path);
-    const none = unknown.get(JSON.stringify(path));
+    const none = unknown.size === 0 ? undefined : unknown.get(JSON.stringify(path));
     return none !== undefined && numberOf(value) === none ? undefined : value;
   };
 }
@@ -210,7 +220,7 @@ function sorted(
   const reader = [dateOf, numberOf, timeOf].find((read) => known.every(({ value }) => read(value) !== null));
   const compare = (a: DataValue | undefined, b: DataValue | undefined): number =>
     reader === undefined
-      ? String(scalarText(a)).localeCompare(String(scalarText(b)), "en", { numeric: true })
+      ? TEXT_ORDER.compare(String(scalarText(a)), String(scalarText(b)))
       : Number(reader(a)) - Number(reader(b));
   const inOrder = known.toSorted((a, b) => (descending ? -1 : 1) * compare(a.value, b.value));
   return [...inOrder, ...entries.filter(({ value }) => isMissing(value))].map(({ entry }) => entry);

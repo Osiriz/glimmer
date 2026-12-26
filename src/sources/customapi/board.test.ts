@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardOf, CARD_GAP, planBoard } from "./board";
-import type { BlockPlan, BoardPlan, CardPlan, Room } from "./board";
+import type { BoardPlan, CardPlan, Room } from "./board";
+import type { BlockPlan } from "./boardPlan";
 import type { CardView, EntriesView, FieldView } from "./view";
 
 const PLAIN: FieldView = {

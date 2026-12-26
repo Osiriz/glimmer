@@ -8,6 +8,7 @@ import {
   CUSTOMAPI_MAX_STEPS,
   CustomapiSetupSchema,
   DisplaySchema,
+  fitsSettings,
   PathSchema,
   PLAIN_ENTRIES,
 } from "./model";
@@ -20,6 +21,7 @@ import type {
   Path,
   ValueDisplay,
 } from "./model";
+import { customapiSettings } from "./settings";
 import { entriesDisplay, numberDisplay, pathOf, valuesSetup } from "./testData";
 
 const FIELD = { label: "Power", path: pathOf("power"), display: numberDisplay("graph") };
@@ -171,5 +173,23 @@ describe("PathSchema", () => {
     for (const index of [-1, 1.5, 100_001]) {
       expect(PathSchema.safeParse([{ step: "index", index }]).success).toBe(false);
     }
+  });
+});
+
+// Four cards with eight fields each.
+const fullCards = (path: Path, display: unknown): unknown[] =>
+  many({ type: "values", title: "", fields: many({ label: "", path, display }, 8) }, 4);
+const loads = (cards: unknown): boolean =>
+  customapiSettings.customapiSetup.safeParse({ title: "t", cards }).success;
+
+describe("a large setup", () => {
+  it("of 0.19.0 is still read when it grows by its conversion", () => {
+    const cards = fullCards(pathOf(...many("k".repeat(150), 6)), { kind: "count" });
+    expect(loads(cards)).toBe(true);
+    expect(fitsSettings(CustomapiSetupSchema.parse({ title: "t", cards }))).toBe(false);
+  });
+
+  it("that is too large for a request is refused", () => {
+    expect(loads(fullCards(pathOf(...many("k".repeat(200), 10)), { kind: "text" }))).toBe(false);
   });
 });

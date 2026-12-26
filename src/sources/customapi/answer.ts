@@ -84,7 +84,7 @@ function elementValue(element: XmlElement): DataValue {
 }
 
 /** A run of digits that can be a whole number beyond the safe integers. */
-const LONG_DIGITS = /\d{16}/;
+const LONG_DIGITS = /(?<![\d.])\d{16,}(?![\d.eE])/;
 
 /**
  * Keep a whole number that does not fit into a number as its digits.
@@ -141,4 +141,31 @@ export function readAnswer(source: string): Answer {
     // The reader throws nothing else.
     throw new AnswerError((error as XmlError).kind === "too-complex" ? "too-complex" : "unreadable");
   }
+}
+
+/** The most values lists of one object can have side by side, counted with the gaps of the shorter ones. */
+const MAX_CELLS = 500_000;
+
+/**
+ * Whether lists side by side would make more values than there is memory for: every list gets a value in every row, so
+ * one long list beside many short ones is small in the answer and huge as a table.
+ * @param data the answer
+ * @returns true when an object in it has such lists
+ */
+export function isTooWide(data: DataValue): boolean {
+  const open: DataValue[] = [data];
+  for (let value = open.pop(); value !== undefined; value = open.pop()) {
+    if (typeof value !== "object" || value === null) continue;
+    const inside = Array.isArray(value) ? value : Object.values(value);
+    let lists = 0;
+    let longest = 0;
+    for (const each of inside) {
+      if (typeof each === "object" && each !== null) open.push(each);
+      if (!Array.isArray(each)) continue;
+      lists += 1;
+      longest = Math.max(longest, each.length);
+    }
+    if (!Array.isArray(value) && lists * longest > MAX_CELLS) return true;
+  }
+  return false;
 }

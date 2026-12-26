@@ -86,6 +86,11 @@ describe("requestAnswer", () => {
     ["hello", "shape"],
     ["", "shape"],
     ["<a>".repeat(100), "tooLarge"],
+    // One long list beside many empty ones.
+    [
+      `{"a":[${"0,".repeat(9999)}0]${Array.from({ length: 50 }, (_, index) => `,"${index}":[]`).join("")}}`,
+      "tooLarge",
+    ],
     [`"${"a".repeat(ANSWER_MAX_BYTES)}"`, "tooLarge"],
   ])("does not take an answer it cannot use (%#)", async (body, kind) => {
     expect(await failureOf(res(200, body))).toMatchObject({ kind, status: 200 });
@@ -159,5 +164,24 @@ describe("Retry-After", () => {
 
   it("counts for 429 only", async () => {
     expect(await waitOf(503, "120")).toBeNull();
+  });
+});
+
+const neverAnswers: FetchLike = (_url, init) =>
+  new Promise((_resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(init.signal.reason as Error));
+  });
+
+describe("the time limit", () => {
+  it("ends a request that is not answered after ten seconds", async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    const failure = requestAnswer(neverAnswers, CONNECTION, new AbortController().signal).catch(
+      (error: unknown) => error,
+    );
+    limit.abort();
+    expect(await failure).toMatchObject({ kind: "network" });
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    timeout.mockRestore();
   });
 });
