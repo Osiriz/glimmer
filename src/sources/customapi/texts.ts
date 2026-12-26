@@ -175,9 +175,9 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytes": "Gigabytes",
     "customapi.formatGigabytesPerSecond": "Gigabytes per second",
     "customapi.barInfoList":
-      "The bar is empty at the first number and full at the second one; without them it goes from 0 to the largest value of the list. The colour comes from **Warning** and **Critical**.",
+      "The bar is empty at the first number and full at the second one; without them it goes from 0 to the largest value of the list (with the unit %, to at least 100). The colour comes from **Warning** and **Critical**.",
     "customapi.barInfoNumber":
-      "The bar is empty at the first number and full at the second one. Without them it follows all entries, also those the conditions leave out: up to their number for a count, up to their sum for a sum, else up to the largest value. The colour comes from **Warning** and **Critical**.",
+      "The bar is empty at the first number and full at the second one. Without them it follows all entries, also those the conditions leave out: up to their number for a count, up to their sum for a sum, else up to the largest value (with the unit %, to at least 100). The colour comes from **Warning** and **Critical**.",
     "customapi.unknown": "Unknown at",
     "customapi.unknownInfo":
       "If the API answers with a certain number when it does not know the value, for example `-1`, enter it here. The card then shows a dash.",
@@ -404,9 +404,9 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytes": "Gigabytes",
     "customapi.formatGigabytesPerSecond": "Gigabytes pro Sekunde",
     "customapi.barInfoList":
-      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll; ohne Angabe geht er von 0 bis zum größten Wert der Liste. Die Farbe kommt von **Warnung** und **Kritisch**.",
+      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll; ohne Angabe geht er von 0 bis zum größten Wert der Liste (bei der Einheit % mindestens bis 100). Die Farbe kommt von **Warnung** und **Kritisch**.",
     "customapi.barInfoNumber":
-      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll. Ohne Angabe richtet er sich nach allen Einträgen, auch den durch Bedingungen ausgeblendeten: bei der Anzahl bis zu ihrer Zahl, bei der Summe bis zu ihrer Summe, sonst bis zum größten Wert. Die Farbe kommt von **Warnung** und **Kritisch**.",
+      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll. Ohne Angabe richtet er sich nach allen Einträgen, auch den durch Bedingungen ausgeblendeten: bei der Anzahl bis zu ihrer Zahl, bei der Summe bis zu ihrer Summe, sonst bis zum größten Wert (bei der Einheit % mindestens bis 100). Die Farbe kommt von **Warnung** und **Kritisch**.",
     "customapi.unknown": "Unbekannt bei",
     "customapi.unknownInfo":
       "Wenn die API eine bestimmte Zahl liefert, sobald sie den Wert nicht kennt, zum Beispiel `-1`, trag sie hier ein. Die Karte zeigt dann einen Strich.",
@@ -640,9 +640,9 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytes": "Gigaoctets",
     "customapi.formatGigabytesPerSecond": "Gigaoctets par seconde",
     "customapi.barInfoList":
-      "La barre est vide au premier nombre et pleine au second\u00A0; sans indication, elle va de 0 à la plus grande valeur de la liste. La couleur vient de **Alerte** et **Critique**.",
+      "La barre est vide au premier nombre et pleine au second\u00A0; sans indication, elle va de 0 à la plus grande valeur de la liste (avec l'unité %, au moins jusqu'à 100). La couleur vient de **Alerte** et **Critique**.",
     "customapi.barInfoNumber":
-      "La barre est vide au premier nombre et pleine au second. Sans indication, elle suit toutes les entrées, même celles écartées par les conditions\u00A0: jusqu'à leur nombre pour un comptage, jusqu'à leur somme pour une somme, sinon jusqu'à la plus grande valeur. La couleur vient de **Alerte** et **Critique**.",
+      "La barre est vide au premier nombre et pleine au second. Sans indication, elle suit toutes les entrées, même celles écartées par les conditions\u00A0: jusqu'à leur nombre pour un comptage, jusqu'à leur somme pour une somme, sinon jusqu'à la plus grande valeur (avec l'unité %, au moins jusqu'à 100). La couleur vient de **Alerte** et **Critique**.",
     "customapi.unknown": "Inconnu à",
     "customapi.unknownInfo":
       "Si l’API répond par un nombre précis quand elle ne connaît pas la valeur, par exemple `-1`, saisissez-le ici. La carte affiche alors un tiret.",
@@ -868,9 +868,9 @@ export const customapiTexts = defineTexts({
     "customapi.formatGigabytes": "Gigabytes",
     "customapi.formatGigabytesPerSecond": "Gigabytes por segundo",
     "customapi.barInfoList":
-      "La barra está vacía en el primer número y llena en el segundo; si no se indican, va de 0 al valor más alto de la lista. El color viene de **Aviso** y **Crítico**.",
+      "La barra está vacía en el primer número y llena en el segundo; si no se indican, va de 0 al valor más alto de la lista (con la unidad %, como mínimo a 100). El color viene de **Aviso** y **Crítico**.",
     "customapi.barInfoNumber":
-      "La barra está vacía en el primer número y llena en el segundo. Si no se indican, sigue a todas las entradas, también las excluidas por las condiciones: hasta su número en un recuento, hasta su suma en una suma y, si no, hasta el valor más alto. El color viene de **Aviso** y **Crítico**.",
+      "La barra está vacía en el primer número y llena en el segundo. Si no se indican, sigue a todas las entradas, también las excluidas por las condiciones: hasta su número en un recuento, hasta su suma en una suma y, si no, hasta el valor más alto (con la unidad %, como mínimo hasta 100). El color viene de **Aviso** y **Crítico**.",
     "customapi.unknown": "Desconocido en",
     "customapi.unknownInfo":
       "Si la API responde con un número concreto cuando no conoce el valor, por ejemplo `-1`, escríbelo aquí. La tarjeta muestra entonces un guion.",

@@ -60,6 +60,10 @@ export type BlockPlan =
       readonly widths: readonly number[];
       /** The width of one of them: a table without bars is only as wide as its own entries need. */
       readonly width: number;
+      /** How many attributes have no room. */
+      readonly cut: number;
+      /** Whether the names are wide enough to say so in words. */
+      readonly hasNote: boolean;
       /** The entries that are shown. */
       readonly shown: number;
     }
@@ -71,6 +75,8 @@ export type BlockPlan =
       readonly boxHeight: number;
       /** The attributes and the entries that are shown. */
       readonly cells: number;
+      /** How many have no room. */
+      readonly cut: number;
       readonly shown: number;
     };
 

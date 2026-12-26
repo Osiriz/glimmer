@@ -211,6 +211,17 @@ function valueReading(
 const USUAL_ENDS: BarEnds = { from: BAR_MIN, to: BAR_MAX };
 
 /**
+ * The automatic ends of a bar of a list. A percentage ends at 100 at least: the largest value must not look like all.
+ * @param ends the ends that follow the values, in the unit of the figure
+ * @param format how the number is written
+ * @returns the ends
+ */
+function listEnds(ends: BarEnds, format: NumberDisplay["format"]): BarEnds {
+  if (format.type !== "plain" || format.unit.trim() !== "%") return ends;
+  return { from: ends.from, to: Math.max(100, ends.to) };
+}
+
+/**
  * A list on the card: a name and some attributes per entry.
  * @param value the list
  * @param display how it is shown
@@ -233,7 +244,13 @@ function entriesReading(
       shown.kind === "number" && shown.show !== "figure"
         ? every.map((entry) => scaledNumber(valueAt(entry, path), shown))
         : [];
-    return { label, path, shown, ends: endsOf(numbers.filter((number) => number !== null)) };
+    const measured = endsOf(numbers.filter((number) => number !== null));
+    return {
+      label,
+      path,
+      shown,
+      ends: shown.kind === "number" ? listEnds(measured, shown.format) : measured,
+    };
   });
   const { name } = display;
   return {
@@ -297,7 +314,10 @@ function readingOf(field: Field, data: DataValue, history: CustomapiHistory, now
   const shown: NumberDisplay = { ...display.number, unknown: null };
   // A negative factor turns the ends round.
   const ordered = [ends.from, ends.to].map((end) => scaled(end, shown.format));
-  return numberReading(number, shown, { from: Math.min(...ordered), to: Math.max(...ordered) }, graph);
+  const measured = { from: Math.min(...ordered), to: Math.max(...ordered) };
+  // A count and a sum have ends of their own, which are not percentages of the values.
+  const isValue = display.fn !== "count" && display.fn !== "sum";
+  return numberReading(number, shown, isValue ? listEnds(measured, shown.format) : measured, graph);
 }
 
 /**

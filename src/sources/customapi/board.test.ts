@@ -178,6 +178,12 @@ const sizeOf = (text: string) => {
   return first?.type === "figure" ? first.size : 0;
 };
 
+// The height of a small value below a graph.
+const heightOf = (view: FieldView): number => {
+  const [card] = plan([values([graph(), view])], { width: 300, height: 430 }).cards;
+  return blocksOf(card).find(({ type }) => type === "tiles")?.height ?? 0;
+};
+
 describe("planBoard: a card", () => {
   it("shows a single value as large as it can", () => {
     const [short] = plan([values([small({ text: "7" })])]).cards;
@@ -235,6 +241,35 @@ describe("planBoard: a card", () => {
   it("keeps the first value of every card even without any room", () => {
     const { cards } = plan([EVERYTHING, EVERYTHING, EVERYTHING, EVERYTHING], { width: 300, height: 90 });
     for (const card of cards) expect(shownFields(card)[0]).toBe(0);
+  });
+
+  it("writes the first value larger where height is left, but not an unknown one", () => {
+    const sizes = ["42 W", "—"].map((text) => {
+      const [card] = plan([values([small({ text }), dot()])], { width: 300, height: 200 }).cards;
+      const [first] = blocksOf(card);
+      return first?.type === "figure" ? first.size : 0;
+    });
+    expect(sizes[0]).toBeGreaterThan(26);
+    expect(sizes[1]).toBe(26);
+    // Without a name it has the whole width.
+    const [unnamed] = plan([values([small({ label: "", text: "128,455.27 kWh" }), dot()])], {
+      width: 300,
+      height: 200,
+    }).cards;
+    const [first] = blocksOf(unnamed);
+    expect(first?.type === "figure" && first.size).toBeGreaterThan(26);
+  });
+
+  it("has lower tiles for nothing but dots", () => {
+    expect(heightOf(dot())).toBeGreaterThan(0);
+    expect(heightOf(dot())).toBeLessThan(heightOf(small()));
+  });
+
+  it("shows something of every card before more of one", () => {
+    const cards = [values([graph(), small()]), list(5), values([small(), small(), dot()]), list(40)];
+    const { cards: plans } = plan(cards, { width: 300, height: 430 });
+    for (const card of plans) expect(card.dropped).toBeLessThanOrEqual(1);
+    expect((plans[3]?.hidden ?? 0) - 35).toBeGreaterThanOrEqual(0);
   });
 
   it("does without names", () => {
@@ -315,6 +350,22 @@ describe.each(MIXED)("planBoard: %s", (_name, cards) => {
   });
 });
 
+// A table with one entry on a card.
+const tableOf = (labels: string[], width: number) => {
+  const rows = [{ name: "A rather long name", cells: labels.map(() => small({ text: "12.5 °C" })) }];
+  const view = entries(1, { labels, rows });
+  const block = blockOf(plan([values([listField("", view)])], { width, height: 200 }).cards[0], "table");
+  if (block.type !== "table") throw new Error("expected a table");
+  return block;
+};
+
+// A list of short names with the same attributes.
+const namedList = (total: number, cells: ValueView[]) =>
+  entries(total, {
+    labels: cells.map(() => "Goals"),
+    rows: Array.from({ length: total }, () => ({ name: "Alex", cells })),
+  });
+
 describe("planBoard: a list among values", () => {
   it("shows every entry before a graph gets the height that is left", () => {
     const [card] = plan([values([graph(), TABLE])], { width: 460, height: 1860 }).cards;
@@ -375,6 +426,52 @@ describe("planBoard: a list among values", () => {
     expect(
       drawnWidth(small({ text: "3.52" }), "a name that is much longer than the whole card is wide"),
     ).toBe(full);
+  });
+
+  it("counts the attributes without room, in a line of their own when none has a name", () => {
+    const unnamed = LABELS.map(() => "");
+    expect(tableOf(LABELS, 700).cut).toBe(0);
+    expect(tableOf(LABELS, 180).cut).toBe(LABELS.length - tableOf(LABELS, 180).widths.length);
+    expect(tableOf(LABELS, 180).cut).toBeGreaterThan(0);
+    expect(tableOf(unnamed, 700).head).toBe(false);
+    expect(tableOf(unnamed, 180)).toMatchObject({ head: true });
+  });
+
+  it("shows all entries of a long list before the rows of a short one get higher", () => {
+    const card = values([listField("A", entries(3, NO_BARS(3))), listField("B", entries(8, NO_BARS(8)))]);
+    const narrow = { ...card, fields: card.fields.map((field) => ({ ...field, label: "" })) };
+    const [placed] = plan([narrow], { width: 180, height: 320 }).cards;
+    expect(placed?.hidden).toBe(0);
+  });
+
+  it("leaves a short list side by side as long as a long one needs the height", () => {
+    const card = values([
+      listField("", namedList(12, [])),
+      listField("Scorers", namedList(3, [small({ text: "14" })])),
+    ]);
+    for (let height = 190; height < 260; height += 10)
+      expect(plan([card], { width: 300, height }).cards[0]?.hidden).toBe(0);
+  });
+
+  it("puts short names side by side instead of leaving them out", () => {
+    const rows = Array.from({ length: 12 }, () => ({ name: "Alex", cells: [] }));
+    const names = entries(12, { labels: [], rows });
+    const [card] = plan([values([listField("", names)])], { width: 300, height: 180 }).cards;
+    expect(card?.hidden).toBe(0);
+    expect(blockOf(card, "table").columns).toBeGreaterThan(1);
+  });
+
+  it("writes larger although an attribute has no room, when that costs no other one", () => {
+    const cells = [small({ text: "12 min" }), small({ text: "x".repeat(40) })];
+    const view = (name: string, length: number): EntriesView =>
+      entries(length, { labels: ["Delay", "Remark"], rows: Array.from({ length }, () => ({ name, cells })) });
+    const drawn = (name: string, length = 4) =>
+      plan([values([listField("", view(name, length))])], { width: 200, height: 430 });
+    expect(blockOf(drawn("York").cards[0], "table")).toMatchObject({ cut: 1 });
+    expect(drawn("York").scale).toBeGreaterThan(1);
+    expect(drawn("A name that needs the width").scale).toBe(1);
+    // Fewer entries are a loss as well.
+    expect(drawn("York", 30).scale).toBe(1);
   });
 
   it("has boxes with fewer attributes where they are too high", () => {
@@ -465,14 +562,14 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     { width: 300, height: 300 },
     [
       "1.1 | 1 | 272",
-      "0/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9 ; tiles 48 3(1x2,2x1) ; tiles 48 3(3x2,4x1) ; tiles 48 3(5x3)",
+      "0/0/1 gap 6 hidden 0: figure 0 50 44, bar 0 9 ; tiles 49 3(1x2,2x1) ; tiles 49 3(3x2,4x1) ; tiles 49 3(5x3)",
     ],
   ],
   [
     "prose",
     [values([prose(LONG), prose("x".repeat(50)), prose("short")])],
     { width: 300, height: 430 },
-    ["1.5 | 1 | 286", "0/0/1 gap 12 hidden 0: prose 0 65 3 ; prose 1 65 3 ; tiles 48 1(2x1)"],
+    ["1.5 | 1 | 286", "0/0/1 gap 14 hidden 0: prose 0 65 3 ; prose 1 65 3 ; tiles 52 1(2x1)"],
   ],
   [
     "prose no label",
@@ -484,19 +581,19 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     "long name",
     [values([small({ label: "Energy of the whole house today", text: "1,234 kWh" }), bar()])],
     { width: 300, height: 130 },
-    ["1 | 1 | 130", "0/0/1 gap 12 hidden 0: figure 0 30 26 ; line 1 18, bar 1 9"],
+    ["1 | 1 | 130", "0/0/1 gap 14 hidden 0: figure 0 30 26 ; line 1 18, bar 1 9"],
   ],
   [
     "first prose medium",
     [values([prose("medium long text"), bar()])],
     { width: 300, height: 130 },
-    ["1.1 | 1 | 118", "0/0/1 gap 12 hidden 0: prose 0 31 1 ; line 1 18, bar 1 9"],
+    ["1.1 | 1 | 118", "0/0/1 gap 13 hidden 0: prose 0 31 1 ; line 1 18, bar 1 9"],
   ],
   [
     "dot alone",
     [values([dot()])],
     { width: 460, height: 270 },
-    ["1.85 | 1 | 145", "0/0/1 gap 12 hidden 0: tiles 48 1(0x1)"],
+    ["1.85 | 1 | 145", "0/0/1 gap 14 hidden 0: tiles 44 1(0x1)"],
   ],
   [
     "four in a row",
@@ -510,7 +607,7 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     { width: 300, height: 180 },
     [
       "1 | 1 | 180",
-      "0/0/1 gap 6 hidden 0: figure 0 30 26, bar 0 9 ; tiles 41 3(1x1,2x1,3x1) ; tiles 41 3(4x1,5x2)",
+      "0/0/1 gap 6 hidden 0: figure 0 43 38, bar 0 9 ; tiles 34 3(1x1,2x1,3x1) ; tiles 34 3(4x1,5x2)",
     ],
   ],
   [
@@ -535,7 +632,7 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     "two columns from",
     [values([bar(), bar(), bar(), bar()])],
     { width: 486, height: 100 },
-    ["1 | 1 | 100", "0/0/1 gap 12 hidden 2: figure 0 30 26, bar 0 9 || line 1 18, bar 1 9"],
+    ["1 | 1 | 100", "0/0/1 gap 14 hidden 2: figure 0 43 38, bar 0 9 || line 1 18, bar 1 9"],
   ],
   [
     "untitled low",
@@ -547,28 +644,28 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     "list wide",
     [list(20)],
     { width: 1900, height: 420 },
-    ["1.85 | 1 | 227", "0/0/1 gap 12 hidden 0: table 20/4x5x33=181"],
+    ["1.85 | 1 | 227", "0/0/1 gap 14 hidden 0: table 20/4x5x33=181"],
   ],
   [
     "list low",
     [list(30)],
     { width: 460, height: 120 },
-    ["1 | 1 | 120", "0/0/1 gap 12 hidden 26: table 4/2x2x36=76"],
+    ["1 | 1 | 120", "0/0/1 gap 14 hidden 26: table 4/2x2x36=76"],
   ],
   [
     "list untitled fits",
     [list(3, {}, "")],
     { width: 300, height: 120 },
-    ["1.1 | 1 | 109", "0/0/1 gap 12 hidden 0: table 3/1x3x27=89"],
+    ["1.1 | 1 | 109", "0/0/1 gap 14 hidden 0: table 3/1x3x27=89"],
   ],
   [
     "two high",
     [values([graph(), bar()]), list(10)],
     { width: 300, height: 430 },
     [
-      "1 | 1 | 177 246",
-      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 64 ; line 1 18, bar 1 9",
-      "0/1/1 gap 12 hidden 4: table 6/1x6x30=200",
+      "1 | 1 | 159 263",
+      "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 46 ; line 1 18, bar 1 9",
+      "0/1/1 gap 14 hidden 3: table 7/1x7x27=213",
     ],
   ],
   [
@@ -578,8 +675,8 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [
       "1.1 | 3 | 390",
       "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 277 ; line 1 18, bar 1 9",
-      "1/0/1 gap 12 hidden 0: table 10/1x10x31=346",
-      "2/0/1 gap 12 hidden 0: figure 0 30 26 ; tiles 48 2(1x1,2x1)",
+      "1/0/1 gap 14 hidden 0: table 10/1x10x31=346",
+      "2/0/1 gap 14 hidden 0: figure 0 50 44 ; tiles 52 2(1x1,2x1)",
     ],
   ],
   [
@@ -589,8 +686,8 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [
       "1.85 | 1 | 474 86 74",
       "0/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 149 ; line 1 18, bar 1 9 ; line 2 18, plot 2 149 ; line 3 18, bar 3 9",
-      "0/1/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
-      "0/2/1 gap 12 hidden 0: figure 0 30 26",
+      "0/1/1 gap 14 hidden 0: figure 0 30 26, bar 0 9",
+      "0/2/1 gap 14 hidden 0: figure 0 30 26",
     ],
   ],
   [
@@ -598,10 +695,10 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [EVERYTHING, values([bar()]), values([small()])],
     { width: 460, height: 400 },
     [
-      "1 | 2 | 202 190",
+      "1 | 2 | 293 100",
       "0/0/2 gap 6 hidden 0: line 0 18, plot 0 42 ; line 1 18, bar 1 9 ; line 2 18, plot 2 42 ; line 3 18, bar 3 9 ; prose 6 65 3 ; tiles 34 2(4x1,5x1) ; tiles 34 2(7x2)",
-      "1/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
-      "1/1/1 gap 6 hidden 0: figure 0 146 72 alone",
+      "1/0/1 gap 14 hidden 0: figure 0 50 44, bar 0 9",
+      "1/1/1 gap 14 hidden 0: figure 0 50 44",
     ],
   ],
   [
@@ -609,10 +706,10 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [EVERYTHING, values([bar()]), list(5)],
     { width: 460, height: 200 },
     [
-      "1 | 2 | 105 87",
+      "1 | 2 | 116 76",
       "0/0/2 gap 6 hidden 5: line 0 18, plot 0 35 ; line 1 18, bar 1 9 ; line 2 18, plot 2 35",
-      "1/0/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
-      "1/1/1 gap 12 hidden 4: table 1/1x1x37=37",
+      "1/0/1 gap 14 hidden 0: figure 0 50 44, bar 0 9",
+      "1/1/1 gap 14 hidden 4: table 1/1x1x32=32",
     ],
   ],
   [
@@ -620,9 +717,9 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     [list(12, NO_BARS(12)), values([bar()])],
     { width: 300, height: 430 },
     [
-      "1.2 | 1 | 265 86",
-      "0/0/1 gap 12 hidden 2: table 10/1x10x18=216",
-      "0/1/1 gap 12 hidden 0: figure 0 30 26, bar 0 9",
+      "1.2 | 1 | 245 106",
+      "0/0/1 gap 14 hidden 0: table 12/2x6x28=188",
+      "0/1/1 gap 14 hidden 0: figure 0 49 43, bar 0 9",
     ],
   ],
   [
@@ -631,10 +728,10 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     { width: 300, height: 90 },
     [
       "1 | 1 | 93 93 93 93",
-      "0/0/1 gap 12 hidden 7: line 0 18, plot 0 28",
-      "0/1/1 gap 12 hidden 7: line 0 18, plot 0 28",
-      "0/2/1 gap 12 hidden 7: line 0 18, plot 0 28",
-      "0/3/1 gap 12 hidden 7: line 0 18, plot 0 28",
+      "0/0/1 gap 14 hidden 7: line 0 18, plot 0 28",
+      "0/1/1 gap 14 hidden 7: line 0 18, plot 0 28",
+      "0/2/1 gap 14 hidden 7: line 0 18, plot 0 28",
+      "0/3/1 gap 14 hidden 7: line 0 18, plot 0 28",
     ],
   ],
   [
@@ -643,7 +740,7 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
     { width: 700, height: 2480 },
     [
       "1.85 | 1 | 1219 114",
-      "0/0/1 gap 12 hidden 0: figure 0 30 26, plot 0 744 ; tiles 34 1(1x1)",
+      "0/0/1 gap 14 hidden 0: figure 0 30 26, plot 0 744 ; tiles 34 1(1x1)",
       "0/1/1 gap 6 hidden 0: figure 0 30 26 ; tiles 34 2(1x1,2x1)",
     ],
   ],

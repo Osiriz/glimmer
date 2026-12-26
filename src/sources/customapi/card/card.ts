@@ -165,6 +165,10 @@ function tableElement(list: EntriesView, block: TableBlock): HTMLElement {
     const side = copyOf("table-part");
     if (block.head) {
       const head = copyOf("table-head");
+      if (block.cut > 0) {
+        const unit = block.cut === 1 ? "column" : "columns";
+        part(head, ".cut").textContent = block.hasNote ? `+${block.cut} ${unit}` : `+${block.cut}`;
+      }
       for (const label of list.labels.slice(0, block.widths.length)) {
         const name = document.createElement("span");
         name.textContent = label;
@@ -193,6 +197,7 @@ function boxesElement(list: EntriesView, block: Extract<BlockPlan, { type: "boxe
   for (const entry of list.rows.slice(0, block.shown)) {
     const box = copyOf("box");
     part(box, ".box-name").textContent = entry.name;
+    part(box, ".box-cut").textContent = block.cut > 0 ? `+${block.cut}` : "";
     entry.cells.slice(0, block.cells).forEach((view, index) => {
       const line = copyOf("box-line");
       line.dataset["level"] = view.level;
@@ -239,6 +244,7 @@ function tilesElement(
     if (!view) continue;
     const tile = copyOf("tile");
     tile.dataset["level"] = view.level;
+    tile.toggleAttribute("data-dot", view.dot !== null && view.text === "");
     tile.style.gridColumn = `span ${span}`;
     part(tile, ".tile-label").textContent = view.label;
     writeValue(part(tile, ".tile-value"), view);
@@ -269,6 +275,7 @@ function namedElement(
     case "figure":
       element.toggleAttribute("data-alone", block.alone);
       element.style.setProperty("--size", `${block.size}px`);
+      element.style.setProperty("--line", `${block.height}px`);
       part(element, ".figure-value").textContent = view.text;
       return element;
     case "prose":

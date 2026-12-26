@@ -258,6 +258,21 @@ describe("buildBody: lists", () => {
     expect(fills([{ name: "a", v: 0 }])).toEqual([0]);
   });
 
+  it("ends the bar of a percentage at 100 at least", () => {
+    const format = { type: "plain", unit: " % ", factor: 1, decimals: null } as const;
+    const percent = (values: number[], changes: Parameters<typeof numberDisplay>[1] = {}) =>
+      listOf(
+        { columns: [column("v", numberDisplay("bar", { format, ...changes }))] },
+        { rooms: values.map((v, index) => ({ name: `${index}`, v })) },
+      ).rows.map(({ cells }) => cells[0]?.kind === "bar" && cells[0].fill);
+    expect(percent([61, 30.5])).toEqual([61, 30.5]);
+    expect(percent([200, 50])).toEqual([100, 25]);
+    expect(percent([-100, 0])).toEqual([0, 50]);
+    expect(percent([40], { max: 80 })).toEqual([50]);
+    expect(percent([0.61], { format: { ...format, factor: 100 } })).toEqual([61]);
+    expect(percent([61], { format: { ...format, unit: "W" } })).toEqual([100]);
+  });
+
   it("has no graphs in its rows", () => {
     const columns = [column("humidity", numberDisplay("graph"))];
     const data = { rooms: [{ name: "a", humidity: 5 }] };
@@ -308,6 +323,20 @@ describe("buildBody: one number of a list", () => {
     expect(
       shown({ number: numberDisplay("bar"), filters: [{ path: pathOf("mb"), op: "above", value: "2" }] }),
     ).toMatchObject({ text: "1", fill: 33.3 });
+  });
+
+  it("ends the bar of a percentage at 100 at least, but not that of a count or a sum", () => {
+    const format = { type: "plain", unit: "%", factor: 10, decimals: null } as const;
+    const number = numberDisplay("bar", { format });
+    for (const fn of ["max", "avg", "min"] as const) {
+      expect(shown({ fn, number })).toMatchObject({ fill: { max: 30, avg: 13.3, min: 0 }[fn] });
+    }
+    expect(shown({ fn: "sum", number })).toMatchObject({ fill: 100 });
+    expect(
+      shown({ fn: "count", number: numberDisplay("bar", { format: { ...format, factor: 1 } }) }),
+    ).toMatchObject({
+      fill: 100,
+    });
   });
 
   it("can be the number that stands for unknown in an entry", () => {

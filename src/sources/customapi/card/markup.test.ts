@@ -76,7 +76,6 @@ describe("the Custom API template page", () => {
     [".panel-head", "margin-bottom", ["SECTION_GAP"]],
     [".panel-columns", "column-gap", ["COLUMN_GAP"]],
     [".section", "gap", ["BLOCK_GAP"]],
-    [".figure-value", "line-height", ["FIGURE_HEIGHT"]],
     [".line", "height", ["LINE_HEIGHT"]],
     [".bar", "height", ["BAR_HEIGHT"]],
     [".prose .label", "line-height", ["PROSE_LABEL"]],
@@ -93,6 +92,11 @@ describe("the Custom API template page", () => {
   ])("has the %s %s that board.ts counts with", (selector, property, names) => {
     const sizes = names.map((name) => `${sizeOf(name)}px`).join(" ");
     expect(ruleOf(selector)).toContain(`\n  ${property}: ${sizes};`);
+  });
+
+  it("takes the height of a large value from the plan", () => {
+    expect(ruleOf(".figure-value")).toContain("line-height: var(--line);");
+    expect(script).toContain('setProperty("--line", `${block.height}px`)');
   });
 
   it("has the padding that board.ts counts with, the border included", () => {
