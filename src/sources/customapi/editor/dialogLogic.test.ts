@@ -1,0 +1,277 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { DataValue } from "../answer";
+import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS } from "../model";
+import type { Sample } from "../sample";
+import { numberDisplay, pathOf, valuesSetup } from "../testData";
+import type { TypedConnection } from "./connectionForm";
+import {
+  connectionToSend,
+  EditorSession,
+  fitOf,
+  intervalChoices,
+  intervalText,
+  loginView,
+} from "./dialogLogic";
+import { NEW_DRAFT } from "./draft";
+import type { Draft } from "./draft";
+import { treeRows } from "./sampleTree";
+import type { TreeRow } from "./sampleTree";
+
+const FIELD = { label: "Power", path: pathOf("power"), display: numberDisplay("figure") };
+const SETUP = valuesSetup([FIELD]);
+const DATA: DataValue = { power: 5, rooms: [{ name: "Hall", temperature: 20 }], inverter: { volts: 230 } };
+const sampleOf = (host: string, data: DataValue = DATA): Sample => ({
+  ok: true,
+  host,
+  format: "json",
+  data,
+  cut: false,
+});
+const rowOf = (name: string): TreeRow => {
+  const row = treeRows(DATA, new Map(), "").find((each) => each.name === name);
+  if (!row) throw new Error(`no row ${name}`);
+  return row;
+};
+const renamed = (draft: Draft, title: string): Draft => ({ ...draft, title });
+
+// What an earlier test kept is gone: a new session takes it, and closing it unchanged keeps nothing.
+beforeEach(() => {
+  new EditorSession(null).close();
+  new EditorSession(SETUP).close();
+});
+
+/**
+ * A session with a loaded sample.
+ * @returns the session
+ */
+function loadedSession(): EditorSession {
+  const session = new EditorSession(SETUP);
+  session.loaded(sampleOf("api.example"), null);
+  return session;
+}
+
+describe("a new session", () => {
+  it("starts with the saved setup, or with a new draft", () => {
+    expect(new EditorSession(SETUP).draft).toEqual(SETUP);
+    const fresh = new EditorSession(null);
+    expect(fresh.draft).toBe(NEW_DRAFT);
+    expect([fresh.active, fresh.sample, fresh.storedHost]).toEqual([0, null, null]);
+    expect(fresh.isDirty("", false)).toBe(false);
+  });
+});
+
+describe("unsaved changes", () => {
+  it("are a changed draft, a typed address or a number that cannot be used", () => {
+    const session = new EditorSession(SETUP);
+    expect(session.isDirty("  ", false)).toBe(false);
+    expect(session.isDirty("x", false)).toBe(true);
+    expect(session.isDirty("", true)).toBe(true);
+    session.change(renamed(session.draft, "Other"));
+    expect(session.isDirty("", false)).toBe(true);
+  });
+
+  it("are kept for the next session of the same setup, once", () => {
+    const first = new EditorSession(SETUP);
+    first.change(renamed(first.draft, "Other"));
+    first.close();
+    const second = new EditorSession(SETUP);
+    expect(second.draft.title).toBe("Other");
+    expect(second.isDirty("", false)).toBe(true);
+    expect(new EditorSession(SETUP).draft).toEqual(SETUP);
+  });
+
+  it("are not kept for another setup, after giving them up or without any", () => {
+    const first = new EditorSession(SETUP);
+    first.change(renamed(first.draft, "Other"));
+    first.close();
+    expect(new EditorSession(null).draft).toBe(NEW_DRAFT);
+
+    const second = new EditorSession(SETUP);
+    second.change(renamed(second.draft, "Other"));
+    second.discard();
+    second.close();
+    expect(new EditorSession(SETUP).draft).toEqual(SETUP);
+  });
+});
+
+describe("cards", () => {
+  it("adds, moves and removes them, and says which one is open then", () => {
+    const session = new EditorSession(SETUP);
+    const added = session.addedCard();
+    expect([added.draft.cards.length, added.active]).toEqual([2, 1]);
+    session.change(added.draft, added.active);
+    expect(session.movedCard(1)).toBeNull();
+    const left = session.movedCard(-1);
+    expect(left?.active).toBe(0);
+    expect(left?.draft.cards[0]).toEqual(added.draft.cards[1]);
+    const removed = session.removedCard();
+    expect([removed.draft.cards.length, removed.active]).toEqual([1, 0]);
+    session.openCard(0);
+    expect(session.removedCard().active).toBe(0);
+  });
+
+  it("goes back to what was there before a removal, until something else happens", () => {
+    const session = new EditorSession(SETUP);
+    expect(session.undo()).toBeNull();
+    const before = session.snapshot();
+    session.change(renamed(session.draft, "Less"), 0);
+    session.offerUndo(before);
+    session.openCard(3);
+    expect(session.undo()).toBe(before.draft);
+    expect(session.active).toBe(0);
+    session.forgetUndo();
+    expect(session.undo()).toBeNull();
+  });
+});
+
+describe("values of the sample", () => {
+  it("does nothing without a sample", () => {
+    const session = new EditorSession(SETUP);
+    expect(session.toggled(rowOf("power"))).toBeNull();
+    expect(session.withList(rowOf("rooms"))).toBeNull();
+    expect(session.usedRows().size).toBe(1);
+  });
+
+  it("takes a value off the card and puts it on again", () => {
+    const session = loadedSession();
+    const row = rowOf("power");
+    expect(session.usedRows().has(row.key)).toBe(true);
+    const marks = session.marks();
+    const off = session.toggled(row);
+    if (off === null || !("removed" in off)) throw new Error("expected a removal");
+    expect(off.name).toBe("Power");
+    session.change(off.removed);
+    expect(session.marks()).not.toBe(marks);
+    const on = session.toggled(row);
+    expect(on !== null && "added" in on).toBe(true);
+  });
+
+  it("says why a value cannot be on the card, and has nothing for an object", () => {
+    const session = loadedSession();
+    const fields = Array.from({ length: CUSTOMAPI_MAX_FIELDS }, (_value, index) => ({
+      ...FIELD,
+      path: pathOf(`v${index}`),
+    }));
+    session.change({ ...session.draft, cards: [{ type: "values", title: "", fields }] });
+    expect(session.toggled(rowOf("power"))).toEqual({ problem: "full" });
+    expect(session.toggled(rowOf("inverter"))).toBeNull();
+  });
+
+  it("puts a list on a card of its own while there is room", () => {
+    const session = loadedSession();
+    const result = session.withList(rowOf("rooms"));
+    if (result === null || result === "full") throw new Error("expected a card");
+    expect([result.draft.cards.length, result.active]).toEqual([2, 1]);
+    const cards = Array.from({ length: CUSTOMAPI_MAX_CARDS }, () => SETUP.cards[0]!);
+    session.change({ ...session.draft, cards });
+    expect(session.withList(rowOf("rooms"))).toBe("full");
+  });
+});
+
+describe("what may be sent", () => {
+  it("is the setup of the draft, else the problem or the contradiction", () => {
+    expect(new EditorSession(SETUP).check()).toEqual({ setup: SETUP });
+    expect(new EditorSession(null).check()).toEqual({ problem: "empty" });
+    const session = new EditorSession(SETUP);
+    const fields = [{ ...FIELD, display: numberDisplay("bar", { min: 5, max: 1 }) }];
+    session.change({ ...session.draft, cards: [{ type: "values", title: "", fields }] });
+    expect(session.check()).toMatchObject({ contradiction: { card: 0, path: FIELD.path } });
+  });
+
+  const typed: TypedConnection = {
+    address: "",
+    login: "none",
+    user: "",
+    password: "",
+    header: "",
+    token: "",
+  };
+
+  it("keeps the stored address when none is typed, else checks what is typed", () => {
+    expect(connectionToSend(typed, true, false)).toEqual({ ok: true, text: null });
+    expect(connectionToSend(typed, false, false)).toMatchObject({ ok: false });
+    const address = "http://192.0.2.1/";
+    expect(connectionToSend({ ...typed, address }, true, false)).toMatchObject({ ok: true });
+    expect(connectionToSend({ ...typed, address: "http://127.0.0.1/" }, true, false)).toMatchObject({
+      ok: false,
+    });
+  });
+});
+
+describe("after saving", () => {
+  it("takes the saved setup, and keeps what was changed while it was saved", () => {
+    const session = new EditorSession(null);
+    session.change(session.addedCard().draft, 1);
+    const sent = session.draft;
+    expect(session.saved(SETUP, sent, null)).toBe(false);
+    expect([session.draft, session.active]).toEqual([SETUP, 0]);
+    expect(session.isDirty("", false)).toBe(false);
+
+    const changed = renamed(session.draft, "Later");
+    session.change(changed);
+    expect(session.saved(SETUP, sent, null)).toBe(false);
+    expect(session.draft).toBe(changed);
+    expect(session.isDirty("", false)).toBe(true);
+  });
+
+  it("keeps the sample of the connection that was saved, and its host", () => {
+    const session = new EditorSession(SETUP);
+    session.loaded(sampleOf("new.example"), "typed");
+    expect(session.storedHost).toBeNull();
+    expect(session.saved(SETUP, session.draft, "typed")).toBe(false);
+    expect([session.storedHost, session.sample?.host]).toEqual(["new.example", "new.example"]);
+  });
+
+  it("drops the sample of another address", () => {
+    const session = loadedSession();
+    expect(session.storedHost).toBe("api.example");
+    expect(session.saved(SETUP, session.draft, "another")).toBe(true);
+    expect([session.sample, session.storedHost]).toEqual([null, null]);
+  });
+
+  it("knows no host without a sample", () => {
+    const session = new EditorSession(SETUP);
+    expect(session.saved(SETUP, session.draft, "another")).toBe(true);
+    expect(session.storedHost).toBeNull();
+  });
+});
+
+describe("the controls", () => {
+  it("offers the intervals, also a saved one that is none of them", () => {
+    expect(intervalChoices(30)).not.toContain(45);
+    expect(intervalChoices(45).slice(2, 5)).toEqual([30, 45, 60]);
+    expect([10, 90, 60, 300].map(intervalText)).toEqual(["10 s", "90 s", "1 min", "5 min"]);
+  });
+
+  it("shows a login only for a typed address", () => {
+    expect(loginView(" ", "basic", true)).toEqual({ enabled: false, first: "unchanged", fields: [] });
+    expect(loginView("", "none", false)).toEqual({ enabled: false, first: "none", fields: [] });
+    expect(loginView("x", "basic", true)).toEqual({
+      enabled: true,
+      first: "none",
+      fields: ["user", "password"],
+    });
+  });
+
+  it("counts what does not fit", () => {
+    expect(fitOf([])).toEqual({ hidden: 0, filled: false });
+    const view = {
+      label: "",
+      text: "",
+      level: "normal",
+      dot: null,
+      fill: null,
+      graph: null,
+      prose: false,
+    } as const;
+    expect(
+      fitOf([
+        { fields: [], hidden: 2 },
+        { fields: [view], hidden: 1 },
+      ]),
+    ).toEqual({
+      hidden: 3,
+      filled: true,
+    });
+  });
+});

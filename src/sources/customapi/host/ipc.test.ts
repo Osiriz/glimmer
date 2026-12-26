@@ -139,6 +139,26 @@ describe("a sample", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  it("tells a damaged record from a refused address", async () => {
+    const damaged = '{"address":"http://192.0.2.1/","login":{"type":"other"}}';
+    expect(await call("customapi:sample", damaged)).toEqual({ ok: false, problem: "damaged", status: 0 });
+    const messageOf = (text: string) =>
+      call("customapi:saveSecret", text).then(
+        () => "",
+        (error: unknown) => String(error),
+      );
+    expect(await messageOf(damaged)).not.toBe(await messageOf(OWN));
+    await expect(call("customapi:saveSecret", damaged)).rejects.toThrow();
+  });
+
+  it("is warned about in the log without the address or a value", async () => {
+    fetchFn.mockResolvedValueOnce(answerOf(503, "secret"));
+    await call("customapi:sample", TEXT);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn.mock.calls[0]?.[0]).toContain("server 503");
+    expect(JSON.stringify(log.warn.mock.calls)).not.toMatch(/192\.0|private|token|secret/);
+  });
+
   it("says why there is none", async () => {
     fetchFn.mockResolvedValueOnce(answerOf(404, ""));
     expect(await call("customapi:sample", TEXT)).toEqual({ ok: false, problem: "notFound", status: 404 });

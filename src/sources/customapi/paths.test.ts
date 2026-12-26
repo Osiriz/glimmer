@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readAnswer } from "./answer";
 import type { DataValue } from "./answer";
 import type { Path, PathStep } from "./model";
 import { entriesOf, scalarText, valueAt } from "./paths";
@@ -60,5 +61,33 @@ describe("scalarText", () => {
     expect(scalarText(0)).toBe("0");
     expect(scalarText("a")).toBe("a");
     for (const value of [null, undefined, [], {}]) expect(scalarText(value)).toBeNull();
+  });
+});
+
+describe("a list in XML", () => {
+  const jobs = [key("jobs"), key("job")];
+  const listIn = (source: string): readonly DataValue[] | null =>
+    entriesOf(valueAt(readAnswer(source).data, jobs));
+
+  it("is empty when its element has nothing, or only attributes", () => {
+    expect(listIn("<a><jobs></jobs></a>")).toEqual([]);
+    expect(listIn('<a><jobs total="0"/></a>')).toEqual([]);
+    expect(valueAt(readAnswer("<jobs/>").data, [key("job")])).toBe("");
+  });
+
+  it("is missing when something else stands there", () => {
+    expect(listIn("<a><other/></a>")).toBeNull();
+    expect(listIn("<a><jobs>none</jobs></a>")).toBeNull();
+    expect(listIn("<a><jobs><task/></jobs></a>")).toBeNull();
+    expect(valueAt(readAnswer('<a total="1"/>').data, [key("@missing")])).toBeUndefined();
+    expect(valueAt({}, [key("job")])).toBeUndefined();
+  });
+
+  it("is entered at its first element where one element was picked", () => {
+    const name = [...jobs, key("name")];
+    expect(valueAt(readAnswer("<a><jobs><job><name>a</name></job></jobs></a>").data, name)).toBe("a");
+    const two = "<a><jobs><job><name>b</name></job><job><name>c</name></job></jobs></a>";
+    expect(valueAt(readAnswer(two).data, name)).toBe("b");
+    expect(valueAt({ jobs: [] }, [key("jobs"), key("name")])).toBeUndefined();
   });
 });

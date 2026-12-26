@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
 import { unreadBody } from "../../../testUtils";
 import { ANSWER_MAX_BYTES, CustomapiError, loginHeaders, requestAnswer } from "./api";
@@ -124,5 +124,40 @@ describe("loginHeaders", () => {
     expect(loginHeaders({ type: "header", name: "X-API-Key", value: "abc" })).toEqual({ "X-API-Key": "abc" });
     const { Authorization } = loginHeaders({ type: "basic", user: "me", password: "pass:wörd" });
     expect(Authorization).toBe(`Basic ${Buffer.from("me:pass:wörd").toString("base64")}`);
+  });
+});
+
+describe("an address that leads elsewhere", () => {
+  it.each([
+    new TypeError("fetch failed", { cause: new Error("unexpected redirect") }),
+    new Error("Attempted to redirect, but redirect policy was 'error'"),
+  ])("is told apart from no answer (%#)", async (error) => {
+    expect(await failureOf(error)).toMatchObject({ kind: "redirect", status: 0, causeCode: null });
+  });
+});
+
+const waitOf = async (status: number, header?: string) => {
+  const headers: Record<string, string> = header === undefined ? {} : { "retry-after": header };
+  return (await failureOf(res(status, "{}", { headers }))).retryAfterMs;
+};
+
+describe("Retry-After", () => {
+  beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12) }));
+  afterEach(() => vi.useRealTimers());
+
+  it("is read as seconds or as a date after 429", async () => {
+    expect(await waitOf(429, "120")).toBe(120_000);
+    expect(await waitOf(429, "Fri, 25 Dec 2026 12:05:00 GMT")).toBe(300_000);
+  });
+
+  it.each([undefined, "", "0", "-5", "1.5", "soon", "Fri, 25 Dec 2026 11:00:00 GMT"])(
+    "is ignored when it is %j",
+    async (header) => {
+      expect(await waitOf(429, header)).toBeNull();
+    },
+  );
+
+  it("counts for 429 only", async () => {
+    expect(await waitOf(503, "120")).toBeNull();
   });
 });

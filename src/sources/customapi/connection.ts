@@ -90,21 +90,25 @@ export function connectionText(connection: Connection): string {
   return JSON.stringify({ address: connection.address, login: connection.login });
 }
 
+/** Why a stored text cannot be used: it is no valid record, or its address may not be asked from here. */
+export type ConnectionProblem = "damaged" | "refused";
+
 /**
  * Read the stored text.
  * @param text the text
  * @param allowLoopback whether this machine itself may be asked
- * @returns the address and the login, null when it is damaged or may not be used here
+ * @returns the address and the login, or why they cannot be used
  */
-export function readConnection(text: string, allowLoopback: boolean): Connection | null {
+export function readConnection(text: string, allowLoopback: boolean): Connection | ConnectionProblem {
   let stored: unknown;
   try {
     stored = JSON.parse(text);
   } catch {
-    return null;
+    return "damaged";
   }
   const { success, data } = ConnectionSchema.safeParse(stored);
-  if (!success) return null;
+  if (!success) return "damaged";
   const checked = parseApiAddress(data.address, allowLoopback);
-  return "address" in checked ? { address: checked.address, login: data.login } : null;
+  if ("address" in checked) return { address: checked.address, login: data.login };
+  return checked.problem === "refused" ? "refused" : "damaged";
 }

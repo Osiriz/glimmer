@@ -156,7 +156,80 @@ function axisUnit(format: NumberFormat, highest: number): { size: number; suffix
 }
 
 /**
- * The axis for the values of a graph: round labels, starting at 0 unless the values stay far above it.
+ * The distance between two labels: two of them cover the range. A range of nothing (a flat line) gets a little room
+ * around it.
+ * @param range what has to be covered
+ * @param around the number the room is measured by
+ * @param size one step of the label
+ * @returns a round number
+ */
+function stepFor(range: number, around: number, size: number): number {
+  const least = range > 0 ? range / 2 : Math.max(Math.abs(around) * 0.05, size * 0.1);
+  return roundUp(least / size) * size;
+}
+
+/**
+ * The ends of an axis that follows the values.
+ * @param values the known values
+ * @param format how they are written
+ * @param min the lower end the user set, null for none
+ * @param max the upper end the user set, null for none
+ * @returns the bottom and the top
+ */
+function roundEnds(
+  values: readonly number[],
+  format: NumberFormat,
+  min: number | null,
+  max: number | null,
+): readonly [number, number] {
+  const lowest = values.reduce((least, value) => Math.min(least, value), min ?? Infinity);
+  const highest = values.reduce((most, value) => Math.max(most, value), max ?? -Infinity);
+  const known = lowest <= highest;
+  const from = !known || (min === null && lowest >= 0 && lowest < highest * 0.6) ? 0 : lowest;
+  const to = known ? highest : 1;
+  const { size } = axisUnit(format, Math.max(Math.abs(from), Math.abs(to)));
+  // Two steps from the bottom to the top.
+  let step = stepFor(to - from, to, size);
+  // The bottom moves down to a round number, which can push the values out at the top.
+  while (Math.floor(from / step + 1e-9) * step + 2 * step < to - step * 1e-9)
+    step = roundUp((step / size) * 1.01) * size;
+  const bottom = Math.floor(from / step + 1e-9) * step;
+  return [bottom, bottom + 2 * step];
+}
+
+/**
+ * The top of an axis whose bottom the user set.
+ * @param values the known values
+ * @param format how they are written
+ * @param min the bottom
+ * @returns a round number above it that the values fit under
+ */
+function topAbove(values: readonly number[], format: NumberFormat, min: number): number {
+  const highest = values.reduce((most, value) => Math.max(most, value), min);
+  const { size } = axisUnit(format, Math.max(Math.abs(min), Math.abs(highest)));
+  const step = stepFor(highest - min, min, size);
+  // Without a value above the bottom the axis still needs a height.
+  return Math.ceil(Math.max(highest, min + step / 2) / step - 1e-9) * step;
+}
+
+/**
+ * The bottom of an axis whose top the user set.
+ * @param values the known values
+ * @param format how they are written
+ * @param max the top
+ * @returns 0 when the values are not far above it, else a round number below them
+ */
+function bottomBelow(values: readonly number[], format: NumberFormat, max: number): number {
+  const lowest = values.reduce((least, value) => Math.min(least, value), max);
+  if (max > 0 && (values.length === 0 || (lowest >= 0 && lowest < max * 0.6))) return 0;
+  const { size } = axisUnit(format, Math.max(Math.abs(max), Math.abs(lowest)));
+  const step = stepFor(max - lowest, max, size);
+  return Math.floor(Math.min(lowest, max - step / 2) / step + 1e-9) * step;
+}
+
+/**
+ * The axis for the values of a graph: round labels, starting at 0 unless the values stay far above it. An end the user
+ * typed is exactly the end of the axis; values beyond it are drawn at the edge.
  * @param values the known values
  * @param format how they are written
  * @param min the lower end the user set, null for none
@@ -169,24 +242,12 @@ export function axisOf(
   min: number | null,
   max: number | null,
 ): Axis {
-  let bottom = min;
-  let top = max;
-  if (bottom === null || top === null || bottom >= top) {
-    const lowest = values.reduce((least, value) => Math.min(least, value), bottom ?? Infinity);
-    const highest = values.reduce((most, value) => Math.max(most, value), top ?? -Infinity);
-    const known = lowest <= highest;
-    const from = !known || (min === null && lowest >= 0 && lowest < highest * 0.6) ? 0 : lowest;
-    const to = known ? highest : 1;
-    const { size } = axisUnit(format, Math.max(Math.abs(from), Math.abs(to)));
-    // Two steps from the bottom to the top. A flat line gets a little room around it.
-    const least = to === from ? Math.max(Math.abs(to) * 0.05, size * 0.1) : (to - from) / 2;
-    let step = roundUp(least / size) * size;
-    // The bottom moves down to a round number, which can push the values out at the top.
-    while (Math.floor(from / step + 1e-9) * step + 2 * step < to - step * 1e-9)
-      step = roundUp((step / size) * 1.01) * size;
-    bottom = Math.floor(from / step + 1e-9) * step;
-    top = bottom + 2 * step;
-  }
+  let bottom: number;
+  let top: number;
+  if (min !== null && max !== null && min < max) [bottom, top] = [min, max];
+  else if (min !== null && max === null) [bottom, top] = [min, topAbove(values, format, min)];
+  else if (max !== null && min === null) [bottom, top] = [bottomBelow(values, format, max), max];
+  else [bottom, top] = roundEnds(values, format, min, max);
   const { size, suffix } = axisUnit(format, Math.max(Math.abs(bottom), Math.abs(top)));
   const label = (value: number): string => {
     // Written out it would be longer than the graph is wide.

@@ -51,8 +51,9 @@ export function setCardConnected(connected: boolean): void {
  * "painted" signal triggers the capture. A failure undoes what the start
  * prepared and shows the reason below the form.
  * @param spec what differs for this source
+ * @returns why the card did not start, null when it did or when the mode was switched meanwhile
  */
-export async function startTemplateCard(spec: TemplateCardSpec): Promise<void> {
+export async function startTemplateCard(spec: TemplateCardSpec): Promise<string | null> {
   const { mode, label } = spec;
   spec.loadButton.disabled = true;
   state.screenMode = mode;
@@ -65,18 +66,21 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<void> {
   try {
     await spec.start();
     // The mode was switched while starting; leave the other mode's state alone.
-    if (state.screenMode !== mode) return;
+    if (state.screenMode !== mode) return null;
     spec.onStarted?.();
     saveSettings();
     spec.setStatus("");
     logger.info(`${label} card started.`);
+    return null;
   } catch (error) {
-    if (state.screenMode !== mode) return;
+    if (state.screenMode !== mode) return null;
     state.websiteLoaded = false;
     spec.bridge.stop();
     setCardConnected(false);
-    spec.setStatus(ipcErrorMessage(error));
-    logger.error(`${label} card could not be started: ${ipcErrorMessage(error)}`);
+    const problem = ipcErrorMessage(error);
+    spec.setStatus(problem);
+    logger.error(`${label} card could not be started: ${problem}`);
+    return problem;
   } finally {
     spec.loadButton.disabled = spec.keepLoadButtonDisabled?.() ?? false;
   }
@@ -96,17 +100,21 @@ export interface RemoveSecretSpec {
 /**
  * Delete a stored secret and take the card off the display.
  * @param spec what differs for this source
+ * @returns why the secret could not be deleted, null when it is
  */
-export async function removeStoredSecret(spec: RemoveSecretSpec): Promise<void> {
+export async function removeStoredSecret(spec: RemoveSecretSpec): Promise<string | null> {
+  let problem: string | null = null;
   try {
     await spec.clear();
     state.websiteLoaded = false;
     setCardConnected(false);
     spec.setStatus(spec.message);
   } catch (error) {
-    spec.setStatus(ipcErrorMessage(error));
+    problem = ipcErrorMessage(error);
+    spec.setStatus(problem);
   }
   await spec.refresh();
+  return problem;
 }
 
 /**

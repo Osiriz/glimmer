@@ -1,0 +1,135 @@
+/** The address and the login of the editor: the controls, and the marks on what is wrong in them. */
+
+import type { MessageKey } from "../../../shared/i18n/messages";
+import { t } from "../../../shared/i18n/translate";
+import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH } from "../connection";
+import { LOGIN_FIELDS, LOGIN_TYPES } from "./connectionForm";
+import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
+import { connectionToSend, loginView } from "./dialogLogic";
+import { dropdown, labelled, markInvalid, textField } from "./dom";
+
+/** The fields of all kinds of login. */
+const ALL_LOGIN_FIELDS = LOGIN_TYPES.flatMap((type) => LOGIN_FIELDS[type]);
+
+/** The controls of the address and the login. */
+export interface ConnectionFields {
+  /** The labelled controls, in order. */
+  readonly boxes: readonly HTMLElement[];
+  /** @returns the typed address */
+  readonly address: () => string;
+  /** Show the fields of the picked login and, with a stored address, its host. */
+  readonly show: (isStored: boolean, storedHost: string | null) => void;
+  /**
+   * Read what was typed; wrong fields are marked and the first one gets the focus.
+   * @returns the text to store, null to use the stored one, undefined when something is wrong
+   */
+  readonly read: (isStored: boolean, allowLoopback: boolean) => string | null | undefined;
+  /** Empty the fields. */
+  readonly clear: () => void;
+  readonly focus: () => void;
+}
+
+/** What the controls tell the dialog. */
+export interface ConnectionEvents {
+  /** Something was typed. */
+  readonly input: () => void;
+  /** Another kind of login was picked. */
+  readonly login: () => void;
+  /**
+   * Say what is wrong.
+   * @returns the id of the element that says it
+   */
+  readonly problem: (text: string) => string;
+}
+
+/**
+ * Build the controls.
+ * @param events what they tell
+ * @returns the controls
+ */
+export function connectionFields(events: ConnectionEvents): ConnectionFields {
+  const field = (
+    label: string,
+    maxLength: number,
+    more: { placeholder?: string; type?: "password" } = {},
+  ): HTMLInputElement =>
+    textField({ ...more, label, value: "", maxLength, focusKey: "", onInput: () => events.input() });
+  const login = dropdown(
+    t("customapi.login"),
+    [{ choices: LOGIN_TYPES.map((type) => ({ value: type, text: t(`customapi.login.${type}`) })) }],
+    "none",
+    () => events.login(),
+    "",
+  );
+  const address = field(t("customapi.address"), CUSTOMAPI_ADDRESS_MAX_LENGTH, {
+    placeholder: "http://192.168.1.10/api/status",
+  });
+  const controls: Readonly<Record<ConnectionField, HTMLInputElement | HTMLSelectElement>> = {
+    address,
+    login,
+    user: field(t("common.userName"), 128),
+    password: field(t("common.password"), 256, { type: "password" }),
+    header: field(t("customapi.header"), 64, { placeholder: "X-API-Key" }),
+    token: field(t("customapi.token"), CUSTOMAPI_TOKEN_MAX_LENGTH, { type: "password" }),
+  };
+  const boxes: Readonly<Record<ConnectionField, HTMLElement>> = {
+    address: labelled(t("customapi.address"), controls.address, [
+      "customapi.addressInfo1",
+      "customapi.addressInfo2",
+    ]),
+    login: labelled(t("customapi.login"), login, ["customapi.loginStored"]),
+    user: labelled(t("common.userName"), controls.user),
+    password: labelled(t("common.password"), controls.password),
+    header: labelled(t("customapi.header"), controls.header, ["customapi.headerInfo"]),
+    token: labelled(t("customapi.token"), controls.token),
+  };
+  boxes.address.classList.add("capi-address");
+  const typed = (): TypedConnection => ({
+    address: controls.address.value,
+    login: login.value as LoginType,
+    user: controls.user.value,
+    password: controls.password.value,
+    header: controls.header.value,
+    token: controls.token.value,
+  });
+  const names = Object.keys(controls) as ConnectionField[];
+
+  return {
+    boxes: [boxes.address, boxes.login, ...ALL_LOGIN_FIELDS.map((name) => boxes[name])],
+    address: () => address.value,
+    show: (isStored, storedHost) => {
+      const view = loginView(address.value, login.value as LoginType, isStored);
+      login.disabled = !view.enabled;
+      const [first] = login.options;
+      if (first) first.textContent = t(`customapi.login.${view.first}`);
+      for (const name of ALL_LOGIN_FIELDS) boxes[name].hidden = !view.fields.includes(name);
+      if (isStored) {
+        const known = storedHost === null ? "" : `${storedHost} · `;
+        address.placeholder = known + t("customapi.addressStored");
+      }
+    },
+    read: (isStored, allowLoopback) => {
+      for (const name of names) {
+        markInvalid(controls[name], false);
+        controls[name].removeAttribute("aria-describedby");
+      }
+      const result = connectionToSend(typed(), isStored, allowLoopback);
+      if (result.ok) return result.text;
+      const wrong = names.filter((name) => result.errors[name] !== undefined);
+      for (const name of wrong) markInvalid(controls[name], true);
+      const [first] = wrong;
+      if (first !== undefined) {
+        const id = events.problem(t(result.errors[first] as MessageKey));
+        controls[first].setAttribute("aria-describedby", id);
+        controls[first].focus();
+      }
+      return undefined;
+    },
+    clear: () => {
+      address.value = "";
+      for (const name of ALL_LOGIN_FIELDS) controls[name].value = "";
+      login.value = "none";
+    },
+    focus: () => address.focus(),
+  };
+}

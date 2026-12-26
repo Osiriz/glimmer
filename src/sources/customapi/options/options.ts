@@ -62,9 +62,10 @@ export async function refreshCustomapiStatus(): Promise<CustomapiStatus | null> 
  * Open the template view and start asking the API. The first card arrives later; its "painted" signal triggers the
  * capture.
  * @param setup the cards
+ * @returns why it did not start, null otherwise
  */
-async function loadCustomapi(setup: CustomapiSetup): Promise<void> {
-  await startTemplateCard({
+async function loadCustomapi(setup: CustomapiSetup): Promise<string | null> {
+  return startTemplateCard({
     mode: "customapi",
     label: "Custom API",
     bridge: customapi,
@@ -114,9 +115,7 @@ export async function saveCustomapi(
   customapiState.setup = setup;
   saveSettings();
   await refreshCustomapiStatus();
-  await loadCustomapi(setup);
-  // A failed start says why below the form.
-  return customapiStatus.textContent || null;
+  return loadCustomapi(setup);
 }
 
 /**
@@ -124,15 +123,14 @@ export async function saveCustomapi(
  * @returns what went wrong, null when everything is deleted
  */
 export async function removeCustomapi(): Promise<string | null> {
-  const message = t("customapi.deleted");
-  await removeStoredSecret({
+  const problem = await removeStoredSecret({
     clear: () => customapi.clearSecret(),
     setStatus,
-    message,
+    message: t("customapi.deleted"),
     refresh: refreshCustomapiStatus,
   });
   // The cards stay when the address could not be deleted, so that it can be tried again.
-  if (customapiStatus.textContent !== message) return customapiStatus.textContent;
+  if (problem !== null) return problem;
   customapiState.setup = null;
   showCustomapiSummary();
   saveSettings();

@@ -118,12 +118,17 @@ function numberReading(
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
   if (display.show === "graph" && graph !== null) {
     const { history, now } = graph;
-    const runs = history.runs(graph.path).map((run) =>
-      run.flatMap((point) => {
-        const height = scaledNumber(point.value, display);
-        return height === null ? [] : [{ at: point.at, value: height }];
-      }),
-    );
+    // Points that are older than the graph (nothing was asked since) would be drawn on its left edge.
+    const oldest = now - history.spanMs;
+    const runs = history
+      .runs(graph.path)
+      .map((run) =>
+        run.flatMap((point) => {
+          const height = point.at < oldest ? null : scaledNumber(point.value, display);
+          return height === null ? [] : [{ at: point.at, value: height }];
+        }),
+      )
+      .filter((run) => run.length > 0);
     const axis = axisOf(
       runs.flat().map((point) => point.value),
       format,
@@ -173,7 +178,8 @@ function readingOf(value: DataValue | undefined, display: Display, graph: GraphS
     case "status": {
       const text = lineOf(value);
       if (text === PLACEHOLDER) return { kind: "dot", tone: "unknown", text };
-      const isGood = text.toLowerCase() === display.good.trim().toLowerCase();
+      // Cleaned like the text of the answer, or two spaces in it could never match.
+      const isGood = text.toLowerCase() === lineOf(display.good).toLowerCase();
       return { kind: "dot", tone: isGood ? "good" : "bad", text };
     }
     case "time":
@@ -224,6 +230,62 @@ function graphFields(setup: CustomapiSetup): Field[] {
 }
 
 /**
+ * The paths of the graphs, each once: two graphs can show the same value.
+ * @param setup what the source shows
+ * @returns the paths
+ */
+function graphPaths(setup: CustomapiSetup): Path[] {
+  return [...new Map(graphFields(setup).map(({ path }) => [JSON.stringify(path), path])).values()];
+}
+
+/**
+ * Whether a path still leads somewhere in an answer. Nothing behind an empty list or a null is expected to be there.
+ * @param data the answer
+ * @param path the path
+ * @returns false when the answer no longer has it
+ */
+function reaches(data: DataValue, path: Path): boolean {
+  let end = path.length;
+  let value = valueAt(data, path);
+  // Back to the last step the answer still has; the answer itself is always there.
+  while (value === undefined) {
+    end -= 1;
+    value = valueAt(data, path.slice(0, end));
+  }
+  return end === path.length || value === null || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * Whether an answer has anything of what was picked. An error reported with status 200 has nothing of it.
+ * @param setup what the source shows
+ * @param data the answer
+ * @returns false when no value and no list of the cards is in it
+ */
+export function hasPickedValues(setup: CustomapiSetup, data: DataValue): boolean {
+  return setup.cards
+    .flatMap((card) => (card.type === "list" ? [card.path] : card.fields.map(({ path }) => path)))
+    .some((path) => reaches(data, path));
+}
+
+/**
+ * Give every graph without a value the one of an answer that was read before (the graph was added since).
+ * @param history the history
+ * @param setup what the source shows
+ * @param data the answer
+ * @param at when it was read
+ */
+export function seedGraphs(
+  history: CustomapiHistory,
+  setup: CustomapiSetup,
+  data: DataValue,
+  at: number,
+): void {
+  for (const path of graphPaths(setup)) {
+    if (!history.has(path)) history.add(path, at, numberOf(valueAt(data, path)));
+  }
+}
+
+/**
  * Add the values of an answer to the history of the graphs.
  * @param history the history
  * @param setup what the source shows
@@ -236,10 +298,9 @@ export function recordGraphs(
   data: DataValue,
   at: number,
 ): void {
-  // Two graphs can show the same value.
-  const paths = new Map(graphFields(setup).map(({ path }) => [JSON.stringify(path), path]));
-  history.keep([...paths.values()]);
-  for (const path of paths.values()) history.add(path, at, numberOf(valueAt(data, path)));
+  const paths = graphPaths(setup);
+  history.keep(paths);
+  for (const path of paths) history.add(path, at, numberOf(valueAt(data, path)));
 }
 
 /**

@@ -135,6 +135,22 @@ export function networkCause(error: unknown): string | null {
   return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : null;
 }
 
+/** How Node's fetch (in the cause) and Electron's `net.fetch` say that `redirect: "error"` stopped a request. */
+const REDIRECT_MESSAGES = new Set([
+  "unexpected redirect",
+  "Attempted to redirect, but redirect policy was 'error'",
+]);
+
+/**
+ * Whether a request failed only because the answer led to another address.
+ * @param error what a fetch with `redirect: "error"` threw
+ * @returns true for a redirect
+ */
+export function isRedirectError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return [error, error.cause].some((each) => each instanceof Error && REDIRECT_MESSAGES.has(each.message));
+}
+
 /** The part of a Zod error {@link shapeCause} reads. */
 interface ShapeError {
   readonly issues: readonly { readonly code?: string; readonly path: readonly PropertyKey[] }[];

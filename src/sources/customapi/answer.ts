@@ -83,6 +83,39 @@ function elementValue(element: XmlElement): DataValue {
   ]);
 }
 
+/** A run of digits that can be a whole number beyond the safe integers. */
+const LONG_DIGITS = /\d{16}/;
+
+/**
+ * Keep a whole number that does not fit into a number as its digits.
+ * @param _name the name of the value
+ * @param value the parsed value
+ * @param context the text of a single value, where the runtime gives it
+ * @param context.source that text
+ * @returns the value, or its digits
+ */
+function exactInteger(_name: string, value: unknown, context?: { readonly source?: string }): unknown {
+  if (typeof value !== "number" || Number.isSafeInteger(value)) return value;
+  return context?.source !== undefined && /^-?\d+$/.test(context.source) ? context.source : value;
+}
+
+/**
+ * Parse JSON, with every digit of long whole numbers.
+ * @param text the text
+ * @returns the tree
+ * @throws SyntaxError when it is no JSON
+ */
+function parseJson(text: string): DataValue {
+  if (LONG_DIGITS.test(text)) {
+    try {
+      return JSON.parse(text, exactInteger) as DataValue;
+    } catch {
+      // A reviver recurses: an answer nested too deeply for it is read without.
+    }
+  }
+  return JSON.parse(text) as DataValue;
+}
+
 /**
  * Read an answer; its first character says whether it is XML.
  * @param source the text of the answer
@@ -93,7 +126,7 @@ export function readAnswer(source: string): Answer {
   const text = source.trim();
   if (!text.startsWith("<")) {
     try {
-      return { format: "json", data: JSON.parse(text) as DataValue };
+      return { format: "json", data: parseJson(text) };
     } catch {
       throw new AnswerError("unreadable");
     }

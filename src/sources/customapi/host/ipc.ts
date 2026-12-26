@@ -11,13 +11,13 @@
  */
 
 import { t } from "../../../shared/i18n/translate";
-import { isCertificateFailure } from "../../../sourcekit/host/polling/failureReport";
+import { failureReport, isCertificateFailure } from "../../../sourcekit/host/polling/failureReport";
 import { openKeyStore } from "../../../sourcekit/host/secretStores";
 import type { SourceEnvironment } from "../../../sourcekit/host/sourceEnvironment";
 import { TemplateSourceIpc } from "../../../sourcekit/host/templateSourceIpc";
 import type { TemplateSourceHandle, TemplateSourceOptions } from "../../../sourcekit/host/templateSourceIpc";
 import { readConnection } from "../connection";
-import type { Connection } from "../connection";
+import type { Connection, ConnectionProblem } from "../connection";
 import { shortened } from "../sample";
 import type { SampleAnswer, SampleProblem } from "../sample";
 import { customapiSource } from "../source";
@@ -32,6 +32,15 @@ import { CustomapiService } from "./service";
  */
 function noSample(problem: SampleProblem, status = 0): SampleAnswer {
   return { ok: false, problem, status };
+}
+
+/**
+ * The text of a connection that cannot be used.
+ * @param problem why
+ * @returns the text
+ */
+function connectionProblemText(problem: ConnectionProblem): string {
+  return t(problem === "damaged" ? "customapi.problem.damaged" : "customapi.addressRefused");
 }
 
 /**
@@ -52,10 +61,9 @@ export function registerCustomapiIpc(
     onCard: (card) => shared.publishCard(card, card.body.kind === "data" && !card.body.stale),
     log: options.log,
   });
-  const stored = async (): Promise<Connection | "missing" | "address"> => {
+  const stored = async (): Promise<Connection | ConnectionProblem | "missing"> => {
     const text = await store.load();
-    if (text === null) return "missing";
-    return readConnection(text, env.allowLoopback) ?? "address";
+    return text === null ? "missing" : readConnection(text, env.allowLoopback);
   };
 
   shared.handleSecret({
@@ -63,7 +71,8 @@ export function registerCustomapiIpc(
       status: () => store.status(),
       clear: () => store.clear(),
       save: async (text) => {
-        if (readConnection(text, env.allowLoopback) === null) throw new Error(t("customapi.addressRefused"));
+        const connection = readConnection(text, env.allowLoopback);
+        if (typeof connection === "string") throw new Error(connectionProblemText(connection));
         await store.save(text);
       },
     },
@@ -77,13 +86,16 @@ export function registerCustomapiIpc(
 
   const ask = async (text: string | null): Promise<SampleAnswer> => {
     const connection = text === null ? await stored() : readConnection(text, env.allowLoopback);
-    if (connection === null || typeof connection === "string") return noSample(connection ?? "address");
+    if (typeof connection === "string") {
+      return noSample(connection === "refused" ? "address" : connection);
+    }
     try {
       const { format, data } = await requestAnswer(env.fetchFn, connection, new AbortController().signal);
-      if (text === null) service.loginAccepted();
+      if (text === null) service.sampleAnswered();
       return { ok: true, host: new URL(connection.address).host, format, ...shortened(data) };
     } catch (error) {
       if (!(error instanceof CustomapiError)) throw error;
+      options.log.warn(`Custom API: sample failed (${failureReport(error)}).`);
       return noSample(isCertificateFailure(error) ? "certificate" : error.kind, error.status);
     }
   };
@@ -96,12 +108,12 @@ export function registerCustomapiIpc(
   });
 
   shared.handle("customapi:start", async (setup, hue, hue2, theme) => {
-    let connection: Connection | "missing" | "address" = "missing";
+    let connection: Connection | ConnectionProblem | "missing" = "missing";
     await shared.start(
       async () => {
         connection = await stored();
         if (connection === "missing") throw new Error(t("customapi.notSetUp"));
-        if (connection === "address") throw new Error(t("customapi.addressRefused"));
+        if (typeof connection === "string") throw new Error(connectionProblemText(connection));
       },
       () => service.start(connection as Connection, setup, { hue, hue2, theme }),
     );
