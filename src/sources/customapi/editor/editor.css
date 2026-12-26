@@ -49,6 +49,10 @@
 .capi-source .capi-address {
   flex: 3 1 260px;
 }
+.capi-source .capi-hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .capi-state {
   flex: none;
   min-height: 1.4em;

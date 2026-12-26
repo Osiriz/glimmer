@@ -64,7 +64,9 @@ function openEditor(ctx: Context, onChanged: () => void): void {
       ctx.notify("customapi", "", false);
       await ctx.refresh();
       onChanged();
-      return answer.ok ? answer.value.startError : failure(answer.problem);
+      return answer.ok
+        ? { saved: true, problem: answer.value.startError }
+        : { saved: false, problem: failure(answer.problem) };
     },
     remove: async () => {
       const cleared = await ctx.api.call("customapi:clearSecret", []);

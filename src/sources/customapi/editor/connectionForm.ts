@@ -1,6 +1,7 @@
 /** What the user typed as the address and the login, and whether it can be used. */
 
 import type { MessageKey } from "../../../shared/i18n/messages";
+import { isLoopbackHostname } from "../../../sourcekit/hostAddress";
 import { BasicPasswordSchema, BasicUserSchema } from "../../../sourcekit/basicLogin";
 import { connectionText, LoginSchema, parseApiAddress } from "../connection";
 import type { Login } from "../connection";
@@ -25,6 +26,20 @@ export const LOGIN_FIELDS: Readonly<Record<LoginType, readonly ConnectionField[]
   header: ["header", "token"],
 };
 export const LOGIN_TYPES = Object.keys(LOGIN_FIELDS) as readonly LoginType[];
+
+/**
+ * Whether a login would be sent over the network without encryption.
+ * @param address the typed address
+ * @param login the picked kind of login
+ * @returns true for a login at an `http://` address of another machine
+ */
+export function sendsLoginOpenly(address: string, login: LoginType): boolean {
+  if (login === "none") return false;
+  const checked = parseApiAddress(address, true);
+  if ("problem" in checked) return false;
+  const { protocol, hostname } = new URL(checked.address);
+  return protocol === "http:" && !isLoopbackHostname(hostname);
+}
 
 /**
  * Check what was typed.

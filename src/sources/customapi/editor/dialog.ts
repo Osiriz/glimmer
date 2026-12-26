@@ -15,8 +15,10 @@ import { cardPane } from "./cardPane";
 import { drawCardTabs } from "./cardTabs";
 import { connectionFields } from "./connectionFields";
 import { EditorSession, fitOf, intervalChoices, intervalText } from "./dialogLogic";
+import type { SaveResult } from "./dialogLogic";
 import { announce, button, dropdown, el, labelled, newId, redraw, textField } from "./dom";
 import type { Draft } from "./draft";
+import type { PlainFormat } from "./presentations";
 import { previewOf } from "./preview";
 import type { CardPreview, DisplaySize } from "./preview";
 import { sampleList } from "./sampleList";
@@ -40,9 +42,9 @@ export interface EditorHost {
    * Save the setup and put it on the display.
    * @param setup the setup
    * @param connection the typed address and login, null to keep the stored ones
-   * @returns what went wrong, null when it is saved and shown
+   * @returns whether it is saved, and what went wrong
    */
-  readonly save: (setup: CustomapiSetup, connection: string | null) => Promise<string | null>;
+  readonly save: (setup: CustomapiSetup, connection: string | null) => Promise<SaveResult>;
   /** @returns what went wrong, null when the address, the login and the cards are deleted */
   readonly remove: () => Promise<string | null>;
   /** @returns the size of the display */
@@ -74,8 +76,9 @@ const TICK_MS = 20_000;
 export function openCustomapiEditor(host: EditorHost): void {
   if (document.querySelector(".capi-dialog") !== null) return;
   const session = new EditorSession(host.saved());
-  let busy = false;
+  let saving = false;
   const expanded = new Set<string>();
+  const formats = new Map<string, PlainFormat>();
 
   // ---- the parts ----
   const title = el("h2", { text: t("customapi.title"), attrs: { tabindex: "-1" } });
@@ -125,10 +128,11 @@ export function openCustomapiEditor(host: EditorHost): void {
     );
   };
   // A number of the open card that cannot be used.
-  const wrongNumber = (): HTMLElement | null => pane.querySelector<HTMLElement>("[data-unusable]");
+  const wrongNumber = (part: ParentNode = pane): HTMLElement | null =>
+    part.querySelector<HTMLElement>("[data-unusable]");
   // Such a number would be lost with another card: the open one stays, and the field gets the focus.
-  const mustStay = (): boolean => {
-    const wrong = wrongNumber();
+  const mustStay = (part?: ParentNode): boolean => {
+    const wrong = wrongNumber(part);
     if (wrong === null) return false;
     wrong.focus();
     say(t("customapi.numberInvalid"), true);
@@ -166,12 +170,13 @@ export function openCustomapiEditor(host: EditorHost): void {
   /** Ask the API and list what it answers. */
   const loadSample = async (): Promise<void> => {
     const text = readTyped();
-    if (text === undefined || busy) return;
-    setBusy(true);
+    if (text === undefined || saving || session.isLoading) return;
+    const request = session.ask(text);
+    lockButtons();
     tell(t("customapi.loading"));
     const answer = await host.loadSample(text);
-    if (!dialog.open) return;
-    setBusy(false);
+    if (!dialog.open || !session.arrived(request)) return;
+    lockButtons();
     if (typeof answer === "string" || !answer.ok) {
       const problem =
         typeof answer === "string"
@@ -243,6 +248,8 @@ export function openCustomapiEditor(host: EditorHost): void {
       hasSample: () => session.sample !== null,
       change,
       remove: takeAway,
+      mustStay,
+      formats,
       expanded,
       redraw: drawCard,
     });
@@ -345,18 +352,21 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   // ---- the buttons ----
   const save = button(t("customapi.save"), () => void saveAll(), { class: "btn-primary" });
-  let pressed: Element | null = null;
-  const setBusy = (now: boolean): void => {
-    busy = now;
+  let pressed: HTMLButtonElement | null = null;
+  /** Lock the buttons that have to wait. Saving does not wait for a sample: an address that does not answer takes long. */
+  const lockButtons = (): void => {
     // A button that is disabled loses the focus: it gets it back, unless the user went on elsewhere.
-    if (now) pressed = document.activeElement;
-    load.disabled = save.disabled = now;
-    if (!now && document.activeElement === document.body && pressed instanceof HTMLElement) pressed.focus();
+    pressed = [load, save].find((each) => each === document.activeElement) ?? pressed;
+    load.disabled = saving || session.isLoading;
+    save.disabled = saving;
+    if (pressed === null || pressed.disabled) return;
+    if ([document.body, load, save].some((each) => each === document.activeElement)) pressed.focus();
+    pressed = null;
   };
 
   /** Save the setup and show it. */
   const saveAll = async (): Promise<void> => {
-    if (busy || mustStay()) return;
+    if (saving || mustStay()) return;
     const sent = session.draft;
     const result = session.check();
     if ("contradiction" in result) {
@@ -374,22 +384,29 @@ export function openCustomapiEditor(host: EditorHost): void {
     }
     const text = readTyped();
     if (text === undefined) return;
-    setBusy(true);
+    saving = true;
+    lockButtons();
     say("");
-    const problem = await host.save(result.setup, text);
+    const { saved, problem } = await host.save(result.setup, text);
     if (!dialog.open) return;
-    setBusy(false);
-    if (problem !== null) {
+    saving = false;
+    if (!saved) {
+      lockButtons();
       say(problem, true);
       return;
     }
+    const wasLoading = session.isLoading;
     const isNew = session.saved(result.setup, sent, text);
+    lockButtons();
+    // Nobody waits for that sample any more.
+    if (wasLoading && !session.isLoading) tellSample();
     connection.clear();
     showErase();
     showConnection();
     drawTree();
     change(session.draft, true);
-    say(t("customapi.savedAndShown"));
+    if (problem === null) say(t("customapi.savedAndShown"));
+    else say(t("customapi.savedNotShown", { reason: problem }), true);
     // The values listed until now were those of another address.
     if (isNew) await loadSample();
   };
@@ -463,6 +480,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     ...connection.boxes,
     labelled(t("customapi.interval"), interval),
     load,
+    connection.note,
   );
   load.type = "submit";
   top.addEventListener("submit", (event) => event.preventDefault());

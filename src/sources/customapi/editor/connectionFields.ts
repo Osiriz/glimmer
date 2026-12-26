@@ -3,10 +3,10 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH } from "../connection";
-import { LOGIN_FIELDS, LOGIN_TYPES } from "./connectionForm";
+import { LOGIN_FIELDS, LOGIN_TYPES, sendsLoginOpenly } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
 import { connectionToSend, loginView } from "./dialogLogic";
-import { dropdown, labelled, markInvalid, textField } from "./dom";
+import { announce, dropdown, el, labelled, markInvalid, textField } from "./dom";
 
 /** The fields of all kinds of login. */
 const ALL_LOGIN_FIELDS = LOGIN_TYPES.flatMap((type) => LOGIN_FIELDS[type]);
@@ -15,6 +15,8 @@ const ALL_LOGIN_FIELDS = LOGIN_TYPES.flatMap((type) => LOGIN_FIELDS[type]);
 export interface ConnectionFields {
   /** The labelled controls, in order. */
   readonly boxes: readonly HTMLElement[];
+  /** Says that the login is sent without encryption. */
+  readonly note: HTMLElement;
   /** @returns the typed address */
   readonly address: () => string;
   /** Show the fields of the picked login and, with a stored address, its host. */
@@ -93,9 +95,11 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     token: controls.token.value,
   });
   const names = Object.keys(controls) as ConnectionField[];
+  const note = el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
 
   return {
     boxes: [boxes.address, boxes.login, ...ALL_LOGIN_FIELDS.map((name) => boxes[name])],
+    note,
     address: () => address.value,
     show: (isStored, storedHost) => {
       const view = loginView(address.value, login.value as LoginType, isStored);
@@ -103,6 +107,9 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       const [first] = login.options;
       if (first) first.textContent = t(`customapi.login.${view.first}`);
       for (const name of ALL_LOGIN_FIELDS) boxes[name].hidden = !view.fields.includes(name);
+      const isOpen = sendsLoginOpenly(address.value, login.value as LoginType);
+      announce(note, isOpen ? t("customapi.loginOpen") : "");
+      note.hidden = !isOpen;
       if (isStored) {
         const known = storedHost === null ? "" : `${storedHost} · `;
         address.placeholder = known + t("customapi.addressStored");

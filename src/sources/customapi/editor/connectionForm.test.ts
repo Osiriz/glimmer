@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readConnection } from "../connection";
-import { checkConnection, LOGIN_FIELDS } from "./connectionForm";
+import { checkConnection, sendsLoginOpenly, LOGIN_FIELDS } from "./connectionForm";
 import type { TypedConnection } from "./connectionForm";
 
 const TYPED: TypedConnection = {
@@ -61,5 +61,21 @@ describe("checkConnection", () => {
     const own = { ...TYPED, address: "http://localhost:8099/" };
     expect(checkConnection(own, true).ok).toBe(true);
     expect(checkConnection(own, false).ok).toBe(false);
+  });
+});
+
+describe("sendsLoginOpenly", () => {
+  it.each([
+    ["http://192.0.2.1/api", true],
+    ["192.0.2.1/api", true],
+    ["https://192.0.2.1/api", false],
+    ["http://localhost:8080/", false],
+    ["http://127.0.0.1/", false],
+    ["", false],
+    ["ftp://192.0.2.1/", false],
+  ])("a login at %j: %s", (address, expected) => {
+    expect(sendsLoginOpenly(address, "basic")).toBe(expected);
+    expect(sendsLoginOpenly(address, "header")).toBe(expected);
+    expect(sendsLoginOpenly(address, "none")).toBe(false);
   });
 });
