@@ -1,0 +1,24 @@
+/* Only for the picture for links (shots.mjs). */
+.bar,
+.caption,
+.actions,
+.hero .aside {
+  display: none !important;
+}
+.stage-device > .scene {
+  top: 0;
+  height: 100vh;
+}
+.stage {
+  margin: 0;
+  padding-inline: 4rem;
+}
+.stage > .field {
+  margin-inline: -4rem;
+}
+.hero {
+  padding: 0;
+}
+h1 {
+  font-size: 5.5rem;
+}

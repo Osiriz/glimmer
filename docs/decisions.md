@@ -117,6 +117,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D108. Custom API: one address, picked values, one editor for both variants (2026-12-25)](#d108-custom-api-one-address-picked-values-one-editor-for-both-variants-2026-12-25)
 - [D109. Custom API: lists are fields, with options that come only from the answer (2026-12-26)](#d109-custom-api-lists-are-fields-with-options-that-come-only-from-the-answer-2026-12-26)
 - [D110. Custom API: every card is a content source of its own (2026-12-27)](#d110-custom-api-every-card-is-a-content-source-of-its-own-2026-12-27)
+- [D111. The website: one page on GitHub Pages that runs the real cards (2026-12-27)](#d111-the-website-one-page-on-github-pages-that-runs-the-real-cards-2026-12-27)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1466,3 +1467,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The card of 0.19.0** becomes the first own card with the id `main`. It keeps its file, `CUSTOMAPI_CONNECTION`, its colours and its place in the rotation. Without a heading it is called "Custom API". Going back to 0.19.0 loses the cards.
 - **Privacy:** the log and the problem report never name a card; a mode is written with its id.
 - **Not built:** duplicating and exporting cards, an address for several cards.
+
+## D111. The website: one page on GitHub Pages that runs the real cards (2026-12-27)
+
+- **Hosting:** GitHub Pages is free for a public repository and needs no server. A workflow builds the page and publishes the result (`pages.yml`), instead of a `gh-pages` branch or `/docs`: no built files in the history, and `docs/` stays documentation.
+- **Real cards instead of pictures:** the card pages need only `window.templateBridge`, so the build copies them as they are and adds a small bridge (`site/src/bridge.ts`). What the website shows is what the display shows, and it cannot grow old: the invented cards are typed by the app, and a new card source without one does not compile. The comparison of the transfers uses `PixelDiff` and the measured 160 KB/s (D87), the editable example the code of the Custom API.
+- **Honest claims only:** the 3.5" Rev. A is named as the one tested display, everything else as experimental, and the page says that the data is invented, the files are unsigned and that the update check exists.
+- **Nothing from third parties:** the fonts lie in the repository (all OFL; the subset of Selawik has another name because its name is reserved), there is no analytics and no cookie, and the content security policy allows only the page's own files. The page keeps the privacy promise it makes.
+- **No framework and no new dependency:** esbuild is already there. Tailwind from a CDN, as in the first sketch, would load code from a third party with every visit.
+- **Motion:** one button stops all of it, and with "reduce motion" the page stands still from the start.
+- **English only,** like the documentation.
+- **Not covered by the unit tests:** `site/` is type-checked, linted and formatted with the app, and looked at in a browser.

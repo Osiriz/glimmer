@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.renderer.json",
+  "compilerOptions": { "noEmit": true, "types": [] },
+  "include": ["src/**/*.ts", "../src/sourcekit/card/bridge.d.ts"],
+  "exclude": []
+}

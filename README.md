@@ -7,6 +7,8 @@
 
 Glimmer turns a **Turing Smart Screen** or a similar USB display into a small second display that keeps itself up to date: clock, weather, PC sensors, your Steam profile, your home server and more. It runs as a **Windows app** in the tray or as a **Docker container** on a home server.
 
+**[See it live on the website](https://osiriz.github.io/glimmer/)**: the real cards, running in your browser.
+
 ![The display on a PC case, showing the PC sensors card with CPU, GPU and RAM](docs/images/display-photo.jpg)
 
 ![Six of the cards: clock, PC sensors, weather, Steam, Pi-hole and Unraid](docs/images/cards.png)

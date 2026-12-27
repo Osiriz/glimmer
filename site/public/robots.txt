@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://osiriz.github.io/glimmer/sitemap.xml

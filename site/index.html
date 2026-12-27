@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Glimmer: live content for your little USB display</title>
+    <meta
+      name="description"
+      content="Glimmer fills a Turing Smart Screen or a similar USB display with live content: PC sensors, weather, music, your home server. Free and open source, for Windows and Docker."
+    />
+    <meta name="theme-color" content="#07090d" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://osiriz.github.io/glimmer/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://osiriz.github.io/glimmer/" />
+    <meta property="og:title" content="Glimmer: everything worth a glance" />
+    <meta
+      property="og:description"
+      content="Live content for your little USB display. Free and open source, for Windows and Docker."
+    />
+    <meta property="og:image" content="https://osiriz.github.io/glimmer/images/social.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A small USB display showing PC sensors next to the words Everything worth a glance"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/wix-madefor-display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/radio-canada-big.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Glimmer",
+        "description": "Live content for a Turing Smart Screen or a similar USB display.",
+        "url": "https://osiriz.github.io/glimmer/",
+        "downloadUrl": "https://github.com/Osiriz/glimmer/releases/latest",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows, Linux (Docker)",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+      }
+    </script>
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="bar">
+      <a class="brand" href="#main" aria-label="Glimmer, to the top">
+        <svg viewBox="0 0 256 256" aria-hidden="true">
+          <defs>
+            <linearGradient id="logo" x1="36" y1="20" x2="220" y2="236" gradientUnits="userSpaceOnUse">
+              <stop class="stop-secondary" offset="0" />
+              <stop class="stop-primary" offset="1" />
+            </linearGradient>
+          </defs>
+          <rect
+            x="44"
+            y="20"
+            width="168"
+            height="216"
+            rx="36"
+            fill="#0b0f1a"
+            stroke="url(#logo)"
+            stroke-width="16"
+          />
+          <path
+            fill="url(#logo)"
+            d="M118 78h20v20h20v20h20v20h-20v20h-20v20h-20v-20H98v-20H78v-20h20V98h20V78Z"
+          />
+        </svg>
+        <span>Glimmer</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#sources">Content</a>
+        <a href="#api">Your own APIs</a>
+        <a href="#install">Install</a>
+        <a href="#displays">Displays</a>
+      </nav>
+      <a class="bar-link" href="https://github.com/Osiriz/glimmer">GitHub</a>
+      <a class="button small" href="https://github.com/Osiriz/glimmer/releases/latest">Download</a>
+    </header>
+
+    <main id="main">
+      <div class="stage" id="stage">
+        <div class="field" id="field" aria-hidden="true"></div>
+
+        <div class="stage-copy">
+          <section class="hero">
+            <h1>Everything worth a&nbsp;glance.</h1>
+            <p class="lead">
+              Glimmer fills the little USB display next to your PC with live content: sensors, weather, music,
+              your home server. Free and open source.
+            </p>
+            <div class="actions">
+              <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest"
+                >Download for Windows</a
+              >
+              <a class="button quiet" href="#install">Run it in Docker</a>
+            </div>
+            <p class="aside">
+              Made for the Turing Smart Screen 3.5". <a href="#displays">Many others</a> are supported
+              experimentally.
+            </p>
+          </section>
+
+          <section class="panel" id="sources" aria-labelledby="sources-title">
+            <h2 id="sources-title">Pick what it shows.</h2>
+            <p>
+              Sixteen kinds of content. Choose one, or let Glimmer rotate through your favorites. Click a name
+              and watch the display.
+            </p>
+            <ul class="names" id="names">
+              <!-- names -->
+            </ul>
+            <p class="detail" id="detail" aria-live="polite"></p>
+          </section>
+
+          <section class="panel" id="look" aria-labelledby="look-title">
+            <h2 id="look-title">Two sliders. Every&nbsp;color.</h2>
+            <p>Glimmer has the same two sliders. Here they color the whole page, and the display with it.</p>
+            <div class="controls" id="controls">
+              <label class="slider">
+                <span>Primary color</span>
+                <input type="range" id="hue" min="0" max="255" value="78" autocomplete="off" />
+              </label>
+              <label class="slider">
+                <span>Secondary color</span>
+                <input type="range" id="hue2" min="0" max="255" value="140" autocomplete="off" />
+              </label>
+              <div class="switches">
+                <button type="button" class="switch" id="cycle" aria-pressed="false">Color cycle</button>
+                <button type="button" class="switch" id="theme" aria-pressed="false">Light theme</button>
+                <button type="button" class="switch" id="turn" aria-pressed="false">Turn it sideways</button>
+              </div>
+              <p class="hint" id="look-hint" aria-live="polite"></p>
+            </div>
+          </section>
+        </div>
+
+        <div class="stage-device" id="stage-device">
+          <div class="scene" id="scene">
+            <div class="device" id="device" data-orientation="portrait">
+              <div class="cable" aria-hidden="true"></div>
+              <div class="shells" id="shells" aria-hidden="true"></div>
+              <div class="front">
+                <div class="glass" id="screen">
+                  <img
+                    class="picture"
+                    src="images/frames/0.png"
+                    width="320"
+                    height="480"
+                    alt="The PC sensors card"
+                  />
+                </div>
+                <div class="shine" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+          <div class="caption">
+            <button type="button" id="pause" aria-pressed="false">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path class="when-running" d="M4 3h3v10H4zM9 3h3v10H9z" />
+                <path class="when-paused" d="M4.5 2.5v11l9-5.5z" />
+              </svg>
+              <span class="visually-hidden">Pause all motion</span>
+            </button>
+            <p>Not a video. These are Glimmer’s real cards, running in your browser with invented data.</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="band" id="api" aria-labelledby="api-title">
+        <div class="band-head">
+          <h2 id="api-title">If it speaks JSON, it can be on your desk.</h2>
+          <p>
+            Solar panels, a 3D printer, your own script: give Glimmer the address, click the values you want
+            and choose how they look. No code. <strong>Try it: change the answer and watch the card.</strong>
+          </p>
+        </div>
+        <div class="api">
+          <div class="answer">
+            <div class="answer-head">
+              <label for="answer">The answer of an invented solar system</label>
+              <span class="verdict" id="verdict" role="status"></span>
+            </div>
+            <textarea
+              id="answer"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              rows="10"
+            ></textarea>
+            <div class="tries" id="tries">
+              <button type="button" class="switch" data-try="sun">Sun comes out</button>
+              <button type="button" class="switch" data-try="battery">Drain the battery</button>
+              <button type="button" class="switch" data-try="grid">Cut the grid</button>
+              <button type="button" class="switch" data-try="cellar">Flood the cellar</button>
+            </div>
+          </div>
+          <div class="flat landscape" id="api-device">
+            <div class="glass" id="api-screen"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="delta" aria-labelledby="delta-title">
+        <div class="delta">
+          <div class="delta-copy">
+            <h2 id="delta-title">It only sends what&nbsp;changed.</h2>
+            <p>
+              The 3.5" display takes about 160 KB per second. A whole picture needs almost two seconds, every
+              time. So Glimmer compares each picture with the last one and sends just the regions that differ.
+            </p>
+            <p>Both displays here run at the speed we measured on the real one, with the code of the app.</p>
+            <dl class="figures">
+              <div>
+                <dt>This update</dt>
+                <dd id="delta-bytes">–</dd>
+              </div>
+              <div>
+                <dt>On its way for</dt>
+                <dd id="delta-time">–</dd>
+              </div>
+              <div>
+                <dt>Not sent</dt>
+                <dd id="delta-saved" class="strong">–</dd>
+              </div>
+            </dl>
+          </div>
+          <figure>
+            <div class="flat">
+              <canvas
+                id="delta-whole"
+                width="320"
+                height="480"
+                role="img"
+                aria-label="A display that is always busy with a new whole picture"
+              ></canvas>
+            </div>
+            <figcaption>Whole pictures<span>307 KB, 1.92 s each</span></figcaption>
+          </figure>
+          <figure>
+            <div class="flat">
+              <canvas
+                id="delta-changes"
+                width="320"
+                height="480"
+                role="img"
+                aria-label="A display that gets only small changed regions"
+              ></canvas>
+            </div>
+            <figcaption>Glimmer<span>only the outlined regions</span></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="band" id="install" aria-labelledby="install-title">
+        <div class="band-head">
+          <h2 id="install-title">On your PC, or on your server.</h2>
+          <p>One app in two forms. The display plugs into whichever machine runs it.</p>
+        </div>
+        <div class="ways">
+          <article class="way">
+            <h3>Windows</h3>
+            <p>
+              Lives in the tray, starts with Windows, finds the display and reconnects on its own. Take the
+              installer, or the portable exe that keeps everything in one folder. No driver to install for the
+              3.5" display, no administrator rights.
+            </p>
+            <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest"
+              >Get the latest release</a
+            >
+            <p class="aside">
+              The files are not signed, so Windows may ask first.
+              <a href="https://github.com/Osiriz/glimmer#install-on-windows"
+                >How to allow and check the download</a
+              >
+            </p>
+          </article>
+          <article class="way">
+            <h3>Docker</h3>
+            <p>
+              For a Linux machine that is always on. You set it up on a page in your browser, with a live
+              preview, behind a PIN that you choose with a code from the display.
+            </p>
+            <div class="code">
+              <pre tabindex="0"><code id="commands">git clone https://github.com/Osiriz/glimmer.git
+cd glimmer/server/docker
+docker compose up -d --build</code></pre>
+              <button type="button" id="copy">Copy</button>
+            </div>
+            <p class="aside">
+              Then open <code>http://&lt;host&gt;:8080/</code> in your own network. Never forward the port to
+              the internet.
+              <a href="https://github.com/Osiriz/glimmer/blob/main/docs/docker.md">The full guide</a>
+            </p>
+          </article>
+        </div>
+        <figure class="window">
+          <img
+            src="images/app-window.webp"
+            width="1182"
+            height="1037"
+            loading="lazy"
+            decoding="async"
+            alt="The Windows app: connection and content source on the left, a live preview of the display with a chart of the transfers on the right"
+          />
+          <figcaption>The Windows app. In English, German, French and Spanish.</figcaption>
+        </figure>
+      </section>
+
+      <section class="band" id="displays" aria-labelledby="displays-title">
+        <div class="desk">
+          <figure>
+            <img
+              src="images/display-photo.webp"
+              width="1200"
+              height="900"
+              loading="lazy"
+              decoding="async"
+              alt="The 3.5 inch display on the side of a white PC case, showing CPU, GPU and RAM"
+            />
+          </figure>
+          <div>
+            <h2 id="displays-title">One tested for real. Dozens waiting for&nbsp;you.</h2>
+            <p>
+              The <strong>Turing Smart Screen 3.5" (Rev. A)</strong> is the display Glimmer was built and
+              tested on.
+            </p>
+            <p>
+              Many more from 2.1" to 14.5" are built in as <em>experimental</em>: written from the known
+              protocols, tried with simulated devices, never seen on the real thing. If you own one, a short
+              report helps a lot.
+            </p>
+            <div class="actions">
+              <a class="button quiet" href="https://github.com/Osiriz/glimmer/issues/new/choose"
+                >Tell us if yours works</a
+              >
+              <a class="more" href="https://github.com/Osiriz/glimmer#supported-displays"
+                >All supported models</a
+              >
+            </div>
+          </div>
+        </div>
+        <!-- lineup -->
+      </section>
+
+      <section class="band promise" id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">No account. No&nbsp;telemetry. No&nbsp;ads. No&nbsp;subscription.</h2>
+        <div class="promise-copy">
+          <p>
+            Glimmer talks to the services you set up, and to nobody else. Your keys and passwords are stored
+            encrypted on your own machine.
+          </p>
+          <p>
+            One exception, said openly: once a day it asks GitHub whether there is a new version. One click
+            turns that off.
+            <a href="https://github.com/Osiriz/glimmer/blob/main/docs/privacy.md">What is sent, and where</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="finale" aria-labelledby="finale-title">
+        <div class="field" id="finale-field" aria-hidden="true"></div>
+        <div class="finale-copy">
+          <h2 id="finale-title">Got one lying in a drawer?</h2>
+          <p>Plug it in and give it something to do.</p>
+          <div class="actions">
+            <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest">Download Glimmer</a>
+            <a class="button quiet" href="https://github.com/Osiriz/glimmer">See the code</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Glimmer is free software under the
+        <a href="https://github.com/Osiriz/glimmer/blob/main/LICENSE">GPL-3.0-or-later</a>. It builds on the
+        work of
+        <a href="https://github.com/mathoudebine/turing-smart-screen-python">turing-smart-screen-python</a>
+        and <a href="https://github.com/xushouzun/TurzxOpenSource">TurzxOpenSource</a>.
+      </p>
+      <p>
+        All product names belong to their owners. Glimmer is not affiliated with them. This page sets no
+        cookies and loads nothing from third parties; it is hosted on GitHub Pages.
+        <a href="fonts/LICENSES.txt">Font licenses</a>
+      </p>
+      <nav aria-label="More">
+        <a href="https://github.com/Osiriz/glimmer/blob/main/docs/user-guide.md">User guide</a>
+        <a href="https://github.com/Osiriz/glimmer/blob/main/docs/sources.md">Setting up content</a>
+        <a href="https://github.com/Osiriz/glimmer/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+        <a href="https://github.com/Osiriz/glimmer/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Osiriz/glimmer/blob/main/CONTRIBUTING.md">Contributing</a>
+      </nav>
+    </footer>
+  </body>
+</html>
