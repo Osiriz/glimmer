@@ -193,7 +193,7 @@ A calendar is checked before it is added: the server has to answer, and the answ
 
 - **What is shown:** single and repeating events (daily, weekly, monthly, yearly, with exceptions and moved or cancelled dates), events of whole or several days. A whole-day event, such as a waste collection, stays until midnight. An event that has begun stays until its end. Times are those of the time zone of this PC (Docker: of the container, set `TZ`).
 - **Theme and colour:** the same controls as the RSS card.
-- **Polling** (only while this source is active): every address on its own timer, once every 15 minutes, at most 8 MiB, with a time limit of 15 s; redirects are followed. Files are not asked for. The first card appears when every calendar was read or failed once. A failing calendar keeps its events and is retried after 30 s, doubling up to 15 minutes (one hour after HTTP 429). The badge changes its dot when a calendar may be out of date. Rotating with the Content Source Switcher asks nobody again within the 15 minutes.
+- **Polling** (only while this card is active): every address on its own timer, once every 15 minutes, at most 8 MiB, with a time limit of 15 s; redirects are followed. Files are not asked for. The first card appears when every calendar was read or failed once. A failing calendar keeps its events and is retried after 30 s, doubling up to 15 minutes (one hour after HTTP 429). The badge changes its dot when a calendar may be out of date. Rotating with the Content Source Switcher asks nobody again within the 15 minutes.
 - **Not supported:** calendars behind a login (CalDAV, an address with a user name in it), reminders and tasks. A series that repeats hourly or more often shows only its first date, and a change to "this and all following events" applies only to the one date it names if the calendar program writes it that way (most write a new series instead).
 
 ## Discord server card
@@ -292,7 +292,7 @@ Then pick **Uptime Kuma** in Glimmer, paste the address and click **Load**. An a
 
 - **No login and no API key.** A status page is public: anyone who can reach your Uptime Kuma can open it. Glimmer reads the data behind the page, not the page itself, so its theme and its own CSS do not matter.
 - **Theme and colour:** the same controls as the RSS card. Problems keep their red and yellow whatever colour you pick, and are always written out as well.
-- **Polling** (only while this source is active): the checks every 30 seconds, the names and the order of the monitors every 5 minutes, read-only, redirects are refused. Uptime Kuma itself keeps these answers for 1 and 5 minutes, so a failure appears up to about 90 seconds after Uptime Kuma has noticed it, and a monitor added to or taken off the page after about a minute.
+- **Polling** (only while this card is active): the checks every 30 seconds, the names and the order of the monitors every 5 minutes, read-only, redirects are refused. Uptime Kuma itself keeps these answers for 1 and 5 minutes, so a failure appears up to about 90 seconds after Uptime Kuma has noticed it, and a monitor added to or taken off the page after about a minute.
 - **Tiles:** "Monitors up" takes the colour of the most serious problem. "Uptime 24 h" is the mean of all monitors and turns yellow below 99 % and red below 90 %; the line below it names the lowest one. The bar of "Response" compares the mean with the slowest monitor, which the line below it names.
 - **"No check":** the latest check of the monitor is much older than usual (three times its interval, at least 6 minutes). It is paused, or Uptime Kuma no longer checks it. The card does not call such a monitor up. A new monitor with a long interval is shown like this until its second check, and one whose interval was raised a lot for its next few checks.
 - Errors are shown on the card: status page not found, no monitors yet, no connection, untrusted certificate, Uptime Kuma not responding. After 3 failed polls the header says that the card is outdated.
@@ -300,25 +300,26 @@ Then pick **Uptime Kuma** in Glimmer, paste the address and click **Load**. An a
 
 ## Custom API card
 
-Shows any values of a JSON or XML API on up to four cards, in the look of the LibreHardwareMonitor, RSS and Uptime Kuma cards. For everything that has an API but no source of its own: a solar inverter, a backup job, a sensor, your own script.
+Shows any values of a JSON or XML API on cards you set up yourself, in the look of the LibreHardwareMonitor, RSS and Uptime Kuma cards. For everything that has an API but no source of its own: a solar inverter, a backup job, a sensor, your own script.
 
-**Setup:** pick **Custom API** and click **Set up cards…**.
+**Setup:** click **Set up your own card…** below the list of content sources. Every card you save is a content source of its own: it stands under **Your APIs** in the list with the name you give it, can be shown, rotated and picked in the tray menu like any other, and has an address, a login, an interval and colours of its own. **Edit card…** changes the selected one, its name included, or deletes it with its address and login.
 
 1. Enter the address that answers with JSON or XML, for example `http://192.168.1.10/api/status`, pick the login if the API wants one, and click **Load sample**.
-2. The values of the answer appear on the left with their type. Click **+** next to a value or a list to put it on the open card.
-3. Name the card and its values and pick how each one is shown. Every line shows the current value.
+2. The values of the answer appear on the left with their type. Click **+** next to a value or a list to put it on the open section.
+3. Give the card a name (it is also its heading on the display), name the sections and values if you like, and pick how each one is shown. Every line shows the current value.
 4. Click **Save & show**. The picture on the right is the display itself.
 
 - **Login:** none, user name and password (Basic Auth), or a token in a header, for example `X-API-Key`. For `Authorization` the word `Bearer ` belongs to the token. The address and the login are stored together, encrypted, and never shown again; to change one, enter both ("Unchanged" stands for the stored login).
 - **Types** are recognized from the sample and can be changed. A number is a figure, a bar or a graph; yes/no is a dot (green for yes, red for yes, or only on/off); a text can get a dot that is green for one certain text (several spaces count as one); a time is shown as the time that has passed, the time of day or the date; a list is a table, boxes or one number. The type stays as you set it: a value that no longer fits it is shown as "—". A whole number with more digits than a number holds exactly (an id, for example) is listed as a text, with all its digits.
-- **Lists** share a card with single values and other lists. Their options ask the same three questions for every API; what they offer comes only from the attributes of the entries in your sample and their types.
+- **Sections:** a card has up to four of them, side by side or below each other.
+- **Lists** share a section with single values and other lists. Their options ask the same three questions for every API; what they offer comes only from the attributes of the entries in your sample and their types.
   - **Shown as:** a table (a row per entry), boxes (a box per entry) or one number (a figure, bar or graph).
   - **Which entries?** Up to 5 conditions, each an attribute with a comparison that suits its type, for example above a number, equal to a text, yes, in the next 2 hours, or without a value. An entry has to meet all of them. The entries stay in the order of the answer or are sorted by any attribute.
   - **What per entry?** The attribute that names the entry and up to 6 more, each with the options a single value has. The first ones have priority: when there is no room, the last ones are left out first, and the editor names them.
   - **Which number?** The number of entries, or the largest, smallest, average or sum of an attribute, of the entries that meet the conditions.
   - Unless you type its ends, a bar in a table or a box goes from 0 (or the smallest value, if it is negative) to the largest value of the list (to at least 100 for a plain number with the unit %). The bar of **one number** follows all entries, also those the conditions leave out: up to their number for a count, up to their sum for a sum, else up to the largest value (again at least 100 with the unit %).
   - Texts with a unit are sorted, compared and calculated by their number only: "2 TB" comes before "500 GB".
-  - **Show this list once more** adds a second view of the same list to the card, for example as a table and as a number.
+  - **Show this list once more** adds a second view of the same list to the section, for example as a table and as a number.
   - Besides real lists, two other forms count as one: an object with several objects built alike (`{"bitcoin": {…}, "ether": {…}}`, the name is the `key`), and lists of the same length side by side (`{"time": […], "rain": […]}`).
   - A list that is empty in the sample has no attributes to choose yet.
   - Conditions that go by the time ("in the future", "in the next … hours") are checked at least every 30 seconds, also when the API is asked less often.
@@ -330,14 +331,14 @@ Shows any values of a JSON or XML API on up to four cards, in the look of the Li
 - **A single value inside a list** is found by a name where the API gives one ("the one with `name` = Cellar"), so the card shows the right entry when the order changes. The options of the value offer other names or the fixed position.
 - **Graphs** cover the last 120 requests, one hour at the default interval. The history is only in memory: it starts empty and has a gap for the time another source was on the display; points older than the graph are left out. A graph you add starts with the last answer.
 - **What does not fit** on the display is left out, and the card says how many values are missing ("+4"). The editor says so while you set it up. A list shows at most 40 entries, also on a large display.
-- **Removed by mistake?** **Undo** brings the last removed value or card back.
-- **Limits:** one address, 4 cards, 8 values or lists per card. While the editor is open, the rotation and the priority of the Media Player wait. Closing it with unsaved changes asks first.
-- **Polling** (only while this source is active): every 2 seconds to 60 minutes, 30 seconds by default. Pick 2 or 5 seconds only for a device of your own: many public APIs block an address that asks so often. Read-only (`GET`), 10 s and 2 MiB at most, and at most 500,000 values in lists side by side. Some devices do something when an address is opened; do not enter such an address.
+- **Removed by mistake?** **Undo** brings the last removed value or section back.
+- **Limits:** 8 cards; per card one address and 4 sections; 8 values or lists per section. While the editor is open, the rotation and the priority of the Media Player wait. Closing it with unsaved changes asks first.
+- **Polling** (only while this card is active): every 2 seconds to 60 minutes, 30 seconds by default. Pick 2 or 5 seconds only for a device of your own: many public APIs block an address that asks so often. Read-only (`GET`), 10 s and 2 MiB at most, and at most 500,000 values in lists side by side. Some devices do something when an address is opened; do not enter such an address.
 - **Retries:** without an answer (unreachable) the API is asked again after 10 seconds, then less often, up to every 60 seconds (or your interval, if that is longer). An API that did answer, with an error or something unusable, is asked no more often than your interval. After "too many requests" (429) the wait is at least 60 seconds, and as long as the `Retry-After` header asks, up to 24 hours. A sample loaded with the stored address ends the wait.
 - **Redirects** are never followed, and the address they lead to is neither shown nor logged: enter that address yourself. The card says "The address redirects".
 - **A refused login ends the polling,** because some servers lock an address out after a few attempts. It goes on when the address and the login are saved again, or when a sample with the stored login was loaded (the editor does that once when it opens). Without a login there is nothing to lock out: after 401 ("Login needed") or 403 ("Access denied") the card keeps asking.
 - **Errors are shown on the card:** login refused or needed, access denied, nothing at the address, unreachable, untrusted certificate, the address redirects, too many requests, an error of the API (with its HTTP status), a web page instead of data, too large, not readable, and values not found. After 3 failed requests the header says that the card is outdated.
 - **Values not found:** an answer with none of the values you picked, for example an error message sent with status 200, counts as a failure. The old values stay for the first two of them, then the card says so. If the whole answer is the list, its entries need at least one of the picked attributes. An empty list and `null` count as found; an answer with some of the values is shown as it is, the missing ones as "—".
-- **Not possible:** several addresses, `POST`, GraphQL, OAuth, self-signed certificates, formulas with several values.
+- **Not possible:** several addresses on one card, `POST`, GraphQL, OAuth, self-signed certificates, formulas with several values.
 
 All cards are local HTML pages (`src/sources/<name>/card/`) shown in an isolated view without network access; the main process fetches the data and hands it over. More templates can be added the same way.

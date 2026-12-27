@@ -102,7 +102,7 @@ saved and offers to delete it. The API has no way to read a secret back.
 A secret can also come from the environment, which is how a container is usually configured:
 
 - `STEAM_API_KEY`, `OPENROUTER_API_KEY`, `UNRAID_API_KEY`, `DISCORD_BOT_TOKEN`, `PIHOLE_PASSWORD`, and `LHM_LOGIN` and `ADGUARDHOME_LOGIN` (each as `user:password`);
-- `CUSTOMAPI_CONNECTION`, the address and the login of the Custom API as JSON (the forms are in [.env.example](../server/docker/.env.example)); the cards are set up on the page;
+- `CUSTOMAPI_CONNECTION`, the address and the login of the **first** own card as JSON (the forms are in [.env.example](../server/docker/.env.example)); the card itself is set up on the page, and the first one you set up takes this address. The other cards get theirs on the page only;
 - or the same name plus `_FILE` with the path of a file, for Docker secrets (`STEAM_API_KEY_FILE=/run/secrets/steam_key`).
 
 What the environment gives **replaces the stored value at every start**; leave the variables out to manage the secrets on the page.
@@ -316,7 +316,7 @@ plain `http` a password you type there travels unencrypted from your browser to 
 
 **What the page shows to everyone who is signed in.** `/api/state` returns the settings, including the addresses of the webpage source and
 the RSS feeds. Keep no token in such an address (`?token=...`) unless only you know the PIN. Secrets are not part of it.
-The cards of the Custom API are part of it (names, paths, and the values that entries are found by or compared with); its address and login are not.
+Your own cards are part of it (names, paths, and the values that entries are found by or compared with); their addresses and logins are not.
 The addresses and files of the calendars count as secrets: the page shows only their names (which come from the calendar or its file), but the picture of the display shows the events.
 `/api/report` returns the end of the log, which holds no secrets, addresses or names.
 
