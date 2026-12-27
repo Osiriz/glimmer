@@ -43,6 +43,7 @@ version is the one in `package.json`. An entry is written together with the chan
 - Custom API: an empty list in place of an object, or empty lists beside a number, said "Values not found" instead of "No entries". A bar of an attribute without room is no longer drawn.
 - Custom API: sorting long lists by a text and planning cards with several lists take a fraction of the time.
 - Custom API: a very large setup of 0.19.0 could be dropped when it was converted.
+- Custom API, editor: of a list with more than 100 entries it counted only the first 100 and did not say so. It now names the true length and says which counts are of the sample alone.
 - Docker variant, Custom API: when a new address could not be saved, the new sections were saved all the same.
 
 ## [0.19.0] - 2026-12-25
