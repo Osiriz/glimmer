@@ -66,6 +66,10 @@ describe("the form of LibreHardwareMonitor", () => {
       ok: true,
       secrets: [{ channel: "lhm:saveSecret", args: ["me", "pw"] }],
     });
+    // A space pasted along is no part of the name; in a password it may be one.
+    expect(check({ user: " me ", password: " pw " })).toMatchObject({
+      secrets: [{ channel: "lhm:saveSecret", args: ["me", " pw "] }],
+    });
     expect(check({ user: "me" })).toEqual({ ok: false, errors: { secret: "lhm.passwordMissing" } });
     expect(check({ password: "pw" })).toEqual({ ok: false, errors: { user: "lhm.userInvalid" } });
     expect(check({ user: "a:b", password: "pw" })).toEqual({

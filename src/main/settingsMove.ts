@@ -11,6 +11,12 @@ import { readStartupConfig, updateStartupConfig } from "../core/startupConfig";
 import { SETTINGS_KEY } from "../shared/settings";
 import { LEGACY_ORIGIN_PAGE, SETUP_FRAME_URL } from "./appInfo";
 
+/**
+ * Stored next to the settings at the new address once the old ones were copied. The settings alone do not tell: after a
+ * failed try the app has saved its defaults there, and the next try must replace them.
+ */
+export const SETTINGS_MOVED_KEY = "glimmer-settings-moved";
+
 /** The app starts without the old settings when they take longer. */
 export const SETTINGS_MOVE_MAX_MS = 5000;
 
@@ -24,21 +30,25 @@ export interface SettingsMoveOptions {
 }
 
 /**
- * Copy the settings from the old address to the new one, unless there are some already.
+ * Copy the settings from the old address to the new one, unless that was done before.
  * @param window the hidden window
- * @returns whether there were old settings
+ * @returns whether they were copied
  */
 async function copySettings(window: BrowserWindow): Promise<boolean> {
   const key = JSON.stringify(SETTINGS_KEY);
+  const mark = JSON.stringify(SETTINGS_MOVED_KEY);
   await window.loadFile(LEGACY_ORIGIN_PAGE);
   const saved: unknown = await window.webContents.executeJavaScript(`localStorage.getItem(${key})`);
   if (typeof saved !== "string") return false;
   // Any page of the app has the new address; this one has no script of its own.
   await window.loadURL(SETUP_FRAME_URL);
-  await window.webContents.executeJavaScript(
-    `if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, ${JSON.stringify(saved)});`,
-  );
-  return true;
+  const copied: unknown = await window.webContents.executeJavaScript(`(() => {
+    if (localStorage.getItem(${mark}) !== null) return false;
+    localStorage.setItem(${key}, ${JSON.stringify(saved)});
+    localStorage.setItem(${mark}, "1");
+    return true;
+  })()`);
+  return copied === true;
 }
 
 /**

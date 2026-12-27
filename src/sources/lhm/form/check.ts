@@ -33,6 +33,7 @@ export function parsePort(text: string): number | null {
  */
 export function checkLhm(draft: AppSettings, typed: LhmTyped): FormCheck {
   const lhmHost = typed.host.trim();
+  const user = typed.user.trim();
   const port = parsePort(typed.port);
   const hostFits =
     lhmHost.length <= LHM_ADDRESS_MAX_LENGTH && normalizeLhmEndpoint(lhmHost, LHM_DEFAULT_PORT) !== null;
@@ -40,7 +41,7 @@ export function checkLhm(draft: AppSettings, typed: LhmTyped): FormCheck {
     {
       lhmHost: hostFits ? null : "lhm.hostInvalid",
       port: port === null ? "lhm.portInvalid" : null,
-      ...checkLogin(typed.user, typed.password, { user: "lhm.userInvalid", secret: "lhm.passwordMissing" }),
+      ...checkLogin(user, typed.password, { user: "lhm.userInvalid", secret: "lhm.passwordMissing" }),
     },
     {
       lhmHost,
@@ -48,6 +49,6 @@ export function checkLhm(draft: AppSettings, typed: LhmTyped): FormCheck {
       lhmConfigured: true,
       ...pick(draft, ["lhmTheme", "lhmUseAppColors", "lhmHue", "lhmHue2", "lhmLayout", "lhmHistory"]),
     },
-    saveLogin("lhm:saveSecret", typed.user, typed.password),
+    saveLogin("lhm:saveSecret", user, typed.password),
   );
 }
