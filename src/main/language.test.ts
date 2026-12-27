@@ -67,6 +67,7 @@ describe("LanguageService", () => {
       softwareRendering: true,
       language: "de",
       updateCheck: true,
+      settingsMoved: false,
     });
     // Another choice that gives the same language is no change for the texts.
     expect(s.set("de")).toBe(false);

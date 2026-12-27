@@ -57,7 +57,7 @@ function register(allowLoopback: boolean): void {
         sendCard: (card: unknown) => void cards.push(card as CustomapiCard),
         capture: () => Promise.resolve(null),
       },
-      templateIndex: "index.html",
+      pageUrl: "index.html",
       log,
     },
     {

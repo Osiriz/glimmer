@@ -1,5 +1,3 @@
-import { pathToFileURL } from "node:url";
-import * as path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { electron, windows, views, state } = vi.hoisted(() => {
@@ -57,7 +55,7 @@ const { electron, windows, views, state } = vi.hoisted(() => {
     readonly center = vi.fn();
     readonly show = vi.fn();
     readonly setMaximumSize = vi.fn();
-    readonly loadFile = vi.fn(() =>
+    readonly loadURL = vi.fn(() =>
       shared.frameLoadFails ? Promise.reject(new Error("missing")) : Promise.resolve(),
     );
     readonly setContentSize = vi.fn((width: number, height: number) => {
@@ -156,7 +154,7 @@ import {
 } from "./setupWindow";
 import type { SetupWindowOptions } from "./setupWindow";
 
-const FRAME_INDEX = path.resolve("dist", "setupFrame", "index.html");
+const FRAME_URL = "glimmer://app/setupFrame/index.html";
 const SB = SETUP_SCROLLBAR_PX;
 
 /**
@@ -171,7 +169,7 @@ function setupOptions(overrides: Partial<SetupWindowOptions> = {}): SetupWindowO
     scroll: { x: 0, y: 300 },
     size: { width: 600, height: 1024 },
     preferences: { partition: "persist:test", sandbox: true },
-    frameIndexPath: FRAME_INDEX,
+    frameUrl: FRAME_URL,
     framePreloadPath: "C:/app/setupFramePreload.js",
     harden: vi.fn(),
     log: { warn: vi.fn() },
@@ -203,7 +201,7 @@ function clipView() {
  * @param parent the parent frame (null for the top frame)
  * @returns the event
  */
-function frameEvent(window = latest(), url = pathToFileURL(FRAME_INDEX).href, parent: unknown = null) {
+function frameEvent(window = latest(), url = FRAME_URL, parent: unknown = null) {
   return { sender: window.webContents, senderFrame: { url, parent } } as never;
 }
 
@@ -359,7 +357,7 @@ describe("openSetupWindow", () => {
       nodeIntegration: false,
       sandbox: true,
     });
-    expect(window.loadFile).toHaveBeenCalledWith(FRAME_INDEX);
+    expect(window.loadURL).toHaveBeenCalledWith(FRAME_URL);
     expect(pageView().options).toEqual({ webPreferences: opts.preferences });
     expect(clipView().addChildView).toHaveBeenCalledWith(pageView());
     expect(window.contentView.addChildView).toHaveBeenCalledWith(clipView());
@@ -485,8 +483,8 @@ describe("scrolling the frame", () => {
 
   it.each([
     ["another page", () => frameEvent({ webContents: {} } as never)],
-    ["another file", () => frameEvent(latest(), pathToFileURL(path.resolve("other.html")).href)],
-    ["a subframe", () => frameEvent(latest(), pathToFileURL(FRAME_INDEX).href, {})],
+    ["another page of the app", () => frameEvent(latest(), "glimmer://app/renderer/index.html")],
+    ["a subframe", () => frameEvent(latest(), FRAME_URL, {})],
   ])("ignores a report from %s", (_name, event) => {
     const setup = openSetupWindow(setupOptions());
     pageView().setBounds.mockClear();

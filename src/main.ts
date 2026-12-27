@@ -26,13 +26,15 @@ import { deleteRemovedSourceFiles } from "./core/removedSources";
 import { isMainRenderer as isMainRendererFor } from "./main/rendererAuth";
 import { isTrustedRendererFrame, redactPaths } from "./core/security";
 import type { IpcSenderEvent } from "./core/ipcAuth";
-import { RENDERER_INDEX } from "./main/appInfo";
+import { RENDERER_URL } from "./main/appInfo";
+import { registerAppScheme, serveAppPages } from "./main/appProtocol";
 import {
   applyMainSessionPolicy,
   applyWebsiteSessionPolicy,
   refuseClientCertificates,
 } from "./main/sessionPolicy";
 import { registerSettingsFlush } from "./main/settingsFlush";
+import { moveSettings } from "./main/settingsMove";
 import { StartupGate } from "./main/startupGate";
 import { registerSystemColors } from "./main/systemColors";
 import { registerDisplayChangeKick, registerPowerEvents } from "./main/systemEvents";
@@ -46,6 +48,9 @@ import { Logger } from "./shared/diagnostics/logger";
 import { t } from "./shared/i18n/translate";
 import { STARTUP_CONFIG_FILE } from "./shared/app/startupConfig";
 import { releasePageUrl } from "./shared/app/update";
+
+// The app's own pages are loaded from glimmer:// instead of file:// (D115). Must be called before app.ready().
+registerAppScheme();
 
 // Portable build: keep all data in a folder next to the executable instead of %APPDATA% (D58).
 //
@@ -168,19 +173,25 @@ async function failStart(error: unknown): Promise<void> {
   app.exit(1);
 }
 
+/** Write what the main window stored (the settings) to the disk. */
+function flushSettings(): void {
+  session.defaultSession.flushStorageData();
+}
+
 /** Wire the app together once Electron is ready. */
-function start(): void {
+async function start(): Promise<void> {
   // Every IPC channel must pass this check so no other webContents (website
   // view, future windows) and no foreign page loaded into the main window can
   // drive privileged handlers.
   const isMainRenderer = (event: IpcSenderEvent): boolean =>
     isMainRendererFor(windows.window, event.sender) &&
-    isTrustedRendererFrame(event.senderFrame, RENDERER_INDEX);
+    isTrustedRendererFrame(event.senderFrame, RENDERER_URL);
 
   // First of all: what goes wrong below must reach the log file.
   flushLog = setupLogging(logger, isMainRenderer);
   logStart();
   registerProcessHealth(app, logger);
+  serveAppPages();
 
   const gate = new StartupGate();
   const website = new WebsiteViewHost({ getMainWindow: () => windows.window, log: logger });
@@ -206,11 +217,7 @@ function start(): void {
 
   void deleteRemovedSourceFiles(app.getPath("userData"), fs, logger);
   registerExternalLinksIpc(isMainRenderer);
-  registerSettingsFlush({
-    ipc: ipcMain,
-    isMainRenderer,
-    flush: () => session.defaultSession.flushStorageData(),
-  });
+  registerSettingsFlush({ ipc: ipcMain, isMainRenderer, flush: flushSettings });
   registerReportIpc(isMainRenderer);
   registerSystemColors({
     isMainRenderer,
@@ -292,6 +299,8 @@ function start(): void {
     updates,
     openExternal: (url) => shell.openExternal(url),
   });
+  // Before the window reads its settings.
+  await moveSettings({ file: startupConfigFile, flush: flushSettings, log: logger });
   windows.create();
   tray.setup();
   // A development build only checks on request.

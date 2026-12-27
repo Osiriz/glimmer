@@ -16,7 +16,7 @@
 
 import { app, ipcMain } from "electron";
 import type { BrowserWindow, WebContents, WebPreferences } from "electron";
-import { SETUP_FRAME_INDEX, SETUP_FRAME_PRELOAD_PATH } from "./appInfo";
+import { SETUP_FRAME_PRELOAD_PATH, SETUP_FRAME_URL } from "./appInfo";
 import { attachCrashRecovery } from "./crashRecovery";
 import { createFrameCapturer } from "./frameCapture";
 import type { FrameCapturer } from "./frameCapture";
@@ -320,7 +320,7 @@ export class WebsiteViewHost {
       scroll,
       size: getLayoutSize(),
       preferences: WEBSITE_PREFERENCES,
-      frameIndexPath: SETUP_FRAME_INDEX,
+      frameUrl: SETUP_FRAME_URL,
       framePreloadPath: SETUP_FRAME_PRELOAD_PATH,
       harden: (webContents) => {
         hardenPage(webContents, this.options.log);

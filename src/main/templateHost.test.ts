@@ -32,7 +32,7 @@ const { capturerOptions, windows, electron, recovery, capturer, ses, loading, la
       setWindowOpenHandler: (handler: () => unknown) => {
         this.openHandler = handler;
       },
-      loadFile: vi.fn(
+      loadURL: vi.fn(
         () =>
           loadState.pending ?? (loadState.fail ? Promise.reject(new Error("no file")) : Promise.resolve()),
       ),
@@ -92,7 +92,7 @@ const schema = {
 function makeHost(): TemplateHost {
   return new TemplateHost({
     preloadPath: "C:\\app\\templatePreload.js",
-    indexPath: "C:\\app\\templates\\steam\\index.html",
+    pageUrl: "glimmer://app/templates/steam/index.html",
     cardSchema: schema,
     log,
   });
@@ -181,7 +181,7 @@ describe("open", () => {
         backgroundThrottling: false,
       }),
     });
-    expect(latest().webContents.loadFile).toHaveBeenCalledWith("C:\\app\\templates\\steam\\index.html");
+    expect(latest().webContents.loadURL).toHaveBeenCalledWith("glimmer://app/templates/steam/index.html");
   });
 
   it("sets the size once more after creating the window: Windows cuts a new window down to the screen", async () => {
@@ -269,7 +269,7 @@ describe("open", () => {
   it("works without a log sink", async () => {
     const host = new TemplateHost({
       preloadPath: "p",
-      indexPath: "i",
+      pageUrl: "i",
       cardSchema: schema,
     });
     await host.open();

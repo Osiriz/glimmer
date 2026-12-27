@@ -11,7 +11,7 @@ import { DEFAULT_LANGUAGE_PREFERENCE, LanguagePreferenceSchema } from "../i18n/l
 /** File name in the user data directory. */
 export const STARTUP_CONFIG_FILE = "startup.json";
 
-/** A file larger than this is not a config file of ours (it has three short keys). */
+/** A file larger than this is not a config file of ours (it has four short keys). */
 export const STARTUP_CONFIG_MAX_CHARS = 1024;
 
 /** The start-up choices. */
@@ -22,6 +22,8 @@ export const StartupConfigSchema = z.object({
   language: LanguagePreferenceSchema.catch(DEFAULT_LANGUAGE_PREFERENCE),
   /** Look for a new version by itself (D84). A file from before it existed means yes. */
   updateCheck: z.boolean().catch(true),
+  /** The settings of a version up to 0.20.0 were taken over, or there were none (D115). */
+  settingsMoved: z.boolean().catch(false),
 });
 export type StartupConfig = z.infer<typeof StartupConfigSchema>;
 
@@ -30,6 +32,7 @@ export const DEFAULT_STARTUP_CONFIG: StartupConfig = {
   softwareRendering: false,
   language: DEFAULT_LANGUAGE_PREFERENCE,
   updateCheck: true,
+  settingsMoved: false,
 };
 
 /**

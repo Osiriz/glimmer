@@ -7,7 +7,7 @@
  */
 
 import type { BrowserWindow } from "electron";
-import { TEMPLATE_PRELOAD_PATH, templateIndexPath } from "./appInfo";
+import { TEMPLATE_PRELOAD_PATH, templateUrl } from "./appInfo";
 import { registerAdguardhomeIpc } from "../sources/adguardhome/host/ipc";
 import { registerClockIpc } from "../sources/clock/host/ipc";
 import { registerDiscordIpc } from "../sources/discord/host/ipc";
@@ -83,14 +83,14 @@ export interface ContentSources {
 export function registerContentSources(options: ContentSourcesOptions): ContentSources {
   const { env, ...sourceOptions } = options;
   const registered = TEMPLATE_MODES.map((mode) => {
-    const templateIndex = templateIndexPath(SOURCES[mode].templateDir);
+    const pageUrl = templateUrl(SOURCES[mode].templateDir);
     const host = new TemplateHost({
       preloadPath: TEMPLATE_PRELOAD_PATH,
-      indexPath: templateIndex,
+      pageUrl,
       cardSchema: SOURCES[mode].cardSchema,
       log: (message) => sourceOptions.log.warn(`${mode}: ${message}`),
     });
-    const handle = REGISTER[mode]({ ...sourceOptions, host, templateIndex }, env);
+    const handle = REGISTER[mode]({ ...sourceOptions, host, pageUrl }, env);
     return { mode, host, handle };
   });
   return {

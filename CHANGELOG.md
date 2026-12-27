@@ -17,6 +17,10 @@ version is the one in `package.json`. An entry is written together with the chan
 - App: settings you had just changed could be lost when the app was ended abruptly. They are now on the disk about a second after the change.
 - App: a content source without any content (a calendar card without calendars, for example) left the display black and said nothing. It now says what is missing and starts with the first calendar, feed or server you pick.
 
+### Security
+
+- App: its pages are no longer loaded from `file://` but from an address of their own that only hands out the pages of the app, and packaged builds no longer give `file://` pages extra privileges. Your settings are taken over at the first start. If you go back to 0.20.0 or older, you find the settings as they were before the update.
+
 ## [0.20.0] - 2026-12-27
 
 ### Added

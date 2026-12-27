@@ -266,6 +266,7 @@ describe("setAutomatic", () => {
       softwareRendering: true,
       language: "de",
       updateCheck: true,
+      settingsMoved: false,
     });
   });
 

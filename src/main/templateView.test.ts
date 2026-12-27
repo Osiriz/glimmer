@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const electron = vi.hoisted(() => {
   const state = {
-    loadFile: vi.fn<(path: string) => Promise<void>>(),
+    loadURL: vi.fn<(path: string) => Promise<void>>(),
     created: 0,
     send: vi.fn(),
     handlers: new Map<string, () => void>(),
@@ -16,7 +16,7 @@ const electron = vi.hoisted(() => {
         state.handlers.set(event, handler);
       },
       send: (channel: string, card: unknown) => state.send(channel, card),
-      loadFile: (path: string) => state.loadFile(path),
+      loadURL: (path: string) => state.loadURL(path),
       isDestroyed: () => false,
       invalidate: vi.fn(),
     };
@@ -61,7 +61,7 @@ const fakeSchema = {
 function makeHost(log?: (message: string) => void): TemplateHost {
   return new TemplateHost({
     preloadPath: "preload.js",
-    indexPath: "index.html",
+    pageUrl: "index.html",
     cardSchema: fakeSchema,
     ...(log ? { log } : {}),
   });
@@ -70,12 +70,12 @@ function makeHost(log?: (message: string) => void): TemplateHost {
 describe("TemplateHost.open", () => {
   beforeEach(() => {
     electron.state.created = 0;
-    electron.state.loadFile = vi.fn();
+    electron.state.loadURL = vi.fn();
   });
 
   it("drops the view when the template fails to load so the next open() retries", async () => {
-    electron.state.loadFile.mockRejectedValueOnce(new Error("ERR_FILE_NOT_FOUND"));
-    electron.state.loadFile.mockResolvedValueOnce(undefined);
+    electron.state.loadURL.mockRejectedValueOnce(new Error("ERR_FILE_NOT_FOUND"));
+    electron.state.loadURL.mockResolvedValueOnce(undefined);
     const host = makeHost();
     await expect(host.open()).rejects.toThrow("ERR_FILE_NOT_FOUND");
     await host.open();
@@ -83,7 +83,7 @@ describe("TemplateHost.open", () => {
   });
 
   it("keeps the view after a successful load", async () => {
-    electron.state.loadFile.mockResolvedValue(undefined);
+    electron.state.loadURL.mockResolvedValue(undefined);
     const host = makeHost();
     await host.open();
     await host.open();
@@ -101,7 +101,7 @@ async function openedHost(log?: (message: string) => void): Promise<TemplateHost
 describe("TemplateHost.sendCard", () => {
   beforeEach(() => {
     electron.state.created = 0;
-    electron.state.loadFile = vi.fn().mockResolvedValue(undefined);
+    electron.state.loadURL = vi.fn().mockResolvedValue(undefined);
     electron.state.send = vi.fn();
     electron.state.handlers.clear();
   });
@@ -148,7 +148,7 @@ describe("TemplateHost.sendCard", () => {
 describe("TemplateHost details", () => {
   beforeEach(() => {
     electron.state.created = 0;
-    electron.state.loadFile = vi.fn().mockResolvedValue(undefined);
+    electron.state.loadURL = vi.fn().mockResolvedValue(undefined);
     electron.state.send = vi.fn();
     electron.state.handlers.clear();
     electron.views.length = 0;

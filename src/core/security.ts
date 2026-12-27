@@ -8,7 +8,6 @@
 
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { redactPaths as maskPaths } from "../shared/diagnostics/redactPaths";
 
 /** The parts of an IPC sender frame (Electron WebFrameMain) the frame check
@@ -23,26 +22,15 @@ export interface SenderFrameLike {
  *  webContents navigates elsewhere (e.g. a file dropped onto the window), the
  *  foreign page inherits the preload bridges and the same webContents.
  *  @param frame the IPC event's senderFrame (null when already destroyed)
- *  @param expectedFile absolute path of the renderer's index.html
- *  @param platform the OS platform (Windows paths compare case-insensitively)
- *  @returns true when the frame is the main frame showing expectedFile */
-export function isTrustedRendererFrame(
-  frame: SenderFrameLike | null,
-  expectedFile: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
+ *  @param expectedUrl the address of the page
+ *  @returns true when the frame is the main frame showing that page */
+export function isTrustedRendererFrame(frame: SenderFrameLike | null, expectedUrl: string): boolean {
   if (!frame || frame.parent !== null) return false;
-  let filePath: string;
-  try {
-    const url = new URL(frame.url);
-    if (url.protocol !== "file:") return false;
-    filePath = fileURLToPath(url);
-  } catch {
-    return false;
-  }
-  const actual = path.resolve(filePath);
-  const expected = path.resolve(expectedFile);
-  return platform === "win32" ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
+  const url = URL.parse(frame.url);
+  if (url === null) return false;
+  url.search = "";
+  url.hash = "";
+  return url.href === expectedUrl;
 }
 
 /** True when the embedded website may navigate (or be redirected) to `url`:

@@ -14,7 +14,7 @@ const { windows, FakeWindow, loading } = vi.hoisted(() => {
     minimized = false;
     openHandler: (() => unknown) | null = null;
     readonly options: Record<string, unknown>;
-    readonly loadFile = vi.fn(() =>
+    readonly loadURL = vi.fn(() =>
       loadState.fail ? Promise.reject(new Error(loadState.message)) : Promise.resolve(),
     );
     readonly show = vi.fn();
@@ -120,7 +120,7 @@ describe("create", () => {
         webviewTag: false,
       }),
     });
-    expect(window.loadFile).toHaveBeenCalledTimes(1);
+    expect(window.loadURL).toHaveBeenCalledTimes(1);
     expect(window.webContents.setBackgroundThrottling).toHaveBeenCalledWith(false);
   });
 

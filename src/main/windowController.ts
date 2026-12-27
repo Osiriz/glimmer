@@ -4,7 +4,7 @@
  */
 
 import { BrowserWindow } from "electron";
-import { APP_ICON_PATH, APP_NAME, PRELOAD_PATH, RENDERER_INDEX } from "./appInfo";
+import { APP_ICON_PATH, APP_NAME, PRELOAD_PATH, RENDERER_URL } from "./appInfo";
 import { networkCause } from "../core/http";
 import { redactPaths, urlScheme } from "../core/security";
 import type { StartupGate } from "./startupGate";
@@ -86,8 +86,7 @@ export class WindowController {
     this.current = window;
     this.lastVisible = null;
 
-    window.loadFile(RENDERER_INDEX).catch((error: unknown) => {
-      // Electron names the file URL in the error, and with it the Windows user name.
+    window.loadURL(RENDERER_URL).catch((error: unknown) => {
       log.error(`Renderer could not be loaded: ${redactPaths(String(error))}`);
     });
 

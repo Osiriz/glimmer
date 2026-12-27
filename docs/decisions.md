@@ -199,8 +199,8 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
   NTLM credential leakage, also for image paths (checked before any disk access). There is no trust on first use: without a saved, user-confirmed
   folder `gallery:useFolder` refuses everything, so the folder has to be chosen once via the dialog.
 - Electron fuses (`package.json`): `runAsNode`, `NODE_OPTIONS` and `--inspect` off; `onlyLoadAppFromAsar` and asar integrity validation on;
-  cookie encryption on (one-way: disabling it later invalidates stored website logins); `grantFileProtocolExtraPrivileges` stays on because
-  `file://` loading of the asar needs it until a custom protocol replaces it.
+  cookie encryption on (one-way: disabling it later invalidates stored website logins); `grantFileProtocolExtraPrivileges` off since the pages
+  are loaded from `glimmer://` (D115).
 - **Consequence:** packaged builds cannot be debugged with `--inspect` (`--remote-debugging-port` still works).
 
 ## D13. Secrets only in the main process, OS-encrypted, never readable back
@@ -1507,3 +1507,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Why:** Chromium writes `localStorage` late: 5 s after a change, and after 80 quick saves (a dragged slider) not within 25 s. Whoever ended the app hard meanwhile (Ctrl+C in the terminal, a crash) found the old settings at the next start, for example without the calendar just added.
 - **Decision:** the renderer tells the main process after every save (`app:settingsSaved`), which calls `flushStorageData()` a second later, once for all saves of that second (`main/settingsFlush.ts`).
 - **Along with it:** a card whose content is picked in the form says what is missing also when it starts by itself (source chosen, display connected), and starts with the first pick. Before, the display stayed black without a word.
+
+## D115. The pages come from glimmer:// instead of file:// (2026-12-28)
+
+- **Why:** Electron advises against `file://` for local pages: they get more privileges than a website, and all files share one origin. The fuse that takes these privileges away could not be set as long as the app used it.
+- **Decision:** `glimmer://app/<folder>/<file>` (`main/appProtocol.ts`), registered as `standard` and `secure` and nothing else (no fetch, no CORS, no CSP bypass). An address must match one pattern (letters, one or two folders, known file types), so no path can lead out of the bundle folder. Each session gets only its own folders; the website partition gets no handler. The sender check of the IPC compares the address of the page instead of a file path. The fuse `grantFileProtocolExtraPrivileges` is off.
+- **The settings move once** (`main/settingsMove.ts`): localStorage belongs to the origin. Before the window opens, a hidden one reads the old settings at `file://`, writes them at the new address unless there are some already, and `startup.json` remembers it (`settingsMoved`). The old ones stay for a return to an older version. After 5 s, or with an error, the app starts without them and logs it. The move can be removed once nobody updates from 0.20.0 or older any more.
+- **`webSecurity: false` in that hidden window only:** with the fuse off, Chromium refuses `file://` pages their localStorage; found in a packaged build, a development build does not show it. The window opens two pages of the app without a script and is destroyed at once.
+- **The Docker variant** has no window of Electron: its page comes over HTTP, and its cards are opened by its own Chromium from the image. Nothing changes there.
+- **Checked:** settings written by the previous version, then a packaged build (`--win dir`) on the same data folder: all settings there, serial ports listed, cards, setup window and a second start fine.

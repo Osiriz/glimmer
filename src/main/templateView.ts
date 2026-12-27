@@ -17,6 +17,7 @@
 
 import { session } from "electron";
 import type { BrowserWindow } from "electron";
+import { TEMPLATE_PARTITION } from "./appInfo";
 import { attachCrashRecovery } from "./crashRecovery";
 import { createFrameCapturer } from "./frameCapture";
 import type { CaptureSource, FrameCapturer } from "./frameCapture";
@@ -25,8 +26,6 @@ import { captureSourceOf, createOffscreenWindow } from "./offscreenWindow";
 import { onLayoutSizeChange } from "./viewLayout";
 import type { WebsiteCaptureResult } from "../shared/ipc";
 import type { DisplaySize } from "../shared/display/panelDriver";
-
-const PARTITION = "turing-template";
 
 /** The part of a Zod schema the host needs to check a card (parsing also strips unknown keys). */
 export interface CardSchema {
@@ -41,8 +40,8 @@ export interface CardSchema {
 export interface TemplateHostOptions {
   /** Absolute path of the template preload script. */
   readonly preloadPath: string;
-  /** Absolute path of the template's index.html. */
-  readonly indexPath: string;
+  /** The address of the template's page. */
+  readonly pageUrl: string;
   /** Schema every card must match before it reaches the page (a card that does not is dropped). */
   readonly cardSchema: CardSchema;
   /** Log sink for crashes, errors of the page and rejected cards (default: none). */
@@ -82,12 +81,12 @@ export class TemplateHost {
     this.capturer = createFrameCapturer((cause) =>
       options.log?.(`Template view gives no picture (${cause}); the display keeps the old one.`),
     );
-    const ses = session.fromPartition(PARTITION);
+    const ses = session.fromPartition(TEMPLATE_PARTITION);
     ses.setPermissionCheckHandler(() => false);
     ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     ses.setDevicePermissionHandler(() => false);
     // The template needs no network at all: cancel everything that is not a
-    // local file/data URL.
+    // page of the app or a data URL.
     ses.webRequest.onBeforeRequest(
       { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*", "ftp://*/*"] },
       (_details, callback) => callback({ cancel: true }),
@@ -125,7 +124,7 @@ export class TemplateHost {
       return;
     }
     const window = createOffscreenWindow({
-      partition: PARTITION,
+      partition: TEMPLATE_PARTITION,
       preload: this.options.preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
@@ -137,7 +136,7 @@ export class TemplateHost {
     });
     const { webContents } = window;
     webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    // The template never navigates; initial loadFile() emits neither event.
+    // The template never navigates; initial loadURL() emits neither event.
     webContents.on("will-navigate", (event) => event.preventDefault());
     webContents.on("will-redirect", (event) => event.preventDefault());
     webContents.on("did-finish-load", () => {
@@ -165,7 +164,7 @@ export class TemplateHost {
     this.window = window;
     this.source = captureSourceOf(window);
     try {
-      await webContents.loadFile(this.options.indexPath);
+      await webContents.loadURL(this.options.pageUrl);
     } catch (error) {
       // Without this the half-initialised window would stay set and every later
       // open() would return early, leaving the display black. Only this open()'s window: a stop and a new

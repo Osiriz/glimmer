@@ -73,8 +73,8 @@ export interface SetupWindowOptions {
   readonly size: DisplaySize;
   /** The preferences of the webpage (the website partition, sandbox, ...). */
   readonly preferences: WebPreferences;
-  /** The absolute paths of the frame page and its preload. */
-  readonly frameIndexPath: string;
+  /** The address of the frame page and the absolute path of its preload. */
+  readonly frameUrl: string;
   readonly framePreloadPath: string;
   /** The rules of a website page (scrollbars, popups, navigation). */
   harden(webContents: WebContents): void;
@@ -208,7 +208,7 @@ export function openSetupWindow(options: SetupWindowOptions): SetupWindow {
   // The user resizes the window: the scrollbars come and go, the page is clipped anew.
   window.on("resize", layout);
   window.webContents.on("did-finish-load", sendSize);
-  window.loadFile(options.frameIndexPath).catch((error: unknown) => {
+  window.loadURL(options.frameUrl).catch((error: unknown) => {
     // Closing the window while it loads aborts the load.
     if (!window.isDestroyed()) {
       options.log.warn(`The frame of the setup window could not be loaded (${errorCode(error)}).`);
@@ -256,7 +256,7 @@ export function openSetupWindow(options: SetupWindowOptions): SetupWindow {
     },
     scrolled: (event, x, y) => {
       if (window.isDestroyed() || event.sender !== window.webContents) return false;
-      if (!isTrustedRendererFrame(event.senderFrame, options.frameIndexPath)) return false;
+      if (!isTrustedRendererFrame(event.senderFrame, options.frameUrl)) return false;
       scroll = { x, y };
       layout();
       return true;

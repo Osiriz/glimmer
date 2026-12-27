@@ -126,6 +126,8 @@ The rules for files, secrets, network and IPC senders. Nothing here imports Elec
 | `appInfo.ts`, `rendererAuth.ts`                     | App name and asset paths; the checks that know Electron's windows (which sender is the main renderer, which permissions it gets)                                                                                                 |
 | `quitDisplay.ts`                                    | Asks the renderer to turn the display off before the app quits                                                                                                                                                                   |
 | `settingsFlush.ts`                                  | Writes the saved settings to the disk a second after a change                                                                                                                                                                    |
+| `appProtocol.ts`                                    | The scheme `glimmer://` the app loads its own pages from (D115)                                                                                                                                                                  |
+| `settingsMove.ts`                                   | Takes over, once, the settings of a version whose window was loaded from `file://`                                                                                                                                               |
 | `renderingIpc.ts`                                   | The settings channels around software rendering (D45); the start-up file is read by `core/startupConfig.ts`                                                                                                                      |
 | `updateIpc.ts`                                      | The `update:*` channels around the update check of `core/updateCheck.ts` (D84)                                                                                                                                                   |
 | `language.ts`                                       | Language choice: saved in the start-up file, resolved with the system languages, `app:getLanguage` / `app:setLanguage`                                                                                                           |
@@ -314,6 +316,7 @@ The sources are `BuiltInModeSchema` without `test`, and the own cards; the badge
 - `ipcMain.handle` handlers throw on unauthorized sender or invalid arguments; `ipcMain.on` handlers drop such messages silently.
 - Results flowing back to the renderer are typed `unknown` in the bridge and parsed there with Zod
   (`WebsiteCaptureResultSchema`, `GalleryFolderSchema`, `SteamStatusSchema`, `UnraidStatusSchema`, `LhmStatusSchema`).
+- The pages of the app are loaded from `glimmer://app/<folder>/index.html` (`main/appProtocol.ts`, D115), never from `file://`. The default session gets only `renderer/` and `setupFrame/`, the template partition only `templates/`; in the website partition the scheme does not exist.
 - Session policy: default session allows only `serial` and `usb` (devices of vendor `1cbe` only) for the main webContents; the website and template partitions deny everything.
   The template partition additionally cancels all http(s)/ws(s)/ftp requests.
 

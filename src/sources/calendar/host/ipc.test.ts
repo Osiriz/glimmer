@@ -72,7 +72,7 @@ beforeEach(async () => {
         webContents: { send: (...args) => sent.push(args) },
       }),
       host,
-      templateIndex: path.join(dataDir, "index.html"),
+      pageUrl: path.join(dataDir, "index.html"),
       log,
     },
     {
