@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardOf, CARD_GAP, planBoard } from "./board";
-import type { BoardPlan, CardPlan, Room } from "./board";
+import type { BoardPlan, Room } from "./board";
+import type { CardPlan } from "./boardCard";
 import type { BlockPlan } from "./boardPlan";
 import type { CardView, EntriesView, FieldView, ValueView } from "./view";
 

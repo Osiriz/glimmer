@@ -43,7 +43,7 @@ export function isViewMode(mode: ScreenModeSetting): boolean {
 function footerLabel(mode: ScreenModeSetting, websiteUrl: string, galleryPath: string): string | null {
   if (cardSource(mode) !== null) return null;
   if (mode === "website") return tryHost(websiteUrl) ?? "—";
-  return (mode === "gallery" && galleryPath) || "—";
+  return mode === "gallery" && galleryPath !== "" ? galleryPath : "—";
 }
 
 /**

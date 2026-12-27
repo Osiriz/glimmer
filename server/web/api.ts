@@ -8,6 +8,7 @@
 
 import * as z from "zod";
 import { type UpdateCheckResult, UpdateCheckResultSchema } from "../../src/shared/app/update";
+import type { OwnCardChange } from "../src/http/ownCardChange";
 import type { NumberedInput } from "./setupInput";
 import { type PageState, StateSchema } from "./state";
 
@@ -64,7 +65,7 @@ export interface Api {
   /** Save settings (the keys that did not change are not sent). */
   saveSettings(patch: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
   /** Save, recolour or delete one own card (`server/src/http/ownCardRoute.ts`). */
-  ownCard(change: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
+  ownCard(change: OwnCardChange): Promise<Result<SaveOutcome>>;
   /** Start or end a run against image retention. */
   setRetention(running: boolean): Promise<Result<null>>;
   /** Turn the automatic update check on or off. */

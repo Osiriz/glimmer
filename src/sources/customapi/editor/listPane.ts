@@ -10,14 +10,23 @@ import { valueAt } from "../paths";
 import type { FieldView } from "../view";
 import { detailControls, lookControl } from "./displayControls";
 import type { DisplayEditing } from "./displayControls";
-import { announce, button, dropdown, el, labelled, newId, signButton, textField } from "./dom";
+import {
+  announce,
+  button,
+  dropdown,
+  el,
+  labelled,
+  labelledDropdown,
+  newId,
+  signButton,
+  textField,
+} from "./dom";
 import type { Choice } from "./dom";
-import { moved } from "./draft";
+import { columnKey, moved } from "./draft";
 import {
   attributeAt,
   attributeName,
   attributesOf,
-  columnKey,
   columnOf,
   filterOf,
   formChoices,
@@ -72,6 +81,36 @@ interface ListContext extends ListEditing {
 }
 
 /**
+ * Whether a field with a number that cannot be used has to stay as it is; the dropdown then shows its old entry again.
+ * @param deps the editor
+ * @param control a control of the field
+ * @returns true when the change has to wait
+ */
+function mustStayWith(deps: CardPaneDeps, control: HTMLElement): boolean {
+  if (!deps.mustStay(control.closest(".capi-field") ?? control)) return false;
+  deps.redraw();
+  return true;
+}
+
+/**
+ * What an attribute is called in the editor.
+ * @param path its path
+ * @param form what the entries are made of
+ * @returns the name, words for the whole entry
+ */
+const shownName = (path: Path, form: EntriesDisplay["form"]): string =>
+  attributeName(path, form) || t("customapi.wholeEntry");
+
+/**
+ * The attribute a dropdown has picked.
+ * @param attributes the attributes
+ * @param picked the value of its entry
+ * @returns the attribute, undefined for an entry without one
+ */
+const pickedAttribute = (attributes: readonly Attribute[], picked: string): Attribute | undefined =>
+  attributes.find(({ path }) => JSON.stringify(path) === picked);
+
+/**
  * The dropdown with the looks of a list. The attributes are picked with the first look that needs them.
  * @param editing the list
  * @returns the dropdown
@@ -81,10 +120,9 @@ export function listLookControl(editing: ListEditing): HTMLSelectElement {
     t("customapi.look"),
     [{ choices: LIST_LOOKS.map((look) => ({ value: look, text: t(`customapi.look.${look}`) })) }],
     editing.display.show,
-    (picked) => {
+    (show) => {
       // The options of the other look go, and with them a number that cannot be used.
-      if (editing.deps.mustStay(control.closest(".capi-field") ?? control)) return editing.deps.redraw();
-      const show = LIST_LOOKS.find((look) => look === picked) ?? "table";
+      if (mustStayWith(editing.deps, control)) return;
       const next = { ...editing.latest(), show };
       const entries = entriesIn(editing.value, next.form) ?? [];
       editing.onChange(show === "single" ? next : withAttributes(next, entries), true);
@@ -109,8 +147,7 @@ function formControl(context: ListContext): HTMLElement | null {
     [{ choices: forms.map((form) => ({ value: form, text: t(`customapi.form.${form}`) })) }],
     display.form,
     (picked) => {
-      if (deps.mustStay(control.closest(".capi-field") ?? control)) return deps.redraw();
-      onChange(withForm(latest(), forms.find((form) => form === picked) ?? display.form, value), true);
+      if (!mustStayWith(deps, control)) onChange(withForm(latest(), picked, value), true);
     },
     `${focusKey}form`,
   );
@@ -143,18 +180,8 @@ function group(title: MessageKey, ...nodes: (HTMLElement | null)[]): HTMLElement
 function choicesOf(context: ListContext, attributes: readonly Attribute[], path: Path | null): Choice[] {
   return pathChoices(attributes, path).map((each) => ({
     value: JSON.stringify(each),
-    text: attributeName(each, context.display.form) || t("customapi.wholeEntry"),
+    text: shownName(each, context.display.form),
   }));
-}
-
-/**
- * The path a dropdown has picked.
- * @param context the list
- * @param picked the value of its entry
- * @returns the path, null for an entry without one
- */
-function pickedPath(context: ListContext, picked: string): Path | null {
-  return context.attributes.find(({ path }) => JSON.stringify(path) === picked)?.path ?? null;
 }
 
 /**
@@ -168,7 +195,7 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
   const { focusKey, latest, onChange, onRemove, deps } = context;
   const own = `${focusKey}filter${index} `;
   const attribute = attributeAt(context.attributes, filter.path);
-  const name = attributeName(filter.path, context.display.form) || t("customapi.wholeEntry");
+  const name = shownName(filter.path, context.display.form);
   const update = (changes: Partial<Filter>, redraw: boolean): void => {
     const now = latest();
     const filters = now.filters.map((each, at) => (at === index ? { ...each, ...changes } : each));
@@ -224,7 +251,7 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
       [{ choices: choicesOf(context, context.attributes, filter.path) }],
       JSON.stringify(filter.path),
       (picked) => {
-        const next = context.attributes.find(({ path }) => JSON.stringify(path) === picked);
+        const next = pickedAttribute(context.attributes, picked);
         if (next === undefined) return;
         forget();
         // The condition stays when it suits the new attribute as well.
@@ -243,8 +270,7 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
         },
       ],
       filter.op,
-      (picked) => {
-        const op = opChoices(attribute, filter.op).find((each) => each === picked) ?? filter.op;
+      (op) => {
         if (operandOf(op) !== operand) forget();
         update(withFilterOp(filter, op), true);
       },
@@ -296,42 +322,36 @@ function entriesGroup(context: ListContext, counted: HTMLElement): HTMLElement {
       : el(
           "div",
           { class: "capi-details" },
-          labelled(
+          labelledDropdown(
             t("customapi.sort"),
-            dropdown(
-              t("customapi.sort"),
-              [
-                { choices: [{ value: "", text: t("customapi.sortNone") }] },
-                { choices: choicesOf(context, sortable, sort?.path ?? null) },
-              ],
-              sort === null ? "" : JSON.stringify(sort.path),
-              (picked) => {
-                const now = latest();
-                const path = pickedPath(context, picked);
-                const next = path && { path, descending: now.sort?.descending ?? false };
-                onChange({ ...now, sort: next }, true);
-              },
-              `${focusKey}sort`,
-            ),
+            [
+              { choices: [{ value: "", text: t("customapi.sortNone") }] },
+              { choices: choicesOf(context, sortable, sort?.path ?? null) },
+            ],
+            sort === null ? "" : JSON.stringify(sort.path),
+            (picked) => {
+              const now = latest();
+              const path = pickedAttribute(attributes, picked)?.path;
+              const next = path === undefined ? null : { path, descending: now.sort?.descending ?? false };
+              onChange({ ...now, sort: next }, true);
+            },
+            `${focusKey}sort`,
           ),
           sort &&
-            labelled(
+            labelledDropdown(
               t("customapi.direction"),
-              dropdown(
-                t("customapi.direction"),
-                [
-                  {
-                    choices: [
-                      { value: "up", text: t("customapi.ascending") },
-                      { value: "down", text: t("customapi.descending") },
-                    ],
-                  },
-                ],
-                sort.descending ? "down" : "up",
-                (picked) =>
-                  onChange({ ...latest(), sort: { path: sort.path, descending: picked === "down" } }, false),
-                `${focusKey}direction`,
-              ),
+              [
+                {
+                  choices: [
+                    { value: "up", text: t("customapi.ascending") },
+                    { value: "down", text: t("customapi.descending") },
+                  ],
+                },
+              ],
+              sort.descending ? "down" : "up",
+              (picked) =>
+                onChange({ ...latest(), sort: { path: sort.path, descending: picked === "down" } }, false),
+              `${focusKey}direction`,
             ),
         );
   const rows = filters.map((filter, index) => filterRow(context, filter, index));
@@ -377,37 +397,29 @@ function nameControls(context: ListContext): NameControls {
   const controls = el(
     "div",
     { class: "capi-details" },
-    labelled(
+    labelledDropdown(
       t("customapi.rowName"),
-      dropdown(
-        t("customapi.rowName"),
-        [{ choices: choicesOf(context, single, name.path) }],
-        JSON.stringify(name.path),
-        (picked) => {
-          const attribute = single.find(({ path }) => JSON.stringify(path) === picked);
-          if (attribute === undefined) return;
-          const own: ValueDisplay =
-            attribute.type === "time" ? columnOf(attribute).display : { kind: "text" };
-          onChange({ ...latest(), name: { path: attribute.path, display: own } }, true);
-        },
-        `${focusKey}entryName`,
-      ),
+      [{ choices: choicesOf(context, single, name.path) }],
+      JSON.stringify(name.path),
+      (picked) => {
+        const attribute = pickedAttribute(single, picked);
+        if (attribute === undefined) return;
+        const own: ValueDisplay = attribute.type === "time" ? columnOf(attribute).display : { kind: "text" };
+        onChange({ ...latest(), name: { path: attribute.path, display: own } }, true);
+      },
+      `${focusKey}entryName`,
     ),
     isTime
-      ? labelled(
+      ? labelledDropdown(
           t("customapi.look"),
-          dropdown(
-            t("customapi.look"),
-            [{ choices: NAME_LOOKS.map((each) => ({ value: each, text: t(`customapi.look.${each}`) })) }],
-            look,
-            (picked) => {
-              const show = NAME_LOOKS.find((each) => each === picked) ?? "text";
-              const next: ValueDisplay = show === "text" ? { kind: "text" } : { kind: "time", show };
-              // Only a text has an expression.
-              onChange({ ...latest(), name: { path: name.path, display: next } }, true);
-            },
-            `${focusKey}entryNameLook`,
-          ),
+          [{ choices: NAME_LOOKS.map((each) => ({ value: each, text: t(`customapi.look.${each}`) })) }],
+          look,
+          (show) => {
+            const next: ValueDisplay = show === "text" ? { kind: "text" } : { kind: "time", show };
+            // Only a text has an expression.
+            onChange({ ...latest(), name: { path: name.path, display: next } }, true);
+          },
+          `${focusKey}entryNameLook`,
         )
       : null,
     ...detailControls(editing),
@@ -429,6 +441,12 @@ function columnsGroup(context: ListContext): ListPart {
     const next = now.columns.map((each, at) => (at === index ? { ...each, ...changes } : each));
     onChange({ ...now, columns: next }, redraw);
   };
+  /**
+   * The key of an attribute in the memory of the formats.
+   * @param column the attribute
+   * @returns the key
+   */
+  const formatKey = (column: Column): string => `${deps.active()} ${columnKey(key, column)}`;
   const rows = columns.map((column, index) => {
     const own = columnKey(key, column);
     const editing: DisplayEditing = {
@@ -438,7 +456,7 @@ function columnsGroup(context: ListContext): ListPart {
       role: "column",
       focusKey: `field ${own} `,
       formats: deps.formats,
-      formatKey: `${deps.active()} ${own}`,
+      formatKey: formatKey(column),
       onChange: (next, redraw) => update(index, { display: next }, redraw),
     };
     return valueRow({
@@ -446,7 +464,7 @@ function columnsGroup(context: ListContext): ListPart {
       key: own,
       focusKey: editing.focusKey,
       label: column.label,
-      path: attributeName(column.path, form) || t("customapi.wholeEntry"),
+      path: shownName(column.path, form),
       look: lookControl(editing),
       options: detailControls(editing),
       index,
@@ -459,7 +477,7 @@ function columnsGroup(context: ListContext): ListPart {
     });
   });
   const more = unusedAttributes(attributes, display).map((attribute) => {
-    const name = attributeName(attribute.path, form) || t("customapi.wholeEntry");
+    const name = shownName(attribute.path, form);
     const example = Array.isArray(attribute.value) ? "" : String(attribute.value ?? "");
     const type = attribute.type === "none" ? "" : t(`customapi.type.${attribute.type}`);
     return button(
@@ -503,8 +521,7 @@ function columnsGroup(context: ListContext): ListPart {
       rows.forEach(({ row, hint }, index) => {
         const column = now[index];
         const values = column === undefined ? [] : entries.map((entry) => valueAt(entry, column.path));
-        const hasOldLimits =
-          column !== undefined && deps.formats.limits.has(`${deps.active()} ${columnKey(key, column)}`);
+        const hasOldLimits = column !== undefined && deps.formats.limits.has(formatKey(column));
         writeHint({ hint, controls: row, hasOldLimits }, column?.display, values, true);
       });
     },
@@ -536,30 +553,22 @@ function numberGroup(context: ListContext): ListPart {
   const controls = el(
     "div",
     { class: "capi-details" },
-    labelled(
+    labelledDropdown(
       t("customapi.calculation"),
-      dropdown(
-        t("customapi.calculation"),
-        [{ choices: offered.map((fn) => ({ value: fn, text: t(`customapi.fn.${fn}`) })) }],
-        display.fn,
-        (picked) => {
-          const fn = CALCULATIONS.find((each) => each === picked) ?? "count";
-          onChange(withCalculation(latest(), fn, attributes), true);
-        },
-        `${focusKey}fn`,
-      ),
+      [{ choices: offered.map((fn) => ({ value: fn, text: t(`customapi.fn.${fn}`) })) }],
+      display.fn,
+      (fn) => onChange(withCalculation(latest(), fn, attributes), true),
+      `${focusKey}fn`,
     ),
     display.fn === "count"
       ? null
-      : labelled(
+      : labelledDropdown(
           t("customapi.calculatedFrom"),
-          dropdown(
-            t("customapi.calculatedFrom"),
-            [{ choices: choicesOf(context, numeric, display.of) }],
-            JSON.stringify(display.of),
-            (picked) => onChange({ ...latest(), of: pickedPath(context, picked) ?? display.of }, true),
-            `${focusKey}of`,
-          ),
+          [{ choices: choicesOf(context, numeric, display.of) }],
+          JSON.stringify(display.of),
+          (picked) =>
+            onChange({ ...latest(), of: pickedAttribute(attributes, picked)?.path ?? display.of }, true),
+          `${focusKey}of`,
         ),
     labelled(t("customapi.look"), lookControl(editing)),
     ...detailControls(editing),

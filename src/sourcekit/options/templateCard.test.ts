@@ -166,7 +166,7 @@ describe("removeStoredSecret", () => {
     elements.connectedBadge.hidden = false;
     const statuses: string[] = [];
     const refresh = vi.fn(() => Promise.resolve());
-    const problem = await removeStoredSecret({
+    await removeStoredSecret({
       clear: () => Promise.resolve(),
       setStatus: (text) => void statuses.push(text),
       message: "deleted",
@@ -175,7 +175,6 @@ describe("removeStoredSecret", () => {
     expect(state.websiteLoaded).toBe(false);
     expect(elements.connectedBadge.hidden).toBe(true);
     expect(statuses).toEqual(["deleted"]);
-    expect(problem).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -183,7 +182,7 @@ describe("removeStoredSecret", () => {
     state.websiteLoaded = true;
     const statuses: string[] = [];
     const refresh = vi.fn(() => Promise.resolve());
-    const problem = await removeStoredSecret({
+    await removeStoredSecret({
       clear: () => Promise.reject(new Error("Error invoking remote method 'x:y': disk full")),
       setStatus: (text) => void statuses.push(text),
       message: "deleted",
@@ -191,7 +190,6 @@ describe("removeStoredSecret", () => {
     });
     expect(state.websiteLoaded).toBe(true);
     expect(statuses).toEqual(["disk full"]);
-    expect(problem).toBe("disk full");
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

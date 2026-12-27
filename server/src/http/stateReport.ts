@@ -1,6 +1,6 @@
 /**
  * The state the configuration page shows (`GET /api/state`): the settings, which
- * sources are set up, whether a secret is stored (two booleans per source, never the secret), the display and the
+ * sources are set up, whether a secret is stored (never the secret itself), the display and the
  * last transfers. The page asks for it at the start and again whenever an event says something changed, so every
  * browser shows the same thing.
  */
@@ -14,19 +14,12 @@ import type { TransferRecord } from "../../../src/shared/display/transferHistory
 import { BAUD_RATE } from "../display/nodeSerialLink";
 import type { DisplayState } from "../engine/connectionLifecycle";
 import type { DisplayEngine } from "../engine/displayEngine";
-import { ownMode } from "../../../src/sources/customapi/ownCards";
+import { ownModes } from "../../../src/sources/customapi/ownCards";
+import { StatusAnswerSchema } from "../sources/secretStatus";
+import type { SecretStatus } from "../sources/secretStatus";
 import { availableSources } from "../sources/sourceTable";
 import type { ServerScreenMode, ServerSource } from "../sources/sourceTable";
 import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
-import { StatusAnswerSchema } from "./apiRegistrar";
-
-/** Whether a secret is stored. */
-export interface SecretState {
-  readonly hasKey: boolean;
-  readonly encryptionAvailable: boolean;
-  /** The own cards with a stored address. */
-  readonly stored?: readonly string[] | undefined;
-}
 
 /** One source of the page. */
 export interface ModeState {
@@ -63,7 +56,7 @@ export interface StateReport {
   readonly modes: readonly ModeState[];
   /** Whether the webpage could not be loaded and is tried again; something else is on the display meanwhile. */
   readonly websiteRetrying: boolean;
-  readonly secrets: Readonly<Partial<Record<ServerSource, SecretState>>>;
+  readonly secrets: Readonly<Partial<Record<ServerSource, SecretStatus>>>;
   readonly settings: AppSettings;
   /** The options of the exe the server does not offer, with the reason code. */
   readonly unavailable: Readonly<Record<string, string>>;
@@ -104,9 +97,9 @@ export interface StateDeps {
  * Ask a module whether it holds a secret; a module that cannot say counts as having none.
  * @param deps the parts of the server
  * @param mode the source
- * @returns the two booleans
+ * @returns whether it does, and for the own cards which of them have an address
  */
-async function secretState(deps: StateDeps, mode: ServerSource): Promise<SecretState> {
+async function secretStatus(deps: StateDeps, mode: ServerSource): Promise<SecretStatus> {
   try {
     return StatusAnswerSchema.parse(await deps.invoke(`${mode}:status`));
   } catch {
@@ -121,12 +114,12 @@ async function secretState(deps: StateDeps, mode: ServerSource): Promise<SecretS
  */
 export async function buildState(deps: StateDeps): Promise<StateReport> {
   const usable = new Set(await deps.usableModes());
-  const secrets: Partial<Record<ServerSource, SecretState>> = {};
-  for (const mode of SECRET_MODES) secrets[mode] = await secretState(deps, mode);
+  const secrets: Partial<Record<ServerSource, SecretStatus>> = {};
+  for (const mode of SECRET_MODES) secrets[mode] = await secretStatus(deps, mode);
   const settings = deps.settings();
   const modes: ServerScreenMode[] = [
     ...availableSources().filter((source) => source !== "customapi"),
-    ...settings.customapiCards.map(({ id }) => ownMode(id)),
+    ...ownModes(settings.customapiCards),
   ];
   const size = deps.display.frameSize();
   const { capabilities } = deps.display;

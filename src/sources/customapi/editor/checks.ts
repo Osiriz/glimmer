@@ -1,15 +1,18 @@
-/** Which options of a value contradict each other. The card copes with all of them, but it would show nonsense. */
+/**
+ * Which options of a value contradict each other, and what else there is to say about them. The card copes with all of
+ * them, but it would show nonsense.
+ */
 
 import type { MessageKey } from "../../../shared/i18n/messages";
 import type { DataValue } from "../answer";
+import { beyondEnds } from "../body";
 import { BAR_MAX, BAR_MIN } from "../model";
-import type { Alert, Display, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
-import { scaled } from "../numbers";
+import type { Alert, Display, NumberDisplay, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
 import { expressionOf, extracted, plainMatch } from "../pattern";
+import { columnKey, fieldKey } from "./draft";
 import type { Draft } from "./draft";
-import { columnKey, fieldKey } from "./listSetup";
-import { patternOf } from "./presentations";
+import { mixedUnits, patternOf, thousandsIn } from "./presentations";
 
 /** Options that do not go together. */
 export interface Problem {
@@ -104,6 +107,68 @@ export function problemsOf(display: Display, inList = false): Problem[] {
   return [factor, rangeProblem(display, inList), alertProblem(alert)].filter((problem) => problem !== null);
 }
 
+/** Why a bar, the bars of a list or a graph show nothing, by the end the values are beyond. */
+const BEYOND_TEXTS = {
+  bar: { low: "customapi.barStaysEmpty", high: "customapi.barStaysFull" },
+  bars: { low: "customapi.barsStayEmpty", high: "customapi.barsStayFull" },
+  graph: { low: "customapi.graphStaysLow", high: "customapi.graphStaysHigh" },
+} as const;
+
+/** What the hint about a value depends on. */
+export interface HintSource {
+  /** The display, undefined when there is none. */
+  readonly display: ValueDisplay | undefined;
+  /** The value of the sample, or those of the entries of a list. */
+  readonly values: readonly (DataValue | undefined)[];
+  /** Whether the value is part of a list. */
+  readonly inList: boolean;
+  /** The values a calculated number is made of; the same as `values` for any other. */
+  readonly entries: readonly (DataValue | undefined)[];
+  /** Whether the limits were typed for a format with another unit. */
+  readonly hasOldLimits: boolean;
+  /** Whether a field has a number that cannot be used. */
+  readonly isUnusable: boolean;
+  /** The numbers that were typed since the controls were drawn. */
+  readonly typed: readonly string[];
+}
+
+/** A hint about a value. */
+export interface Hint {
+  readonly text: MessageKey;
+  readonly values: Readonly<Record<string, string | number>>;
+  /** Whether something has to change. */
+  readonly isWrong: boolean;
+}
+
+/**
+ * The one thing to say about a value, the most important first: that a number cannot be used, which options contradict
+ * each other, how a number was read that can be meant in another way, that an expression finds nothing, that the limits
+ * were typed for another format, that the entries have different units, or why a bar or a graph does not move.
+ * @param source what it depends on
+ * @returns the hint, null when there is nothing to say
+ */
+export function hintOf(source: HintSource): Hint | null {
+  const { display, values, inList, entries, hasOldLimits, isUnusable, typed } = source;
+  if (isUnusable) return { text: "customapi.numberInvalid", values: {}, isWrong: true };
+  const [problem] = display === undefined ? [] : problemsOf(display, inList);
+  if (problem) return { text: problem.text, values: problem.values, isWrong: true };
+  const unclear = typed.map(thousandsIn).find((each) => each !== null);
+  if (unclear) return { text: "customapi.numberRead", values: { ...unclear }, isWrong: false };
+  if (display !== undefined && findsNothing(values, display)) {
+    return { text: "customapi.patternMissed", values: {}, isWrong: false };
+  }
+  if (hasOldLimits) return { text: "customapi.limitsKept", values: {}, isWrong: false };
+  if (display?.kind !== "number") return null;
+  const units = mixedUnits(entries);
+  if (units.length > 0) {
+    return { text: "customapi.mixedUnits", values: { units: units.join(", ") }, isWrong: false };
+  }
+  const beyond = beyondEnds(values, display, inList);
+  if (beyond === null) return null;
+  const look = display.show === "graph" ? "graph" : values.length > 1 ? "bars" : "bar";
+  return { text: BEYOND_TEXTS[look][beyond.end], values: { limit: beyond.limit }, isWrong: false };
+}
+
 /**
  * The first value of a draft whose options contradict each other.
  * @param draft the draft
@@ -133,45 +198,4 @@ export function firstProblem(
     }
   }
   return null;
-}
-
-/**
- * The unit in which the limits of a number are typed, when the number itself does not tell it.
- * @param format how the number is written
- * @returns the unit; empty for a plain number, whose limits are in its own unit
- */
-export function limitUnit(format: NumberFormat): string {
-  if (format.type === "plain") return "";
-  if (format.type === "duration") return "s";
-  return format.perSecond ? `${format.unit}/s` : format.unit;
-}
-
-/**
- * Whether a number has limits that can be seen: those of a warning, and the ends of its bar or axis.
- * @param display the display
- * @returns true when at least one is typed
- */
-function hasLimits(display: NumberDisplay): boolean {
-  const { show, min, max, alert } = display;
-  const ends = show === "figure" ? [] : [min, max];
-  return [alert.warn, alert.critical, ...ends].some((limit) => limit !== null);
-}
-
-/**
- * Remember that the limits of a number were typed for another format: they keep their numbers when it is changed.
- * @param display the display before the change
- * @param next the new format
- * @param typedFor the formats the limits were typed for, by value; only of those that count in another unit now
- * @param key tells the values apart
- */
-export function noteLimits(
-  display: NumberDisplay,
-  next: NumberFormat,
-  typedFor: Map<string, NumberFormat>,
-  key: string,
-): void {
-  const from = typedFor.get(key) ?? display.format;
-  const isSame = limitUnit(from) === limitUnit(next) && scaled(1, from) === scaled(1, next);
-  if (isSame || !hasLimits(display)) typedFor.delete(key);
-  else typedFor.set(key, from);
 }

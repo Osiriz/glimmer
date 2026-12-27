@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cardOf,
+  cardWithSetup,
+  isOwnMode,
   NEW_CARD_LOOK,
   newCardId,
   nameProblem,
@@ -8,9 +10,11 @@ import {
   OwnCardIdSchema,
   OwnCardsSchema,
   ownMode,
+  ownModes,
   OwnModeSchema,
   ownNames,
   SavedOwnCardsSchema,
+  startableModes,
   withCard,
   withOwnCards,
 } from "./ownCards";
@@ -45,6 +49,22 @@ describe("the list of cards", () => {
     ]);
     expect(cardOf(cards, ownMode("00000001"))).toBe(HEATING);
     for (const mode of ["clock", "customapi:00000002", null]) expect(cardOf(cards, mode)).toBeUndefined();
+  });
+
+  it("gives the modes of the cards, and of those with an address, in their order", () => {
+    const cards = [SOLAR, HEATING];
+    expect(ownModes(cards)).toEqual(["customapi:main", "customapi:00000001"]);
+    expect(startableModes(cards, ["00000002", "00000001"])).toEqual(["customapi:00000001"]);
+    expect(startableModes(cards, ["00000001", "main"])).toEqual(ownModes(cards));
+    expect(isOwnMode("customapi:main")).toBe(true);
+    expect(isOwnMode("customapi")).toBe(false);
+  });
+
+  it("changes what a card shows and keeps its colours; a new one has the usual look", () => {
+    const setup = { ...HEATING.setup, title: "Roof" };
+    const own = { ...SOLAR, hue: 11 };
+    expect(cardWithSetup([HEATING, own], "main", setup)).toEqual({ ...own, setup });
+    expect(cardWithSetup([own], "00000002", setup)).toEqual({ ...NEW_CARD_LOOK, id: "00000002", setup });
   });
 
   it("takes a changed card in its place and a new one at the end", () => {

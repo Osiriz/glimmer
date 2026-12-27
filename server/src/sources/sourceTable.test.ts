@@ -2,18 +2,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BuiltInModeSchema } from "../../../src/shared/settings";
-import { availableSources, SOURCE_TABLE, sourceOf } from "./sourceTable";
+import { availableSources, SOURCE_TABLE } from "./sourceTable";
 import type { ServerSource, SourceRow } from "./sourceTable";
 
 describe("the source table", () => {
   it("names exactly the screen modes of the app, without the test pattern, and one source for all own cards", () => {
     const modes = BuiltInModeSchema.options.filter((mode) => mode !== "test");
     expect(Object.keys(SOURCE_TABLE).toSorted()).toEqual([...modes, "customapi"].toSorted());
-  });
-
-  it("finds the source of a screen mode", () => {
-    expect(sourceOf("clock")).toBe("clock");
-    expect(sourceOf("customapi:main")).toBe("customapi");
   });
 
   it("gives every unavailable source a reason", () => {

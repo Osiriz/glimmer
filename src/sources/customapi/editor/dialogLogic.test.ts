@@ -2,16 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import { CUSTOMAPI_MAX_FIELDS } from "../model";
 import type { Sample } from "../sample";
-import { numberDisplay, pathOf, valuesSetup } from "../testData";
-import type { TypedConnection } from "./connectionForm";
-import {
-  connectionToSend,
-  EditorSession,
-  fitOf,
-  intervalChoices,
-  intervalText,
-  loginView,
-} from "./dialogLogic";
+import { entriesDisplay, numberDisplay, pathOf, valuesSetup } from "../testData";
+import { EditorSession, fitOf, hidesInSample, intervalChoices } from "./dialogLogic";
 import { CUSTOMAPI_MIN_INTERVAL_S } from "../intervals";
 import { NEW_DRAFT } from "./draft";
 import type { Draft } from "./draft";
@@ -190,26 +182,6 @@ describe("what may be sent", () => {
       contradiction: { card: 0, open: [JSON.stringify(FIELD.path)] },
     });
   });
-
-  const typed: TypedConnection = {
-    address: "",
-    login: "none",
-    user: "",
-    password: "",
-    header: "",
-    token: "",
-  };
-
-  it("keeps the stored address when none is typed, else checks what is typed", () => {
-    expect(connectionToSend(typed, true, false)).toEqual({ ok: true, text: null });
-    expect(connectionToSend({ ...typed, address: "  " }, true, false)).toEqual({ ok: true, text: null });
-    expect(connectionToSend(typed, false, false)).toMatchObject({ ok: false });
-    const address = "http://192.0.2.1/";
-    expect(connectionToSend({ ...typed, address }, true, false)).toMatchObject({ ok: true });
-    expect(connectionToSend({ ...typed, address: "http://127.0.0.1/" }, true, false)).toMatchObject({
-      ok: false,
-    });
-  });
 });
 
 /**
@@ -327,17 +299,6 @@ describe("the controls", () => {
     expect(intervalChoices(30)).not.toContain(45);
     expect(intervalChoices(30)[0]).toBe(CUSTOMAPI_MIN_INTERVAL_S);
     expect(intervalChoices(45).slice(4, 7)).toEqual([30, 45, 60]);
-    expect([10, 90, 60, 300].map(intervalText)).toEqual(["10 s", "90 s", "1 min", "5 min"]);
-  });
-
-  it("shows a login only for a typed address", () => {
-    expect(loginView(" ", "basic", true)).toEqual({ enabled: false, first: "unchanged", fields: [] });
-    expect(loginView("", "none", false)).toEqual({ enabled: false, first: "none", fields: [] });
-    expect(loginView("x", "basic", true)).toEqual({
-      enabled: true,
-      first: "none",
-      fields: ["user", "password"],
-    });
   });
 
   it("counts what does not fit", () => {
@@ -404,5 +365,40 @@ describe("a save answered after closing without anything kept", () => {
     session.close();
     session.savedClosed(SETUP);
     expect(new EditorSession("nothing", SETUP).draft).toEqual(SETUP);
+  });
+});
+
+/**
+ * A card with a list that has no room for everything.
+ * @param entries how many entries have no room
+ * @returns the preview
+ */
+const missing = (entries: number) => [
+  { fields: [], missing: [null, { entries, columns: ["size"] }], hidden: 1 },
+];
+
+describe("hidesInSample", () => {
+  const rooms: DataValue = [{ name: "Hall" }];
+  const list = { label: "", path: pathOf("rooms"), display: entriesDisplay() };
+  const draft: Draft = { ...NEW_DRAFT, cards: [{ type: "values", title: "", fields: [FIELD, list] }] };
+  // The answer has 250 rooms, of which the sample holds one.
+  const cut: Sample = {
+    ...sampleOf("a.example", { rooms }),
+    cut: true,
+    partial: [{ at: ["rooms"], total: 250 }],
+  };
+
+  it("tells that a list with entries without room is longer than the sample", () => {
+    expect(hidesInSample(missing(1), draft, cut)).toBe(true);
+  });
+
+  it("does not when the sample is whole, only attributes have no room, or there is no sample", () => {
+    expect(hidesInSample(missing(1), draft, sampleOf("a.example", { rooms }))).toBe(false);
+    expect(hidesInSample(missing(0), draft, cut)).toBe(false);
+    expect(hidesInSample(missing(1), draft, null)).toBe(false);
+    // What a preview says about a field that is no list, or is gone, does not count.
+    const single = [{ fields: [], missing: [{ entries: 1, columns: [] }], hidden: 1 }];
+    expect(hidesInSample(single, draft, cut)).toBe(false);
+    expect(hidesInSample(missing(1), { ...draft, cards: [] }, cut)).toBe(false);
   });
 });

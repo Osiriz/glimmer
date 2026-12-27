@@ -13,6 +13,7 @@ import {
   BuiltInSourceSchema,
   cardSource,
   modeExists,
+  sourceOf,
   withoutGoneCards,
   OrientationSchema,
   SETTINGS_KEY,
@@ -295,6 +296,11 @@ describe("select value parsers", () => {
   });
 });
 
+it("finds the source of a content mode; all own cards share one", () => {
+  for (const mode of ["test", "gallery", "clock"] as const) expect(sourceOf(mode)).toBe(mode);
+  expect(sourceOf("customapi:00000001")).toBe("customapi");
+});
+
 describe("cardSource", () => {
   it("is the source of every card mode; all own cards share one", () => {
     for (const mode of TEMPLATE_MODES.filter((name) => name !== "customapi")) {
@@ -326,9 +332,9 @@ describe("the modes of the own cards", () => {
   });
 
   it("exist as long as their card does", () => {
-    expect(modeExists("customapi:main", settings)).toBe(true);
-    expect(modeExists("customapi:00000001", settings)).toBe(false);
-    expect(modeExists("clock", settings)).toBe(true);
+    expect(modeExists("customapi:main", settings.customapiCards)).toBe(true);
+    expect(modeExists("customapi:00000001", settings.customapiCards)).toBe(false);
+    expect(modeExists("clock", settings.customapiCards)).toBe(true);
   });
 
   it("leave the selection and the rotation with their card", () => {
@@ -712,7 +718,7 @@ describe("availableScreenModes", () => {
     websiteUrl: "",
     galleryFolder: "",
     cardReady: (mode: string) => mode === "clock",
-    ownCards: [],
+    ownModes: [],
   };
 
   it("offers only the ready cards when no website and no gallery is configured (never the test pattern)", () => {
@@ -725,7 +731,7 @@ describe("availableScreenModes", () => {
         websiteUrl: " https://example.com/ ",
         galleryFolder: "C:/Bilder",
         cardReady: () => true,
-        ownCards: ["main", "00000001"],
+        ownModes: ["customapi:main", "customapi:00000001"],
       }),
     ).toEqual([
       "clock",
@@ -931,7 +937,7 @@ describe("what the saved settings accept", () => {
       websiteUrl: "",
       galleryFolder: "",
       cardReady: () => false,
-      ownCards: [],
+      ownModes: [],
     };
     expect(availableScreenModes({ ...none, websiteUrl: "http://example.com/" })).toContain("website");
     expect(availableScreenModes({ ...none, websiteUrl: "https://example.com/" })).toContain("website");
@@ -943,7 +949,7 @@ describe("what the saved settings accept", () => {
       websiteUrl: "",
       galleryFolder: "  \t ",
       cardReady: () => false,
-      ownCards: [],
+      ownModes: [],
     };
     expect(availableScreenModes(none)).not.toContain("gallery");
     expect(availableScreenModes({ ...none, galleryFolder: " C:\\pictures " })).toContain("gallery");

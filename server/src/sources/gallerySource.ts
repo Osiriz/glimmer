@@ -199,6 +199,6 @@ export function createGallerySource(options: GallerySourceOptions): ManagedSourc
     },
     hide,
     shutdown: hide,
-    ready: async (settings) => settings.galleryFolder.trim() !== "",
+    usableModes: async (settings) => (settings.galleryFolder.trim() === "" ? [] : ["gallery"]),
   };
 }

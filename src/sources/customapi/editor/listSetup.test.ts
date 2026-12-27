@@ -2,16 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import { entriesIn } from "../entries";
 import { CUSTOMAPI_MAX_COLUMNS, DisplaySchema, PLAIN_ENTRIES } from "../model";
-import type { EntriesDisplay, Field } from "../model";
+import type { EntriesDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
 import {
   attributeAt,
   attributeName,
   attributesOf,
   canAdd,
-  columnKey,
   columnOf,
-  fieldKey,
   fieldOf,
   formChoices,
   filterOf,
@@ -269,18 +267,6 @@ describe("the calculation", () => {
     expect(withCalculation(PLAIN_ENTRIES, "count", attributes).of).toEqual([]);
     const picked = { ...PLAIN_ENTRIES, of: pathOf("load") };
     expect(withCalculation(picked, "sum", attributes)).toMatchObject({ fn: "sum", of: pathOf("load") });
-  });
-});
-
-describe("the keys", () => {
-  it("tell the same list on a card apart, and the columns of each", () => {
-    const list: Field = { label: "", path: pathOf("a"), display: entriesDisplay() };
-    const fields = [list, { ...list, path: pathOf("b") }, list, list];
-    const keys = fields.map((_field, index) => fieldKey(fields, index));
-    expect(new Set(keys).size).toBe(4);
-    expect(keys[0]).toBe(JSON.stringify(pathOf("a")));
-    const column = { label: "", path: pathOf("c"), display: { kind: "text" } } as const;
-    expect(columnKey("x", column)).toBe(`x ${JSON.stringify(column.path)}`);
   });
 });
 

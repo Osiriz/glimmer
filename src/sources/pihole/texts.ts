@@ -30,7 +30,7 @@ export const piholeTexts = defineTexts({
     "pihole.passwordInfo1":
       "Das Passwort der Pi-hole-Weboberfläche. Ein **App-Passwort** (application password), das auf der Einstellungsseite des Pi-holes erzeugt wird, funktioniert ebenfalls und ist bei aktiver Zwei-Faktor-Authentifizierung nötig. Die App meldet sich einmal an und liest nur Statistiken; sobald eine andere Karte angezeigt wird, meldet sie sich wieder ab.",
     "pihole.passwordInfo2":
-      "Das Passwort wird verschlüsselt auf diesem PC gespeichert. Über http wird es unverschlüsselt gesendet, deshalb nur in einem vertrauenswürdigen Netzwerk verwenden.",
+      "Das Passwort wird verschlüsselt auf diesem PC gespeichert. Über HTTP wird es unverschlüsselt gesendet, deshalb nur in einem vertrauenswürdigen Netzwerk verwenden.",
     "pihole.urlInvalid": "Die Pi-hole-Adresse eingeben, z. B. http://pi.hole oder 192.168.1.2.",
     "pihole.passwordInvalid":
       "Das Passwort muss 1 bis 256 Zeichen lang sein und darf keine Steuerzeichen enthalten.",

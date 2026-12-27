@@ -4,22 +4,26 @@ import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { ContentRuntime } from "./contentRuntime";
 import type { ManagedSource } from "./sourceManager";
-import type { ServerSource } from "./sourceTable";
+import type { ServerScreenMode, ServerSource } from "./sourceTable";
 
 // A source that records what is done with it.
-function fakeSource() {
+function fakeSource(mode: ServerScreenMode) {
   return {
     show: vi.fn<ManagedSource["show"]>(async () => undefined),
     hide: vi.fn(async () => undefined),
     shutdown: vi.fn(async () => undefined),
     restyle: vi.fn(),
-    ready: async () => true,
+    usableModes: async (): Promise<readonly ServerScreenMode[]> => [mode],
   };
 }
 
 function setup(change: Partial<AppSettings> = {}) {
   let settings: AppSettings = { ...DEFAULT_SETTINGS, ...change };
-  const sources = { clock: fakeSource(), weather: fakeSource(), website: fakeSource() };
+  const sources = {
+    clock: fakeSource("clock"),
+    weather: fakeSource("weather"),
+    website: fakeSource("website"),
+  };
   const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const onSwitched = vi.fn();
   const content = new ContentRuntime({
@@ -265,7 +269,7 @@ describe("a webpage that cannot be loaded", () => {
   it("is not tried again when its address is not valid", async () => {
     const { content, map, sources } = setup({ screenMode: "website" });
     sources.website.show.mockRejectedValue(new Error("invalid"));
-    sources.website.ready = async () => false;
+    sources.website.usableModes = async () => [];
     await content.start(map);
     expect(content.websiteRetrying).toBe(false);
     expect(vi.getTimerCount()).toBe(0);

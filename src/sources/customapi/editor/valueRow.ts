@@ -2,14 +2,12 @@
 
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { beyondEnds } from "../body";
 import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { ValueDisplay, EntriesDisplay } from "../model";
 import type { ValueView } from "../view";
-import { findsNothing, problemsOf } from "./checks";
+import { hintOf, problemsOf } from "./checks";
 import { announce, el, markInvalid, newId, signButton, textField } from "./dom";
 import type { Draft } from "./draft";
-import { mixedUnits, thousandsIn } from "./presentations";
 import type { FormatMemory } from "./presentations";
 import type { CardPreview } from "./preview";
 
@@ -50,13 +48,6 @@ export interface CardPaneDeps {
 const DRAGGED = "text/x-capi-row";
 /** The list of the row that is dragged; one is dragged at a time. */
 let draggedGroup: string | null = null;
-
-/** Why a bar, the bars of a list or a graph show nothing, by the end the values are beyond. */
-const BEYOND_TEXTS = {
-  bar: { low: "customapi.barStaysEmpty", high: "customapi.barStaysFull" },
-  bars: { low: "customapi.barsStayEmpty", high: "customapi.barsStayFull" },
-  graph: { low: "customapi.graphStaysLow", high: "customapi.graphStaysHigh" },
-} as const;
 
 /** A part of the pane. */
 export interface Part {
@@ -99,8 +90,7 @@ export function hintLine(): HTMLElement {
 }
 
 /**
- * Say that a number cannot be used, which options contradict each other, how a number was read that can be meant in another
- * way, that an expression finds nothing, that the limits were typed for another format, or why a bar or a graph does not move: its values are beyond one of its ends. The fields are marked.
+ * Write what there is to say about a value (see {@link hintOf}) and mark the fields that are wrong.
  * @param place where the hint and the controls are
  * @param display the display, undefined when there is none
  * @param values the value of the sample, or those of the entries of a list
@@ -116,29 +106,21 @@ export function writeHint(
 ): void {
   const { hint, controls, hasOldLimits } = place;
   const problems = display === undefined ? [] : problemsOf(display, inList);
-  const beyond = display === undefined ? null : beyondEnds(values, display, inList);
-  const isGraph = display?.kind === "number" && display.show === "graph";
-  const beyondKey =
-    BEYOND_TEXTS[isGraph ? "graph" : values.length > 1 ? "bars" : "bar"][beyond?.end ?? "low"];
-  const beyondText = beyond === null ? "" : t(beyondKey, { limit: beyond.limit });
-  const [first] = problems;
   const inputs = [...controls.querySelectorAll<HTMLInputElement>("input[data-focus]")];
-  const unclear = inputs
-    .filter(({ dataset, value: typed }) => dataset["number"] !== undefined && dataset["number"] !== typed)
-    .map((input) => thousandsIn(input.value))
-    .find((each) => each !== null);
-  const units = display?.kind === "number" ? mixedUnits(entries) : [];
-  const unitsText = units.length === 0 ? beyondText : t("customapi.mixedUnits", { units: units.join(", ") });
-  const formatText = hasOldLimits ? t("customapi.limitsKept") : unitsText;
-  const isMissed = display !== undefined && findsNothing(values, display);
-  const readText = isMissed ? t("customapi.patternMissed") : formatText;
-  const usual = unclear ? t("customapi.numberRead", unclear) : readText;
-  const isUnusable = inputs.some((input) => input.hasAttribute("data-unusable"));
-  const contradiction = first === undefined ? null : t(first.text, first.values);
-  const text = isUnusable ? t("customapi.numberInvalid") : (contradiction ?? usual);
-  announce(hint, text);
-  hint.hidden = text === "";
-  hint.classList.toggle("is-error", isUnusable || first !== undefined);
+  const found = hintOf({
+    display,
+    values,
+    inList,
+    entries,
+    hasOldLimits,
+    isUnusable: inputs.some((input) => input.hasAttribute("data-unusable")),
+    typed: inputs
+      .filter(({ dataset, value }) => dataset["number"] !== undefined && dataset["number"] !== value)
+      .map(({ value }) => value),
+  });
+  announce(hint, found === null ? "" : t(found.text, found.values));
+  hint.hidden = found === null;
+  hint.classList.toggle("is-error", found?.isWrong === true);
   const wrong = problems.flatMap((problem) => problem.controls);
   for (const input of inputs) {
     const key = input.dataset["focus"] ?? "";

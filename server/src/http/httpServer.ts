@@ -13,7 +13,8 @@
  *   and refuse a foreign page by its `Sec-Fetch-Site`.
  * - `POST /api/settings`: change settings; `POST /api/retention`: start or end a run against image retention;
  *   `POST /api/update`: the update check; `POST /api/website-setup`: set up the webpage on the display;
- *   `POST /api/editor`: the editor of a source is open; `POST /api/own-card`: save or delete an own card; `POST /api/<channel>`: call a channel of the source modules
+ *   `POST /api/editor`: the editor of a source is open; `POST /api/own-card`: save, recolour or delete an own card;
+ *   `POST /api/<channel>`: call a channel of the source modules
  *   (`apiRegistrar.ts`). A GET to one of these is refused, so no link or image can change anything.
  *
  * Behind a reverse proxy under a path prefix (`BASE_PATH`) the prefix is cut off when the proxy leaves it on; a

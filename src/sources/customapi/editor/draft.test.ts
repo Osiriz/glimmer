@@ -5,7 +5,9 @@ import { entriesDisplay, pathOf } from "../testData";
 import {
   addCard,
   changeCard,
+  columnKey,
   duplicateField,
+  fieldKey,
   hasRoomForCard,
   moved,
   NEW_DRAFT,
@@ -166,5 +168,17 @@ describe("setupOf", () => {
       fields,
     }));
     expect(setupOf({ ...NEW_DRAFT, cards })).toEqual({ problem: "tooLarge" });
+  });
+});
+
+describe("the keys", () => {
+  it("tell the same list on a card apart, and the columns of each", () => {
+    const list: Field = { label: "", path: pathOf("a"), display: entriesDisplay() };
+    const fields = [list, { ...list, path: pathOf("b") }, list, list];
+    const keys = fields.map((_field, index) => fieldKey(fields, index));
+    expect(new Set(keys).size).toBe(4);
+    expect(keys[0]).toBe(JSON.stringify(pathOf("a")));
+    const column = { label: "", path: pathOf("c"), display: { kind: "text" } } as const;
+    expect(columnKey("x", column)).toBe(`x ${JSON.stringify(column.path)}`);
   });
 });

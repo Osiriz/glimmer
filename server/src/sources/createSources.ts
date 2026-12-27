@@ -46,7 +46,8 @@ export interface CreateSourcesOptions {
 }
 
 /**
- * Whether the data folder holds something encrypted: a secret of a source or an own card, a stored calendar or the PIN of the page.
+ * Whether the data folder holds something encrypted: a secret of a source or an own card, a stored calendar or the
+ * PIN of the page.
  * @param dataDir the data folder
  * @param fs the file system
  * @returns true when there is at least one

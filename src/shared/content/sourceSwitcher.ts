@@ -1,16 +1,16 @@
 /**
- * Pure logic of the Content Source Switcher: the badge labels, the next source of the rotation
+ * Pure logic of the Content Source Switcher: the sources that have a badge, the next source of the rotation
  * and what happens when the rotation timer fires. No DOM, no timers. Editing the rotation list
  * (the badges the user drags) is the generic list logic in badgeList.ts.
  *
  * Adding a content source: the new mode becomes a switcher source automatically (the
  * rotation sources are derived from BuiltInModeSchema) and needs a title (`mode.<name>`),
- * which is its badge label. See docs/onboarding.md, "Add a content source".
+ * which is its badge label (the badges are made in renderer/controls/switcherSettings.ts). See docs/onboarding.md, "Add a content source".
  */
 
 import { BuiltInSourceSchema } from "../settings";
 import type { ScreenModeSetting, SwitcherIntervalMin, SwitcherSource } from "../settings";
-import { ownMode } from "../../sources/customapi/ownCards";
+import { ownModes } from "../../sources/customapi/ownCards";
 import type { OwnCard } from "../../sources/customapi/ownCards";
 
 /**
@@ -19,7 +19,7 @@ import type { OwnCard } from "../../sources/customapi/ownCards";
  * @returns the sources, in the order of the badge pool
  */
 export function switcherSources(cards: readonly OwnCard[]): SwitcherSource[] {
-  return [...BuiltInSourceSchema.options, ...cards.map(({ id }) => ownMode(id))];
+  return [...BuiltInSourceSchema.options, ...ownModes(cards)];
 }
 
 /** How often the switcher re-checks while a switch has to wait (no display, dialog open, transfer running). */

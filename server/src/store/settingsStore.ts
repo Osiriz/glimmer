@@ -6,10 +6,10 @@
  */
 
 import { errorCode } from "../../../src/core/security";
-import { AppSettingsSchema, modeExists, withoutGoneCards } from "../../../src/shared/settings";
+import { AppSettingsSchema, modeExists, sourceOf, withoutGoneCards } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { DataLayout } from "../config/dataDir";
-import { availableSources, sourceOf } from "../sources/sourceTable";
+import { availableSources } from "../sources/sourceTable";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
 import type { UnavailableOptionName } from "../sources/unavailableOptions";
@@ -126,7 +126,7 @@ export class SettingsStore {
     }
     if (
       Object.hasOwn(patch, "screenMode") &&
-      !modeExists((next as AppSettings).screenMode, next as AppSettings)
+      !modeExists((next as AppSettings).screenMode, (next as AppSettings).customapiCards)
     ) {
       invalid.push("screenMode");
     }

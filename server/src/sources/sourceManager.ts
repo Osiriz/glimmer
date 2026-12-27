@@ -9,8 +9,9 @@
 
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import type { AppSettings } from "../../../src/shared/settings";
-import { ownMode } from "../../../src/sources/customapi/ownCards";
-import { sourceOf } from "./sourceTable";
+import { sourceOf } from "../../../src/shared/settings";
+import { StatusAnswerSchema } from "./secretStatus";
+import type { SecretStatus } from "./secretStatus";
 import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import type { CatalogEntry, ServerTemplateMode } from "./sourceCatalog";
 import { createTemplateSource } from "./templateSource";
@@ -38,17 +39,11 @@ export interface ManagedSource {
   /** End it for good (the server stops). */
   shutdown(): Promise<void>;
   /**
-   * Whether it is set up, so that the switcher may show it.
+   * The screen modes of the source that are set up, so that the switcher may show them.
    * @param settings the settings
-   * @returns true when it can be started
+   * @returns the modes that can be started, in order: at most one, but one per card for the source of the own cards
    */
-  ready(settings: AppSettings): Promise<boolean>;
-  /**
-   * The screen modes of the own cards that can be started; only their source has some, and then `ready` is not asked.
-   * @param settings the settings
-   * @returns the modes, in order
-   */
-  ownModes?(settings: AppSettings): Promise<ServerScreenMode[]>;
+  usableModes(settings: AppSettings): Promise<readonly ServerScreenMode[]>;
 }
 
 /** What the switcher uses. */
@@ -85,39 +80,27 @@ export function templateSources(
     const registered: TemplateSource = createTemplateSource(source, entry.spec);
     sources.set(mode, {
       ...registered,
-      ready: async (settings) =>
-        entry.ready(settings, entry.secret && (await secretStatus(source, entry)).hasKey),
-      ...(mode === "customapi"
-        ? {
-            ownModes: async ({ customapiCards }: AppSettings) => {
-              const { stored = [] } = await secretStatus(source, entry);
-              return customapiCards.filter(({ id }) => stored.includes(id)).map(({ id }) => ownMode(id));
-            },
-          }
-        : {}),
+      usableModes: async (settings) =>
+        entry.usableModes(settings, entry.secret ? await secretStatus(source, entry) : NO_SECRET),
     });
   }
   return sources;
 }
 
-/** What a module says about its secrets. */
-interface SecretStatus {
-  readonly hasKey: boolean;
-  /** The own cards with a stored address. */
-  readonly stored?: readonly string[];
-}
+/** The status of a module without a secret. */
+const NO_SECRET: SecretStatus = { hasKey: false, encryptionAvailable: false };
 
 /**
- * Whether a module holds its secret (its `<name>:status`).
+ * What a module says about its secret (its `<name>:status`).
  * @param source the parts, for the module's channels
  * @param entry the module's catalog entry
  * @returns the status, that of no secret when the module cannot say
  */
 async function secretStatus(source: SourceOptions, entry: CatalogEntry): Promise<SecretStatus> {
   try {
-    return (await source.ipc.invoke(`${entry.spec.prefix}:status`)) as SecretStatus;
+    return StatusAnswerSchema.parse(await source.ipc.invoke(`${entry.spec.prefix}:status`));
   } catch {
-    return { hasKey: false };
+    return NO_SECRET;
   }
 }
 
@@ -149,10 +132,7 @@ export class SourceManager implements SourceControl {
   async usableModes(): Promise<ServerScreenMode[]> {
     const settings = this.options.settings();
     const usable: ServerScreenMode[] = [];
-    for (const [name, source] of this.options.sources) {
-      if (source.ownModes) usable.push(...(await source.ownModes(settings)));
-      else if (name !== "customapi" && (await source.ready(settings))) usable.push(name);
-    }
+    for (const source of this.options.sources.values()) usable.push(...(await source.usableModes(settings)));
     return usable;
   }
 

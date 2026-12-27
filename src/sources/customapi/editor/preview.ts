@@ -2,7 +2,7 @@
 
 import type { DataValue } from "../answer";
 import { boardOf, planBoard } from "../board";
-import type { CardPlan } from "../board";
+import type { CardPlan } from "../boardCard";
 import type { BlockPlan } from "../boardPlan";
 import { buildBody, recordGraphs } from "../body";
 import { CustomapiHistory } from "../history";

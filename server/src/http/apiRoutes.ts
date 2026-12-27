@@ -58,7 +58,7 @@ export interface ApiRoutes {
   readonly update: (body: unknown) => Promise<ApiResult>;
   /** Set up the webpage on the display: `{ action }`, with the `id` of the setup for all but `open`. */
   readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
-  /** Save or delete one own card with its address (ownCardRoute.ts). */
+  /** Save, recolour or delete one own card with its address (ownCardRoute.ts). */
   readonly ownCard: (body: unknown) => Promise<ApiResult>;
   /** The editor of a source is (still) open or was closed: `{ open }`. */
   readonly setEditor: (body: unknown) => ApiResult;

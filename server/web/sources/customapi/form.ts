@@ -5,12 +5,14 @@
 
 import { t } from "../../../../src/shared/i18n/translate";
 import { openCustomapiEditor } from "../../../../src/sources/customapi/editor/dialog";
+import { editedCard } from "../../../../src/sources/customapi/editor/editedCard";
 import { cardOf, NEW_CARD_LOOK, newCardId, ownMode } from "../../../../src/sources/customapi/ownCards";
-import type { OwnCard } from "../../../../src/sources/customapi/ownCards";
+import type { OwnCard, OwnCardLook } from "../../../../src/sources/customapi/ownCards";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import type { Context } from "../../ui/context";
+import { dropdown } from "../../ui/controls";
 import { button, byId, el } from "../../ui/dom";
-import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
+import { failure, type FormKit, type SourceForm, themes } from "../../ui/formKit";
 import { afterExists, cardLook, savedCard } from "./check";
 
 /** The id of the button that opens the editor. */
@@ -54,13 +56,7 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
   openCustomapiEditor({
     // Others can open this page: the server never asks itself.
     allowLoopback: false,
-    draftKey: () => (cards().some((each) => each.id === id) ? id : "new"),
-    saved: () => cards().find((each) => each.id === id)?.setup ?? null,
-    otherNames: () =>
-      cards()
-        .filter((each) => each.id !== id)
-        .map(({ setup }) => setup.title),
-    hasConnection: () => stored().includes(id),
+    ...editedCard(() => id, cards, stored),
     loadSample: async (connection) => {
       const answer = await ctx.api.call("customapi:sample", [id, connection]);
       if (!answer.ok) return failure(answer.problem);
@@ -112,6 +108,30 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
 }
 
 /**
+ * The theme and the colours of an own card.
+ * @param kit what the form is built with
+ * @param look its look; it is changed
+ * @returns the nodes
+ */
+function lookControls(
+  kit: FormKit,
+  look: { -readonly [K in keyof OwnCardLook]: OwnCardLook[K] },
+): HTMLElement[] {
+  const theme = dropdown(t("common.theme"), themes(), look.theme, (value) => {
+    look.theme = value;
+    kit.touched();
+  });
+  const colors = { follow: look.useAppColors, primary: look.hue, secondary: look.hue2 };
+  return [
+    theme.root,
+    ...kit.colorControls(colors, ({ follow, primary, secondary }) => {
+      Object.assign(look, { useAppColors: follow, hue: primary, hue2: secondary });
+      kit.touched();
+    }),
+  ];
+}
+
+/**
  * Build the form of an own card.
  * @param kit what it is built with
  * @returns the fields and what to send
@@ -127,7 +147,7 @@ export function customapiForm(kit: FormKit): SourceForm {
   });
   open.id = OPEN_ID;
   return {
-    nodes: [open, ...kit.cardLook(look)],
+    nodes: [open, ...lookControls(kit, look)],
     check: () => ({ ok: true, patch: {}, secrets: [] }),
     send: () => ctx.api.ownCard(cardLook(id, look)),
   };

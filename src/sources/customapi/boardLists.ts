@@ -13,6 +13,7 @@ import {
   TILE_GAP,
   CHAR,
   sum,
+  columnsIn,
   section,
   stackedSections,
   hasPlot,
@@ -156,12 +157,19 @@ const longestName = (list: EntriesView): number =>
 const nameWidth = (list: EntriesView): number => Math.min(ENTRY_NAME_WIDTH, longestName(list));
 
 /**
+ * The width attributes take in a row, each with the space before it.
+ * @param widths their widths
+ * @returns the width of all
+ */
+const cellsWidth = (widths: readonly number[]): number => sum(widths.map((each) => each + CELL_GAP));
+
+/**
  * The width a table needs to show every attribute.
  * @param list the list
  * @returns the width
  */
 const tableWidth = (list: EntriesView): number =>
-  list.labels.length < 2 ? 0 : nameWidth(list) + sum(cellSizes(list).map(({ least }) => least + CELL_GAP));
+  list.labels.length < 2 ? 0 : nameWidth(list) + cellsWidth(cellSizes(list).map(({ least }) => least));
 
 /**
  * Divide the width of a table between the attributes.
@@ -201,7 +209,7 @@ function drawnWidth(list: EntriesView, width: number, widths: readonly number[])
   if (widths.length === 0 || barColumns(list).includes(true)) return width;
   const isCut = widths.length < list.labels.length;
   const names = Math.max(longestName(list), isCut ? NOTE_WIDTH : 0);
-  return Math.min(width, Math.ceil(names + TABLE_AIR + sum(widths.map((each) => each + CELL_GAP))));
+  return Math.min(width, Math.ceil(names + TABLE_AIR + cellsWidth(widths)));
 }
 
 /**
@@ -220,7 +228,7 @@ const missingCells = (list: EntriesView, width: number): number =>
  */
 function sideWidth(list: EntriesView): number {
   if (barColumns(list).includes(true)) return Math.max(ROW_MIN_WIDTH, tableWidth(list));
-  const own = longestName(list) + sum(cellSizes(list).map(({ least }) => least + CELL_GAP));
+  const own = longestName(list) + cellsWidth(cellSizes(list).map(({ least }) => least));
   return Math.max(tableWidth(list), SIDE_MIN_WIDTH, Math.min(ROW_MIN_WIDTH, own));
 }
 
@@ -256,11 +264,11 @@ function gridOf(list: EntriesView, width: number, cells: number): Grid {
   const most = Math.max(1, list.rows.length);
   if (list.show === "tiles") {
     const least = cells > 1 ? BOX_WIDTH.more : BOX_WIDTH.one;
-    const columns = Math.max(1, Math.min(most, Math.floor((width + TILE_GAP) / (least + TILE_GAP))));
+    const columns = Math.max(1, Math.min(most, columnsIn(width, least, TILE_GAP)));
     return { row: boxHeight(list, cells), gap: TILE_GAP, head: 0, columns };
   }
   const least = sideWidth(list);
-  const columns = Math.max(1, Math.min(most, Math.floor((width + COLUMN_GAP) / (least + COLUMN_GAP))));
+  const columns = Math.max(1, Math.min(most, columnsIn(width, least, COLUMN_GAP)));
   // Attributes without a name need the line as well when it tells that some are missing.
   const isNamed = list.labels.some((label) => label !== "") || missingCells(list, width) > 0;
   return {
@@ -315,7 +323,7 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
           head: head > 0,
           widths,
           width: drawn,
-          hasNote: drawn - sum(widths.map((each) => each + CELL_GAP)) >= NOTE_WIDTH,
+          hasNote: drawn - cellsWidth(widths) >= NOTE_WIDTH,
           cut: list.labels.length - widths.length,
         };
   const heading: BlockPlan = { type: "heading", field, height: LINE_HEIGHT, more: list.total - shown };
@@ -386,7 +394,7 @@ export const keepsCells = (card: CardView, width: number, usual: number): boolea
   card.fields.every(({ entries }) => {
     if (entries?.show !== "table" || tableWidth(entries) <= width) return true;
     const widths = cellWidths(entries, width);
-    const names = width - sum(widths.map((each) => each + CELL_GAP));
+    const names = width - cellsWidth(widths);
     return (
       widths.length === cellWidths(entries, usual).length &&
       names >= Math.min(KEPT_NAME_WIDTH, longestName(entries))

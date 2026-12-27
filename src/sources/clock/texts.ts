@@ -22,7 +22,7 @@ export const clockTexts = defineTexts({
     "clock.info1":
       "Zeigt die Uhrzeit, das Datum und die Kalenderwoche dieses PCs. Es muss nichts eingerichtet werden, und nichts verlässt diesen PC.",
     "clock.info2":
-      "Die minimale Variante lässt die Kalenderwoche und die unteren Kacheln weg und zentriert die Uhrzeit auf dem Bildschirm.",
+      "Die minimale Variante lässt die Kalenderwoche und die unteren Kacheln weg und zentriert die Uhrzeit auf dem Display.",
     "clock.info3":
       "Die Primärfarbe färbt die Sekunden, ihren Balken und den Jahresfortschritt; die Sekundärfarbe färbt den Tagesfortschritt. Beide Farben bestimmen außerdem die beiden weichen Lichtschimmer im Hintergrund.",
     "clock.info4":

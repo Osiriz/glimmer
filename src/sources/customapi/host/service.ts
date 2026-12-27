@@ -12,7 +12,8 @@
  *  - An API that answers is not asked more often than the interval, also after a failure, and no sooner than its
  *    `Retry-After` asks.
  *  - A refused login ends the requests until {@link CustomapiService.forget} or a sample is answered
- *    ({@link CustomapiService.sampleAnswered}): some servers lock out an address that goes on with a wrong password. Without a login there is nothing to lock out, so the requests go on.
+ *    ({@link CustomapiService.sampleAnswered}): some servers lock out an address that goes on with a wrong password.
+ *    Without a login there is nothing to lock out, so the requests go on.
  *
  * Logs contain error kinds, HTTP statuses and cause codes only: never the address, the login, a name or a value.
  */

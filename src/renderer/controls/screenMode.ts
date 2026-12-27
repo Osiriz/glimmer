@@ -119,7 +119,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
  */
 async function activateMode(wanted: ScreenModeSetting): Promise<void> {
   // The Media Player priority and the tray menu can ask for an own card that was deleted meanwhile.
-  const mode = modeExists(wanted, { customapiCards: [...customapiState.cards] }) ? wanted : "clock";
+  const mode = modeExists(wanted, customapiState.cards) ? wanted : "clock";
   if (mode === state.screenMode) return;
   screenModeSelect.value = mode;
   await selectScreenMode(true);

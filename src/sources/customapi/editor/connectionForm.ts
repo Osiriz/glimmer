@@ -78,3 +78,46 @@ export function checkConnection(
         : { type: typed.login };
   return { ok: true, text: connectionText({ address: checked.address, login }) };
 }
+
+/**
+ * What the controls of the login show. A login belongs to an address, so it needs a typed one.
+ * @param address the typed address
+ * @param login the picked kind of login
+ * @param isStored whether an address is stored
+ * @returns whether the kind can be picked, what its first entry means and the fields that are shown
+ */
+export function loginView(
+  address: string,
+  login: LoginType,
+  isStored: boolean,
+): {
+  readonly enabled: boolean;
+  /** A stored login is not none. */
+  readonly first: "none" | "unchanged";
+  readonly fields: readonly ConnectionField[];
+} {
+  const enabled = address.trim() !== "";
+  return {
+    enabled,
+    first: isStored && !enabled ? "unchanged" : "none",
+    fields: enabled ? LOGIN_FIELDS[login] : [],
+  };
+}
+
+/**
+ * The address and the login to send.
+ * @param typed the fields
+ * @param isStored whether an address is stored
+ * @param allowLoopback whether the machine Glimmer runs on may be asked
+ * @returns the text to store (null: keep the stored one), or the text per wrong field
+ */
+export function connectionToSend(
+  typed: TypedConnection,
+  isStored: boolean,
+  allowLoopback: boolean,
+):
+  | { readonly ok: true; readonly text: string | null }
+  | Extract<ReturnType<typeof checkConnection>, { readonly ok: false }> {
+  if (typed.address.trim() === "" && isStored) return { ok: true, text: null };
+  return checkConnection(typed, allowLoopback);
+}

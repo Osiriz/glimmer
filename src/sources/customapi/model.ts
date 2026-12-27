@@ -259,7 +259,6 @@ export const CardSetupSchema = z
     };
     return { type: "values", title, fields: [{ label: "", path, display }] };
   });
-export type CardSetup = z.infer<typeof CardSetupSchema>;
 
 /** What the source shows and how often it asks. */
 export const CustomapiSetupSchema = z.object({

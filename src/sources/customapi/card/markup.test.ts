@@ -7,7 +7,7 @@ const markup = read("./index.html");
 const script = read("./card.ts");
 const styles = read("./card.css");
 /** Where the sizes and the parts are: board.ts and what belongs to it. */
-const board = ["../board.ts", "../boardLists.ts", "../boardPlan.ts"].map(read).join("\n");
+const board = ["../board.ts", "../boardCard.ts", "../boardLists.ts", "../boardPlan.ts"].map(read).join("\n");
 
 /** The parts board.ts can place, without those that are drawn by a function of their own. */
 const BLOCKS = [

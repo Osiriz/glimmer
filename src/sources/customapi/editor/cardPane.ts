@@ -7,12 +7,11 @@ import { valueAt } from "../paths";
 import type { FieldView } from "../view";
 import { detailControls, lookControl } from "./displayControls";
 import type { DisplayEditing } from "./displayControls";
-import { announce, button, dropdown, el, labelled, textField } from "./dom";
-import { changeCard, changeFields, duplicateField, moved } from "./draft";
+import { announce, button, el, labelledDropdown, labelledText } from "./dom";
+import { changeCard, changeFields, duplicateField, fieldKey, moved } from "./draft";
 import type { Draft } from "./draft";
 import { listLookControl, listPart } from "./listPane";
 import type { ListEditing, ListPart } from "./listPane";
-import { fieldKey } from "./listSetup";
 import type { Missing } from "./preview";
 import { listChoices, pathText, stepText } from "./sampleTree";
 import { valueRow, writeHint, writeValue } from "./valueRow";
@@ -42,10 +41,7 @@ function entryControls(
       const step = steps.find((each) => JSON.stringify(each) === value);
       if (step) onChange(path.with(at, step));
     };
-    return labelled(
-      label,
-      dropdown(label, [{ choices }], JSON.stringify(path[at]), pick, `${focusKey}entry${at}`),
-    );
+    return labelledDropdown(label, [{ choices }], JSON.stringify(path[at]), pick, `${focusKey}entry${at}`);
   });
 }
 
@@ -95,6 +91,7 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
   const key = fieldKey(fields, index);
   const focusKey = `field ${key} `;
   const active = deps.active();
+  const formatKey = `${active} ${key}`;
   const { display } = field;
   const value = valueAt(deps.data(), field.path);
   const changed = (change: (field: Field) => Field): Draft =>
@@ -148,7 +145,7 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
       role: "single",
       focusKey,
       formats: deps.formats,
-      formatKey: `${active} ${key}`,
+      formatKey,
       onChange: (next, redraw) => update((each) => ({ ...each, display: next }), redraw),
     };
     look = lookControl(editing);
@@ -225,7 +222,7 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
       // The row stays while the user types, so its field comes from the draft of now.
       const latest = fieldsOf(deps)[index];
       if (latest === undefined || latest.display.kind === "entries") return list?.check();
-      const hasOldLimits = deps.formats.limits.has(`${active} ${key}`);
+      const hasOldLimits = deps.formats.limits.has(formatKey);
       writeHint({ hint, controls: row, hasOldLimits }, latest.display, [valueAt(deps.data(), latest.path)]);
     },
   };
@@ -239,20 +236,17 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
 export function cardPane(deps: CardPaneDeps): Part {
   const active = deps.active();
   const card = deps.draft().cards[active] as Draft["cards"][number];
-  const title = labelled(
-    t("customapi.cardName"),
-    textField({
-      label: t("customapi.cardName"),
-      value: card.title,
-      maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
-      focusKey: `card ${active} name`,
-      onInput: (text) =>
-        deps.change(
-          changeCard(deps.draft(), active, (each) => ({ ...each, title: text.trim() })),
-          false,
-        ),
-    }),
-  );
+  const title = labelledText({
+    label: t("customapi.cardName"),
+    value: card.title,
+    maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
+    focusKey: `card ${active} name`,
+    onInput: (text) =>
+      deps.change(
+        changeCard(deps.draft(), active, (each) => ({ ...each, title: text.trim() })),
+        false,
+      ),
+  });
   if (card.fields.length === 0) {
     const text = t(deps.hasSample() ? "customapi.emptyCard" : "customapi.emptyCardNoSample");
     const nodes = [title, el("p", { class: "capi-empty", text })];

@@ -2,7 +2,7 @@
 
 import { CUSTOMAPI_DEFAULT_INTERVAL_S } from "../intervals";
 import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS, fitsSettings } from "../model";
-import type { CustomapiSetup, Field } from "../model";
+import type { Column, CustomapiSetup, Field } from "../model";
 import type { DataValue } from "../answer";
 import { rowKey } from "./sampleTree";
 
@@ -173,4 +173,26 @@ export function setupOf(
   if (cards.length === 0) return { problem: "empty" };
   const setup = { title: draft.title, intervalS: draft.intervalS, cards };
   return fitsSettings(setup) ? { setup } : { problem: "tooLarge" };
+}
+
+/**
+ * The key of a field on its card, under which the editor remembers what is open. A list can be on a card more than once.
+ * @param fields the fields of the card
+ * @param index the place of the field
+ * @returns the key
+ */
+export function fieldKey(fields: readonly Field[], index: number): string {
+  const key = JSON.stringify(fields[index]?.path);
+  const before = fields.slice(0, index).filter(({ path }) => JSON.stringify(path) === key).length;
+  return before === 0 ? key : `${key}#${before}`;
+}
+
+/**
+ * The key of a column.
+ * @param field the key of its list
+ * @param column the column
+ * @returns the key
+ */
+export function columnKey(field: string, column: Column): string {
+  return `${field} ${JSON.stringify(column.path)}`;
 }

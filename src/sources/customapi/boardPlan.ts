@@ -1,6 +1,6 @@
 /**
  * What the plan of the Custom API page is made of: the parts of a card, the sections they form, and the sizes the single
- * values (board.ts) and the lists (boardLists.ts) have in common. Without zod, because the card page bundles this file.
+ * values (boardCard.ts) and the lists (boardLists.ts) have in common. Without zod, because the card page bundles this file.
  */
 
 /** A small box with a value; `span` is how many columns it covers. */
@@ -85,9 +85,10 @@ export interface SectionPlan {
   readonly blocks: readonly BlockPlan[];
 }
 
+/** Between two columns of sections, and between two tables side by side. */
 export const COLUMN_GAP = 18;
 
-/** Between two sections (it grows up to the second one when there is room) and inside of one. */
+/** Between two sections (it grows up to SECTION_GAP_MAX of boardCard.ts when there is room) and inside of one. */
 export const SECTION_GAP = 6;
 export const BLOCK_GAP = 3;
 export const LINE_HEIGHT = 18;
@@ -133,6 +134,16 @@ export const sum = (values: readonly number[]): number => values.reduce((total, 
  */
 export const stacked = (heights: readonly number[], gap: number): number =>
   sum(heights) + gap * Math.max(0, heights.length - 1);
+
+/**
+ * How many things stand side by side.
+ * @param width the width for them
+ * @param least the least width of one
+ * @param gap the space between two of them
+ * @returns the number, 0 when not even one has room
+ */
+export const columnsIn = (width: number, least: number, gap: number): number =>
+  Math.floor((width + gap) / (least + gap));
 
 /**
  * A section of its blocks.

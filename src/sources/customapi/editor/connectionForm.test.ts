@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { readConnection } from "../connection";
-import { checkConnection, sendsLoginOpenly, LOGIN_FIELDS } from "./connectionForm";
+import {
+  checkConnection,
+  connectionToSend,
+  LOGIN_FIELDS,
+  loginView,
+  sendsLoginOpenly,
+} from "./connectionForm";
 import type { TypedConnection } from "./connectionForm";
 
 const TYPED: TypedConnection = {
@@ -77,5 +83,31 @@ describe("sendsLoginOpenly", () => {
     expect(sendsLoginOpenly(address, "basic")).toBe(expected);
     expect(sendsLoginOpenly(address, "header")).toBe(expected);
     expect(sendsLoginOpenly(address, "none")).toBe(false);
+  });
+});
+
+describe("connectionToSend", () => {
+  it("keeps the stored address when none is typed, else checks what is typed", () => {
+    const empty = { ...TYPED, address: "" };
+    expect(connectionToSend(empty, true, false)).toEqual({ ok: true, text: null });
+    expect(connectionToSend({ ...TYPED, address: "  " }, true, false)).toEqual({ ok: true, text: null });
+    expect(connectionToSend(empty, false, false)).toMatchObject({ ok: false });
+    const address = "http://192.0.2.1/";
+    expect(connectionToSend({ ...TYPED, address }, true, false)).toMatchObject({ ok: true });
+    expect(connectionToSend({ ...TYPED, address: "http://127.0.0.1/" }, true, false)).toMatchObject({
+      ok: false,
+    });
+  });
+});
+
+describe("loginView", () => {
+  it("shows a login only for a typed address", () => {
+    expect(loginView(" ", "basic", true)).toEqual({ enabled: false, first: "unchanged", fields: [] });
+    expect(loginView("", "none", false)).toEqual({ enabled: false, first: "none", fields: [] });
+    expect(loginView("x", "basic", true)).toEqual({
+      enabled: true,
+      first: "none",
+      fields: ["user", "password"],
+    });
   });
 });

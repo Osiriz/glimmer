@@ -50,8 +50,8 @@ export const discordTexts = defineTexts({
     "discord.noToken": "Bitte zuerst das Bot-Token eingeben.",
     "discord.unauthorized":
       "Discord hat das Bot-Token abgelehnt. Bitte das Token im Developer Portal prüfen.",
-    "discord.notFound": "Der Bot kann diesen Server nicht sehen. Bitte den Bot erneut einladen.",
-    "discord.rateLimited": "Discord bittet um einen Moment Geduld. Gleich noch einmal versuchen.",
+    "discord.notFound": "Der Bot hat keinen Zugriff auf diesen Server. Bitte den Bot erneut einladen.",
+    "discord.rateLimited": "Zu viele Anfragen an Discord. Bitte gleich noch einmal versuchen.",
     "discord.unreachable": "Discord ist nicht erreichbar. Die Internetverbindung prüfen.",
     "discord.error": "Discord hat unerwartet geantwortet. Erneut versuchen.",
     "discord.noServers": "Der Bot ist noch auf keinem Server. Bitte den Bot zuerst einladen.",

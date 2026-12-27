@@ -73,8 +73,8 @@ function thousandths(share: number): number {
 /** What a graph is made of. */
 interface GraphSource {
   readonly history: CustomapiHistory;
-  /** Its key in the history. */
-  readonly key: string;
+  /** The value or list, whose key finds its numbers in the history. */
+  readonly field: Field;
   readonly now: number;
 }
 
@@ -114,6 +114,50 @@ export function beyondEnds(
 }
 
 /**
+ * A graph on the card.
+ * @param display how it is shown
+ * @param figure the current number and its unit
+ * @param graph where its history is
+ * @returns the reading
+ */
+function graphReading(
+  display: NumberDisplay,
+  figure: Pick<Extract<ValueReading, { kind: "graph" }>, "text" | "unit" | "level">,
+  graph: GraphSource,
+): ValueReading {
+  const { history, field, now } = graph;
+  // Points that are older than the graph (nothing was asked since) would be drawn on its left edge.
+  const oldest = now - history.spanMs;
+  const runs = history
+    .runs(seriesKey(field))
+    .map((run) =>
+      run.flatMap((point) => {
+        const height = point.at < oldest ? null : scaledNumber(point.value, display);
+        return height === null ? [] : [{ at: point.at, value: height }];
+      }),
+    )
+    .filter((run) => run.length > 0);
+  const axis = axisOf(
+    runs.flat().map((point) => point.value),
+    display.format,
+    display.min,
+    display.max,
+  );
+  return {
+    kind: "graph",
+    ...figure,
+    runs: runs.map((run) =>
+      run.map(({ at, value: height }) => [
+        thousandths(1 - (now - at) / history.spanMs),
+        thousandths((height - axis.bottom) / (axis.top - axis.bottom)),
+      ]),
+    ),
+    axis: axis.labels,
+    span: durationText(history.spanMs / 1000),
+  };
+}
+
+/**
  * A number on the card.
  * @param value the value of the answer
  * @param display how it is shown
@@ -130,38 +174,7 @@ function numberReading(
   const { format, min, max, alert } = display;
   const number = scaledNumber(value, display);
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
-  if (display.show === "graph" && graph !== null) {
-    const { history, now } = graph;
-    // Points that are older than the graph (nothing was asked since) would be drawn on its left edge.
-    const oldest = now - history.spanMs;
-    const runs = history
-      .runs(graph.key)
-      .map((run) =>
-        run.flatMap((point) => {
-          const height = point.at < oldest ? null : scaledNumber(point.value, display);
-          return height === null ? [] : [{ at: point.at, value: height }];
-        }),
-      )
-      .filter((run) => run.length > 0);
-    const axis = axisOf(
-      runs.flat().map((point) => point.value),
-      format,
-      min,
-      max,
-    );
-    return {
-      kind: "graph",
-      ...figure,
-      runs: runs.map((run) =>
-        run.map(({ at, value: height }) => [
-          thousandths(1 - (now - at) / history.spanMs),
-          thousandths((height - axis.bottom) / (axis.top - axis.bottom)),
-        ]),
-      ),
-      axis: axis.labels,
-      span: durationText(history.spanMs / 1000),
-    };
-  }
+  if (display.show === "graph" && graph !== null) return graphReading(display, figure, graph);
   switch (display.show) {
     case "figure":
       return { kind: "figure", ...figure };
@@ -330,7 +343,7 @@ function readingOf(
 ): Reading {
   const { path, display } = field;
   const value = valueAt(data, path);
-  const graph: GraphSource = { history, key: seriesKey(field), now };
+  const graph: GraphSource = { history, field, now };
   if (display.kind !== "entries") return valueReading(value, display, USUAL_ENDS, graph, match);
   if (display.show !== "single") return entriesReading(value, display, display.show, now, match);
   const { number, ends } = calculate(value, display, now);
@@ -345,17 +358,22 @@ function readingOf(
 }
 
 /**
+ * All fields of the cards.
+ * @param setup what the source shows
+ * @returns the values and lists, in order
+ */
+const fieldsOf = (setup: CustomapiSetup): readonly Field[] => setup.cards.flatMap((card) => card.fields);
+
+/**
  * The fields that are drawn as a graph, by their keys: two graphs can show the same value.
  * @param setup what the source shows
  * @returns the fields
  */
 function graphFields(setup: CustomapiSetup): ReadonlyMap<string, Field> {
-  const fields = setup.cards
-    .flatMap((card) => card.fields)
-    .filter(({ display }) => {
-      const number = display.kind === "entries" && display.show === "single" ? display.number : display;
-      return number.kind === "number" && number.show === "graph";
-    });
+  const fields = fieldsOf(setup).filter(({ display }) => {
+    const number = display.kind === "entries" && display.show === "single" ? display.number : display;
+    return number.kind === "number" && number.show === "graph";
+  });
   return new Map(fields.map((field) => [seriesKey(field), field]));
 }
 
@@ -383,12 +401,10 @@ function reaches(data: DataValue, path: Path): boolean {
  * @returns false when no value of the cards is in it
  */
 export function hasPickedValues(setup: CustomapiSetup, data: DataValue): boolean {
-  return setup.cards
-    .flatMap((card) => card.fields)
-    .some(({ path, display }) =>
-      // The answer itself is always there, so a list made of it has to be looked at.
-      path.length === 0 && display.kind === "entries" ? isListAnswer(data, display) : reaches(data, path),
-    );
+  return fieldsOf(setup).some(({ path, display }) =>
+    // The answer itself is always there, so a list made of it has to be looked at.
+    path.length === 0 && display.kind === "entries" ? isListAnswer(data, display) : reaches(data, path),
+  );
 }
 
 /**
@@ -397,9 +413,7 @@ export function hasPickedValues(setup: CustomapiSetup, data: DataValue): boolean
  * @returns true when a list picks its entries by the time
  */
 export function changesWithTime(setup: CustomapiSetup): boolean {
-  return setup.cards
-    .flatMap((card) => card.fields)
-    .some(({ display }) => display.kind === "entries" && goesByTime(display));
+  return fieldsOf(setup).some(({ display }) => display.kind === "entries" && goesByTime(display));
 }
 
 /**
