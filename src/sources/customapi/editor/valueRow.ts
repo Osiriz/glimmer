@@ -213,6 +213,14 @@ export function valueRow(options: RowOptions): ValueRow {
   });
   const now = el("span", { class: "capi-now" });
   const hint = hintLine();
+  const name = textField({
+    label: t("customapi.fieldName"),
+    value: label,
+    maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
+    placeholder: t("customapi.fieldName"),
+    focusKey: `${focusKey}name`,
+    onInput: (text) => options.onName(text.trim()),
+  });
   const row = el(
     "li",
     { class: "capi-field" },
@@ -220,14 +228,7 @@ export function valueRow(options: RowOptions): ValueRow {
       "div",
       { class: "capi-field-row" },
       grip,
-      textField({
-        label: t("customapi.fieldName"),
-        value: label,
-        maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
-        placeholder: t("customapi.fieldName"),
-        focusKey: `${focusKey}name`,
-        onInput: (text) => options.onName(text.trim()),
-      }),
+      name,
       options.look,
       now,
       details.length === 0
@@ -247,7 +248,8 @@ export function valueRow(options: RowOptions): ValueRow {
       signButton(
         "×",
         t("customapi.removeField", { name: label }),
-        () => options.onRemove(label || options.path),
+        // Typing a name does not draw the row again, so the name is the one in the field.
+        () => options.onRemove(name.value.trim() || options.path),
         `${focusKey}remove`,
       ),
     ),
