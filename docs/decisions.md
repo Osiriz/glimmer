@@ -116,6 +116,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D107. A PIN for the page of the Docker variant, set up with a code on the display (2026-12-25)](#d107-a-pin-for-the-page-of-the-docker-variant-set-up-with-a-code-on-the-display-2026-12-25)
 - [D108. Custom API: one address, picked values, one editor for both variants (2026-12-25)](#d108-custom-api-one-address-picked-values-one-editor-for-both-variants-2026-12-25)
 - [D109. Custom API: lists are fields, with options that come only from the answer (2026-12-26)](#d109-custom-api-lists-are-fields-with-options-that-come-only-from-the-answer-2026-12-26)
+- [D110. Custom API: every card is a content source of its own (2026-12-27)](#d110-custom-api-every-card-is-a-content-source-of-its-own-2026-12-27)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1452,3 +1453,16 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **After the check of the editor (2026-12-26):** a condition without a value still lets every entry through, but the row says so. What cannot work is refused where it is typed (hours of 0 or less, half an IP address, which the URL parser fills up to another device); what is only unlikely, such as an end that all values are beyond, gets a hint and can be saved, because the sample is one moment. Limits keep their numbers when the format is changed, with a hint until one is typed or the setup is saved: emptying them would lose input, and converting them would guess what was meant.
 - **Regular expressions for texts (2026-12-27):** an optional expression belongs to the look of a text, so it works for single values, attributes and the names of entries. Conditions and the order keep the value of the answer. The text comes from the API and some expressions take practically forever on certain texts, so the host runs them in `node:vm` with a limit of 100 ms (`host/limitedMatch.ts`); the script is fixed, the expression is only its data. An expression that was too slow is skipped for the rest of the card. The editor runs in a browser, where no such limit exists: an extreme expression can freeze its window, but not the server.
 - **Not built:** formulas, joining two lists, graphs per entry, lists inside entries, templates of one's own.
+
+## D110. Custom API: every card is a content source of its own (2026-12-27)
+
+- **Goal:** a card that is set up behaves like the built-in ones: it has its name in the dropdown, the switcher and the tray menu, and can be edited or deleted. "Set up your own card" is an action below the dropdown, not a source that shows nothing yet.
+- **A content mode per card,** `customapi:<id>`. The id is random and stays when the name changes, so the selection and the rotation keep the card. `BuiltInModeSchema` holds the modes that are always there, `ScreenModeSchema` takes the own ones too, and `cardSource` leads all of them to the one source `customapi` with its page, service and channels. A source per card would have meant pages and channels that come and go.
+- **One name.** The title of the setup is the entry in the menus and the heading on the display. It is required and unique, without regard to case. The up to four parts of a card are called sections, so that "card" always means the whole.
+- **An address and a login per card,** each in a file of its own. Cards do not share an address: a shared one would need a place of its own to manage, and deleting it would break several cards. The last answer, the graphs and a refused login are kept per card, so two cards never mix them up. Only the card on the display asks its API.
+- **At most 8 cards.** The settings of the server are sent as a whole and the menus have to stay readable.
+- **The server page changes one card at a time** (`POST /api/own-card`, one after the other), and `/api/settings` refuses the list: two open pages would overwrite each other's cards. A card that was deleted in another window does not come back when it is saved. The address is saved before the card, and deleted again when a new card could not be saved.
+- **Deleting** removes the address and the login first; if that fails, the card stays and it can be tried again. The card leaves the selection and the rotation, and the clock is shown when it was the selected one.
+- **The card of 0.19.0** becomes the first own card with the id `main`. It keeps its file, `CUSTOMAPI_CONNECTION`, its colours and its place in the rotation. Without a heading it is called "Custom API". Going back to 0.19.0 loses the cards.
+- **Privacy:** the log and the problem report never name a card; a mode is written with its id.
+- **Not built:** duplicating and exporting cards, an address for several cards.

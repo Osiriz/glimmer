@@ -8,6 +8,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
+- **Your own cards are content sources of their own.** **Set up your own card…** below the list of content sources makes a card from any JSON or XML API. With its name it stands under **Your APIs** in the list, in the Content Source Switcher and in the tray menu, and **Edit card…** changes or deletes it. Up to 8 cards, each with an address, a login, an interval and colours of its own, in the app and the Docker variant ([docs/sources.md](docs/sources.md#custom-api-card)).
 - Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its card with others. It is shown as a table, as boxes or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
 - Custom API: a **regular expression** can take a part out of a text, also in lists and for the name of an entry.
 - Custom API: a number that stands for "not known", such as `-1`, can be shown as "—".
@@ -15,6 +16,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Changed
 
+- The entry **Custom API** is gone from the list: the cards you had set up are now one card under **Your APIs**, with its colours, address and place in the rotation. Its heading is its name. The up to four cards inside it are now called sections. In the Docker variant `CUSTOMAPI_CONNECTION` belongs to this first card.
 - Custom API: saved list cards and counts are converted to the new lists and look as before. **Going back to 0.19.0 afterwards loses the set up cards.**
 - Custom API: an API that answers, also with an error, is asked no more often than the chosen interval, and the `Retry-After` of "too many requests" is kept. A redirect, a missing login (401/403 without one) and the status of an error now have texts of their own, and 401/403 without a login no longer ends the requests.
 - Custom API: an end you type for the axis of a graph is now exactly its end.
