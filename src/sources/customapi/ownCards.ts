@@ -6,12 +6,7 @@
 import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
 import { t } from "../../shared/i18n/translate";
-import {
-  CUSTOMAPI_DEFAULT_STYLE,
-  CUSTOMAPI_STORED_MAX_BYTES,
-  CustomapiSetupSchema,
-  fitsSettings,
-} from "./model";
+import { CUSTOMAPI_DEFAULT_STYLE, CustomapiSetupSchema, fitsSettings } from "./model";
 import type { CustomapiSetup } from "./model";
 
 /** The most own cards. */
@@ -38,9 +33,7 @@ export const OwnModeSchema = z.custom<OwnMode>(
 export const OwnCardSchema = z.object({
   id: OwnCardIdSchema,
   // Its title is the name of the card, in the menus as on the display.
-  setup: CustomapiSetupSchema.refine(
-    (setup) => setup.title.trim() !== "" && fitsSettings(setup, CUSTOMAPI_STORED_MAX_BYTES),
-  ),
+  setup: CustomapiSetupSchema.refine((setup) => setup.title.trim() !== "" && fitsSettings(setup)),
   hue: HueSchema,
   hue2: HueSchema,
   theme: CardThemeSchema,

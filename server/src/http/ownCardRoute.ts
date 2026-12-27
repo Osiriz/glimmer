@@ -78,10 +78,10 @@ export function createOwnCardRoute(deps: OwnCardDeps): (body: unknown) => Promis
     const current = deps.current();
     const isGone = current !== null && !cards.some(({ id }) => ownMode(id) === current);
     const showAgain = show !== null || (isGone && current.startsWith("customapi:"));
+    // Another card that is deleted leaves the display alone: the list is what every card is made of.
+    const changed = showAgain ? result.changed : result.changed.filter((key) => key !== "customapiCards");
     const apply =
-      showAgain && !result.changed.includes("screenMode")
-        ? [...result.changed, "screenMode" as const]
-        : result.changed;
+      showAgain && !changed.includes("screenMode") ? [...changed, "screenMode" as const] : changed;
     const outcome = await deps.controller.applyChange(apply);
     deps.publish();
     return { status: 200, body: { ok: true, changed: result.changed, outcome } };

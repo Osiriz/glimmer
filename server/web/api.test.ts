@@ -173,7 +173,7 @@ describe("ownCard", () => {
   });
 
   it("tells apart why a card is refused", async () => {
-    for (const kind of ["ownCardGone", "ownCardName", "ownCardsFull"]) {
+    for (const kind of ["ownCardGone", "ownCardExists", "ownCardName", "ownCardsFull"]) {
       const { send } = answer(409, { ok: false, error: kind });
       expect(await createApi(send).ownCard({})).toEqual({ ok: false, problem: { kind } });
     }

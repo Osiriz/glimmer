@@ -11,7 +11,7 @@ import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import type { Context } from "../../ui/context";
 import { button, byId, el } from "../../ui/dom";
 import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
-import { cardLook, savedCard } from "./check";
+import { afterExists, cardLook, savedCard } from "./check";
 
 /** The id of the button that opens the editor. */
 const OPEN_ID = "customapi-open";
@@ -49,12 +49,12 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
   let timer: ReturnType<typeof setInterval> | undefined;
   const cards = (): readonly OwnCard[] => ctx.state().settings.customapiCards;
   const stored = (): readonly string[] => ctx.state().secrets["customapi"]?.stored ?? [];
-  const id = card?.id ?? newCardId(cards(), stored());
+  let id = card?.id ?? newCardId(cards(), stored());
   let isNew = card === undefined;
   openCustomapiEditor({
     // Others can open this page: the server never asks itself.
     allowLoopback: false,
-    draftKey: card?.id ?? "new",
+    draftKey: () => (cards().some((each) => each.id === id) ? id : "new"),
     saved: () => cards().find((each) => each.id === id)?.setup ?? null,
     otherNames: () =>
       cards()
@@ -68,7 +68,16 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
       return sample.success ? sample.data : failure({ kind: "other" });
     },
     save: async (setup, connection) => {
-      const answer = await ctx.api.ownCard(savedCard(id, isNew, setup, connection));
+      const send = (): ReturnType<typeof ctx.api.ownCard> =>
+        ctx.api.ownCard(savedCard(id, isNew, setup, connection));
+      let answer = await send();
+      if (!answer.ok && answer.problem.kind === "ownCardExists") {
+        await ctx.refresh();
+        const way = afterExists(cards(), id, setup.title, connection);
+        if (way === "update") isNew = false;
+        else if (way === "newId") id = newCardId(cards(), stored());
+        if (way !== null) answer = await send();
+      }
       if (answer.ok) {
         if (isNew) ctx.choose(ownMode(id));
         isNew = false;

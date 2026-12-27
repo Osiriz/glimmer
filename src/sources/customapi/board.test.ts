@@ -964,3 +964,77 @@ describe("boardOf", () => {
     expect(board.landscape).toBe(landscape);
   });
 });
+
+/**
+ * The height a column takes in its card.
+ * @param sections its sections
+ * @param gap the space between two of them
+ * @returns the height
+ */
+const columnHeight = (sections: CardPlan["columns"][number], gap: number): number =>
+  sections
+    .map(({ blocks }) => blocks.reduce((total, { height }) => total + height, 0) + 3 * (blocks.length - 1))
+    .reduce((total, height) => total + height, 0) +
+  gap * (sections.length - 1);
+
+/**
+ * What the plan promises: nothing is cut. The rows fit the room, and each card holds its columns.
+ * @param cards the cards
+ * @param width the width of the display
+ * @param height its height
+ * @returns what does not fit, empty when all does
+ */
+function cutCards(cards: CardView[], width: number, height: number): string[] {
+  const { room, landscape } = boardOf(width, height);
+  const { rows, scale, cards: plans } = planBoard(cards, room, landscape);
+  const total = rows.reduce((sum, row) => sum + row, 0) + CARD_GAP * (rows.length - 1);
+  const tooHigh = total > room.height / scale + 0.01 ? [`rows: ${total}`] : [];
+  return [
+    ...tooHigh,
+    ...plans.flatMap((card, index) => {
+      const spanned = rows.slice(card.row, card.row + card.rowSpan);
+      const own = spanned.reduce((sum, row) => sum + row, 0) + CARD_GAP * (spanned.length - 1);
+      const isTitled = cards[index]?.title !== "" || card.more > 0;
+      const inner = own - 20 - (isTitled ? 24 : 0);
+      return card.columns
+        .map((sections) => columnHeight(sections, card.gap))
+        .filter((used) => used > inner + 1)
+        .map((used) => `card ${index}: ${used} in ${inner}`);
+    }),
+  ];
+}
+
+describe("planBoard with more lists than there is room for", () => {
+  const LOOKS: readonly [string, Partial<EntriesView>][] = [
+    ["tables", NO_BARS(40)],
+    ["tables with bars", {}],
+    ["boxes", { show: "tiles", ...NO_BARS(40) }],
+    ["boxes with bars", { show: "tiles" }],
+  ];
+
+  it.each(LOOKS)("fits four cards with %s on the small display", (_name, look) => {
+    const cards = [0, 1, 2, 3].map((at) => values([listField("Disks", entries(40, look))], `Server ${at}`));
+    expect(cutCards(cards, 320, 480)).toEqual([]);
+    expect(cutCards(cards, 480, 320)).toEqual([]);
+  });
+
+  it.each(LOOKS)("shows an entry of %s without any name on the card", (_name, look) => {
+    const unnamed = values([listField("", entries(40, look))], "");
+    const power = values([graph()], "Power");
+    for (const [width, height] of [
+      [320, 480],
+      [480, 320],
+    ] as const) {
+      expect(cutCards([unnamed, power, power, power], width, height)).toEqual([]);
+      expect(cutCards([power, unnamed, values([bar(), bar(), bar()]), power], width, height)).toEqual([]);
+    }
+  });
+
+  it("leaves the names of the lists where they fit", () => {
+    const [card] = plan([list(40), values([listField("Disks", entries(40))], "Server")], {
+      width: 460,
+      height: 1860,
+    }).cards.slice(1);
+    expect(typesOf(card)).toContain("heading");
+  });
+});

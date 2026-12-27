@@ -80,6 +80,8 @@ vi.mock("../website", () => ({
 
 import { BuiltInModeSchema, TEMPLATE_MODES } from "../../shared/settings";
 import { onOwnCardShown } from "../../sources/customapi/options/options";
+import { customapiState } from "../../sources/customapi/options/state";
+import { ownCard } from "../../sources/customapi/testData";
 import { logger } from "../elements";
 import { prepareGallery, resetGalleryPlayback } from "../gallery";
 import {
@@ -267,7 +269,15 @@ describe("wireScreenModeControls", () => {
     expect(wiredTray).toBeTypeOf("function");
   });
 
+  it("shows the clock in place of an own card that was deleted meanwhile", async () => {
+    customapiState.cards = [];
+    state.screenMode = "rss";
+    await wiredPriority?.("customapi:main");
+    expect(controls.screenModeSelect.value).toBe("clock");
+  });
+
   it("shows an own card that was just saved like a choice in the dropdown", async () => {
+    customapiState.cards = [ownCard("main", "Solar")];
     await wiredOwnCards?.("customapi:main");
     expect(controls.screenModeSelect.value).toBe("customapi:main");
     expect(applyScreenModeUi).toHaveBeenCalledTimes(1);

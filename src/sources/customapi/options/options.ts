@@ -211,7 +211,7 @@ function openEditor(card: OwnCard | undefined): void {
   const saved = (): OwnCard | undefined => customapiState.cards.find((each) => each.id === id);
   openCustomapiEditor({
     allowLoopback: true,
-    draftKey: card?.id ?? "new",
+    draftKey: () => (saved() === undefined ? "new" : id),
     saved: () => saved()?.setup ?? null,
     otherNames: () => customapiState.cards.filter((each) => each.id !== id).map(({ setup }) => setup.title),
     hasConnection: () => customapiState.stored.includes(id),

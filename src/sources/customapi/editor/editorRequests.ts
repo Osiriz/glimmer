@@ -28,7 +28,13 @@ export interface RequestHost {
 export interface RequestParts {
   readonly host: RequestHost;
   readonly session: EditorSession;
-  readonly buttons: { readonly load: HTMLButtonElement; readonly save: HTMLButtonElement };
+  readonly buttons: {
+    readonly load: HTMLButtonElement;
+    readonly save: HTMLButtonElement;
+    readonly remove: HTMLButtonElement;
+  };
+  /** @returns what is typed for the address and the login, to tell whether it changed */
+  readonly typedStamp: () => string;
   readonly isOpen: () => boolean;
   /** @returns the text to send, null for the stored connection, undefined when something typed is wrong */
   readonly readTyped: () => string | null | undefined;
@@ -51,8 +57,9 @@ export interface RequestParts {
   /**
    * The setup is saved.
    * @param dropped whether empty cards were left out
+   * @param typedSince whether something was typed for the address or the login while it was saved
    */
-  readonly saved: (dropped: boolean) => void;
+  readonly saved: (dropped: boolean, typedSince: boolean) => void;
 }
 
 /** The requests of the editor. */
@@ -61,6 +68,8 @@ export interface EditorRequests {
   readonly loadSample: () => Promise<void>;
   /** Save the setup and show it. */
   readonly saveAll: () => Promise<void>;
+  /** @returns whether everything that is there is being saved right now: closing loses nothing */
+  readonly isAllSent: () => boolean;
 }
 
 /**
@@ -70,8 +79,10 @@ export interface EditorRequests {
  */
 export function editorRequests(parts: RequestParts): EditorRequests {
   const { host, session, say, tell, tellSample } = parts;
-  const { load, save } = parts.buttons;
+  const { load, save, remove } = parts.buttons;
   let saving = false;
+  // What is being saved.
+  let sending: { readonly draft: EditorSession["draft"]; readonly typed: string } | null = null;
   let pressed: HTMLButtonElement | null = null;
 
   /** Lock the buttons that have to wait. Saving does not wait for a sample: an address that does not answer takes long. */
@@ -80,6 +91,8 @@ export function editorRequests(parts: RequestParts): EditorRequests {
     pressed = [load, save].find((each) => each === document.activeElement) ?? pressed;
     load.disabled = saving || session.isLoading;
     save.disabled = saving;
+    // Deleting and saving must not run side by side.
+    remove.disabled = saving;
     if (pressed === null || pressed.disabled) return;
     if ([document.body, load, save].some((each) => each === document.activeElement)) pressed.focus();
     pressed = null;
@@ -123,11 +136,17 @@ export function editorRequests(parts: RequestParts): EditorRequests {
     const text = parts.readTyped();
     if (text === undefined) return;
     saving = true;
+    const typed = parts.typedStamp();
+    sending = { draft: sent, typed };
     lockButtons();
     say("");
     const { saved, problem } = await host.save(result.setup, text);
-    if (!parts.isOpen()) return;
+    if (!parts.isOpen()) {
+      if (saved) session.savedClosed(sent);
+      return;
+    }
     saving = false;
+    sending = null;
     if (!saved) {
       lockButtons();
       say(problem, true);
@@ -135,16 +154,21 @@ export function editorRequests(parts: RequestParts): EditorRequests {
     }
     const wasLoading = session.isLoading;
     const isNew = session.saved(result.setup, sent, text);
+    const typedSince = parts.typedStamp() !== typed;
     lockButtons();
     // Nobody waits for that sample any more.
     if (wasLoading && !session.isLoading) tellSample();
     const dropped = result.setup.cards.length < sent.cards.length;
-    parts.saved(dropped);
+    parts.saved(dropped, typedSince);
     if (problem === null) say(t(dropped ? "customapi.savedWithoutEmpty" : "customapi.savedAndShown"));
     else say(t("customapi.savedNotShown", { reason: problem }), true);
     // The values listed until now were those of another address.
-    if (isNew) await loadSample();
+    // Not while the next address is typed: loading would mark it as unfinished.
+    if (isNew && !typedSince) await loadSample();
   };
 
-  return { loadSample, saveAll };
+  const isAllSent = (): boolean =>
+    sending !== null && sending.draft === session.draft && sending.typed === parts.typedStamp();
+
+  return { loadSample, saveAll, isAllSent };
 }

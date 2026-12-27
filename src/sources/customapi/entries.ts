@@ -217,13 +217,44 @@ function sorted(
   descending: boolean,
 ): readonly DataValue[] {
   const known = entries.filter(({ value }) => !isMissing(value));
-  const reader = [dateOf, numberOf, timeOf].find((read) => known.every(({ value }) => read(value) !== null));
-  const compare = (a: DataValue | undefined, b: DataValue | undefined): number =>
-    reader === undefined
-      ? TEXT_ORDER.compare(String(scalarText(a)), String(scalarText(b)))
-      : Number(reader(a)) - Number(reader(b));
-  const inOrder = known.toSorted((a, b) => (descending ? -1 : 1) * compare(a.value, b.value));
+  // Every value is read once: a long list is compared many times, and reading a time is slow.
+  let keys: readonly number[] | null = null;
+  for (const read of [dateOf, numberOf, timeOf]) {
+    keys = readAll(
+      known.map(({ value }) => value),
+      read,
+    );
+    if (keys !== null) break;
+  }
+  const keyed = known.map(({ entry, value }, index) => ({
+    entry,
+    number: keys?.[index] ?? 0,
+    text: keys === null ? String(scalarText(value)) : "",
+  }));
+  const direction = descending ? -1 : 1;
+  const inOrder = keyed.toSorted(
+    (a, b) => direction * (keys === null ? TEXT_ORDER.compare(a.text, b.text) : a.number - b.number),
+  );
   return [...inOrder, ...entries.filter(({ value }) => isMissing(value))].map(({ entry }) => entry);
+}
+
+/**
+ * Read every value the same way.
+ * @param values the values
+ * @param read reads one of them
+ * @returns the numbers, null as soon as one value is not read this way
+ */
+function readAll(
+  values: readonly (DataValue | undefined)[],
+  read: (value: DataValue | undefined) => number | null,
+): readonly number[] | null {
+  const numbers: number[] = [];
+  for (const value of values) {
+    const number = read(value);
+    if (number === null) return null;
+    numbers.push(number);
+  }
+  return numbers;
 }
 
 /**

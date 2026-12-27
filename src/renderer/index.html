@@ -196,6 +196,27 @@
                   <path d="M4.5 9h15M4.5 15h15" />
                 </svg>
               </div>
+              <div class="label-row">
+                <button
+                  id="own-card-new"
+                  class="btn-secondary"
+                  type="button"
+                  data-i18n="customapi.new"
+                ></button>
+                <button
+                  type="button"
+                  class="info-btn"
+                  aria-expanded="false"
+                  aria-controls="info-own-card"
+                  data-i18n-attrs="aria-label=customapi.newInfoLabel"
+                >
+                  i
+                </button>
+                <div id="info-own-card" class="info-panel" role="note" popover>
+                  <p data-i18n-rich="customapi.newInfo1"></p>
+                  <p data-i18n-rich="customapi.newInfo2"></p>
+                </div>
+              </div>
               <div class="form-row form-row--split">
                 <div class="field">
                   <label class="field-label" for="screen-mode" data-i18n="content.label"></label>
@@ -232,27 +253,6 @@
                 <div class="info-box">
                   <span id="refresh-label" data-i18n="refresh.label"></span>
                   <span id="refresh-value" class="mono primary"></span>
-                </div>
-              </div>
-              <div class="label-row">
-                <button
-                  id="own-card-new"
-                  class="btn-secondary"
-                  type="button"
-                  data-i18n="customapi.new"
-                ></button>
-                <button
-                  type="button"
-                  class="info-btn"
-                  aria-expanded="false"
-                  aria-controls="info-own-card"
-                  data-i18n-attrs="aria-label=customapi.newInfoLabel"
-                >
-                  i
-                </button>
-                <div id="info-own-card" class="info-panel" role="note" popover>
-                  <p data-i18n-rich="customapi.newInfo1"></p>
-                  <p data-i18n-rich="customapi.newInfo2"></p>
                 </div>
               </div>
               <form id="website-form" class="form-row form-row--stack" hidden>

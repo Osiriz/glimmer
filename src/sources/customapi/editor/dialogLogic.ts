@@ -351,7 +351,14 @@ export class EditorSession {
     }
     // A sample on its way stays welcome when it comes from what is stored now.
     if (this.request?.from !== connection) this.request = null;
-    if (connection === null) return false;
+    if (connection === null) {
+      // The sample of an address that was typed and not saved is not that of the stored one.
+      const isStored = this.sampleFrom === null || this.sampleFrom === this.savedConnection;
+      if (this.loadedSample === null || isStored) return false;
+      this.loadedSample = null;
+      this.sampleFrom = null;
+      return !this.isLoading;
+    }
     this.savedConnection = connection;
     const isNew = connection !== this.sampleFrom;
     if (isNew) this.loadedSample = null;
@@ -364,10 +371,21 @@ export class EditorSession {
     this.discarded = true;
   }
 
-  /** The dialog is closed: unsaved changes that were not given up are kept for the next one. */
-  close(): void {
+  /**
+   * The dialog is closed: unsaved changes that were not given up are kept for the next one.
+   * @param key what the dialog is about now: a new one has its own once it is saved
+   */
+  close(key = this.key): void {
     if (!this.discarded && JSON.stringify(this.current) !== this.savedText) {
-      kept = { key: this.key, draft: this.current, saved: this.savedText };
+      kept = { key, draft: this.current, saved: this.savedText };
     }
+  }
+
+  /**
+   * A save was answered after the dialog was closed: what it saved is not kept as unsaved.
+   * @param sent the draft it was made of
+   */
+  savedClosed(sent: Draft): void {
+    if (kept?.draft === sent) kept = null;
   }
 }

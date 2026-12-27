@@ -28,8 +28,11 @@ import type { TreeRow } from "./sampleTree";
 
 /** What the two variants do differently. */
 export interface EditorHost extends RequestHost {
-  /** What the dialog is about: changes that were closed unsaved are there again for the same one. */
-  readonly draftKey: string;
+  /**
+   * @returns what the dialog is about: changes that were closed unsaved are there again for the same one. It changes
+   * when a new one is saved.
+   */
+  readonly draftKey: () => string;
   /** Whether the machine Glimmer runs on may be asked. */
   readonly allowLoopback: boolean;
   /** @returns the saved setup, null when there is none */
@@ -63,7 +66,7 @@ const TICK_MS = 20_000;
  */
 export function openCustomapiEditor(host: EditorHost): void {
   if (document.querySelector(".capi-dialog") !== null) return;
-  const session = new EditorSession(host.draftKey, host.saved());
+  const session = new EditorSession(host.draftKey(), host.saved());
   const expanded = new Set<string>();
   // By the places of the cards: forgotten when these change.
   const formats: FormatMemory = { plain: new Map(), limits: new Map() };
@@ -71,6 +74,8 @@ export function openCustomapiEditor(host: EditorHost): void {
     formats.plain.clear();
     formats.limits.clear();
   };
+  // When other sections take the places of these: nothing typed in them may move over to the next drawing.
+  const forgetRows = (): void => pane.replaceChildren();
 
   // ---- the parts ----
   const title = el("h2", {
@@ -96,6 +101,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       const before = session.undo();
       if (before === null) return;
       forgetFormats();
+      forgetRows();
       change(before, true);
       pane.querySelector("input")?.focus();
     },
@@ -254,6 +260,7 @@ export function openCustomapiEditor(host: EditorHost): void {
         remove: (name) => {
           const next = session.removedCard();
           forgetFormats();
+          forgetRows();
           takeAway(next.draft, name, next.active);
         },
       },
@@ -307,6 +314,10 @@ export function openCustomapiEditor(host: EditorHost): void {
     focusKey: "",
     onInput: (text) => change({ ...session.draft, title: text.trim() }, false),
   });
+  // Enter in the name is not meant to load a sample.
+  nameField.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+  });
   const unsaved = el("p", { class: "capi-fits", text: t("customapi.unsaved") });
   const showDirty = (): void => {
     unsaved.hidden = !isDirty();
@@ -316,7 +327,8 @@ export function openCustomapiEditor(host: EditorHost): void {
   const requests = editorRequests({
     host,
     session,
-    buttons: { load, save: footer.save },
+    buttons: { load, save: footer.save, remove: footer.erase },
+    typedStamp: () => connection.stamp(),
     isOpen: () => dialog.open,
     readTyped,
     mustStay: () => mustStay(),
@@ -335,12 +347,16 @@ export function openCustomapiEditor(host: EditorHost): void {
       drawTree();
       drawCard();
     },
-    saved: (dropped) => {
+    saved: (dropped, typedSince) => {
       // The cards after a dropped one got other places.
-      if (dropped) forgetFormats();
+      if (dropped) {
+        forgetFormats();
+        forgetRows();
+      }
       // Saved with the hint in sight: the limits are meant as they are.
       formats.limits.clear();
-      connection.clear();
+      // What was typed for the next save stays.
+      if (!typedSince) connection.clear();
       footer.showErase();
       showConnection();
       drawTree();
@@ -350,7 +366,8 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   /** Close, or ask first when something is not saved. */
   const close = (): void => {
-    if (!isDirty()) {
+    // While everything is being saved there is nothing to give up; the save goes on.
+    if (!isDirty() || (wrongNumber() === null && requests.isAllSent())) {
       dialog.close();
       return;
     }
@@ -431,7 +448,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     clearInterval(ticker);
     document.removeEventListener("keydown", onKey);
     endPicture();
-    session.close();
+    session.close(host.draftKey());
     dialog.remove();
     host.onClose();
   });

@@ -26,8 +26,8 @@ export type Problem =
   | { readonly kind: "addressChanged" }
   /** The server would not take the settings; `names` are the ones it did not accept. */
   | { readonly kind: "invalid"; readonly names: readonly string[] }
-  /** The own card was deleted, got a name that is taken, or there is no room for it (in another window). */
-  | { readonly kind: "ownCardGone" | "ownCardName" | "ownCardsFull" }
+  /** The own card was deleted or is there already, got a name that is taken, or there is no room for it (in another window). */
+  | { readonly kind: "ownCardGone" | "ownCardExists" | "ownCardName" | "ownCardsFull" }
   /** The settings could not be written on the server. */
   | { readonly kind: "writeFailed" }
   /** The sources do not run (the browser of the server could not start). */
@@ -159,7 +159,8 @@ function problemOf(status: number, body: unknown): Problem {
   if (error === "loginRequired") return { kind: "loginRequired" };
   if (error === "addressChanged") return { kind: "addressChanged" };
   if (error === "invalidSettings") return { kind: "invalid", names: invalid ?? [] };
-  if (error === "ownCardGone" || error === "ownCardName" || error === "ownCardsFull") return { kind: error };
+  if (error === "ownCardGone" || error === "ownCardExists") return { kind: error };
+  if (error === "ownCardName" || error === "ownCardsFull") return { kind: error };
   if (error === "writeFailed") return { kind: "writeFailed" };
   if (error === "sourcesNotRunning") return { kind: "sourcesNotRunning" };
   if (error === "setupBusy" || error === "setupEnded" || error === "websiteNotShown") return { kind: error };

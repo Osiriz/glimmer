@@ -1,4 +1,4 @@
-/** The form of an own card (options.html), and what is below the dropdown for all of them (index.html). */
+/** The form of an own card (options.html), and what is above the dropdown for all of them (index.html). */
 
 import { mustGet } from "../../../renderer/dom";
 

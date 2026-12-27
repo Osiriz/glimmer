@@ -87,7 +87,7 @@ Windows is the only system the app is tested on. The Docker variant was tested o
 | Pi-hole              | Queries, blocked share, top lists                   | Pi-hole v6 and its password              |
 | AdGuard Home         | Queries, blocked share, threats, top lists          | its address, and its login if it has one |
 | Uptime Kuma          | The monitors of a status page and their last checks | the address of the status page           |
-| Your own cards       | Any values of a JSON or XML API, up to 8 cards      | its address, and its login if it has one |
+| Your own APIs        | Any values of a JSON or XML API, up to 8 sources    | its address, and its login if it has one |
 | Unraid               | CPU, RAM, array, Docker, VMs                        | a read-only API key                      |
 | OpenRouter           | Costs, tokens, models                               | a management key                         |
 

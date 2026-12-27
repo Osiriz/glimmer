@@ -153,7 +153,7 @@ describe("deleting a card", () => {
     expect((await route(remove)).status).toBe(200);
     expect(invoke).toHaveBeenCalledWith("customapi:clearSecret", "main");
     expect(world.settings.customapiCards).toEqual([HEATING]);
-    expect(applyChange).toHaveBeenCalledWith(["customapiCards"]);
+    expect(applyChange).toHaveBeenCalledWith([]);
   });
 
   it("shows the picked source when the card was on the display, also when the rotation had put it there", async () => {
@@ -171,7 +171,8 @@ describe("deleting a card", () => {
   it("leaves another own card on the display", async () => {
     const { route, applyChange } = setup([SOLAR, HEATING, ownCard("00000002", "Roof")], "customapi:00000001");
     await route(remove);
-    expect(applyChange).toHaveBeenCalledWith(["customapiCards"]);
+    // The list is what every own card is made of: with it in the change, the shown one would start again.
+    expect(applyChange).toHaveBeenCalledWith([]);
   });
 
   it("is done also for one that is gone already, and not when the address stays", async () => {

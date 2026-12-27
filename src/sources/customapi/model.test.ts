@@ -187,10 +187,10 @@ const loads = (cards: unknown): boolean =>
     .success;
 
 describe("a large setup", () => {
-  it("of 0.19.0 is still read when it grows by its conversion", () => {
+  it("of 0.19.0 is still read, and can be started and saved, when it grows by its conversion", () => {
     const cards = fullCards(pathOf(...many("k".repeat(150), 6)), { kind: "count" });
     expect(loads(cards)).toBe(true);
-    expect(fitsSettings(CustomapiSetupSchema.parse({ title: "t", cards }))).toBe(false);
+    expect(fitsSettings(CustomapiSetupSchema.parse({ title: "t", cards }))).toBe(true);
   });
 
   it("that is too large for a request is refused", () => {

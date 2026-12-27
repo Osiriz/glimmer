@@ -1456,7 +1456,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 ## D110. Custom API: every card is a content source of its own (2026-12-27)
 
-- **Goal:** a card that is set up behaves like the built-in ones: it has its name in the dropdown, the switcher and the tray menu, and can be edited or deleted. "Set up your own card" is an action below the dropdown, not a source that shows nothing yet.
+- **Goal:** a card that is set up behaves like the built-in ones: it has its name in the dropdown, the switcher and the tray menu, and can be edited or deleted. "Set up your own content source" is an action above the dropdown, not a source that shows nothing yet.
 - **A content mode per card,** `customapi:<id>`. The id is random and stays when the name changes, so the selection and the rotation keep the card. `BuiltInModeSchema` holds the modes that are always there, `ScreenModeSchema` takes the own ones too, and `cardSource` leads all of them to the one source `customapi` with its page, service and channels. A source per card would have meant pages and channels that come and go.
 - **One name.** The title of the setup is the entry in the menus and the heading on the display. It is required and unique, without regard to case. The up to four parts of a card are called sections, so that "card" always means the whole.
 - **An address and a login per card,** each in a file of its own. Cards do not share an address: a shared one would need a place of its own to manage, and deleting it would break several cards. The last answer, the graphs and a refused login are kept per card, so two cards never mix them up. Only the card on the display asks its API.

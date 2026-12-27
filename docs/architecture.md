@@ -362,7 +362,7 @@ source modules and the card pages with the Electron app; a build check fails if 
   overlay of the engine. `httpServer.ts` answers everything else only with a session, before it reads a body. The window is `server/web/login.ts` (tested
   logic) and `ui/loginWindow.ts`, as a page of its own (`login.html`) and as a cover over the configuration page (`ui/loginOverlay.ts`).
 - **HTTP** (`server/src/http/`): `GET /` and its two assets (the page), `/api/state`, `/api/events` (server-sent events without data),
-  `/preview.png`, `/api/diagnostics`, `/api/report`, `POST /api/settings`, `POST /api/retention` (D97), `POST /api/update`, `POST /api/website-setup` (D103), `POST /api/editor` (the rotation waits while an editor is open, for a minute at a time, D108) and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
+  `/preview.png`, `/api/diagnostics`, `/api/report`, `POST /api/settings`, `POST /api/retention` (D97), `POST /api/update`, `POST /api/website-setup` (D103), `POST /api/own-card` (save, recolour or delete one own card with its address, D110), `POST /api/editor` (the rotation waits while an editor is open, for a minute at a time, D108) and `POST /api/<channel>` for the channels in `WEB_CHANNELS` (secrets, searches,
   checks). Every request passes the host check; every change passes the origin, fetch-metadata and JSON checks (`requestGuard.ts`).
 - **Data flow of a change:** the page posts settings, `SettingsStore` validates each field with the exe's schema and writes the file,
   `ContentController.applyChange` decides what that means (brightness to the panel, a new orientation reconnects, the shown source starts

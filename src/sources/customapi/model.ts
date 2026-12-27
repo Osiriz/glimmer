@@ -283,20 +283,19 @@ export const CustomapiStatusSchema = z.object({
 });
 export type CustomapiStatus = z.infer<typeof CustomapiStatusSchema>;
 
-/** The largest setup in bytes: with the other settings it has to fit into one request of the configuration page. */
-const CUSTOMAPI_SETUP_MAX_BYTES = 40_000;
-
-/** The same for a setup that is read: one of 0.19.0 grows when it is converted. */
-export const CUSTOMAPI_STORED_MAX_BYTES = 55_000;
+/**
+ * The largest setup in bytes: with its address it has to fit into one request of the configuration page. One of 0.19.0
+ * grows when it is converted (up to 40,000 bytes before), and it still has to start and to be saved.
+ */
+const CUSTOMAPI_SETUP_MAX_BYTES = 55_000;
 
 /**
  * Whether a setup is small enough to be saved (only very long paths make it larger).
  * @param setup the setup
- * @param most the limit in bytes
  * @returns true when it is
  */
-export function fitsSettings(setup: CustomapiSetup, most = CUSTOMAPI_SETUP_MAX_BYTES): boolean {
-  return new TextEncoder().encode(JSON.stringify(setup)).length <= most;
+export function fitsSettings(setup: CustomapiSetup): boolean {
+  return new TextEncoder().encode(JSON.stringify(setup)).length <= CUSTOMAPI_SETUP_MAX_BYTES;
 }
 
 const Text = z.string().max(CUSTOMAPI_TEXT_MAX_LENGTH);

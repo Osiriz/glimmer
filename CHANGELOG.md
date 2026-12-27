@@ -8,34 +8,34 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
-- **Your own cards are content sources of their own.** **Set up your own card…** below the list of content sources makes a card from any JSON or XML API. With its name it stands under **Your APIs** in the list, in the Content Source Switcher and in the tray menu, and **Edit card…** changes or deletes it. Up to 8 cards, each with an address, a login, an interval and colours of its own, in the app and the Docker variant ([docs/sources.md](docs/sources.md#custom-api-card)).
-- Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its card with others. It is shown as a table, as boxes or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
+- **Your own content sources.** **Set up your own content source…** above the list of content sources makes one from any JSON or XML API. With its name it stands under **Your APIs** in the list, in the Content Source Switcher and in the tray menu, and **Edit content source…** changes or deletes it. Up to 8 of them, each with an address, a login, an interval and colours of its own, in the app and the Docker variant ([docs/sources.md](docs/sources.md#custom-api-card)).
+- Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its section with others. It is shown as a table, as boxes or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
 - Custom API: a **regular expression** can take a part out of a text, also in lists and for the name of an entry.
 - Custom API: a number that stands for "not known", such as `-1`, can be shown as "—".
 - Custom API: intervals of 2 and 5 seconds, and numbers that the API gives in kilobytes, megabytes or gigabytes, also per second; their limits are typed in the same unit.
 
 ### Changed
 
-- The entry **Custom API** is gone from the list: the cards you had set up are now one card under **Your APIs**, with its colours, address and place in the rotation. Its heading is its name. The up to four cards inside it are now called sections. In the Docker variant `CUSTOMAPI_CONNECTION` belongs to this first card.
-- Custom API: saved list cards and counts are converted to the new lists and look as before. **Going back to 0.19.0 afterwards loses the set up cards.**
+- The entry **Custom API** is gone from the list: what you had set up is now one content source under **Your APIs**, with its colours, address and place in the rotation. Its heading is its name. The up to four cards inside it are now called sections. In the Docker variant `CUSTOMAPI_CONNECTION` belongs to this first content source.
+- Custom API: saved list cards and counts are converted to the new lists and look as before. **Going back to 0.19.0 afterwards loses your own content sources.**
 - Custom API: an API that answers, also with an error, is asked no more often than the chosen interval, and the `Retry-After` of "too many requests" is kept. A redirect, a missing login (401/403 without one) and the status of an error now have texts of their own, and 401/403 without a login no longer ends the requests.
 - Custom API: an end you type for the axis of a graph is now exactly its end.
 - Custom API, editor: it says so when a login would go over plain `http://` and when `1.000` is read as 1. Saving no longer waits for a sample that is still loading, and a number has its unit, factor and decimals again when its format is changed and changed back.
 
 ### Fixed
 
-- Custom API: the cards use their room better. Short lists stand side by side instead of leaving entries out, cards get their height by what they can show, a first value is written larger where there is room, a yes or no stands beside its name, and larger text is used more often. When not everything fits, the division that leaves out the least is taken.
+- Custom API: the sections use their room better. Short lists stand side by side instead of leaving entries out, sections get their height by what they can show, a first value is written larger where there is room, a yes or no stands beside its name, and larger text is used more often. When not everything fits, the division that leaves out the least is taken.
 - Custom API: attributes of a list without room are now told on the card ("+1 column"); they were left out without a word.
 - Custom API: the bar of a percentage in a list ends at 100 unless you type an end. The largest value filled it completely, also with 61%.
 - Custom API: the tail of letters such as "g" was cut off in large values.
 - Custom API: a table is only as wide as its own entries need. A short value no longer stands at the far edge of the card, away from its name; tables with bars keep the full width.
 - Custom API: an answer without any of the picked values, such as an error message sent with status 200, was shown as "Live". It is now a failure with the card "Values not found".
 - Custom API, editor: a number that cannot be used, such as `8x`, lost its mark when something else was changed, and the old number was saved. It now stays marked and is not saved over.
-- Custom API, editor: after saving, another card was open when an empty one before it was dropped; taking the value off a list can be undone; and cards that are saved but cannot be shown no longer count as unsaved.
+- Custom API, editor: after saving, another section was open when an empty one before it was dropped; taking the value off a list can be undone; and sections that are saved but cannot be shown no longer count as unsaved.
 - Custom API, XML: a list with no or only one element no longer says "No list in the answer" or cannot be added as a list.
-- Custom API: a graph no longer draws a vertical line for points from before an outage, and a graph added to the cards shows a value at once.
+- Custom API: a graph no longer draws a vertical line for points from before an outage, and a graph added to a section shows a value at once.
 - Custom API: a status dot stayed red when the expected text had several spaces, values such as `0x1F` or `5E3 W` were read as wrong numbers, long ids lost digits, and a damaged stored login said that the address points to Glimmer itself.
-- Custom API, editor: wrong input is told where it is typed. A number that cannot be used gets a text and not only a red border, a condition without a value says that it has no effect, hours of 0 or less are refused, and bars of a list and graphs whose values all lie beyond a typed end say so. A list whose texts have different units, such as `900 MB` and `2 GB`, gets a hint when they are shown as numbers, and so do limits that count in another unit after the format was changed. Addresses such as `http//host` or `192.168.1`, which led to another device, are refused, and saving tells when cards without values were left out.
+- Custom API, editor: wrong input is told where it is typed. A number that cannot be used gets a text and not only a red border, a condition without a value says that it has no effect, hours of 0 or less are refused, and bars of a list and graphs whose values all lie beyond a typed end say so. A list whose texts have different units, such as `900 MB` and `2 GB`, gets a hint when they are shown as numbers, and so do limits that count in another unit after the format was changed. Addresses such as `http//host` or `192.168.1`, which led to another device, are refused, and saving tells when sections without values were left out.
 - Custom API, editor: the keyboard focus was lost when a value was moved to the first or last place.
 - Custom API, editor: a limit, unit or other option typed just before another look was picked was lost without a word. The hint about `1.000` now also stands below conditions, and the info about a bar for one number of a list says what it really goes by.
 - Custom API: a small answer with one long list beside many empty ones could end the app or the server for lack of memory. It is now refused as too large.
@@ -43,7 +43,7 @@ version is the one in `package.json`. An entry is written together with the chan
 - Custom API: an empty list in place of an object, or empty lists beside a number, said "Values not found" instead of "No entries". A bar of an attribute without room is no longer drawn.
 - Custom API: sorting long lists by a text and planning cards with several lists take a fraction of the time.
 - Custom API: a very large setup of 0.19.0 could be dropped when it was converted.
-- Docker variant, Custom API: when a new address could not be saved, the new cards were saved all the same.
+- Docker variant, Custom API: when a new address could not be saved, the new sections were saved all the same.
 
 ## [0.19.0] - 2026-12-25
 
