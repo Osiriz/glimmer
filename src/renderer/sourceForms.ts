@@ -17,17 +17,13 @@ import { lhmForm } from "../sources/lhm/options/elements";
 import { isLhmOffered, readLhmSettings, showLhmSettings } from "../sources/lhm/options/form";
 import { mediaplayerForm } from "../sources/mediaplayer/options/elements";
 import { readMediaplayerSettings, showMediaplayerSettings } from "../sources/mediaplayer/options/form";
-import { openrouterForm } from "../sources/openrouter/options/elements";
-import { readOpenrouterSettings, showOpenrouterSettings } from "../sources/openrouter/options/form";
-import { adguardhomeForm } from "../sources/adguardhome/options/elements";
-import { readAdguardhomeSettings, showAdguardhomeSettings } from "../sources/adguardhome/options/form";
+import { openrouterCardForm } from "../sources/openrouter/options/form";
+import { adguardhomeCardForm } from "../sources/adguardhome/options/form";
 import { piholeCardForm } from "../sources/pihole/options/form";
 import { rssForm } from "../sources/rss/options/elements";
 import { readRssSettings, showRssSettings } from "../sources/rss/options/form";
-import { steamForm } from "../sources/steam/options/elements";
-import { readSteamSettings, showSteamSettings } from "../sources/steam/options/form";
-import { unraidForm } from "../sources/unraid/options/elements";
-import { readUnraidSettings, showUnraidSettings } from "../sources/unraid/options/form";
+import { steamCardForm } from "../sources/steam/options/form";
+import { unraidCardForm } from "../sources/unraid/options/form";
 import { uptimekumaForm } from "../sources/uptimekuma/options/elements";
 import { readUptimekumaSettings, showUptimekumaSettings } from "../sources/uptimekuma/options/form";
 import { customapiForm } from "../sources/customapi/options/elements";
@@ -60,16 +56,16 @@ export interface SourceForm {
 /** The table: a new source does not compile until it has its row. */
 export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   clock: { section: clockForm, read: readClockSettings, show: showClockSettings },
-  steam: { section: steamForm, read: readSteamSettings, show: showSteamSettings },
-  openrouter: { section: openrouterForm, read: readOpenrouterSettings, show: showOpenrouterSettings },
-  unraid: { section: unraidForm, read: readUnraidSettings, show: showUnraidSettings },
+  steam: steamCardForm,
+  openrouter: openrouterCardForm,
+  unraid: unraidCardForm,
   weather: { section: weatherForm, read: readWeatherSettings, show: showWeatherSettings },
   lhm: { section: lhmForm, read: readLhmSettings, show: showLhmSettings, offered: isLhmOffered },
   rss: { section: rssForm, read: readRssSettings, show: showRssSettings },
   calendar: { section: calendarForm, read: readCalendarSettings, show: showCalendarSettings },
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
   pihole: piholeCardForm,
-  adguardhome: { section: adguardhomeForm, read: readAdguardhomeSettings, show: showAdguardhomeSettings },
+  adguardhome: adguardhomeCardForm,
   uptimekuma: { section: uptimekumaForm, read: readUptimekumaSettings, show: showUptimekumaSettings },
   customapi: { section: customapiForm, read: readCustomapiSettings, show: showCustomapiSettings },
   mediaplayer: { section: mediaplayerForm, read: readMediaplayerSettings, show: showMediaplayerSettings },

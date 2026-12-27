@@ -11,6 +11,7 @@ export const piholeActions = cardFormActions({
   form: piholeCardForm,
   bridge: pihole,
   status: PiholeStatusSchema,
+  secret: "required",
   secretRemoved: "pihole.passwordDeleted",
   start: ({ piholeUrl = "" }) => {
     const origin = normalizePiholeUrl(piholeUrl);

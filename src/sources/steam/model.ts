@@ -80,7 +80,6 @@ export const SteamStatusSchema = z.object({
   hasKey: z.boolean(),
   encryptionAvailable: z.boolean(),
 });
-export type SteamStatus = z.infer<typeof SteamStatusSchema>;
 
 /** Longest persona name on the card (Steam allows 32 characters; the rest is margin). */
 export const MAX_NAME_LENGTH = 64;

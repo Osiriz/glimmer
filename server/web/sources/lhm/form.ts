@@ -55,25 +55,18 @@ export function lhmForm(kit: FormKit): SourceForm {
     maxLength: 5,
     placeholder: String(LHM_DEFAULT_PORT),
   });
-  const user = kit.text("user", "lhm.userLabel", {
-    value: "",
-    maxLength: 128,
-    placeholder: t("lhm.userPlaceholder"),
+  const { root, user, password } = kit.login({
+    userLabel: "lhm.userLabel",
+    userPlaceholder: "lhm.userPlaceholder",
     info: { label: "lhm.loginInfoLabel", texts: ["lhm.loginInfo1"] },
+    thisPcInfo: "lhm.loginInfo2",
   });
-  const password = kit.text("secret", "common.password", {
-    value: "",
-    maxLength: 256,
-    secret: true,
-    placeholder: t("common.password"),
-  });
-  kit.addRemover("common.removeStoredLogin");
   return {
     nodes: [
       // The host and the port stand in one row (9 : 3), like in the Windows app.
       el("div", { class: "form-row" }, host.root, port.root),
       note("web.lhmSourceHint"),
-      el("div", { class: "form-row form-row--even" }, user.root, password.root),
+      root,
       kit.theme("lhmTheme"),
       ...kit.colors({ follow: "lhmUseAppColors", primary: "lhmHue", secondary: "lhmHue2" }),
       cardBoxes(kit),

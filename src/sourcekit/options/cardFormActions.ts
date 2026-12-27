@@ -7,9 +7,11 @@
  */
 
 import type * as z from "zod";
+import { isViewOpen } from "../../renderer/activeView";
 import { logger } from "../../renderer/elements";
 import { ipcErrorMessage } from "../../renderer/ipcErrors";
 import { saveSettings } from "../../renderer/settings";
+import { state } from "../../renderer/state";
 import { setSecretStored } from "../../renderer/trayModes";
 import type { MessageKey } from "../../shared/i18n/messages";
 import { t } from "../../shared/i18n/translate";
@@ -36,6 +38,8 @@ export interface CardFormActionsSpec<K extends keyof SourceSettings> {
   };
   /** The answer of the main process about the stored secret. */
   readonly status: z.ZodType<{ hasKey: boolean }>;
+  /** Whether the card needs the secret, or also runs without one (a login that a server may ask for). */
+  readonly secret: "required" | "optional";
   /** Shown after the secret was removed. */
   readonly secretRemoved: MessageKey;
   /** Works out the start from the saved settings, null when they are not complete. */
@@ -116,21 +120,41 @@ export function cardFormActions<K extends keyof SourceSettings>(
     await load();
   };
 
+  /** Remove a secret the card can do without: a card on the display starts again (it may have stopped at a refused one). */
+  const removeOptional = async (): Promise<void> => {
+    try {
+      await bridge.clearSecret();
+      form.say(t(spec.secretRemoved));
+    } catch (error) {
+      form.say(ipcErrorMessage(error), true);
+      return;
+    }
+    await refreshStatus();
+    if (state.screenMode === mode && isViewOpen()) await load();
+  };
+
+  /**
+   * Remove the secret the card needs: it leaves the display.
+   * @returns resolves once it is done
+   */
+  const removeRequired = (): Promise<void> =>
+    removeStoredSecret({
+      source: mode,
+      clear: () => bridge.clearSecret(),
+      setStatus: (text) => form.say(text),
+      message: t(spec.secretRemoved),
+      refresh: refreshStatus,
+    });
+
   return {
     refreshStatus,
     autoLoad: async () => {
-      if (await refreshStatus()) await load();
+      const stored = await refreshStatus();
+      if (stored || spec.secret === "optional") await load();
     },
     wire: () => {
       form.onSubmit = () => void submit();
-      form.onRemoveSecret = () =>
-        removeStoredSecret({
-          source: mode,
-          clear: () => bridge.clearSecret(),
-          setStatus: (text) => form.say(text),
-          message: t(spec.secretRemoved),
-          refresh: refreshStatus,
-        });
+      form.onRemoveSecret = spec.secret === "optional" ? removeOptional : removeRequired;
       wireCardSignals(mode, bridge);
     },
   };

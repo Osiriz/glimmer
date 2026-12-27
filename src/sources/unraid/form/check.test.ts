@@ -12,6 +12,16 @@ describe("the form of Unraid", () => {
     });
   });
 
+  it("ignores spaces around a pasted key", () => {
+    expect(checkUnraid({ url: "http://tower.local", key: ` ${KEY}\n` }, false)).toMatchObject({
+      secrets: [{ channel: "unraid:saveSecret", args: [KEY] }],
+    });
+    expect(checkUnraid({ url: "http://tower.local", key: "  " }, true)).toMatchObject({
+      ok: true,
+      secrets: [],
+    });
+  });
+
   it("keeps a stored key when the field stays empty", () => {
     expect(checkUnraid({ url: " http://tower.local ", key: "" }, true)).toMatchObject({
       ok: true,

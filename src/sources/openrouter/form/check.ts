@@ -1,7 +1,7 @@
-/** What the form of OpenRouter may send and when it is valid. */
+/** What the form of OpenRouter may save and when it is valid. */
 
-import { OPENROUTER_KEY_PATTERN, parseBudget } from "../../../../src/sources/openrouter/model";
-import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../../../src/sourcekit/form/check";
+import { OPENROUTER_KEY_PATTERN, parseBudget } from "../model";
+import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../../sourcekit/form/check";
 
 /** What the user typed. */
 export interface OpenrouterTyped {
@@ -12,21 +12,23 @@ export interface OpenrouterTyped {
 /**
  * Check the form.
  * @param typed what the user typed
- * @param stored whether the server holds a key
- * @returns what to send, or the text per wrong field
+ * @param stored whether a key is stored
+ * @returns what to save, or the text per wrong field
  */
 export function checkOpenrouter(typed: OpenrouterTyped, stored: boolean): FormCheck {
+  // A pasted key often brings a space or a line end along.
+  const key = typed.key.trim();
   const openrouterBudget = typed.budget.trim();
   return formCheck(
     {
       openrouterBudget: parseBudget(openrouterBudget).ok ? null : "openrouter.budgetInvalid",
-      secret: checkSecret(typed.key, stored, {
+      secret: checkSecret(key, stored, {
         pattern: OPENROUTER_KEY_PATTERN,
         invalid: "openrouter.keyInvalid",
         missing: "openrouter.keyMissing",
       }),
     },
     { openrouterBudget },
-    saveSecret("openrouter:saveSecret", typed.key),
+    saveSecret("openrouter:saveSecret", key),
   );
 }

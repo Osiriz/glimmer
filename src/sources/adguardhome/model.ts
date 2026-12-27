@@ -46,7 +46,6 @@ export const AdguardhomeStatusSchema = z.object({
   hasKey: z.boolean(),
   encryptionAvailable: z.boolean(),
 });
-export type AdguardhomeStatus = z.infer<typeof AdguardhomeStatusSchema>;
 
 const Count = z.number().int().min(0);
 const Percent = z.number().min(0).max(100);

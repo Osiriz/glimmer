@@ -5,11 +5,7 @@
  * listed in `TEMPLATE_MODES`.
  */
 
-import {
-  autoLoadAdguardhome,
-  refreshAdguardhomeStatus,
-  wireAdguardhomeControls,
-} from "../sources/adguardhome/options/options";
+import { adguardhomeActions } from "../sources/adguardhome/options/options";
 import { autoLoadCalendar, wireCalendarControls } from "../sources/calendar/options/options";
 import { autoLoadClock, wireClockControls } from "../sources/clock/options/options";
 import {
@@ -21,15 +17,11 @@ import { showLhmCards } from "../sources/lhm/options/cards";
 import { autoLoadLhm, refreshLhmStatus, wireLhmControls } from "../sources/lhm/options/options";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { autoLoadMediaplayer, wireMediaplayerControls } from "../sources/mediaplayer/options/options";
-import {
-  autoLoadOpenrouter,
-  refreshOpenrouterStatus,
-  wireOpenrouterControls,
-} from "../sources/openrouter/options/options";
+import { openrouterActions } from "../sources/openrouter/options/options";
 import { piholeActions } from "../sources/pihole/options/options";
 import { autoLoadRss, wireRssControls } from "../sources/rss/options/options";
-import { autoLoadSteam, refreshSteamStatus, wireSteamControls } from "../sources/steam/options/options";
-import { autoLoadUnraid, refreshUnraidStatus, wireUnraidControls } from "../sources/unraid/options/options";
+import { steamActions } from "../sources/steam/options/options";
+import { unraidActions } from "../sources/unraid/options/options";
 import { autoLoadUptimekuma, wireUptimekumaControls } from "../sources/uptimekuma/options/options";
 import {
   autoLoadCustomapi,
@@ -56,21 +48,9 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
     autoLoad: autoLoadClock,
     wire: wireClockControls,
   },
-  steam: {
-    autoLoad: autoLoadSteam,
-    wire: wireSteamControls,
-    refreshStatus: refreshSteamStatus,
-  },
-  openrouter: {
-    autoLoad: autoLoadOpenrouter,
-    wire: wireOpenrouterControls,
-    refreshStatus: refreshOpenrouterStatus,
-  },
-  unraid: {
-    autoLoad: autoLoadUnraid,
-    wire: wireUnraidControls,
-    refreshStatus: refreshUnraidStatus,
-  },
+  steam: steamActions,
+  openrouter: openrouterActions,
+  unraid: unraidActions,
   weather: {
     autoLoad: autoLoadWeather,
     wire: wireWeatherControls,
@@ -95,11 +75,7 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
     refreshStatus: refreshDiscordStatus,
   },
   pihole: piholeActions,
-  adguardhome: {
-    autoLoad: autoLoadAdguardhome,
-    wire: wireAdguardhomeControls,
-    refreshStatus: refreshAdguardhomeStatus,
-  },
+  adguardhome: adguardhomeActions,
   uptimekuma: {
     autoLoad: autoLoadUptimekuma,
     wire: wireUptimekumaControls,

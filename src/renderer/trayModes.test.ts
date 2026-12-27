@@ -1,13 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { controls, pihole, tray } = vi.hoisted(() => ({
+const { controls, saved, tray } = vi.hoisted(() => ({
   controls: {
     websiteUrlInput: { value: "" },
-    steamIdInput: { value: "" },
-    unraidUrlInput: { value: "" },
-    adguardhomeUrlInput: { value: "" },
     uptimekumaUrlInput: { value: "" },
-    openrouterBudgetInput: { value: "" },
     lhmHostInput: { value: "localhost" },
     lhmPortInput: { value: "8085" },
     ...Object.fromEntries(
@@ -16,14 +12,10 @@ const { controls, pihole, tray } = vi.hoisted(() => ({
         "discordForm",
         "lhmForm",
         "mediaplayerForm",
-        "openrouterForm",
-        "adguardhomeForm",
         "uptimekumaForm",
         "customapiForm",
         "rssForm",
         "calendarForm",
-        "steamForm",
-        "unraidForm",
         "weatherForm",
         "clockAppColorsCheckbox",
         "clockMinimalCheckbox",
@@ -65,7 +57,7 @@ const { controls, pihole, tray } = vi.hoisted(() => ({
     ),
     galleryFolderLabel: { dataset: {} as Record<string, string> },
   },
-  pihole: { url: "" },
+  saved: { steamId: "", openrouterBudget: "", unraidUrl: "", piholeUrl: "", adguardhomeUrl: "" },
   tray: { reportModes: vi.fn(), onSelectMode: vi.fn() },
 }));
 
@@ -75,17 +67,25 @@ vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
-vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
-vi.mock("../sources/pihole/options/form", () => ({
-  piholeCardForm: { read: () => ({ piholeUrl: pihole.url }) },
+vi.mock("../sources/openrouter/options/form", () => ({
+  openrouterCardForm: { read: () => ({ openrouterBudget: saved.openrouterBudget }) },
 }));
-vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
+vi.mock("../sources/pihole/options/form", () => ({
+  piholeCardForm: { read: () => ({ piholeUrl: saved.piholeUrl }) },
+}));
+vi.mock("../sources/adguardhome/options/form", () => ({
+  adguardhomeCardForm: { read: () => ({ adguardhomeUrl: saved.adguardhomeUrl }) },
+}));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
-vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
-vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
+vi.mock("../sources/steam/options/form", () => ({
+  steamCardForm: { read: () => ({ steamId: saved.steamId }) },
+}));
+vi.mock("../sources/unraid/options/form", () => ({
+  unraidCardForm: { read: () => ({ unraidUrl: saved.unraidUrl }) },
+}));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/feedList", () => ({ showRssFeeds: vi.fn() }));
 vi.mock("../sources/calendar/options/calendarList", () => ({ showCalendarList: vi.fn() }));
@@ -126,10 +126,10 @@ const STEAM_ID = "76561198000000000";
 beforeEach(() => {
   vi.clearAllMocks();
   controls.websiteUrlInput.value = "";
-  controls.steamIdInput.value = "";
-  controls.unraidUrlInput.value = "";
-  pihole.url = "";
-  controls.adguardhomeUrlInput.value = "";
+  saved.steamId = "";
+  saved.unraidUrl = "";
+  saved.piholeUrl = "";
+  saved.adguardhomeUrl = "";
   controls.uptimekumaUrlInput.value = "";
   controls.lhmPortInput.value = "8085";
   controls.galleryFolderLabel.dataset = {};
@@ -191,11 +191,11 @@ describe("getAvailableModes", () => {
 
   it("offers Steam only with a stored key and a valid SteamID", async () => {
     const { getAvailableModes, setSecretStored } = await load();
-    controls.steamIdInput.value = STEAM_ID;
+    saved.steamId = STEAM_ID;
     expect(getAvailableModes()).not.toContain("steam");
     setSecretStored("steam", true);
     expect(getAvailableModes()).toContain("steam");
-    controls.steamIdInput.value = "123";
+    saved.steamId = "123";
     expect(getAvailableModes()).not.toContain("steam");
   });
 
@@ -203,7 +203,7 @@ describe("getAvailableModes", () => {
     const { getAvailableModes, setSecretStored } = await load();
     setSecretStored("unraid", true);
     expect(getAvailableModes()).not.toContain("unraid");
-    controls.unraidUrlInput.value = "192.168.1.10";
+    saved.unraidUrl = "192.168.1.10";
     expect(getAvailableModes()).toContain("unraid");
   });
 });
@@ -224,7 +224,7 @@ describe("getAvailableModes (Pi-hole)", () => {
     const { getAvailableModes, setSecretStored } = await load();
     setSecretStored("pihole", true);
     expect(getAvailableModes()).not.toContain("pihole");
-    pihole.url = "http://192.168.1.53/admin/";
+    saved.piholeUrl = "http://192.168.1.53/admin/";
     expect(getAvailableModes()).toContain("pihole");
     setSecretStored("pihole", false);
     expect(getAvailableModes()).not.toContain("pihole");
@@ -235,9 +235,9 @@ describe("getAvailableModes (AdGuard Home)", () => {
   it("offers AdGuard Home with a usable address, also without a login", async () => {
     const { getAvailableModes } = await load();
     expect(getAvailableModes()).not.toContain("adguardhome");
-    controls.adguardhomeUrlInput.value = "http://192.168.1.2:3000/login.html";
+    saved.adguardhomeUrl = "http://192.168.1.2:3000/login.html";
     expect(getAvailableModes()).toContain("adguardhome");
-    controls.adguardhomeUrlInput.value = "ftp://x";
+    saved.adguardhomeUrl = "ftp://x";
     expect(getAvailableModes()).not.toContain("adguardhome");
   });
 });
@@ -301,8 +301,8 @@ describe("syncTrayModes", () => {
 
   it("refreshes the menu when a key or token is stored or removed", async () => {
     const { setSecretStored } = await load();
-    controls.steamIdInput.value = STEAM_ID;
-    controls.unraidUrlInput.value = "nas.local";
+    saved.steamId = STEAM_ID;
+    saved.unraidUrl = "nas.local";
     setSecretStored("steam", true);
     setSecretStored("openrouter", true);
     setSecretStored("unraid", true);
@@ -344,9 +344,9 @@ describe("wireTrayModes", () => {
 describe("trayModes, details", () => {
   it("offers nothing that needs a stored key or token before one was reported", async () => {
     const { getAvailableModes, discordState } = await load();
-    controls.steamIdInput.value = STEAM_ID;
-    controls.unraidUrlInput.value = "192.168.1.10";
-    pihole.url = "192.168.1.53";
+    saved.steamId = STEAM_ID;
+    saved.unraidUrl = "192.168.1.10";
+    saved.piholeUrl = "192.168.1.53";
     discordState.guildId = "123456789012345678";
     const modes = getAvailableModes();
     for (const mode of ["steam", "openrouter", "unraid", "discord", "pihole"] as const) {
@@ -357,7 +357,7 @@ describe("trayModes, details", () => {
   it("accepts a SteamID with spaces around it", async () => {
     const { getAvailableModes, setSecretStored } = await load();
     setSecretStored("steam", true);
-    controls.steamIdInput.value = ` ${STEAM_ID} `;
+    saved.steamId = ` ${STEAM_ID} `;
     expect(getAvailableModes()).toContain("steam");
   });
 
@@ -379,7 +379,7 @@ describe("trayModes, details", () => {
 
   it("refreshes the menu when a Pi-hole password is stored or removed", async () => {
     const { setSecretStored } = await load();
-    pihole.url = "192.168.1.53";
+    saved.piholeUrl = "192.168.1.53";
     setSecretStored("pihole", true);
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       expect.arrayContaining(["pihole"]),
