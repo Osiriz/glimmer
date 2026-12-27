@@ -16,6 +16,7 @@ import { PRIORITY_IDLE, stepPriority } from "../priority";
 import type { ScreenModeSetting } from "../../../shared/settings";
 import { saveSettings } from "../../../renderer/settings";
 import { restartSourceSwitcher } from "../../../renderer/sourceSwitcher";
+import { websiteState } from "../../../renderer/websiteState";
 import { state } from "../../../renderer/state";
 import { mediaplayerState } from "./state";
 
@@ -30,7 +31,7 @@ export function applyMediaplayerPriority(): void {
   const step = stepPriority(priority, {
     enabled: mediaplayerState.priority,
     playing: mediaplayerState.playing,
-    ready: state.lcd !== null && !settingsDialog.open && !state.websiteSetupOpen && !state.editorOpen,
+    ready: state.lcd !== null && !settingsDialog.open && !websiteState.setupOpen && !state.editorOpen,
     mode: state.screenMode,
   });
   priority = step.state;

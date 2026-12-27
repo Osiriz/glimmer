@@ -400,11 +400,9 @@ describe("the content a card is made of", () => {
     expect(t.form.say.mock.calls).toEqual([[""]]);
   });
 
-  it("is asked for when the form is sent without it, but not when the source is only chosen", async () => {
+  it.each(["submit", "autoLoad"] as const)("is asked for when it is missing (%s)", async (way) => {
     const { form, actions, submit } = setup({ secret: "none" });
-    await actions.autoLoad();
-    expect(form.say).not.toHaveBeenCalled();
-    await submit();
+    await (way === "submit" ? submit() : actions.autoLoad());
     expect(form.say).toHaveBeenLastCalledWith(expect.stringMatching(/\S/));
     expect(startTemplateCard).not.toHaveBeenCalled();
     // The line goes away with the first entry, also before the card is on the display.
@@ -413,10 +411,10 @@ describe("the content a card is made of", () => {
     expect(form.say).toHaveBeenLastCalledWith("");
   });
 
-  it("starts the card the user asked for once something is picked", async () => {
+  it.each(["submit", "autoLoad"] as const)("starts the card with the first pick (%s)", async (way) => {
     vi.mocked(isViewOpen).mockReturnValue(false);
     const t = setup({ secret: "none" });
-    await t.submit();
+    await (way === "submit" ? t.submit() : t.actions.autoLoad());
     await change(t, "");
     expect(startTemplateCard).not.toHaveBeenCalled();
     await change(t, "a");
@@ -432,12 +430,6 @@ describe("the content a card is made of", () => {
     const t = setup({ secret: "none" });
     await t.submit();
     state.screenMode = "steam";
-    await change(t, "a");
-    expect(startTemplateCard).not.toHaveBeenCalled();
-    // Chosen again without anything picked: that is no request to load it.
-    t.form.draft.piholeUrl = "";
-    state.screenMode = "pihole";
-    await t.actions.autoLoad();
     await change(t, "a");
     expect(startTemplateCard).not.toHaveBeenCalled();
   });

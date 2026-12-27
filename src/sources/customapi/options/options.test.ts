@@ -62,6 +62,7 @@ import { holdContent, releaseContent } from "../../../renderer/contentHold";
 import { showSwitcherSettings } from "../../../renderer/controls/switcherSettings";
 import { logger } from "../../../renderer/elements";
 import { applyScreenModeUi, saveSettings } from "../../../renderer/settings";
+import { switcherState } from "../../../renderer/switcherState";
 import { state } from "../../../renderer/state";
 import { syncTrayModes } from "../../../renderer/trayModes";
 import type { ScreenModeSetting } from "../../../shared/settings";
@@ -124,7 +125,7 @@ const signals = [...vi.mocked(wireCardSignals).mock.calls];
 beforeEach(async () => {
   Object.assign(customapiState, { cards: [], stored: [], inForm: null });
   state.screenMode = "clock";
-  state.switcherOrder = [];
+  switcherState.order = [];
   bridge.status.mockResolvedValue(statusOf("main", "00000001"));
   vi.clearAllMocks();
   order.length = 0;
@@ -312,7 +313,7 @@ describe("saving", () => {
 describe("deleting", () => {
   beforeEach(() => {
     Object.assign(customapiState, { cards: [SOLAR, HEATING], stored: ["main", "00000001"] });
-    state.switcherOrder = ["customapi:main", "rss", "customapi:00000001"];
+    switcherState.order = ["customapi:main", "rss", "customapi:00000001"];
     state.screenMode = "customapi:main";
   });
 
@@ -320,7 +321,7 @@ describe("deleting", () => {
     expect(await edit().remove()).toBeNull();
     expect(bridge.clearSecret).toHaveBeenCalledWith("main");
     expect(customapiState).toMatchObject({ cards: [HEATING], stored: ["00000001"] });
-    expect(state.switcherOrder).toEqual(["rss", "customapi:00000001"]);
+    expect(switcherState.order).toEqual(["rss", "customapi:00000001"]);
     expect(showMode).toHaveBeenCalledWith("clock");
     expect(showSwitcherSettings).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);

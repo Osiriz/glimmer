@@ -12,6 +12,7 @@ import { advanceGallery, drawGalleryImage, prepareGallery } from "./gallery";
 import { shouldAdvanceGallery } from "../shared/content/galleryLogic";
 import { updateDarkPreview } from "./darkModeForm";
 import { drawClock, ensureScene, sendChangedFrame } from "./scene";
+import { galleryState } from "./galleryState";
 import { state } from "./state";
 import { captureWebsiteFrame } from "./website";
 import { LOOP_INTERVAL_MS } from "../shared/content/intervals";
@@ -70,14 +71,14 @@ function drawFrame(): void {
     const now = performance.now();
     if (
       shouldAdvanceGallery(
-        state.galleryFiles.length,
-        state.galleryIndex,
+        galleryState.files.length,
+        galleryState.index,
         now,
-        state.galleryLastSwitchAt,
-        state.galleryDurationMs,
+        galleryState.lastSwitchAt,
+        galleryState.durationMs,
       )
     ) {
-      state.galleryLastSwitchAt = now;
+      galleryState.lastSwitchAt = now;
       void advanceGallery();
     }
     drawGalleryImage();

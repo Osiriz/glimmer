@@ -14,6 +14,8 @@ version is the one in `package.json`. An entry is written together with the chan
 ### Fixed
 
 - App: the content on the display could stop updating when you switched to another content source while a saved password or key was being removed.
+- App: settings you had just changed could be lost when the app was ended abruptly. They are now on the disk about a second after the change.
+- App: a content source without any content (a calendar card without calendars, for example) left the display black and said nothing. It now says what is missing and starts with the first calendar, feed or server you pick.
 
 ## [0.20.0] - 2026-12-27
 

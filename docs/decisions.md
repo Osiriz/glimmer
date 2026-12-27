@@ -119,6 +119,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D110. Custom API: every card is a content source of its own (2026-12-27)](#d110-custom-api-every-card-is-a-content-source-of-its-own-2026-12-27)
 - [D111. The website: one page on GitHub Pages that runs the real cards (2026-12-27)](#d111-the-website-one-page-on-github-pages-that-runs-the-real-cards-2026-12-27)
 - [D112. One form for both variants (2026-12-27)](#d112-one-form-for-both-variants-2026-12-27)
+- [D113. The connection and the state of the window in parts (2026-12-27)](#d113-the-connection-and-the-state-of-the-window-in-parts-2026-12-27)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1492,3 +1493,17 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The list of calendars** is saved whenever it changes, and that differs: the app writes its settings, the server has a list that other browsers change too. The form gets it as a `CalendarStore` (`calendar/form/calendarStore.ts`), from `calendar/options/ownCalendars.ts` or `server/web/sources/calendar/form.ts`.
 - **Discord** reads its servers when the form is on the screen: the app builds all forms when it starts, and nothing may be asked then. A saved server or channel that is not in the list stays as "Saved server", because a list can also be incomplete for a while.
 - **Not shared:** the login with the PIN. It protects a page that everybody in the network can open; the window of the app has no such page.
+
+## D113. The connection and the state of the window in parts (2026-12-27)
+
+- **Why:** `connection.ts` did everything around the connection, from the port dropdown to the start of the content, and its test had 2,000 lines and mocked nine modules. `state.ts` held 56 fields; nothing said which module a field belonged to, and some names were wrong (`websiteFrameDirty` was also set for cards and the gallery).
+- **Decision:** `connection.ts` keeps only the lifecycle. `portList.ts`, `reconnectTimer.ts`, `connectionPanel.ts`, `applyOrientation.ts` and `savedContent.ts` have the rest. `PortList` gets the connect function from outside, so the two do not import each other.
+- **State next to its part:** gallery, website, switcher and scene have an object of their own (`galleryState.ts`, ...), like the sources in their `options/state.ts`. `state.ts` keeps what many modules need. What only one module needs is private there (the port list, the timer) or exported by it (`sessionStreams` of `serialSession.ts`).
+- **Not done:** one connection class for app and server. They share the rules that matter (init, reset, backoff), and the server has no port dropdown and no standby.
+- **No change in behaviour.** Older entries of this file name fields where they were at the time.
+
+## D114. Saved settings go to the disk at once (2026-12-28)
+
+- **Why:** Chromium writes `localStorage` late: 5 s after a change, and after 80 quick saves (a dragged slider) not within 25 s. Whoever ended the app hard meanwhile (Ctrl+C in the terminal, a crash) found the old settings at the next start, for example without the calendar just added.
+- **Decision:** the renderer tells the main process after every save (`app:settingsSaved`), which calls `flushStorageData()` a second later, once for all saves of that second (`main/settingsFlush.ts`).
+- **Along with it:** a card whose content is picked in the form says what is missing also when it starts by itself (source chosen, display connected), and starts with the first pick. Before, the display stayed black without a word.

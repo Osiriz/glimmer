@@ -6,6 +6,7 @@ import { DARK_MODE_DEFAULT, DARK_WHITE } from "../shared/display/darkMode";
 import { PixelDiff } from "../shared/display/pixelDiff";
 import { TransferHistory, fullFrameBytes } from "../shared/display/transferHistory";
 import { connection } from "./connectionMachine";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { logger } from "./logger";
 import {
@@ -65,20 +66,20 @@ beforeEach(() => {
   state.currentOrientation = Orientation.PORTRAIT;
   state.displaySize = TURING_3_5_SIZE;
   state.capabilities = DEFAULT_CAPABILITIES;
-  state.pixelDiff = null;
+  sceneState.pixelDiff = null;
   state.lcd = null;
   state.sendLoop = null;
-  state.sceneCtx = null;
-  state.frameConverter = null;
-  state.websiteFrameDirty = false;
+  sceneState.context = null;
+  sceneState.converter = null;
+  sceneState.frameDirty = false;
   state.screenMode = "test";
-  state.viewFrameDrawn = false;
-  state.deviceHoldUntil = 0;
-  state.lastDiffLog = 0;
+  sceneState.viewFrameDrawn = false;
+  sceneState.holdUntil = 0;
+  sceneState.lastDiffLog = 0;
   connection.ended();
   state.darkMode = DARK_MODE_DEFAULT;
-  state.darkShown = false;
-  state.retentionRunning = false;
+  sceneState.darkShown = false;
+  sceneState.retentionRunning = false;
 });
 
 describe("frameSize", () => {
@@ -104,33 +105,33 @@ describe("frameSize", () => {
 describe("setDisplaySize", () => {
   it("changes nothing when the panel reports the size the app already has", () => {
     const buffer = {} as never;
-    state.frameConverter = buffer;
-    state.sceneCanvas = { width: 1 } as HTMLCanvasElement;
-    state.viewFrameDrawn = true;
+    sceneState.converter = buffer;
+    sceneState.canvas = { width: 1 } as HTMLCanvasElement;
+    sceneState.viewFrameDrawn = true;
     const reported = { ...TURING_3_5_SIZE };
 
     setDisplaySize(reported);
 
     expect(state.displaySize).toBe(TURING_3_5_SIZE);
-    expect(state.frameConverter).toBe(buffer);
-    expect(state.sceneCanvas).not.toBeNull();
-    expect(state.viewFrameDrawn).toBe(true);
+    expect(sceneState.converter).toBe(buffer);
+    expect(sceneState.canvas).not.toBeNull();
+    expect(sceneState.viewFrameDrawn).toBe(true);
   });
 
   it("takes over a different size and drops what was sized for the old one", () => {
-    state.frameConverter = {} as never;
-    state.sceneCanvas = { width: 1 } as HTMLCanvasElement;
-    state.pixelDiff = new PixelDiff(W, H);
-    state.viewFrameDrawn = true;
+    sceneState.converter = {} as never;
+    sceneState.canvas = { width: 1 } as HTMLCanvasElement;
+    sceneState.pixelDiff = new PixelDiff(W, H);
+    sceneState.viewFrameDrawn = true;
     const bigger = { width: 480, height: 800 };
 
     setDisplaySize(bigger);
 
     expect(state.displaySize).toBe(bigger);
-    expect(state.frameConverter).toBeNull();
-    expect(state.sceneCanvas).toBeNull();
-    expect(state.pixelDiff).toBeNull();
-    expect(state.viewFrameDrawn).toBe(false);
+    expect(sceneState.converter).toBeNull();
+    expect(sceneState.canvas).toBeNull();
+    expect(sceneState.pixelDiff).toBeNull();
+    expect(sceneState.viewFrameDrawn).toBe(false);
   });
 
   it("notices a change in only one of the two sides", () => {
@@ -145,13 +146,13 @@ describe("setCapabilities", () => {
   const rgba = { ...DEFAULT_CAPABILITIES, pixelFormat: "rgba" } as const;
 
   it("captures in the pixel format of the panel, also when it changes at the same size", () => {
-    state.sceneCtx = fakeSceneCtx([[1, 2, 3]]) as never;
+    sceneState.context = fakeSceneCtx([[1, 2, 3]]) as never;
     expect(captureFrame().byteLength).toBe(N * 2);
     resetPixelDiff();
 
     setCapabilities(rgba);
 
-    expect(state.pixelDiff).toBeNull();
+    expect(sceneState.pixelDiff).toBeNull();
     const frame = captureFrame();
     expect(frame.byteLength).toBe(N * 4);
     expect([...frame.subarray(0, 3)]).toEqual([1, 2, 3]);
@@ -159,9 +160,9 @@ describe("setCapabilities", () => {
 
   it("keeps the converter and the diff of the same format", () => {
     resetPixelDiff();
-    const diff = state.pixelDiff;
+    const diff = sceneState.pixelDiff;
     setCapabilities({ ...DEFAULT_CAPABILITIES, dimming: false });
-    expect(state.pixelDiff).toBe(diff);
+    expect(sceneState.pixelDiff).toBe(diff);
     expect(state.capabilities.dimming).toBe(false);
   });
 });
@@ -170,14 +171,14 @@ describe("resetPixelDiff", () => {
   it("creates a PixelDiff at the current frame size and marks the frame dirty", () => {
     state.currentOrientation = Orientation.LANDSCAPE;
     resetPixelDiff();
-    expect(state.pixelDiff).toBeInstanceOf(PixelDiff);
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.pixelDiff).toBeInstanceOf(PixelDiff);
+    expect(sceneState.frameDirty).toBe(true);
   });
 
   it("groups changes into tiles: two changes far apart in the same rows stay two rectangles", () => {
     state.currentOrientation = Orientation.PORTRAIT;
     resetPixelDiff();
-    const diff = state.pixelDiff!;
+    const diff = sceneState.pixelDiff!;
     diff.synchronize(new Uint8Array(320 * 480 * 2));
     const next = new Uint16Array(320 * 480);
     next[100 * 320 + 10] = 0xffff;
@@ -190,24 +191,24 @@ describe("resetPixelDiff", () => {
 
 describe("resetScene", () => {
   it("clears the scene background and diff baseline", () => {
-    state.bgCanvas = { width: 1 } as HTMLCanvasElement;
-    state.sceneCanvas = { width: 1 } as HTMLCanvasElement;
-    state.sceneCtx = { fake: true } as never;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.background = { width: 1 } as HTMLCanvasElement;
+    sceneState.canvas = { width: 1 } as HTMLCanvasElement;
+    sceneState.context = { fake: true } as never;
+    sceneState.pixelDiff = new PixelDiff(W, H);
 
     resetScene();
 
-    expect(state.bgCanvas).toBeNull();
-    expect(state.sceneCanvas).toBeNull();
-    expect(state.sceneCtx).toBeNull();
-    expect(state.pixelDiff).toBeNull();
+    expect(sceneState.background).toBeNull();
+    expect(sceneState.canvas).toBeNull();
+    expect(sceneState.context).toBeNull();
+    expect(sceneState.pixelDiff).toBeNull();
   });
 });
 
 describe("captureFrame", () => {
   it("converts the scene canvas pixels to RGB565 bytes", () => {
-    state.sceneCanvas = {} as HTMLCanvasElement;
-    state.sceneCtx = fakeSceneCtx([
+    sceneState.canvas = {} as HTMLCanvasElement;
+    sceneState.context = fakeSceneCtx([
       [255, 0, 0], // red -> 0xF800 LE
       [0, 255, 0], // green -> 0x07E0 LE
     ]) as never;
@@ -218,21 +219,21 @@ describe("captureFrame", () => {
   });
 
   it("reuses the allocated RGB565 buffer on later captures", () => {
-    state.sceneCanvas = {} as HTMLCanvasElement;
-    state.sceneCtx = fakeSceneCtx([[0, 0, 255]]) as never;
+    sceneState.canvas = {} as HTMLCanvasElement;
+    sceneState.context = fakeSceneCtx([[0, 0, 255]]) as never;
     captureFrame();
-    const firstBuffer = state.frameConverter;
+    const firstBuffer = sceneState.converter;
     expect(firstBuffer).not.toBeNull();
 
     const bytes = captureFrame();
-    expect(state.frameConverter).toBe(firstBuffer); // no re-allocation
+    expect(sceneState.converter).toBe(firstBuffer); // no re-allocation
     expect(bytes.byteLength).toBe(N * 2);
   });
 
   it("holds a whole frame of a bigger display, in either orientation", () => {
     state.displaySize = { width: 600, height: 1024 };
-    state.sceneCanvas = {} as HTMLCanvasElement;
-    state.sceneCtx = {
+    sceneState.canvas = {} as HTMLCanvasElement;
+    sceneState.context = {
       getImageData: (_x: number, _y: number, w: number, h: number) => ({
         data: new Uint8ClampedArray(w * h * 4),
         width: w,
@@ -264,8 +265,8 @@ describe("darkModeNow", () => {
 
 describe("captureFrame with the dark mode", () => {
   it("turns the scene into dimmed greys and remembers that the frame went out darkened", () => {
-    state.sceneCanvas = {} as HTMLCanvasElement;
-    state.sceneCtx = fakeSceneCtx([
+    sceneState.canvas = {} as HTMLCanvasElement;
+    sceneState.context = fakeSceneCtx([
       [255, 0, 0],
       [255, 255, 255],
     ]) as never;
@@ -278,28 +279,28 @@ describe("captureFrame with the dark mode", () => {
     // Red and green of the first pixel carry the same grey (the red bits are 5, the green bits 6 wide).
     expect(first >> 11).toBe((first >> 6) & 0x1f);
     expect(second >> 11).toBe(DARK_WHITE >> 3);
-    expect(state.darkShown).toBe(true);
+    expect(sceneState.darkShown).toBe(true);
   });
 
   it("leaves the colours alone while the mode is off and remembers that", () => {
-    state.sceneCanvas = {} as HTMLCanvasElement;
-    state.sceneCtx = fakeSceneCtx([[255, 0, 0]]) as never;
-    state.darkShown = true;
+    sceneState.canvas = {} as HTMLCanvasElement;
+    sceneState.context = fakeSceneCtx([[255, 0, 0]]) as never;
+    sceneState.darkShown = true;
 
     const bytes = captureFrame();
 
     expect([...bytes.subarray(0, 2)]).toEqual([0x00, 0xf8]);
-    expect(state.darkShown).toBe(false);
+    expect(sceneState.darkShown).toBe(false);
   });
 });
 
 describe("transferFrame", () => {
   it("does nothing when no lcd session or pixel diff exists", async () => {
     state.lcd = null;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBeUndefined();
 
-    state.pixelDiff = null;
+    sceneState.pixelDiff = null;
     state.lcd = fakeLcd() as unknown as LcdCommRevA;
     await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBeUndefined();
   });
@@ -307,7 +308,7 @@ describe("transferFrame", () => {
   it("sends a full frame when PixelDiff emits a full command", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
 
     await transferFrame(frameFromGlyph(0xffff));
 
@@ -323,7 +324,7 @@ describe("transferFrame", () => {
   it("forces a full frame on the next transfer after a failed send", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await transferFrame(frameFromGlyph(0x0000)); // baseline
     lcd.displayPilImage.mockClear();
     lcd.displayPilImage.mockRejectedValueOnce(new Error("write failed"));
@@ -341,7 +342,7 @@ describe("transferFrame", () => {
   it("skips the transfer when the frame is unchanged", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
 
     await transferFrame(frameFromGlyph(0x0000)); // baseline -> sends full frame
     lcd.displayPilImage.mockClear();
@@ -353,7 +354,7 @@ describe("transferFrame", () => {
   it("sends aligned regions for a small change after a baseline", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await transferFrame(frameFromGlyph(0x0000)); // baseline full frame
     lcd.displayPilImage.mockClear();
 
@@ -371,13 +372,13 @@ describe("transferFrame", () => {
 
   it("remembers a full frame with its size on the wire", async () => {
     state.lcd = fakeLcd() as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
-    state.transferHistory = new TransferHistory();
+    sceneState.pixelDiff = new PixelDiff(W, H);
+    sceneState.transferHistory = new TransferHistory();
 
     await transferFrame(frameFromGlyph(0xffff));
 
-    expect(state.transferHistory.list()).toHaveLength(1);
-    const record = state.transferHistory.list()[0]!;
+    expect(sceneState.transferHistory.list()).toHaveLength(1);
+    const record = sceneState.transferHistory.list()[0]!;
     expect(record).toMatchObject({ kind: "full", rects: 1, bytes: FULL_FRAME_BYTES });
     expect(record.ms).toBeGreaterThanOrEqual(0);
     expect(record.at).toBeGreaterThan(0);
@@ -386,9 +387,9 @@ describe("transferFrame", () => {
   it("remembers changed regions with the header of every rectangle", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await transferFrame(frameFromGlyph(0x0000)); // baseline
-    state.transferHistory = new TransferHistory();
+    sceneState.transferHistory = new TransferHistory();
     lcd.displayPilImage.mockClear();
 
     const changed = frameFromGlyph(0x0000);
@@ -397,7 +398,7 @@ describe("transferFrame", () => {
     u16[300 * W + 200] = 0xffff;
     await transferFrame(changed);
 
-    const record = state.transferHistory.list()[0]!;
+    const record = sceneState.transferHistory.list()[0]!;
     const pixels = lcd.displayPilImage.mock.calls.reduce((sum, call) => sum + call[0]!.byteLength, 0);
     expect(record.kind).toBe("region");
     expect(record.rects).toBe(lcd.displayPilImage.mock.calls.length);
@@ -408,14 +409,14 @@ describe("transferFrame", () => {
   it("announces the changed regions before the first write, with the frame they belong to", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await transferFrame(frameFromGlyph(0x0000)); // baseline
-    state.transferHistory = new TransferHistory();
+    sceneState.transferHistory = new TransferHistory();
     lcd.displayPilImage.mockClear();
     const started = vi.fn(() => {
       expect(lcd.displayPilImage).not.toHaveBeenCalled();
     });
-    state.transferHistory.subscribeStart(started);
+    sceneState.transferHistory.subscribeStart(started);
 
     const changed = frameFromGlyph(0x0000);
     const u16 = new Uint16Array(changed.buffer, changed.byteOffset, N);
@@ -437,10 +438,10 @@ describe("transferFrame", () => {
 
   it("announces nothing for a full frame", async () => {
     state.lcd = fakeLcd() as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
-    state.transferHistory = new TransferHistory();
+    sceneState.pixelDiff = new PixelDiff(W, H);
+    sceneState.transferHistory = new TransferHistory();
     const started = vi.fn();
-    state.transferHistory.subscribeStart(started);
+    sceneState.transferHistory.subscribeStart(started);
 
     await transferFrame(frameFromGlyph(0xffff));
 
@@ -449,11 +450,11 @@ describe("transferFrame", () => {
 
   it("announces nothing when the frame did not change", async () => {
     state.lcd = fakeLcd() as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await transferFrame(frameFromGlyph(0x0000));
-    state.transferHistory = new TransferHistory();
+    sceneState.transferHistory = new TransferHistory();
     const started = vi.fn();
-    state.transferHistory.subscribeStart(started);
+    sceneState.transferHistory.subscribeStart(started);
 
     await transferFrame(frameFromGlyph(0x0000));
 
@@ -462,26 +463,26 @@ describe("transferFrame", () => {
 
   it("remembers nothing when the frame did not change", async () => {
     state.lcd = fakeLcd() as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     await transferFrame(frameFromGlyph(0x0000));
-    state.transferHistory = new TransferHistory();
+    sceneState.transferHistory = new TransferHistory();
 
     await transferFrame(frameFromGlyph(0x0000));
 
-    expect(state.transferHistory.list()).toHaveLength(0);
+    expect(sceneState.transferHistory.list()).toHaveLength(0);
   });
 
   it("remembers a failed attempt with what it had started", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
-    state.transferHistory = new TransferHistory();
+    sceneState.pixelDiff = new PixelDiff(W, H);
+    sceneState.transferHistory = new TransferHistory();
     lcd.displayPilImage.mockRejectedValueOnce(new Error("write failed"));
 
     await expect(transferFrame(frameFromGlyph(0xffff))).rejects.toThrow();
 
-    expect(state.transferHistory.list()).toHaveLength(1);
-    expect(state.transferHistory.list()[0]).toMatchObject({
+    expect(sceneState.transferHistory.list()).toHaveLength(1);
+    expect(sceneState.transferHistory.list()[0]).toMatchObject({
       kind: "failed",
       rects: 1,
       bytes: W * H * 2,
@@ -491,14 +492,14 @@ describe("transferFrame", () => {
   it("logs transfer stats at most once per 2 s window", async () => {
     const lcd = fakeLcd();
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
+    sceneState.pixelDiff = new PixelDiff(W, H);
     const records: Array<{ level: string; message: string }> = [];
     const sink = (rec: { level: string; message: string }) => {
       records.push(rec);
     };
     logger.addSink(sink);
 
-    state.lastDiffLog = 0;
+    sceneState.lastDiffLog = 0;
     await transferFrame(frameFromGlyph(0xffff));
     // Second transfer inside the 2 s window (lastDiffLog was just set).
     await transferFrame(frameFromGlyph(0x0000));
@@ -513,9 +514,9 @@ function setupReady() {
   const lcd = fakeLcd();
   const submit = vi.fn();
   state.lcd = lcd as unknown as LcdCommRevA;
-  state.pixelDiff = new PixelDiff(W, H);
-  state.sceneCanvas = {} as HTMLCanvasElement;
-  state.sceneCtx = fakeSceneCtx([]) as never;
+  sceneState.pixelDiff = new PixelDiff(W, H);
+  sceneState.canvas = {} as HTMLCanvasElement;
+  sceneState.context = fakeSceneCtx([]) as never;
   state.sendLoop = { submit } as never;
   return { submit };
 }
@@ -530,21 +531,21 @@ describe("renderDiff", () => {
 
   it("holds back frames until the screen-switch hold has ended", () => {
     const { submit } = setupReady();
-    state.deviceHoldUntil = performance.now() + 60_000;
+    sceneState.holdUntil = performance.now() + 60_000;
     renderDiff();
     expect(submit).not.toHaveBeenCalled();
-    state.deviceHoldUntil = performance.now() - 1;
+    sceneState.holdUntil = performance.now() - 1;
     renderDiff();
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("holds back and marks frames while the pictures against image retention run", () => {
     const { submit } = setupReady();
-    state.retentionRunning = true;
+    sceneState.retentionRunning = true;
     renderDiff();
     expect(submit).not.toHaveBeenCalled();
-    expect(state.websiteFrameDirty).toBe(true);
-    state.retentionRunning = false;
+    expect(sceneState.frameDirty).toBe(true);
+    sceneState.retentionRunning = false;
     renderDiff();
     expect(submit).toHaveBeenCalledTimes(1);
   });
@@ -553,18 +554,18 @@ describe("renderDiff", () => {
     const { submit } = setupReady();
     for (const mode of ["website", "steam", "openrouter", "unraid", "weather"] as const) {
       state.screenMode = mode;
-      state.viewFrameDrawn = false;
+      sceneState.viewFrameDrawn = false;
       renderDiff();
       expect(submit).not.toHaveBeenCalled();
     }
-    state.viewFrameDrawn = true;
+    sceneState.viewFrameDrawn = true;
     renderDiff();
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("sends drawn scenes without a captured view frame", () => {
     const { submit } = setupReady();
-    state.viewFrameDrawn = false;
+    sceneState.viewFrameDrawn = false;
     for (const mode of ["test", "gallery"] as const) {
       state.screenMode = mode;
       renderDiff();
@@ -590,14 +591,14 @@ describe("renderDiff", () => {
 
   it("marks a frame that the hold kept back, so that it is sent afterwards, and clears the mark once it is sent", () => {
     const { submit } = setupReady();
-    state.websiteFrameDirty = false;
-    state.deviceHoldUntil = performance.now() + 60_000;
+    sceneState.frameDirty = false;
+    sceneState.holdUntil = performance.now() + 60_000;
     renderDiff();
-    expect(state.websiteFrameDirty).toBe(true);
-    state.deviceHoldUntil = 0;
+    expect(sceneState.frameDirty).toBe(true);
+    sceneState.holdUntil = 0;
     renderDiff();
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(sceneState.frameDirty).toBe(false);
   });
 
   it("skips submission when any pipeline piece is missing", () => {
@@ -615,9 +616,11 @@ describe("sendChangedFrame", () => {
     vi.setSystemTime(new Date(2026, 0, 1, 12, 34, 56));
     Object.assign(state, {
       darkMode: DARK_MODE_DEFAULT,
+    });
+    Object.assign(sceneState, {
       darkShown: false,
       viewFrameDrawn: true,
-      websiteFrameDirty: false,
+      frameDirty: false,
     });
   });
 
@@ -631,7 +634,7 @@ describe("sendChangedFrame", () => {
     state.screenMode = mode;
     sendChangedFrame();
     expect(submit).not.toHaveBeenCalled();
-    state.websiteFrameDirty = true;
+    sceneState.frameDirty = true;
     sendChangedFrame();
     sendChangedFrame();
     expect(submit).toHaveBeenCalledTimes(1);
@@ -664,11 +667,11 @@ describe("sendChangedFrame", () => {
   it("keeps the mark of a frame that cannot be sent yet", () => {
     const { submit } = setupReady();
     state.screenMode = "website";
-    state.websiteFrameDirty = true;
+    sceneState.frameDirty = true;
     connection.beginConnect();
     sendChangedFrame();
     expect(submit).not.toHaveBeenCalled();
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.frameDirty).toBe(true);
   });
 });
 
@@ -681,8 +684,8 @@ async function statsLines(lastDiffLog: number): Promise<string[]> {
   vi.useFakeTimers();
   vi.setSystemTime(10_000);
   state.lcd = fakeLcd() as unknown as LcdCommRevA;
-  state.pixelDiff = new PixelDiff(W, H);
-  state.lastDiffLog = lastDiffLog;
+  sceneState.pixelDiff = new PixelDiff(W, H);
+  sceneState.lastDiffLog = lastDiffLog;
   const lines: string[] = [];
   const sink = (rec: { message: string }) => {
     if (rec.message.startsWith("diff:")) lines.push(rec.message);
@@ -705,10 +708,10 @@ describe("transferFrame and renderDiff, details", () => {
       return 1;
     });
     state.lcd = lcd as unknown as LcdCommRevA;
-    state.pixelDiff = new PixelDiff(W, H);
-    state.transferHistory = new TransferHistory();
+    sceneState.pixelDiff = new PixelDiff(W, H);
+    sceneState.transferHistory = new TransferHistory();
     await transferFrame(frameFromGlyph(0xffff));
-    expect(state.transferHistory.list()[0]?.ms).toBe(25);
+    expect(sceneState.transferHistory.list()[0]?.ms).toBe(25);
   });
 
   it("logs the stats again once more than 2 s have passed, not at exactly 2 s", async () => {
@@ -722,20 +725,22 @@ describe("transferFrame and renderDiff, details", () => {
     expect(digitGroups(line ?? "")).toEqual(["1", String((N * 2) / 1024), "0"]);
   });
 
-  it.each(["lcd", "pixelDiff", "sceneCtx", "sendLoop"] as const)(
-    "submits nothing when only the %s is missing",
-    (missing) => {
-      const { submit } = setupReady();
-      state[missing] = null as never;
-      renderDiff();
-      expect(submit).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    ["display", state, "lcd"],
+    ["pixel diff", sceneState, "pixelDiff"],
+    ["scene", sceneState, "context"],
+    ["send loop", state, "sendLoop"],
+  ] as const)("submits nothing when only the %s is missing", (_name, part, missing) => {
+    const { submit } = setupReady();
+    Object.assign(part, { [missing]: null });
+    renderDiff();
+    expect(submit).not.toHaveBeenCalled();
+  });
 
   it("submits when the hold ends exactly now", () => {
     vi.useFakeTimers();
     const { submit } = setupReady();
-    state.deviceHoldUntil = performance.now();
+    sceneState.holdUntil = performance.now();
     renderDiff();
     expect(submit).toHaveBeenCalledTimes(1);
   });

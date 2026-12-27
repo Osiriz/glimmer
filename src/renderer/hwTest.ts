@@ -11,6 +11,8 @@
 import { canvas, ctx } from "./elements";
 import { startAnimation } from "./loop";
 import { frameSize, resetPixelDiff } from "./scene";
+import { sceneState } from "./sceneState";
+import { switcherState } from "./switcherState";
 import { state } from "./state";
 import { buildHwTestSteps, referenceFrame, rgb565ToRgba } from "../shared/display/hwTestPatterns";
 import type { HwTestStep } from "../shared/display/hwTestPatterns";
@@ -65,10 +67,10 @@ export async function beginHwTest(): Promise<void> {
   if (state.screenMode !== "test")
     throw new Error("Switch the screen mode to the test pattern first (window.__turing.showTestPattern()).");
   // The switcher would change the screen mode in the middle of the test.
-  if (state.switcherEnabled) throw new Error("Turn the Content Source Switcher off first.");
+  if (switcherState.enabled) throw new Error("Turn the Content Source Switcher off first.");
   running = true;
   // renderDiff() sends nothing while the hold lasts; the loop must stop so it stops redrawing the preview.
-  state.deviceHoldUntil = Number.POSITIVE_INFINITY;
+  sceneState.holdUntil = Number.POSITIVE_INFINITY;
   state.animEnabled = false;
   while (state.animLoopRunning) await sleep(50);
   await state.sendLoop.flush();
@@ -135,7 +137,7 @@ export async function runHwTestStep(id: string, referenceGapMs = 0): Promise<HwT
 /** Give the panel back: release the hold, force a full frame and restart the render loop. */
 export function endHwTest(): void {
   running = false;
-  state.deviceHoldUntil = 0;
+  sceneState.holdUntil = 0;
   if (state.lcd) resetPixelDiff();
   void startAnimation();
 }

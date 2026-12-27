@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld("cardSources", cardSources);
 // an autostart launch can stay hidden in the tray (no setup needed).
 const startup: StartupBridge = {
   reportSettingsComplete: (complete: boolean) => ipcRenderer.send("app:settings-ready", complete),
+  settingsSaved: () => ipcRenderer.send("app:settingsSaved"),
 };
 
 contextBridge.exposeInMainWorld("startup", startup);

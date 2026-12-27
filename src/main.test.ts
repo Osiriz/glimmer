@@ -75,6 +75,8 @@ const m = vi.hoisted(() => {
       registerLanguageIpc: vi.fn((_options: unknown) => undefined),
       registerRenderingIpc: vi.fn((_options: unknown) => undefined),
       turnDisplayOff: vi.fn(() => Promise.resolve()),
+      flushStorageData: vi.fn(),
+      registerSettingsFlush: vi.fn((_options: unknown) => undefined),
       registerQuitDisplay: vi.fn((_options: unknown) => m.fns.turnDisplayOff),
       readStartupConfig: vi.fn((_file: string, _fs?: unknown, onUnreadable?: (code: string) => void) => {
         if (state.startupProblem !== null) onUnreadable?.(state.startupProblem);
@@ -87,7 +89,13 @@ const m = vi.hoisted(() => {
   };
 });
 
-vi.mock("electron", () => ({ app: m.app, dialog: m.dialog, ipcMain: { handle: vi.fn() }, shell: m.shell }));
+vi.mock("electron", () => ({
+  app: m.app,
+  dialog: m.dialog,
+  ipcMain: { handle: vi.fn() },
+  session: { defaultSession: { flushStorageData: m.fns.flushStorageData } },
+  shell: m.shell,
+}));
 vi.mock("./main/updateIpc", () => ({ registerUpdateIpc: m.fns.registerUpdateIpc }));
 vi.mock("./core/updateCheck", () => ({
   UpdateCheck: class {
@@ -111,6 +119,7 @@ vi.mock("./main/language", () => ({
     }
   },
 }));
+vi.mock("./main/settingsFlush", () => ({ registerSettingsFlush: m.fns.registerSettingsFlush }));
 vi.mock("./main/quitDisplay", () => ({ registerQuitDisplay: m.fns.registerQuitDisplay }));
 vi.mock("./main/renderingIpc", () => ({ registerRenderingIpc: m.fns.registerRenderingIpc }));
 vi.mock("./core/startupConfig", () => ({ readStartupConfig: m.fns.readStartupConfig }));
@@ -713,6 +722,14 @@ describe("before-quit", () => {
     held.release?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(m.app.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the saved settings of the main window to the disk", async () => {
+    await boot();
+    const { flush } = m.fns.registerSettingsFlush.mock.calls[0]![0] as { flush: () => void };
+    expect(m.fns.flushStorageData).not.toHaveBeenCalled();
+    flush();
+    expect(m.fns.flushStorageData).toHaveBeenCalledTimes(1);
   });
 
   it("gives the release of the display the window", async () => {

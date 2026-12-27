@@ -1,92 +1,76 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import { galleryState } from "./galleryState";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
+import { switcherState } from "./switcherState";
+import { websiteState } from "./websiteState";
 
-describe("renderer state defaults", () => {
-  it("starts disconnected and uninitialized", () => {
-    expect(state.lcd).toBeNull();
-    expect(state.serialPort).toBeNull();
-    expect(state.availablePorts).toEqual([]);
-    expect(state.settingsApplied).toBe(false);
-  });
-
-  it("defaults to portrait orientation and test mode", () => {
-    expect(state.currentOrientation).toBe(Orientation.PORTRAIT);
-    expect(state.screenMode).toBe("clock");
-  });
-
-  it("offers no simulated displays until a development build asks for them", () => {
-    expect(state.simulatedDisplaysEnabled).toBe(false);
-  });
-
-  it("assumes the 3.5 inch display until a panel reports its size", () => {
-    expect(state.displaySize).toEqual(TURING_3_5_SIZE);
-  });
-
-  it("starts with the Content Source Switcher off and no sources picked", () => {
-    expect(state.switcherEnabled).toBe(false);
-    expect(state.switcherIntervalMin).toBe(1);
-    expect(state.switcherOrder).toEqual([]);
-  });
-
-  it("has no scene or transfer pipeline until connected", () => {
-    expect(state.pixelDiff).toBeNull();
-    expect(state.sendLoop).toBeNull();
-    expect(state.sceneCanvas).toBeNull();
-    expect(state.sceneCtx).toBeNull();
-    expect(state.bgCanvas).toBeNull();
-    expect(state.frameConverter).toBeNull();
-  });
-
-  it("defaults gallery and website modes to inactive", () => {
-    expect(state.galleryFiles).toEqual([]);
-    expect(state.galleryIndex).toBe(-1);
-    expect(state.activeView).toBeNull();
-    expect(state.websiteFrameDirty).toBe(false);
-    expect(state.viewFrameDrawn).toBe(false);
-    expect(state.deviceHoldUntil).toBe(0);
+it("starts disconnected, with the 3.5 inch display in portrait until a panel reports its size", () => {
+  expect(state).toMatchObject({
+    lcd: null,
+    serialPort: null,
+    sendLoop: null,
+    displaySize: TURING_3_5_SIZE,
+    currentOrientation: Orientation.PORTRAIT,
+    displayModel: "auto",
   });
 });
 
-describe("renderer state initial values", () => {
-  it("starts every connection flag and list empty", () => {
-    expect(state.availablePorts).toEqual([]);
-    expect(state.isRefreshingPorts).toBe(false);
-    expect(state.settingsApplied).toBe(false);
-    expect(state.serialUnavailableLogged).toBe(false);
+it("starts with the clock, no open page and nothing running", () => {
+  expect(state).toMatchObject({
+    screenMode: "clock",
+    activeView: null,
+    editorOpen: false,
+    settingsApplied: false,
+    animEnabled: false,
+    animLoopRunning: false,
   });
+});
 
-  it("starts with no website", () => {
-    expect(state.websiteUrl).toBe("");
-    expect(state.activeView).toBeNull();
-  });
+it("offers no simulated displays until a development build asks for them", () => {
+  expect(state.simulatedDisplaysEnabled).toBe(false);
+});
 
-  it("starts the Content Source Switcher off with nothing picked", () => {
-    expect(state.switcherEnabled).toBe(false);
-    expect(state.switcherOrder).toEqual([]);
+it("starts without a scene or anything to send", () => {
+  expect(sceneState).toMatchObject({
+    canvas: null,
+    context: null,
+    background: null,
+    pixelDiff: null,
+    converter: null,
+    frameDirty: false,
+    viewFrameDrawn: false,
+    holdUntil: 0,
+    retentionRunning: false,
   });
+});
 
-  it("starts without any website capture in progress or logged", () => {
-    expect(state.websiteCaptureInProgress).toBe(false);
-    expect(state.websiteCaptureQueued).toBe(false);
-    expect(state.websiteCaptureErrorLogged).toBe(false);
-    expect(state.websiteSizeMismatchLogged).toBe(false);
-    expect(state.websiteFrameDirty).toBe(false);
-    expect(state.viewFrameDrawn).toBe(false);
+it("starts without a website or a capture", () => {
+  expect(websiteState).toEqual({
+    url: "",
+    scroll: null,
+    setupOpen: false,
+    captureInProgress: false,
+    captureQueued: false,
+    captureErrorLogged: false,
+    sizeMismatchLogged: false,
+    scratchCanvas: null,
   });
+});
 
-  it("starts the gallery without files, a current or a next image", () => {
-    expect(state.galleryFiles).toEqual([]);
-    expect(state.galleryIndex).toBe(-1);
-    expect(state.galleryImage).toBeNull();
-    expect(state.galleryNextImage).toBeNull();
-    expect(state.galleryNextIndex).toBe(-1);
-    expect(state.galleryLoadFailedLogged).toBe(false);
-    expect(state.galleryCover).toBe(false);
+it("starts the gallery without images", () => {
+  expect(galleryState).toMatchObject({
+    files: [],
+    index: -1,
+    image: null,
+    nextImage: null,
+    nextIndex: -1,
+    cover: false,
+    loadFailedLogged: false,
   });
+});
 
-  it("starts with the animation off", () => {
-    expect(state.animEnabled).toBe(false);
-    expect(state.animLoopRunning).toBe(false);
-  });
+it("starts with the Content Source Switcher off and no sources picked", () => {
+  expect(switcherState).toEqual({ enabled: false, intervalMin: 1, order: [] });
 });

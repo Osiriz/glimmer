@@ -21,10 +21,10 @@ import {
 } from "../../shared/settings";
 import { switcherSources } from "../../shared/content/sourceSwitcher";
 import { ownNames } from "../../sources/customapi/ownCards";
+import { switcherState } from "../switcherState";
 import { customapiState } from "../../sources/customapi/options/state";
 import { saveSettings } from "../settings";
 import { restartSourceSwitcher } from "../sourceSwitcher";
-import { state } from "../state";
 import { mountBadgeList } from "./badgeList";
 import type { BadgeList } from "./badgeList";
 import type { SwitcherSource } from "../../shared/settings";
@@ -42,27 +42,27 @@ function sourceLabel(source: SwitcherSource): string {
 
 /** Show the saved switcher settings in the dialog (after they were restored, and when the own cards changed). */
 export function showSwitcherSettings(): void {
-  switcherEnabledCheckbox.checked = state.switcherEnabled;
-  switcherOptions.disabled = !state.switcherEnabled;
-  switcherIntervalSelect.value = String(state.switcherIntervalMin);
+  switcherEnabledCheckbox.checked = switcherState.enabled;
+  switcherOptions.disabled = !switcherState.enabled;
+  switcherIntervalSelect.value = String(switcherState.intervalMin);
   badges?.render();
 }
 
 /** Wire the checkbox, the interval select and the badge boxes. */
 export function wireSwitcherSettings(): void {
   switcherEnabledCheckbox.addEventListener("change", () => {
-    state.switcherEnabled = switcherEnabledCheckbox.checked;
-    switcherOptions.disabled = !state.switcherEnabled;
+    switcherState.enabled = switcherEnabledCheckbox.checked;
+    switcherOptions.disabled = !switcherState.enabled;
     saveSettings();
     restartSourceSwitcher();
-    logger.info(`Content Source Switcher turned ${state.switcherEnabled ? "on" : "off"}.`);
+    logger.info(`Content Source Switcher turned ${switcherState.enabled ? "on" : "off"}.`);
   });
 
   switcherIntervalSelect.addEventListener("change", () => {
-    state.switcherIntervalMin = SwitcherIntervalSchema.catch(1).parse(Number(switcherIntervalSelect.value));
+    switcherState.intervalMin = SwitcherIntervalSchema.catch(1).parse(Number(switcherIntervalSelect.value));
     saveSettings();
     restartSourceSwitcher();
-    logger.info(`Content Source Switcher interval set to ${state.switcherIntervalMin} min.`);
+    logger.info(`Content Source Switcher interval set to ${switcherState.intervalMin} min.`);
   });
 
   badges = mountBadgeList<SwitcherSource>({
@@ -78,9 +78,9 @@ export function wireSwitcherSettings(): void {
     emptyText: t("switcher.empty"),
     min: 0,
     max: SWITCHER_ORDER_MAX,
-    getOrder: () => state.switcherOrder,
+    getOrder: () => switcherState.order,
     onChange: (order) => {
-      state.switcherOrder = order;
+      switcherState.order = order;
       saveSettings();
       restartSourceSwitcher();
       logger.info(`Content Source Switcher: ${order.length} source(s) in the rotation.`);

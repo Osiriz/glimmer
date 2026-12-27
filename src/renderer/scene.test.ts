@@ -30,6 +30,7 @@ vi.mock("./viewBridge", () => ({
 import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { drawClock, ensureScene, prepareWebsiteScene, resizePreview } from "./scene";
 import { canvas, ctx as previewCtx, previewWrapper, screenViewport } from "./elements";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { announceLayoutSize, announceWindowFit } from "./viewBridge";
 import { contentWidthFor } from "../shared/display/previewLayout";
@@ -61,9 +62,11 @@ beforeEach(() => {
     screenMode: "test",
     currentOrientation: Orientation.PORTRAIT,
     displaySize: TURING_3_5_SIZE,
-    bgCanvas: null,
-    sceneCanvas: null,
-    sceneCtx: null,
+  });
+  Object.assign(sceneState, {
+    background: null,
+    canvas: null,
+    context: null,
     viewFrameDrawn: true,
   });
 });
@@ -156,20 +159,20 @@ describe("resizePreview", () => {
 describe("prepareWebsiteScene", () => {
   it("builds a black placeholder scene and shows it in the preview", () => {
     prepareWebsiteScene();
-    expect(state.bgCanvas).toBeNull();
-    expect(state.viewFrameDrawn).toBe(false);
-    expect(state.sceneCanvas).toMatchObject({ width: 320, height: 480 });
-    expect(state.sceneCtx?.fillRect).toHaveBeenCalledWith(0, 0, 320, 480);
+    expect(sceneState.background).toBeNull();
+    expect(sceneState.viewFrameDrawn).toBe(false);
+    expect(sceneState.canvas).toMatchObject({ width: 320, height: 480 });
+    expect(sceneState.context?.fillRect).toHaveBeenCalledWith(0, 0, 320, 480);
     expect(previewCtx.drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("reuses an existing scene canvas and skips the preview while nobody can see the window", () => {
     const existing = fakeCanvas();
-    state.sceneCanvas = existing as never;
+    sceneState.canvas = existing as never;
     state.windowVisible = false;
     prepareWebsiteScene();
     expect(documentStub.createElement).not.toHaveBeenCalled();
-    expect(state.sceneCanvas).toBe(existing);
+    expect(sceneState.canvas).toBe(existing);
     expect(previewCtx.drawImage).not.toHaveBeenCalled();
   });
 });
@@ -177,27 +180,27 @@ describe("prepareWebsiteScene", () => {
 describe("ensureScene", () => {
   it("builds the test background once and reuses it", () => {
     expect(ensureScene()).toBe(true);
-    const background = state.bgCanvas;
+    const background = sceneState.background;
     expect(background).toMatchObject({ width: 320, height: 480 });
-    expect(state.sceneCtx?.drawImage).toHaveBeenCalledWith(background, 0, 0);
+    expect(sceneState.context?.drawImage).toHaveBeenCalledWith(background, 0, 0);
     expect(ensureScene()).toBe(false);
-    expect(state.bgCanvas).toBe(background);
+    expect(sceneState.background).toBe(background);
   });
 
   it("rebuilds the background in place when the orientation changes", () => {
     ensureScene();
-    const background = state.bgCanvas;
-    const scene = state.sceneCanvas;
+    const background = sceneState.background;
+    const scene = sceneState.canvas;
     state.currentOrientation = Orientation.LANDSCAPE;
     expect(ensureScene()).toBe(true);
-    expect(state.bgCanvas).toBe(background);
-    expect(state.sceneCanvas).toBe(scene);
-    expect(state.bgCanvas).toMatchObject({ width: 480, height: 320 });
+    expect(sceneState.background).toBe(background);
+    expect(sceneState.canvas).toBe(scene);
+    expect(sceneState.background).toMatchObject({ width: 480, height: 320 });
   });
 
   it("draws one swatch per colour with its letter", () => {
     ensureScene();
-    const context = (state.bgCanvas as unknown as ReturnType<typeof fakeCanvas>).context;
+    const context = (sceneState.background as unknown as ReturnType<typeof fakeCanvas>).context;
     const letters = context.fillText.mock.calls.map((call) => call[0]);
     expect(letters).toEqual(expect.arrayContaining(["R", "G", "B", "Y", "C", "M", "W"]));
   });
@@ -213,7 +216,7 @@ describe("drawClock", () => {
     ensureScene();
     vi.setSystemTime(new Date(2026, 0, 1, 12, 34, 56));
     drawClock();
-    const scene = state.sceneCtx as unknown as ReturnType<typeof makeContext>;
+    const scene = sceneState.context as unknown as ReturnType<typeof makeContext>;
     expect(scene.drawImage).toHaveBeenCalledTimes(2);
     expect(scene.fillText).toHaveBeenLastCalledWith("12:34:56", 160, 240);
     expect(previewCtx.drawImage).toHaveBeenCalledTimes(1);
@@ -392,9 +395,9 @@ describe("ensureScene details", () => {
   ])("rebuilds a background whose %s differs", (_name, size) => {
     const existing = recordingCanvas();
     Object.assign(existing, size);
-    state.bgCanvas = existing as never;
+    sceneState.background = existing as never;
     expect(ensureScene()).toBe(true);
-    expect(state.bgCanvas).toBe(existing);
+    expect(sceneState.background).toBe(existing);
     expect(existing.width).toBe(320);
     expect(existing.height).toBe(480);
   });
@@ -486,16 +489,16 @@ describe("ensureScene details", () => {
 
 describe("drawClock details", () => {
   it.each([
-    ["scene canvas", { sceneCanvas: null }],
-    ["scene context", { sceneCtx: null }],
-    ["background", { bgCanvas: null }],
+    ["scene canvas", { canvas: null }],
+    ["scene context", { context: null }],
+    ["background", { background: null }],
   ])("draws nothing when the %s is missing", (_name, missing) => {
     const created = trackCreatedCanvases();
     ensureScene();
     vi.mocked(previewCtx.drawImage).mockClear();
     const sceneCalls = created[1]?.calls ?? [];
     sceneCalls.length = 0;
-    Object.assign(state, missing);
+    Object.assign(sceneState, missing);
     drawClock();
     expect(sceneCalls.length).toBe(0);
     expect(previewCtx.drawImage).not.toHaveBeenCalled();
@@ -504,7 +507,7 @@ describe("drawClock details", () => {
   it("restores the background strip behind the clock and writes the time in gold", () => {
     const created = trackCreatedCanvases();
     ensureScene();
-    const background = state.bgCanvas;
+    const background = sceneState.background;
     vi.setSystemTime(new Date(2026, 0, 1, 12, 34, 56));
     const sceneCalls = created[1]?.calls ?? [];
     sceneCalls.length = 0;

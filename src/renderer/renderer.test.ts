@@ -20,9 +20,9 @@ const h = vi.hoisted(() => {
       serialPort: null as unknown,
       settingsApplied: false,
       simulatedDisplaysEnabled: false,
-      sceneCanvas: null as unknown,
       screenMode: "clock",
     },
+    sceneState: { canvas: null as unknown },
     connection: { isConnecting: false, shouldReconnect: false, fellAsleep: vi.fn(), wokeUp: vi.fn() },
     logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
     btnConnect: {
@@ -83,8 +83,7 @@ vi.mock("./constants", () => ({ BAUDRATE: 115200, RESUME_SETTLE_MS: 5000 }));
 vi.mock("./connection", () => ({
   connect: h.connect,
   disconnect: h.disconnect,
-  refreshPorts: h.refreshPorts,
-  startPortPolling: h.startPortPolling,
+  portList: { refresh: h.refreshPorts, startPolling: h.startPortPolling },
 }));
 vi.mock("./controls/aboutDialog", () => ({ wireAboutDialog: h.wireAboutDialog }));
 vi.mock("./language", () => ({ activeLanguage: "en" }));
@@ -157,6 +156,7 @@ vi.mock("./settings", () => ({
   loadSettingsRaw: h.loadSettingsRaw,
 }));
 vi.mock("./state", () => ({ state: h.state }));
+vi.mock("./sceneState", () => ({ sceneState: h.sceneState }));
 vi.mock("./connectionMachine", () => ({ connection: h.connection }));
 vi.mock("./windowAccent", () => ({ wireWindowAccent: h.wireWindowAccent }));
 
@@ -231,7 +231,6 @@ beforeEach(() => {
     serialPort: null,
     settingsApplied: false,
     simulatedDisplaysEnabled: false,
-    sceneCanvas: null,
     screenMode: "clock",
   });
   Object.assign(h.connection, { isConnecting: false, shouldReconnect: false });
@@ -457,10 +456,17 @@ describe("the diagnostics hook", () => {
     expect(turing.getConnected()).toBe(false);
     expect(turing.getLcd()).toBeNull();
     h.state.lcd = { fake: true };
-    h.state.sceneCanvas = { scene: true };
+    h.sceneState.canvas = { scene: true };
     expect(turing.getConnected()).toBe(true);
     expect(turing.getLcd()).toEqual({ fake: true });
     expect(turing.getScene()).toEqual({ scene: true });
+  });
+
+  it("refreshes the port list for the test scripts", async () => {
+    const win = await startWithAppInfo(false);
+    h.refreshPorts.mockClear();
+    await (win.__turing as { refreshPorts(): Promise<void> }).refreshPorts();
+    expect(h.refreshPorts).toHaveBeenCalledTimes(1);
   });
 
   it("is not exposed in a packaged build", async () => {

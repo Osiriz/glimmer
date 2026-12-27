@@ -19,13 +19,14 @@ vi.mock("../elements", () => ({
   logger: { info: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../settings", () => ({ saveSettings: vi.fn(), updateMeta: vi.fn() }));
+vi.mock("../applyOrientation", () => ({ applyOrientation: vi.fn() }));
 vi.mock("../connection", () => ({
-  applyOrientation: vi.fn(),
   reconnectWithModel: vi.fn(async () => undefined),
 }));
 
 import { t } from "../../shared/i18n/translate";
-import { applyOrientation, reconnectWithModel } from "../connection";
+import { applyOrientation } from "../applyOrientation";
+import { reconnectWithModel } from "../connection";
 import * as elements from "../elements";
 import { saveSettings, updateMeta } from "../settings";
 import { state } from "../state";

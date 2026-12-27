@@ -1,7 +1,7 @@
 /**
  * The button against image retention in the settings dialog (D97): for one minute the panel gets full white and full
  * black pictures in turn (`RetentionRun`, shared with the server), then the content comes back. While it runs,
- * `renderDiff` sends nothing (state.retentionRunning).
+ * `renderDiff` sends nothing (sceneState.retentionRunning).
  */
 
 import { RetentionRun } from "../../shared/display/imageRetention";
@@ -10,6 +10,7 @@ import { t } from "../../shared/i18n/translate";
 import { connection } from "../connectionMachine";
 import { logger, retentionBtn } from "../elements";
 import { frameSize, renderDiff } from "../sceneCore";
+import { sceneState } from "../sceneState";
 import { state } from "../state";
 
 const run = new RetentionRun({
@@ -37,10 +38,10 @@ const run = new RetentionRun({
  */
 function end(reason: string): void {
   run.stop();
-  state.retentionRunning = false;
+  sceneState.retentionRunning = false;
   retentionBtn.textContent = t("settings.retentionStart");
   // Marked as well: a picture that cannot go out right now is sent by the render loop.
-  state.websiteFrameDirty = true;
+  sceneState.frameDirty = true;
   renderDiff();
   logger.info(`Image retention: ${reason}.`);
 }
@@ -48,13 +49,13 @@ function end(reason: string): void {
 /** Wire the button: a click starts the run, another one ends it early. */
 export function wireImageRetention(): void {
   retentionBtn.addEventListener("click", () => {
-    if (state.retentionRunning) {
+    if (sceneState.retentionRunning) {
       end("stopped");
       return;
     }
     if (!state.lcd) return;
     logger.info("Image retention: started.");
-    state.retentionRunning = true;
+    sceneState.retentionRunning = true;
     run.start();
   });
 }

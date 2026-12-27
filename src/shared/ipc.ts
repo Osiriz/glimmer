@@ -66,6 +66,8 @@ export const IpcArgsSchemas = {
   // An address of an info text, opened in the browser (only the allowed ones, see infoLinks.ts).
   "app:openExternal": z.tuple([InfoLinkUrlSchema]),
   "app:settings-ready": z.tuple([z.boolean()]),
+  // The settings were saved: the main process writes them to the disk soon.
+  "app:settingsSaved": z.tuple([]),
   // The answer to the event `system:quit`: the display is off and its port closed, the app may quit.
   "app:displayReleased": z.tuple([]),
   // Hardware or software rendering: the saved choice and the one of this run, saving a choice, restarting to apply it.

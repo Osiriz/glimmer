@@ -35,7 +35,9 @@ import {
   showGalleryFolder,
 } from "./gallery";
 import { drawPreview, prepareWebsiteScene } from "./scene";
-import { state, type GalleryPicture } from "./state";
+import { galleryState, type GalleryPicture } from "./galleryState";
+import { sceneState } from "./sceneState";
+import { state } from "./state";
 
 /** What the fake decoder and the fake canvases do. */
 const decoding = { fail: false, noContext: false, width: 100, height: 50 };
@@ -138,20 +140,24 @@ beforeEach(() => {
   bitmaps.length = 0;
   resetGalleryPlayback();
   readImage.mockImplementation((path: string) => Promise.resolve(dataUrl(path)));
+  Object.assign(galleryState, {
+    files: ["a.png", "b.png", "c.png"],
+    index: -1,
+    image: null,
+    nextImage: null,
+    nextIndex: -1,
+    loadFailedLogged: false,
+    cover: false,
+  });
   Object.assign(state, {
-    galleryFiles: ["a.png", "b.png", "c.png"],
-    galleryIndex: -1,
-    galleryImage: null,
-    galleryNextImage: null,
-    galleryNextIndex: -1,
-    galleryLoadFailedLogged: false,
-    galleryCover: false,
     currentOrientation: Orientation.PORTRAIT,
     displaySize: TURING_3_5_SIZE,
     screenMode: "gallery",
-    websiteFrameDirty: false,
-    sceneCtx: scene,
-    sceneCanvas: { fake: "scene" },
+  });
+  Object.assign(sceneState, {
+    frameDirty: false,
+    context: scene,
+    canvas: { fake: "scene" },
   });
 });
 
@@ -177,18 +183,18 @@ describe("the folder label", () => {
 
 describe("resetGalleryPlayback", () => {
   it("forgets current and preloaded images", () => {
-    Object.assign(state, {
-      galleryIndex: 2,
-      galleryImage: {},
-      galleryNextImage: {},
-      galleryNextIndex: 3,
+    Object.assign(galleryState, {
+      index: 2,
+      image: {},
+      nextImage: {},
+      nextIndex: 3,
     });
     resetGalleryPlayback();
-    expect(state).toMatchObject({
-      galleryIndex: -1,
-      galleryImage: null,
-      galleryNextImage: null,
-      galleryNextIndex: -1,
+    expect(galleryState).toMatchObject({
+      index: -1,
+      image: null,
+      nextImage: null,
+      nextIndex: -1,
     });
   });
 });
@@ -221,34 +227,34 @@ describe("loadGalleryImage", () => {
 
 describe("prepareGallery", () => {
   it("builds the scene and shows nothing for an empty folder", async () => {
-    state.galleryFiles = [];
+    galleryState.files = [];
     await prepareGallery();
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
-    expect(state.galleryIndex).toBe(-1);
+    expect(galleryState.index).toBe(-1);
   });
 
   it("loads the first image and preloads the second", async () => {
     await prepareGallery();
     await settle();
-    expect(state.galleryIndex).toBe(0);
-    expect(fileOf(state.galleryImage)).toBe("a.png");
-    expect(state.galleryNextIndex).toBe(1);
-    expect(fileOf(state.galleryNextImage)).toBe("b.png");
+    expect(galleryState.index).toBe(0);
+    expect(fileOf(galleryState.image)).toBe("a.png");
+    expect(galleryState.nextIndex).toBe(1);
+    expect(fileOf(galleryState.nextImage)).toBe("b.png");
   });
 
   it("does not preload for a single image", async () => {
-    state.galleryFiles = ["a.png"];
+    galleryState.files = ["a.png"];
     await prepareGallery();
     await settle();
     expect(readImage).toHaveBeenCalledTimes(1);
-    expect(state.galleryNextImage).toBeNull();
+    expect(galleryState.nextImage).toBeNull();
   });
 
   it("preloads the other one of two images", async () => {
-    state.galleryFiles = ["a.png", "b.png"];
+    galleryState.files = ["a.png", "b.png"];
     await prepareGallery();
     await settle();
-    expect(fileOf(state.galleryNextImage)).toBe("b.png");
+    expect(fileOf(galleryState.nextImage)).toBe("b.png");
   });
 
   it("skips a preload that failed", async () => {
@@ -257,30 +263,30 @@ describe("prepareGallery", () => {
     );
     await prepareGallery();
     await settle();
-    expect(state.galleryNextImage).toBeNull();
-    expect(state.galleryNextIndex).toBe(-1);
+    expect(galleryState.nextImage).toBeNull();
+    expect(galleryState.nextIndex).toBe(-1);
   });
 });
 
 describe("advanceGallery", () => {
   it("does nothing without files", async () => {
-    state.galleryFiles = [];
+    galleryState.files = [];
     await advanceGallery();
-    expect(state.galleryIndex).toBe(-1);
+    expect(galleryState.index).toBe(-1);
   });
 
   it("uses the preloaded image and preloads the one after", async () => {
     await prepareGallery();
     await settle();
-    const preloaded = state.galleryNextImage;
+    const preloaded = galleryState.nextImage;
     readImage.mockClear();
     await advanceGallery();
     await settle();
-    expect(state.galleryIndex).toBe(1);
-    expect(state.galleryImage).toBe(preloaded);
+    expect(galleryState.index).toBe(1);
+    expect(galleryState.image).toBe(preloaded);
     expect(readImage).toHaveBeenCalledTimes(1);
     expect(readImage).toHaveBeenCalledWith("c.png");
-    expect(state.galleryNextIndex).toBe(2);
+    expect(galleryState.nextIndex).toBe(2);
   });
 
   it("does not keep the preloaded image once it is shown", async () => {
@@ -289,36 +295,36 @@ describe("advanceGallery", () => {
     failFor("c.png");
     await advanceGallery();
     await settle();
-    expect(fileOf(state.galleryImage)).toBe("b.png");
-    expect(state.galleryNextImage).toBeNull();
-    expect(state.galleryNextIndex).toBe(-1);
+    expect(fileOf(galleryState.image)).toBe("b.png");
+    expect(galleryState.nextImage).toBeNull();
+    expect(galleryState.nextIndex).toBe(-1);
   });
 
   it("loads the image itself when nothing was preloaded, and wraps around", async () => {
-    state.galleryIndex = 2;
+    galleryState.index = 2;
     await advanceGallery();
     await settle();
-    expect(state.galleryIndex).toBe(0);
-    expect(fileOf(state.galleryImage)).toBe("a.png");
+    expect(galleryState.index).toBe(0);
+    expect(fileOf(galleryState.image)).toBe("a.png");
   });
 
   it("skips the preload of the following image when it cannot be loaded", async () => {
     readImage.mockImplementation((path: string) =>
       path === "c.png" ? Promise.reject(new Error("gone")) : Promise.resolve(dataUrl(path)),
     );
-    state.galleryIndex = 0;
+    galleryState.index = 0;
     await advanceGallery();
     await settle();
-    expect(state.galleryNextImage).toBeNull();
-    expect(state.galleryNextIndex).toBe(-1);
+    expect(galleryState.nextImage).toBeNull();
+    expect(galleryState.nextIndex).toBe(-1);
   });
 
   it("ignores a preload that belongs to another position", async () => {
-    state.galleryIndex = 0;
-    state.galleryNextImage = { canvas: { width: 320, height: 480 }, cover: false } as never;
-    state.galleryNextIndex = 2;
+    galleryState.index = 0;
+    galleryState.nextImage = { canvas: { width: 320, height: 480 }, cover: false } as never;
+    galleryState.nextIndex = 2;
     await advanceGallery();
-    expect(fileOf(state.galleryImage)).toBe("b.png");
+    expect(fileOf(galleryState.image)).toBe("b.png");
   });
 });
 
@@ -329,44 +335,44 @@ describe("files that cannot be read", () => {
     await settle();
     await advanceGallery();
     await settle();
-    expect(state.galleryIndex).toBe(2);
-    expect(fileOf(state.galleryImage)).toBe("c.png");
-    expect(state.galleryNextIndex).toBe(0);
+    expect(galleryState.index).toBe(2);
+    expect(fileOf(galleryState.image)).toBe("c.png");
+    expect(galleryState.nextIndex).toBe(0);
   });
 
   it("starts with the first file that can be read", async () => {
     failFor("a.png");
     await prepareGallery();
     await settle();
-    expect(state.galleryIndex).toBe(1);
-    expect(fileOf(state.galleryImage)).toBe("b.png");
-    expect(state.galleryNextIndex).toBe(2);
+    expect(galleryState.index).toBe(1);
+    expect(fileOf(galleryState.image)).toBe("b.png");
+    expect(galleryState.nextIndex).toBe(2);
   });
 
   it("keeps the shown image when no file can be read any more, but not the one of another folder", async () => {
     await prepareGallery();
     await settle();
-    state.galleryNextImage = null;
-    const shown = state.galleryImage;
+    galleryState.nextImage = null;
+    const shown = galleryState.image;
     failFor("a.png", "b.png", "c.png");
     await advanceGallery();
-    expect(state.galleryImage).toBe(shown);
-    expect(state.galleryIndex).toBe(0);
+    expect(galleryState.image).toBe(shown);
+    expect(galleryState.index).toBe(0);
     await prepareGallery();
-    expect(state.galleryImage).toBeNull();
+    expect(galleryState.image).toBeNull();
   });
 
   it("tries at most ten files per switch, and goes on behind them", async () => {
     const broken = Array.from({ length: 12 }, (_, i) => `broken${i}.png`);
     failFor(...broken);
-    state.galleryFiles = [...broken, "good.png"];
+    galleryState.files = [...broken, "good.png"];
     await prepareGallery();
     expect(readImage).toHaveBeenCalledTimes(10 + 1); // and one preload
-    expect(state.galleryImage).toBeNull();
+    expect(galleryState.image).toBeNull();
     await settle();
     await advanceGallery();
-    expect(state.galleryIndex).toBe(12);
-    expect(fileOf(state.galleryImage)).toBe("good.png");
+    expect(galleryState.index).toBe(12);
+    expect(fileOf(galleryState.image)).toBe("good.png");
   });
 
   it("does not start a second switch while one is still reading", async () => {
@@ -379,7 +385,7 @@ describe("files that cannot be read", () => {
     await first;
     await settle();
     await advanceGallery();
-    expect(state.galleryIndex).toBe(1);
+    expect(galleryState.index).toBe(1);
   });
 
   it("drops a preload of the folder that was shown before", async () => {
@@ -388,14 +394,14 @@ describe("files that cannot be read", () => {
       path === "b.png" ? new Promise((resolve) => (release = resolve)) : Promise.resolve(dataUrl(path)),
     );
     await prepareGallery();
-    state.galleryFiles = ["new.png", "newer.png", "newest.png"];
+    galleryState.files = ["new.png", "newer.png", "newest.png"];
     resetGalleryPlayback();
     await prepareGallery();
     await settle();
     release(dataUrl("b.png"));
     await settle();
     await advanceGallery();
-    expect(fileOf(state.galleryImage)).toBe("newer.png");
+    expect(fileOf(galleryState.image)).toBe("newer.png");
   });
 
   it.each([
@@ -405,12 +411,12 @@ describe("files that cannot be read", () => {
     let release!: (data: string) => void;
     readImage.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
     const pending = run();
-    state.galleryFiles = ["new.png", "newer.png"];
+    galleryState.files = ["new.png", "newer.png"];
     resetGalleryPlayback();
     release(dataUrl("old"));
     await pending;
     await settle();
-    expect(state.galleryImage).toBeNull();
+    expect(galleryState.image).toBeNull();
     expect(readImage).toHaveBeenCalledTimes(1);
   });
 });
@@ -431,7 +437,7 @@ describe("scaling an image for the display", () => {
   });
 
   it("fills the frame in cover mode", async () => {
-    state.galleryCover = true;
+    galleryState.cover = true;
     const picture = await loadGalleryImage(0);
     expect(picture?.cover).toBe(true);
     expect(canvases[0]?.context.drawImage).toHaveBeenCalledWith(bitmaps[0], -320, 0, 960, 480);
@@ -454,67 +460,70 @@ describe("scaling an image for the display", () => {
 describe("drawGalleryImage", () => {
   it("brings the loaded image into the scene and the preview and marks the frame", async () => {
     await prepareGallery();
-    expect(scene.drawImage.mock.calls).toEqual([[state.galleryImage?.canvas, 0, 0]]);
+    expect(scene.drawImage.mock.calls).toEqual([[galleryState.image?.canvas, 0, 0]]);
     expect(drawPreview).toHaveBeenCalledTimes(1);
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.frameDirty).toBe(true);
   });
 
   it("does nothing while the image stays the same", async () => {
     await prepareGallery();
-    state.websiteFrameDirty = false;
+    sceneState.frameDirty = false;
     vi.mocked(scene.drawImage).mockClear();
     vi.mocked(drawPreview).mockClear();
     drawGalleryImage();
     expect(scene.drawImage).not.toHaveBeenCalled();
     expect(drawPreview).not.toHaveBeenCalled();
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(sceneState.frameDirty).toBe(false);
   });
 
   it("draws the next image", async () => {
     await prepareGallery();
     await settle();
-    state.websiteFrameDirty = false;
+    sceneState.frameDirty = false;
     await advanceGallery();
     drawGalleryImage();
-    expect(scene.drawImage).toHaveBeenLastCalledWith(state.galleryImage?.canvas, 0, 0);
+    expect(scene.drawImage).toHaveBeenLastCalledWith(galleryState.image?.canvas, 0, 0);
     expect(scene.drawImage).toHaveBeenCalledTimes(2);
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.frameDirty).toBe(true);
   });
 
   it("draws again into a scene that was made anew", async () => {
     await prepareGallery();
     const other = makeContext();
-    state.sceneCtx = other as never;
+    sceneState.context = other as never;
     drawGalleryImage();
-    expect(other.drawImage).toHaveBeenCalledWith(state.galleryImage?.canvas, 0, 0);
+    expect(other.drawImage).toHaveBeenCalledWith(galleryState.image?.canvas, 0, 0);
   });
 
   it("paints only black for an empty folder, and marks it", async () => {
-    state.galleryFiles = [];
+    galleryState.files = [];
     await prepareGallery();
     expect(scene.fillRect.mock.calls).toEqual([[0, 0, 320, 480]]);
     expect(scene.fillStyle).toBe("#000000");
     expect(scene.drawImage).not.toHaveBeenCalled();
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.frameDirty).toBe(true);
   });
 
   it("neither draws nor marks anything before the first image is loaded", async () => {
-    state.websiteFrameDirty = true;
+    sceneState.frameDirty = true;
     const release = holdRead();
     const pending = prepareGallery();
     drawGalleryImage();
     expect(scene.fillRect).not.toHaveBeenCalled();
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(sceneState.frameDirty).toBe(false);
     release("a.png");
     await pending;
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.frameDirty).toBe(true);
   });
 
-  it.each([{ screenMode: "clock" }, { sceneCtx: null }])("draws nothing with %o", (change) => {
-    Object.assign(state, change);
+  it.each([
+    ["another content mode", state, { screenMode: "clock" }],
+    ["no scene", sceneState, { context: null }],
+  ])("draws nothing with %s", (_name, part, change) => {
+    Object.assign(part, change);
     drawGalleryImage();
     expect(scene.fillRect).not.toHaveBeenCalled();
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(sceneState.frameDirty).toBe(false);
   });
 });
 
@@ -531,46 +540,46 @@ describe("another frame size or fit mode", () => {
     drawGalleryImage();
     expect(scene.drawImage).not.toHaveBeenCalled();
     await pending;
-    expect(state.galleryIndex).toBe(1);
-    expect(fileOf(state.galleryImage)).toBe("b.png");
-    expect(state.galleryImage?.canvas).toMatchObject({ width: 480, height: 320 });
+    expect(galleryState.index).toBe(1);
+    expect(fileOf(galleryState.image)).toBe("b.png");
+    expect(galleryState.image?.canvas).toMatchObject({ width: 480, height: 320 });
     expect(scene.drawImage).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["width", { displaySize: { width: 480, height: 480 } }],
-    ["height", { displaySize: { width: 320, height: 800 } }],
-    ["fit mode", { galleryCover: true }],
-  ])("never shows a preloaded image of another %s", async (_name, change) => {
+    ["width", state, { displaySize: { width: 480, height: 480 } }],
+    ["height", state, { displaySize: { width: 320, height: 800 } }],
+    ["fit mode", galleryState, { cover: true }],
+  ])("never shows a preloaded image of another %s", async (_name, part, change) => {
     await prepareGallery();
     await settle();
-    const stale = state.galleryNextImage;
-    Object.assign(state, change);
+    const stale = galleryState.nextImage;
+    Object.assign(part, change);
     await advanceGallery();
-    expect(state.galleryIndex).toBe(1);
-    expect(state.galleryImage).not.toBe(stale);
-    expect(fileOf(state.galleryImage)).toBe("b.png");
+    expect(galleryState.index).toBe(1);
+    expect(galleryState.image).not.toBe(stale);
+    expect(fileOf(galleryState.image)).toBe("b.png");
   });
 
   it("keeps the shown image until the one with the new fit mode is ready", async () => {
     await prepareGallery();
     await settle();
-    const old = state.galleryImage;
-    state.websiteFrameDirty = false;
-    state.galleryCover = true;
+    const old = galleryState.image;
+    sceneState.frameDirty = false;
+    galleryState.cover = true;
     const release = holdRead();
     const pending = refitGallery();
-    expect(state.galleryNextImage).toBeNull();
+    expect(galleryState.nextImage).toBeNull();
     drawGalleryImage();
-    expect(state.galleryImage).toBe(old);
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(galleryState.image).toBe(old);
+    expect(sceneState.frameDirty).toBe(false);
     release("a.png");
     await pending;
-    expect(state.galleryImage?.cover).toBe(true);
-    expect(state.galleryIndex).toBe(0);
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(galleryState.image?.cover).toBe(true);
+    expect(galleryState.index).toBe(0);
+    expect(sceneState.frameDirty).toBe(true);
     await settle();
-    expect(state.galleryNextImage?.cover).toBe(true);
+    expect(galleryState.nextImage?.cover).toBe(true);
   });
 
   it("loads the shown image again and not the first one, and keeps it when that fails", async () => {
@@ -578,14 +587,14 @@ describe("another frame size or fit mode", () => {
     await settle();
     await advanceGallery();
     await settle();
-    state.galleryCover = true;
+    galleryState.cover = true;
     await refitGallery();
-    expect(state.galleryIndex).toBe(1);
-    const shown = state.galleryImage;
+    expect(galleryState.index).toBe(1);
+    const shown = galleryState.image;
     expect(fileOf(shown)).toBe("b.png");
     failFor("a.png", "b.png", "c.png");
     await refitGallery();
-    expect(state.galleryImage).toBe(shown);
+    expect(galleryState.image).toBe(shown);
   });
 
   it("ends with the last setting after quick toggles, whatever load finishes last", async () => {
@@ -593,31 +602,31 @@ describe("another frame size or fit mode", () => {
     await settle();
     const releaseFirst = holdRead();
     const releaseSecond = holdRead();
-    state.galleryCover = true;
+    galleryState.cover = true;
     const first = refitGallery();
-    state.galleryCover = false;
+    galleryState.cover = false;
     const second = refitGallery();
     releaseSecond("a.png");
     await second;
-    const shown = state.galleryImage;
+    const shown = galleryState.image;
     expect(shown?.cover).toBe(false);
     releaseFirst("late.png");
     await first;
     await settle();
-    expect(state.galleryImage).toBe(shown);
+    expect(galleryState.image).toBe(shown);
   });
 
   it("finishes a switch to the next image that the new fit mode interrupted", async () => {
     await prepareGallery();
     const release = holdRead();
     const pending = advanceGallery();
-    state.galleryCover = true;
+    galleryState.cover = true;
     await refitGallery();
-    expect(state.galleryIndex).toBe(1);
-    expect(fileOf(state.galleryImage)).toBe("b.png");
+    expect(galleryState.index).toBe(1);
+    expect(fileOf(galleryState.image)).toBe("b.png");
     release("late.png");
     await pending;
-    expect(fileOf(state.galleryImage)).toBe("b.png");
+    expect(fileOf(galleryState.image)).toBe("b.png");
   });
 
   it("lets the caller of a replaced load wait for the newer one", async () => {
@@ -631,19 +640,19 @@ describe("another frame size or fit mode", () => {
     expect(done).toBe(false);
     releaseSecond("a.png");
     await Promise.all([first, second]);
-    expect(state.galleryImage).not.toBeNull();
+    expect(galleryState.image).not.toBeNull();
   });
 
   it("starts with the first image when the fit mode changes before any was shown", async () => {
     await refitGallery();
-    expect(state.galleryIndex).toBe(0);
+    expect(galleryState.index).toBe(0);
   });
 
   it("has nothing to load again without files", async () => {
-    state.galleryFiles = [];
+    galleryState.files = [];
     await refitGallery();
     expect(readImage).not.toHaveBeenCalled();
-    expect(state.galleryIndex).toBe(-1);
+    expect(galleryState.index).toBe(-1);
   });
 });
 
@@ -656,7 +665,7 @@ describe("leaving the gallery", () => {
     release("a.png");
     await pending;
     await settle();
-    expect(state.galleryImage).toBeNull();
+    expect(galleryState.image).toBeNull();
     expect(readImage).toHaveBeenCalledTimes(1);
     expect(scene.drawImage).not.toHaveBeenCalled();
   });
@@ -665,9 +674,9 @@ describe("leaving the gallery", () => {
     await prepareGallery();
     resetGalleryPlayback();
     await settle();
-    expect(state.galleryNextImage).toBeNull();
+    expect(galleryState.nextImage).toBeNull();
     await prepareGallery();
-    expect(state.galleryIndex).toBe(0);
+    expect(galleryState.index).toBe(0);
     expect(scene.drawImage).toHaveBeenCalledTimes(2);
   });
 });
@@ -708,11 +717,11 @@ describe("messages", () => {
 
   it("takes the message back when a preloaded image can be shown", async () => {
     showGalleryFolder("C:\\pics");
-    for (let i = 0; i < state.galleryFiles.length; i++) readImage.mockRejectedValueOnce(new Error("gone"));
+    for (let i = 0; i < galleryState.files.length; i++) readImage.mockRejectedValueOnce(new Error("gone"));
     await prepareGallery();
     await settle();
     expect(galleryStatus.textContent).not.toBe("");
-    expect(state.galleryNextImage).not.toBeNull();
+    expect(galleryState.nextImage).not.toBeNull();
     await advanceGallery();
     expect(galleryStatus.textContent).toBe("");
   });

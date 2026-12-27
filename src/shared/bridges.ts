@@ -52,6 +52,8 @@ export interface GalleryBridge {
 
 export interface StartupBridge {
   reportSettingsComplete(complete: boolean): void;
+  /** Tell the main process that the settings were saved, so that it writes them to the disk soon. */
+  settingsSaved(): void;
 }
 
 /** What the card views and the window need to know about the display. */

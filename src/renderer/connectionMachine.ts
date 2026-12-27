@@ -7,8 +7,8 @@
  *     idle -> connecting -> connected -> closing -> idle
  *
  * A failed attempt goes from connecting (or connected, when starting the content failed) back to idle. A disconnect
- * may start closing in every phase. The open port, the LCD and the timers are resources, not state: they stay on
- * `state`.
+ * may start closing in every phase. The open port and the LCD are resources, not state: they stay on
+ * `state`, and the timers in portList.ts and reconnectTimer.ts.
  */
 
 import { shouldResetOnConnect } from "../shared/display/connectionLogic";

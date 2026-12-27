@@ -15,7 +15,7 @@ export const calendarActions = cardFormActions({
     restyle: ({ primary, secondary }, { calendarTheme }) =>
       calendar.setStyle(primary, secondary, calendarTheme),
   },
-  content: { keys: ["calendarList"], empty: "calendar.noneLeft" },
+  content: { keys: ["calendarList"], empty: "calendar.empty" },
   start: ({ calendarList, calendarTheme }, { primary, secondary }) =>
     calendarList.length === 0 ? null : () => calendar.start(calendarList, primary, secondary, calendarTheme),
 });

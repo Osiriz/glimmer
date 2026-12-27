@@ -9,7 +9,7 @@ import { t } from "../shared/i18n/translate";
 import { redactPaths } from "../shared/diagnostics/redactPaths";
 import { activeLanguage } from "./language";
 import { BAUDRATE, RESUME_SETTLE_MS } from "./constants";
-import { connect, disconnect, refreshPorts, startPortPolling } from "./connection";
+import { connect, disconnect, portList } from "./connection";
 import { wireAboutDialog } from "./controls/aboutDialog";
 import { wireReportButton } from "./controls/reportButton";
 import { wireDisplayControls } from "./controls/display";
@@ -40,6 +40,7 @@ import { beginHwTest, endHwTest, hwTestInfo, listHwTestSteps, runHwTestStep } fr
 import { drawClock, ensureScene, renderDiff, resetScene } from "./scene";
 import { applySettings, hasCompleteSettings, loadSettingsRaw } from "./settings";
 import { connection } from "./connectionMachine";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { TEMPLATE_SOURCES } from "./templateSources";
 import { wireWindowAccent } from "./windowAccent";
@@ -119,8 +120,8 @@ void (async () => {
   if (state.screenMode === "clock") void TEMPLATE_SOURCES.clock.autoLoad();
   // Which credentials exist decides which sources the tray menu offers.
   for (const { refreshStatus } of Object.values(TEMPLATE_SOURCES)) void refreshStatus?.();
-  startPortPolling();
-  await refreshPorts();
+  portList.startPolling();
+  await portList.refresh();
   // Tell the main process whether the app is fully configured, so an autostart
   // launch can stay hidden in the tray (window only shows on first run).
   startup.reportSettingsComplete(hasCompleteSettings(loadSettingsRaw()));
@@ -139,12 +140,12 @@ if (appInfo) {
     if (packaged) return;
     // Development builds only (D50): the port dropdown also offers simulated displays of other sizes.
     state.simulatedDisplaysEnabled = true;
-    void refreshPorts();
+    void portList.refresh();
     window.__turing = {
       connect,
-      refreshPorts,
+      refreshPorts: () => portList.refresh(),
       getLcd: () => state.lcd,
-      getScene: () => state.sceneCanvas,
+      getScene: () => sceneState.canvas,
       renderDiff,
       getConnected: () => state.lcd !== null,
       // The test pattern is not offered in the dropdown; the hardware test switches to it here.
@@ -185,7 +186,7 @@ if (systemBridge) {
       if (connection.shouldReconnect) {
         void connect();
       } else if (!state.lcd) {
-        startPortPolling();
+        portList.startPolling();
       }
     }, RESUME_SETTLE_MS);
   });

@@ -3,6 +3,7 @@
  * connection.ts: something with an identity that can be opened by serialSession.ts, be lost and be closed.
  */
 
+import { pickReappearedPort } from "../shared/display/connectionLogic";
 import type { PortInfoLike } from "../shared/display/deviceMatcher";
 import {
   isAwakeRevC,
@@ -23,6 +24,9 @@ import { state } from "./state";
 /** Longest wait for one write, drain or writer close. A chunk is a few KiB (about 0.2 s at 115200 baud), so a
  *  panel that takes this long has stopped taking data (flow control held, firmware hung) while USB stays up. */
 export const SERIAL_WRITE_TIMEOUT_MS = 5000;
+
+/** How long to wait for the panel to re-enumerate after a RESET (on top of the 5 s reboot pause). */
+const REAPPEAR_TIMEOUT_MS = 10_000;
 
 /**
  * Give up on a serial operation that does not finish in time. Without this a stalled panel would hang the send
@@ -193,4 +197,30 @@ export async function awakePort(
   });
   if (!awake) throw new FatalSerialError(new Error("The display did not wake up."));
   return awake;
+}
+
+/** Wait until the panel's port is present again after a RESET (the USB device
+ *  re-enumerates, the SerialPort object may change). Another display that is connected too is not taken for it.
+ *  @param previousKey the portKey of the port used before the RESET
+ *  @param protocol the protocol of that panel
+ *  @param sleep the wait between the tries
+ *  @returns the reappeared port
+ *  @throws FatalSerialError when the panel does not reappear within the timeout */
+export async function waitForReappearedPort(
+  previousKey: string,
+  protocol: PanelMatch["protocol"],
+  sleep: (ms: number) => Promise<void>,
+): Promise<DisplayPort> {
+  const deadline = performance.now() + REAPPEAR_TIMEOUT_MS;
+  for (;;) {
+    const sameKind = (await grantedPanels()).filter((port) => panelOf(port).protocol === protocol);
+    const port = pickReappearedPort(sameKind, previousKey);
+    if (port) return port;
+    if (performance.now() >= deadline) {
+      throw new FatalSerialError(
+        new Error(`Display did not reappear after the reset (${REAPPEAR_TIMEOUT_MS / 1000} s).`),
+      );
+    }
+    await sleep(500);
+  }
 }

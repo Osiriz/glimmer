@@ -44,6 +44,7 @@ const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
 vi.mock("./elements", () => ({
   ...controls,
   gallery: galleryBridge,
+  startup: { settingsSaved: vi.fn() },
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./gallery", () => ({
@@ -150,9 +151,12 @@ vi.mock("./windowAccent", () => ({ loadWindowAccent: vi.fn(() => Promise.resolve
 
 import { BuiltInSourceSchema, DEFAULT_SETTINGS, SETTINGS_KEY } from "../shared/settings";
 import type { AppSettings } from "../shared/settings";
+import { galleryState } from "./galleryState";
+import { switcherState } from "./switcherState";
+import { websiteState } from "./websiteState";
 import { customapiState } from "../sources/customapi/options/state";
 import { ownCard } from "../sources/customapi/testData";
-import { logger } from "./elements";
+import { logger, startup } from "./elements";
 import { drawGalleryImage, prepareGallery, showGalleryError, showGalleryFolder } from "./gallery";
 import {
   applyScreenModeUi,
@@ -240,14 +244,18 @@ beforeEach(() => {
   c["orientationSelect"]!.options = [{ value: "portrait" }, { value: "landscape" }];
   Object.assign(state, {
     screenMode: "clock",
-
-    switcherEnabled: false,
-    switcherIntervalMin: 1,
-    switcherOrder: [],
-
-    websiteScroll: null,
-    galleryFiles: [],
-    galleryCover: false,
+  });
+  Object.assign(switcherState, {
+    enabled: false,
+    intervalMin: 1,
+    order: [],
+  });
+  Object.assign(websiteState, {
+    scroll: null,
+  });
+  Object.assign(galleryState, {
+    files: [],
+    cover: false,
   });
   Object.assign(mediaplayerState, { priority: false });
 });
@@ -362,7 +370,7 @@ describe("saveSettings", () => {
     c["galleryFolderLabel"]!.dataset = { path: "C:\\pics" };
     c["galleryDurationSelect"]!.value = "60";
     c["galleryCoverCheckbox"]!.checked = true;
-    state.websiteScroll = { url: "https://example.com/", x: 0, y: 640 };
+    websiteState.scroll = { url: "https://example.com/", x: 0, y: 640 };
     state.darkMode = { enabled: true, from: 1320, to: 390 };
     saveSettings();
     expect(loadSettings()).toMatchObject({
@@ -422,6 +430,7 @@ describe("saveSettings", () => {
       displayModel: "turing-5",
     });
     expect(syncTrayModes).toHaveBeenCalledTimes(1);
+    expect(startup.settingsSaved).toHaveBeenCalledTimes(1);
   });
 
   it("saves an empty folder when none was chosen", () => {
@@ -434,6 +443,7 @@ describe("saveSettings", () => {
   it("carries on when the storage refuses the write", () => {
     storage.failSet = true;
     expect(() => saveSettings()).not.toThrow();
+    expect(startup.settingsSaved).not.toHaveBeenCalled();
     expect(syncTrayModes).toHaveBeenCalledTimes(1);
   });
 });
@@ -478,11 +488,11 @@ describe("applyScreenModeUi", () => {
     applyScreenModeUi();
     const lhm = c["refreshValue"]!.textContent;
     c["screenModeSelect"]!.value = "gallery";
-    state.galleryDurationMs = 45_000;
+    galleryState.durationMs = 45_000;
     applyScreenModeUi();
     expect(c["refreshValue"]!.textContent).toContain("45");
     expect(c["refreshValue"]!.textContent).not.toBe(lhm);
-    state.galleryDurationMs = 60_000;
+    galleryState.durationMs = 60_000;
     showRefreshRate();
     expect(c["refreshValue"]!.textContent).toContain("1 min");
   });
@@ -585,7 +595,7 @@ describe("applySettings", () => {
     expect(state.displayModel).toBe("turing-2.1");
     expect(c["displayModelSelect"]!.value).toBe("turing-2.1");
     expect(showDarkMode).toHaveBeenCalledWith({ enabled: true, from: 1320, to: 390 });
-    expect(state.websiteScroll).toEqual({ url: "https://example.com", x: 0, y: 300 });
+    expect(websiteState.scroll).toEqual({ url: "https://example.com", x: 0, y: 300 });
     expect(c["brightnessRange"]!.value).toBe("30");
     expect(c["orientationSelect"]!.value).toBe("landscape");
     expect(c["screenModeSelect"]!.value).toBe("steam");
@@ -598,13 +608,15 @@ describe("applySettings", () => {
     });
     expect(vi.mocked(openrouterCardForm.show).mock.calls[0]![0]).toMatchObject({ openrouterBudget: "24.50" });
     expect(c["galleryDurationSelect"]!.value).toBe("90");
-    expect(state.galleryDurationMs).toBe(90_000);
+    expect(galleryState.durationMs).toBe(90_000);
     expect(c["galleryCoverCheckbox"]!.checked).toBe(true);
-    expect(state.galleryCover).toBe(true);
+    expect(galleryState.cover).toBe(true);
+    expect(switcherState).toMatchObject({
+      enabled: true,
+      intervalMin: 5,
+      order: ["steam", "openrouter"],
+    });
     expect(state).toMatchObject({
-      switcherEnabled: true,
-      switcherIntervalMin: 5,
-      switcherOrder: ["steam", "openrouter"],
       screenMode: "steam",
     });
     expect(mediaplayerState.priority).toBe(true);
@@ -659,7 +671,7 @@ describe("applySettings", () => {
     galleryBridge.useFolder.mockResolvedValue({ folder: "C:\\pics", files: ["C:\\pics\\a.png"] });
     await applySettings();
     expect(galleryBridge.useFolder).toHaveBeenCalledWith("C:\\pics");
-    expect(state.galleryFiles).toEqual(["C:\\pics\\a.png"]);
+    expect(galleryState.files).toEqual(["C:\\pics\\a.png"]);
     expect(showGalleryFolder).toHaveBeenCalledWith("C:\\pics", ["C:\\pics\\a.png"]);
     expect(prepareGallery).toHaveBeenCalledTimes(1);
     expect(drawGalleryImage).toHaveBeenCalledTimes(1);
@@ -669,7 +681,7 @@ describe("applySettings", () => {
     stored({ galleryFolder: "C:\\gone" });
     galleryBridge.useFolder.mockRejectedValue(new Error("not approved"));
     await applySettings();
-    expect(state.galleryFiles).toEqual([]);
+    expect(galleryState.files).toEqual([]);
     expect(showGalleryFolder).toHaveBeenCalledWith("C:\\gone");
     expect(showGalleryError).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledTimes(1);

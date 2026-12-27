@@ -14,6 +14,7 @@ import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { frameSize } from "../../../renderer/sceneCore";
 import { applyScreenModeUi, saveSettings } from "../../../renderer/settings";
 import { showSwitcherSettings } from "../../../renderer/controls/switcherSettings";
+import { switcherState } from "../../../renderer/switcherState";
 import { state } from "../../../renderer/state";
 import { syncTrayModes } from "../../../renderer/trayModes";
 import type { ScreenModeSetting } from "../../../shared/settings";
@@ -193,7 +194,7 @@ async function removeCard(id: string): Promise<string | null> {
   const isChosen = state.screenMode === ownMode(id);
   customapiState.cards = readCustomapiSettings().customapiCards.filter((card) => card.id !== id);
   customapiState.stored = customapiState.stored.filter((stored) => stored !== id);
-  state.switcherOrder = state.switcherOrder.filter((mode) => mode !== ownMode(id));
+  switcherState.order = switcherState.order.filter((mode) => mode !== ownMode(id));
   listCards();
   if (isChosen) await showMode?.("clock");
   saveSettings();

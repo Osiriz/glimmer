@@ -23,6 +23,7 @@ vi.mock("../../../renderer/sourceSwitcher", () => ({ restartSourceSwitcher: vi.f
 import { applyMediaplayerPriority, showMediaplayerPriority, wireMediaplayerPriority } from "./priority";
 import { saveSettings } from "../../../renderer/settings";
 import { restartSourceSwitcher } from "../../../renderer/sourceSwitcher";
+import { websiteState } from "../../../renderer/websiteState";
 import { state } from "../../../renderer/state";
 import { mediaplayerState } from "./state";
 
@@ -67,7 +68,7 @@ beforeEach(() => {
   endPlayback();
   vi.clearAllMocks();
   dialog.open = false;
-  state.websiteSetupOpen = false;
+  websiteState.setupOpen = false;
   state.editorOpen = false;
   checkbox.checked = false;
   state.screenMode = "openrouter";
@@ -145,10 +146,10 @@ describe("wired", () => {
   });
 
   it("waits while the website's setup window is open and takes over when asked again afterwards", () => {
-    state.websiteSetupOpen = true;
+    websiteState.setupOpen = true;
     onPlaying(true);
     expect(activate).not.toHaveBeenCalled();
-    state.websiteSetupOpen = false;
+    websiteState.setupOpen = false;
     applyMediaplayerPriority();
     expect(activate).toHaveBeenCalledWith("mediaplayer");
   });
