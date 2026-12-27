@@ -16,10 +16,8 @@ export const WEBSITE_PARTITION = "persist:turing-screen-website";
  *
  * The permission CHECK handler scopes serial permission to the main renderer's
  * webContents; the DEVICE handler must simply accept serial devices and the USB displays, otherwise
- * already granted devices become invisible to getPorts(). Note: the device
- * handler must NOT compare against new URL(...).origin — for file:// pages
- * Chromium reports an opaque origin serialization, so the strict equality
- * would never hold and every granted device would be hidden (empty dropdown).
+ * already granted devices become invisible to getPorts(). Which page may use them is
+ * decided by the check handler; no other page of this session has a script.
  * The request handler is needed too: without one Electron grants permission
  * REQUESTS (camera, microphone, notifications, ...) by default; the check
  * handler alone covers only synchronous checks.

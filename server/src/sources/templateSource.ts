@@ -13,6 +13,7 @@
  */
 
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { SourceEnvironment } from "../../../src/sourcekit/host/sourceEnvironment";
 import type {
   SourcePrefix,
@@ -112,7 +113,7 @@ export function createTemplateSource(options: SourceOptions, spec: TemplateSourc
       isMainRenderer: isServerCall,
       getMainWindow: () => NO_WINDOW,
       host,
-      templateIndex: indexPath,
+      pageUrl: pathToFileURL(indexPath).href,
       log: options.log,
     },
     env,

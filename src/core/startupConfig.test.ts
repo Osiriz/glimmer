@@ -57,7 +57,12 @@ describe("readStartupConfig", () => {
 describe("writeStartupConfig", () => {
   it("stores the choice and leaves no temporary file", () => {
     const fs = memoryFs();
-    const config = { softwareRendering: true, language: "de", updateCheck: false } as const;
+    const config = {
+      softwareRendering: true,
+      language: "de",
+      updateCheck: false,
+      settingsMoved: true,
+    } as const;
     writeStartupConfig("a.json", config, fs);
     expect(readStartupConfig("a.json", fs)).toEqual(config);
     expect([...fs.files.keys()]).toEqual(["a.json"]);
@@ -128,6 +133,7 @@ describe("updateStartupConfig", () => {
       softwareRendering: true,
       language: "fr",
       updateCheck: false,
+      settingsMoved: false,
     });
   });
 

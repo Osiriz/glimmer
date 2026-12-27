@@ -53,8 +53,8 @@ export interface TemplateSourceOptions<W extends SourceWindow = SourceWindow> {
   readonly isMainRenderer: IsMainRenderer;
   readonly getMainWindow: () => W | null;
   readonly host: SourceHost;
-  /** Absolute path of the template's index.html (sender check of the page). */
-  readonly templateIndex: string;
+  /** The address of the template's page (its messages are checked against it). */
+  readonly pageUrl: string;
   readonly log: SourceLog;
 }
 
@@ -260,7 +260,7 @@ export class TemplateSourceIpc {
    * @returns the handle for power-event integration
    */
   register(service: SourceService): TemplateSourceHandle {
-    const { host, isMainRenderer, templateIndex } = this.options;
+    const { host, isMainRenderer, pageUrl } = this.options;
     const { prefix, ipc } = this;
 
     ipc.on(`${prefix}:stop`, (event, ...args) => {
@@ -278,7 +278,7 @@ export class TemplateSourceIpc {
     // captures the frame (no polling capture in the steady state).
     this.onRendered((event, ...args) => {
       if (!host.isTemplateContents(event.sender)) return;
-      if (!isTrustedRendererFrame(event.senderFrame, templateIndex)) return;
+      if (!isTrustedRendererFrame(event.senderFrame, pageUrl)) return;
       if (!tryParseIpcArgs("template:rendered", args)) return;
       this.sendToWindow(`${prefix}:rendered`);
     });

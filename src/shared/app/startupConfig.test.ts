@@ -12,11 +12,13 @@ describe("parseStartupConfig", () => {
       softwareRendering: true,
       language: "system",
       updateCheck: true,
+      settingsMoved: false,
     });
     expect(parseStartupConfig('{"softwareRendering": false, "language": "de"}')).toEqual({
       softwareRendering: false,
       language: "de",
       updateCheck: true,
+      settingsMoved: false,
     });
   });
 
@@ -38,6 +40,7 @@ describe("parseStartupConfig", () => {
       softwareRendering: true,
       language: "system",
       updateCheck: true,
+      settingsMoved: false,
     });
   });
 
@@ -46,12 +49,18 @@ describe("parseStartupConfig", () => {
       softwareRendering: true,
       language: "system",
       updateCheck: true,
+      settingsMoved: false,
     });
   });
 
   it("looks for updates unless the file says no", () => {
     expect(parseStartupConfig('{"softwareRendering": true, "updateCheck": false}').updateCheck).toBe(false);
     expect(parseStartupConfig('{"softwareRendering": true, "updateCheck": "no"}').updateCheck).toBe(true);
+  });
+
+  it("only takes the settings for moved when the file says so", () => {
+    expect(parseStartupConfig('{"softwareRendering": true, "settingsMoved": true}').settingsMoved).toBe(true);
+    expect(parseStartupConfig('{"softwareRendering": true, "settingsMoved": 1}').settingsMoved).toBe(false);
   });
 
   it("does not start in software rendering by default", () => {
@@ -62,7 +71,12 @@ describe("parseStartupConfig", () => {
 describe("serializeStartupConfig", () => {
   it("round-trips through parseStartupConfig", () => {
     for (const softwareRendering of [true, false]) {
-      const config = { softwareRendering, language: "en" as const, updateCheck: !softwareRendering };
+      const config = {
+        softwareRendering,
+        language: "en" as const,
+        updateCheck: !softwareRendering,
+        settingsMoved: softwareRendering,
+      };
       expect(parseStartupConfig(serializeStartupConfig(config))).toEqual(config);
     }
   });
@@ -79,6 +93,7 @@ describe("parseStartupConfig size limit", () => {
       softwareRendering: true,
       language: "system",
       updateCheck: true,
+      settingsMoved: false,
     });
     expect(parseStartupConfig(fill(STARTUP_CONFIG_MAX_CHARS + 1))).toEqual(DEFAULT_STARTUP_CONFIG);
   });

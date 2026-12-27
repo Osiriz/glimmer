@@ -1,5 +1,3 @@
-import * as path from "node:path";
-import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { IpcSenderEvent } from "../../core/ipcAuth";
 import { TemplateSourceIpc } from "./templateSourceIpc";
@@ -8,7 +6,7 @@ import { START_ABORTED } from "./startGuard";
 import { thrownMessage } from "../../testUtils";
 
 const PREFIXES: readonly SourcePrefix[] = ["steam", "openrouter", "unraid", "weather"];
-const TEMPLATE_INDEX = path.resolve("templates", "card", "index.html");
+const PAGE_URL = "glimmer://app/templates/card/index.html";
 
 type Listener = (event: IpcSenderEvent, ...args: unknown[]) => unknown;
 
@@ -59,7 +57,7 @@ function setup(prefix: SourcePrefix, options: { mainRenderer?: boolean; windowDe
       isMainRenderer: () => state.mainRenderer,
       getMainWindow: () => state.window,
       host,
-      templateIndex: TEMPLATE_INDEX,
+      pageUrl: PAGE_URL,
       log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn() },
     },
     ipc,
@@ -118,7 +116,7 @@ describe.each(PREFIXES)("TemplateSourceIpc (%s)", (prefix) => {
   });
 
   describe("template:rendered", () => {
-    const trusted = pathToFileURL(TEMPLATE_INDEX).href;
+    const trusted = PAGE_URL;
 
     it("tells the main window that a card was painted", () => {
       const t = setup(prefix);
@@ -134,7 +132,7 @@ describe.each(PREFIXES)("TemplateSourceIpc (%s)", (prefix) => {
 
     it("ignores another page or a sub frame in the template view", () => {
       const t = setup(prefix);
-      t.call("template:rendered", t.pageEvent(pathToFileURL(path.resolve("evil.html")).href));
+      t.call("template:rendered", t.pageEvent("glimmer://app/templates/evil/index.html"));
       t.call("template:rendered", t.pageEvent(trusted, {}));
       t.call("template:rendered", t.pageEvent("https://example.org/"));
       expect(t.sent).toEqual([]);
@@ -226,7 +224,7 @@ describe("TemplateSourceIpc on one shared registrar", () => {
   it("registers template:rendered once and relays it through every source", () => {
     const on = vi.fn();
     const ipc = { handle: vi.fn(), on };
-    const trusted = pathToFileURL(TEMPLATE_INDEX).href;
+    const trusted = PAGE_URL;
     const senders = { steam: { id: "steam" }, openrouter: { id: "openrouter" } };
     const sent: string[] = [];
     for (const prefix of ["steam", "openrouter"] as const) {
@@ -245,7 +243,7 @@ describe("TemplateSourceIpc on one shared registrar", () => {
             sendCard: vi.fn(),
             capture: vi.fn(),
           } as unknown as SourceHost,
-          templateIndex: TEMPLATE_INDEX,
+          pageUrl: PAGE_URL,
           log: { info: vi.fn(), notice: vi.fn(), warn: vi.fn() },
         },
         ipc,

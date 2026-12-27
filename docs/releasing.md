@@ -83,5 +83,5 @@ Output in `release/`: `Glimmer-Setup-X.Y.Z.exe` (installer with desktop and star
     (`--remote-debugging-port` for the renderer still works).
   - `onlyLoadAppFromAsar` and `enableEmbeddedAsarIntegrityValidation` are **on**: a modified `app.asar` does not start.
   - `enableCookieEncryption` is **on**. This is one-way: turning it off later makes saved website logins unusable.
-  - `grantFileProtocolExtraPrivileges` stays **on** because loading `file://.../app.asar/dist/renderer/index.html` fails without it; it can be turned off after moving to a custom protocol.
+  - `grantFileProtocolExtraPrivileges` is **off**: the pages are loaded from `glimmer://` (D115). `dist/setupFrame` lies outside the archive (`asarUnpack`), because taking over the settings of 0.20.0 and older opens one page from `file://`.
   - Verify with `npx @electron/fuses read --app "release/win-unpacked/Glimmer.exe"`.

@@ -2,7 +2,6 @@
 
 import * as os from "node:os";
 import * as path from "node:path";
-import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   redactPaths,
@@ -110,44 +109,32 @@ function top(url: string): { url: string; parent: null } {
 }
 
 describe("isTrustedRendererFrame", () => {
-  const index = path.resolve("dist", "renderer", "index.html");
-  const indexUrl = pathToFileURL(index).href;
+  const page = "glimmer://app/renderer/index.html";
 
-  it("accepts the main frame showing the app's index.html", () => {
-    expect(isTrustedRendererFrame(top(indexUrl), index)).toBe(true);
+  it("accepts the main frame showing the page", () => {
+    expect(isTrustedRendererFrame(top(page), page)).toBe(true);
   });
 
-  it("ignores query and hash of the page URL", () => {
-    expect(isTrustedRendererFrame(top(`${indexUrl}?x=1#y`), index)).toBe(true);
-  });
-
-  it("compares Windows paths case-insensitively", () => {
-    expect(
-      isTrustedRendererFrame(top(indexUrl.toUpperCase().replace("FILE:", "file:")), index, "win32"),
-    ).toBe(true);
-  });
-
-  it("compares POSIX paths case-sensitively", () => {
-    const upper = pathToFileURL(index.replace("index.html", "INDEX.html")).href;
-    expect(isTrustedRendererFrame(top(upper), index, "linux")).toBe(false);
+  it("ignores query and hash of the address", () => {
+    expect(isTrustedRendererFrame(top(`${page}?x=1#y`), page)).toBe(true);
   });
 
   it("rejects a destroyed (null) sender frame", () => {
-    expect(isTrustedRendererFrame(null, index)).toBe(false);
+    expect(isTrustedRendererFrame(null, page)).toBe(false);
   });
 
   it("rejects subframes", () => {
-    expect(isTrustedRendererFrame({ url: indexUrl, parent: {} }, index)).toBe(false);
+    expect(isTrustedRendererFrame({ url: page, parent: {} }, page)).toBe(false);
   });
 
-  it("rejects a different local file dropped onto the window", () => {
-    const other = pathToFileURL(path.resolve("Downloads", "evil.html")).href;
-    expect(isTrustedRendererFrame(top(other), index)).toBe(false);
-  });
-
-  it("rejects remote and malformed URLs", () => {
-    expect(isTrustedRendererFrame(top("https://example.com/index.html"), index)).toBe(false);
-    expect(isTrustedRendererFrame(top("not a url"), index)).toBe(false);
+  it.each([
+    ["another page of the app", "glimmer://app/templates/steam/index.html"],
+    ["another host", "glimmer://other/renderer/index.html"],
+    ["a file dropped onto the window", "file:///C:/Downloads/renderer/index.html"],
+    ["a website", "https://app/renderer/index.html"],
+    ["no address", "not a url"],
+  ])("rejects %s", (_name, url) => {
+    expect(isTrustedRendererFrame(top(url), page)).toBe(false);
   });
 });
 
@@ -326,11 +313,6 @@ describe("assertPathWithinRoot with a forward-slash root", () => {
 });
 
 describe("path helpers on other platforms and edges", () => {
-  it("isTrustedRendererFrame accepts the exact file on a case-sensitive platform", () => {
-    const index = path.resolve("dist", "renderer", "index.html");
-    expect(isTrustedRendererFrame(top(pathToFileURL(index).href), index, "linux")).toBe(true);
-  });
-
   it("isUncPath only looks at the start of the path", () => {
     expect(isUncPath("/home//user")).toBe(false);
     expect(isUncPath(String.raw`C:\data\\x`)).toBe(false);

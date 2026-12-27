@@ -53,7 +53,7 @@ beforeEach(() => {
         webContents: { send: (...args) => sent.push(args) },
       }),
       host,
-      templateIndex: "index.html",
+      pageUrl: "index.html",
       log,
     },
     {

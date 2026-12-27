@@ -175,7 +175,7 @@ vi.mock("./viewLayout", () => ({
 vi.mock("./sessionPolicy", () => ({ WEBSITE_PARTITION: "persist:test-website" }));
 vi.mock("./setupWindow", () => setupModule);
 
-import { SETUP_FRAME_INDEX, SETUP_FRAME_PRELOAD_PATH } from "./appInfo";
+import { SETUP_FRAME_PRELOAD_PATH, SETUP_FRAME_URL } from "./appInfo";
 import {
   PAGE_LOAD_MAX_MS,
   registerWebsiteIpc,
@@ -704,7 +704,7 @@ describe("WebsiteViewHost.setup", () => {
       parent: mainWindow,
       url: "https://example.com/",
       size: { width: 600, height: 1024 },
-      frameIndexPath: SETUP_FRAME_INDEX,
+      frameUrl: SETUP_FRAME_URL,
       framePreloadPath: SETUP_FRAME_PRELOAD_PATH,
     });
   });

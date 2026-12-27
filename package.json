@@ -71,7 +71,8 @@
       }
     ],
     "asarUnpack": [
-      "node_modules/@coooookies/**/*.node"
+      "node_modules/@coooookies/**/*.node",
+      "dist/setupFrame/**"
     ],
     "directories": {
       "output": "release"
@@ -83,7 +84,7 @@
       "onlyLoadAppFromAsar": true,
       "enableEmbeddedAsarIntegrityValidation": true,
       "enableCookieEncryption": true,
-      "grantFileProtocolExtraPrivileges": true
+      "grantFileProtocolExtraPrivileges": false
     },
     "win": {
       "target": [

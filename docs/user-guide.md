@@ -77,7 +77,7 @@ The report holds the app version and whether it is an installed or a development
 | Uptime Kuma address, colours   | In the app settings (`localStorage`), not a secret; the names and checks of the monitors only in memory                                                                                        |
 | Own APIs: address and login    | `userData/customapi-connection.bin` and `customapi-<id>.bin` (same protection), one record per API                                                                                             |
 | Own APIs: contents, colours    | In the app settings (`localStorage`: names, paths of the values, the texts that entries are found by or compared with, and how they are shown), not encrypted; all other values only in memory |
-| Language                       | `userData/startup.json` (`language`, with the software-rendering choice and the update check)                                                                                                  |
+| Language                       | `userData/startup.json` (`language`, with the software-rendering choice, the update check and whether older settings were taken over)                                                          |
 | Trusted gallery folder         | `userData/gallery.json`                                                                                                                                                                        |
 | Log file                       | `%APPDATA%\Glimmer\logs\Glimmer.log`, rotates at 5 MB to `<file>.1`                                                                                                                            |
 

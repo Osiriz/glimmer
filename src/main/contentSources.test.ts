@@ -67,7 +67,7 @@ describe("registerContentSources", () => {
   it("creates one template host per source, each on its own template page", () => {
     registerContentSources(options);
     expect(hosts).toHaveLength(14);
-    const pages = hosts.map((host) => String(host.options["indexPath"]).replaceAll("\\", "/"));
+    const pages = hosts.map((host) => String(host.options["pageUrl"]));
     expect(pages.map((page) => page.split("/").at(-2))).toEqual([
       "clock",
       "steam",
@@ -121,7 +121,7 @@ describe("registerContentSources", () => {
     ]);
     for (const [index, registration] of [...registrations.values()].entries()) {
       expect(registration.options["host"]).toBe(hosts[index]);
-      expect(registration.options["templateIndex"]).toBe(hosts[index]!.options["indexPath"]);
+      expect(registration.options["pageUrl"]).toBe(hosts[index]!.options["pageUrl"]);
       expect(registration.options["isMainRenderer"]).toBe(options.isMainRenderer);
     }
   });

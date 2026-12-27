@@ -39,7 +39,7 @@ if (!wsUrl) {
     );
     process.exit(1);
   }
-  const main = targets.find((t) => t.type === "page" && t.url.startsWith("file:") && t.url.includes("/renderer/"));
+  const main = targets.find((t) => t.type === "page" && t.url.startsWith("glimmer:") && t.url.includes("/renderer/"));
   if (!main) {
     console.error("Main renderer not found on port 9222. Start the app with --remote-debugging-port=9222.");
     process.exit(1);

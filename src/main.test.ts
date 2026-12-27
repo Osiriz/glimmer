@@ -76,6 +76,9 @@ const m = vi.hoisted(() => {
       registerRenderingIpc: vi.fn((_options: unknown) => undefined),
       turnDisplayOff: vi.fn(() => Promise.resolve()),
       flushStorageData: vi.fn(),
+      registerAppScheme: vi.fn(),
+      serveAppPages: vi.fn(),
+      moveSettings: vi.fn((_options: unknown) => Promise.resolve()),
       registerSettingsFlush: vi.fn((_options: unknown) => undefined),
       registerQuitDisplay: vi.fn((_options: unknown) => m.fns.turnDisplayOff),
       readStartupConfig: vi.fn((_file: string, _fs?: unknown, onUnreadable?: (code: string) => void) => {
@@ -142,7 +145,12 @@ vi.mock("./core/security", async (importOriginal) => ({
 }));
 vi.mock("./main/rendererAuth", () => ({ isMainRenderer: m.fns.isMainRendererFor }));
 vi.mock("./core/removedSources", () => ({ deleteRemovedSourceFiles: vi.fn(() => Promise.resolve()) }));
-vi.mock("./main/appInfo", () => ({ RENDERER_INDEX: "C:\\app\\renderer\\index.html" }));
+vi.mock("./main/appInfo", () => ({ RENDERER_URL: "glimmer://app/renderer/index.html" }));
+vi.mock("./main/appProtocol", () => ({
+  registerAppScheme: m.fns.registerAppScheme,
+  serveAppPages: m.fns.serveAppPages,
+}));
+vi.mock("./main/settingsMove", () => ({ moveSettings: m.fns.moveSettings }));
 vi.mock("./main/sessionPolicy", () => ({
   refuseClientCertificates: vi.fn(),
   applyMainSessionPolicy: m.fns.applyMainSessionPolicy,
@@ -282,6 +290,12 @@ describe("before the app is ready", () => {
     expect(order(m.fns.usePortableData)).toBeLessThan(order(m.app.whenReady));
   });
 
+  it("registers the scheme of its pages before the app is ready", async () => {
+    await boot();
+    expect(m.fns.registerAppScheme).toHaveBeenCalledTimes(1);
+    expect(order(m.fns.registerAppScheme)).toBeLessThan(order(m.app.whenReady));
+  });
+
   it("turns the Chromium disk caches off", async () => {
     await boot();
     const switches = m.app.commandLine.appendSwitch.mock.calls;
@@ -367,6 +381,29 @@ describe("before the app is ready", () => {
 });
 
 describe("start", () => {
+  it("opens the window once its pages are served and the old settings are taken over", async () => {
+    const held: { release?: () => void } = {};
+    m.fns.moveSettings.mockReturnValueOnce(new Promise<void>((resolve) => (held.release = resolve)));
+    await boot();
+    expect(order(m.fns.serveAppPages)).toBeLessThan(order(m.fns.moveSettings));
+    expect(m.windows.create).not.toHaveBeenCalled();
+    const { file, flush } = m.fns.moveSettings.mock.calls[0]![0] as { file: string; flush: () => void };
+    expect(file).toContain("startup.json");
+    flush();
+    expect(m.fns.flushStorageData).toHaveBeenCalledTimes(1);
+    held.release?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.windows.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the saved settings of the main window to the disk", async () => {
+    await boot();
+    const { flush } = m.fns.registerSettingsFlush.mock.calls[0]![0] as { flush: () => void };
+    expect(m.fns.flushStorageData).not.toHaveBeenCalled();
+    flush();
+    expect(m.fns.flushStorageData).toHaveBeenCalledTimes(1);
+  });
+
   it("wires every module once the app is ready", async () => {
     await boot();
     expect(m.fns.setupLogging).toHaveBeenCalledTimes(1);
@@ -471,7 +508,7 @@ describe("start", () => {
     expect(check(event)).toBe(true);
     expect(m.fns.isTrustedRendererFrame).toHaveBeenCalledWith(
       event.senderFrame,
-      "C:\\app\\renderer\\index.html",
+      "glimmer://app/renderer/index.html",
     );
     m.state.frameTrusted = false;
     expect(check(event)).toBe(false);
@@ -722,14 +759,6 @@ describe("before-quit", () => {
     held.release?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(m.app.quit).toHaveBeenCalledTimes(1);
-  });
-
-  it("writes the saved settings of the main window to the disk", async () => {
-    await boot();
-    const { flush } = m.fns.registerSettingsFlush.mock.calls[0]![0] as { flush: () => void };
-    expect(m.fns.flushStorageData).not.toHaveBeenCalled();
-    flush();
-    expect(m.fns.flushStorageData).toHaveBeenCalledTimes(1);
   });
 
   it("gives the release of the display the window", async () => {
