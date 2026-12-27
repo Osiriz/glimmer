@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isMessageKey } from "../../../../src/shared/i18n/messages";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
-import { DISCORD_LIST_REASONS } from "../../../../src/sources/discord/model";
+import { isMessageKey } from "../../../shared/i18n/messages";
+import { DEFAULT_SETTINGS } from "../../../shared/settings";
+import { DISCORD_LIST_REASONS } from "../model";
 import { checkDiscord, discordReasonText } from "./check";
 
 const TOKEN = `${"a".repeat(24)}.${"b".repeat(6)}.${"c".repeat(38)}`;
@@ -9,7 +9,7 @@ const draft = { ...DEFAULT_SETTINGS, discordGuildId: "123456789012345678", disco
 
 describe("the form of Discord", () => {
   it("sends the server and the channel and stores a typed token", () => {
-    expect(checkDiscord(draft, TOKEN, false)).toEqual({
+    expect(checkDiscord(draft, ` ${TOKEN} `, false)).toEqual({
       ok: true,
       patch: { discordGuildId: "123456789012345678", discordChannelId: "" },
       secrets: [{ channel: "discord:saveSecret", args: [TOKEN] }],

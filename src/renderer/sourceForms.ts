@@ -7,11 +7,9 @@
 import type { AppStyle } from "../shared/appearance/appTheme";
 import { TEMPLATE_MODES } from "../shared/settings";
 import type { AppSettings, SourceSettings, TemplateMode } from "../shared/settings";
-import { calendarForm } from "../sources/calendar/options/elements";
-import { readCalendarSettings, showCalendarSettings } from "../sources/calendar/options/form";
+import { calendarCardForm } from "../sources/calendar/options/form";
 import { clockCardForm } from "../sources/clock/options/form";
-import { discordForm } from "../sources/discord/options/elements";
-import { readDiscordSettings, showDiscordSettings } from "../sources/discord/options/form";
+import { discordCardForm } from "../sources/discord/options/form";
 import { isLhmOffered, lhmCardForm } from "../sources/lhm/options/form";
 import { mediaplayerForm } from "../sources/mediaplayer/options/elements";
 import { readMediaplayerSettings, showMediaplayerSettings } from "../sources/mediaplayer/options/form";
@@ -24,8 +22,7 @@ import { unraidCardForm } from "../sources/unraid/options/form";
 import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
 import { customapiForm } from "../sources/customapi/options/elements";
 import { readCustomapiSettings, showCustomapiSettings } from "../sources/customapi/options/form";
-import { weatherForm } from "../sources/weather/options/elements";
-import { readWeatherSettings, showWeatherSettings } from "../sources/weather/options/form";
+import { weatherCardForm } from "../sources/weather/options/form";
 
 /** The form of one card source. */
 export interface SourceForm {
@@ -55,7 +52,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   steam: steamCardForm,
   openrouter: openrouterCardForm,
   unraid: unraidCardForm,
-  weather: { section: weatherForm, read: readWeatherSettings, show: showWeatherSettings },
+  weather: weatherCardForm,
   lhm: {
     section: lhmCardForm.section,
     read: () => lhmCardForm.read(),
@@ -63,8 +60,8 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
     offered: isLhmOffered,
   },
   rss: rssCardForm,
-  calendar: { section: calendarForm, read: readCalendarSettings, show: showCalendarSettings },
-  discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
+  calendar: calendarCardForm,
+  discord: discordCardForm,
   pihole: piholeCardForm,
   adguardhome: adguardhomeCardForm,
   uptimekuma: uptimekumaCardForm,

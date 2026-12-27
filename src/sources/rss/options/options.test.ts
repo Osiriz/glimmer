@@ -22,7 +22,7 @@ beforeEach(() => vi.clearAllMocks());
 
 it("belongs to the form and the bridge of RSS, is made of the feeds and keeps no secret", () => {
   expect(rssActions).toBe("actions");
-  expect(spec).toMatchObject({ mode: "rss", bridge, list: { key: "rssFeeds" } });
+  expect(spec).toMatchObject({ mode: "rss", bridge, content: { keys: ["rssFeeds"] } });
   expect(spec.form).toBe(rssCardForm);
   expect(spec.secret).toBeUndefined();
 });

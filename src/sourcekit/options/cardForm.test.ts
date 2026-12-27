@@ -90,13 +90,16 @@ describe("the form on the screen", () => {
     form.setStored(true);
     expect(built.parts!.hasSecret).toBe(true);
     expect(drawn).toHaveBeenCalledTimes(1);
+    // Every start asks again: what is known already draws nothing.
+    form.setStored(true);
+    expect(drawn).toHaveBeenCalledTimes(1);
   });
 
   it("forgets the typed secret", () => {
     const { form, built } = setup();
     form.show(SAVED, APP);
-    const cleared = vi.spyOn(built.parts!, "clearSecret");
-    form.clearSecret();
+    const cleared = vi.spyOn(built.parts!, "secretStored");
+    form.secretStored();
     expect(cleared).toHaveBeenCalledTimes(1);
   });
 

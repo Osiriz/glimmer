@@ -20,7 +20,7 @@ export const rssActions = cardFormActions({
   apply: ({ rssPageSeconds }) => {
     if (rssPageSeconds !== undefined) rss.setPageSeconds(rssPageSeconds);
   },
-  list: { key: "rssFeeds", empty: "rss.noFeeds" },
+  content: { keys: ["rssFeeds"], empty: "rss.noFeeds" },
   start: ({ rssFeeds, rssTheme, rssPageSeconds }, { primary, secondary }) =>
     rssFeeds.length === 0 ? null : () => rss.start(rssFeeds, primary, secondary, rssTheme, rssPageSeconds),
 });

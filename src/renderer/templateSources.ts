@@ -6,13 +6,9 @@
  */
 
 import { adguardhomeActions } from "../sources/adguardhome/options/options";
-import { autoLoadCalendar, wireCalendarControls } from "../sources/calendar/options/options";
+import { calendarActions } from "../sources/calendar/options/options";
 import { clockActions } from "../sources/clock/options/options";
-import {
-  autoLoadDiscord,
-  refreshDiscordStatus,
-  wireDiscordControls,
-} from "../sources/discord/options/options";
+import { discordActions } from "../sources/discord/options/options";
 import { lhmActions } from "../sources/lhm/options/options";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { autoLoadMediaplayer, wireMediaplayerControls } from "../sources/mediaplayer/options/options";
@@ -27,7 +23,7 @@ import {
   refreshCustomapiStatus,
   wireCustomapiControls,
 } from "../sources/customapi/options/options";
-import { autoLoadWeather, wireWeatherControls } from "../sources/weather/options/options";
+import { weatherActions } from "../sources/weather/options/options";
 import type { TemplateMode } from "../shared/settings";
 
 /** What the renderer does with one template source. */
@@ -47,21 +43,11 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
   steam: steamActions,
   openrouter: openrouterActions,
   unraid: unraidActions,
-  weather: {
-    autoLoad: autoLoadWeather,
-    wire: wireWeatherControls,
-  },
+  weather: weatherActions,
   lhm: lhmActions,
   rss: rssActions,
-  calendar: {
-    autoLoad: autoLoadCalendar,
-    wire: wireCalendarControls,
-  },
-  discord: {
-    autoLoad: autoLoadDiscord,
-    wire: wireDiscordControls,
-    refreshStatus: refreshDiscordStatus,
-  },
+  calendar: calendarActions,
+  discord: discordActions,
   pihole: piholeActions,
   adguardhome: adguardhomeActions,
   uptimekuma: uptimekumaActions,

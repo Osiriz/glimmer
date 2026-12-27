@@ -8,7 +8,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Changed
 
-- Clock, Steam, OpenRouter, Unraid, LibreHardwareMonitor, RSS, Pi-hole, AdGuard Home and Uptime Kuma: the app and the configuration page now show the same form. The configuration page also warns when a password or key would be sent unencrypted and ignores spaces around a pasted key; the app shows errors below the fields and saves what you typed when you press **Load**.
+- All content sources with a card: the app and the configuration page now show the same form. The configuration page also warns when a password or key would be sent unencrypted and ignores spaces around a pasted key; the app shows errors below the fields and saves what you typed when you press **Load**.
+- Discord: a saved server or channel that is missing from the list stays selected as "Saved server" or "Saved channel" instead of being dropped in the app, and the configuration page also picks the server by itself when the bot is in only one. The app reads the list when its form is opened. Picking no server takes the card off the display.
 
 ### Fixed
 

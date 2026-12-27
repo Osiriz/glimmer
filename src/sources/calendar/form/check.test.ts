@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
-import { CALENDAR_MAX } from "../../../../src/sources/calendar/model";
+import { DEFAULT_SETTINGS } from "../../../shared/settings";
+import { CALENDAR_MAX } from "../model";
 import { checkCalendar, checkCalendarAddress } from "./check";
 
 describe("checkCalendar", () => {

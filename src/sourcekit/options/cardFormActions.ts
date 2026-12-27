@@ -62,11 +62,11 @@ export interface CardFormActionsSpec<K extends keyof SourceSettings> {
   };
   /** Pass changed settings on that the running card takes without a new start, besides its colours. */
   readonly apply?: (patch: Readonly<Partial<Pick<SourceSettings, K>>>) => void;
-  /** Only for a card made of a list. */
-  readonly list?: {
-    /** The setting with the list: a card on the display starts again when it changes, and leaves when it is empty. */
-    readonly key: K;
-    /** Shown when nothing is in the list. */
+  /** Only for a card whose content is picked in the form with controls (feeds, a server). */
+  readonly content?: {
+    /** The settings with it: a card on the display starts again when they change, and leaves when nothing is picked. */
+    readonly keys: readonly K[];
+    /** Shown when nothing is picked. */
     readonly empty: MessageKey;
   };
   /** Works out the start from the saved settings and the colours of the card, null when they are not complete. */
@@ -89,7 +89,9 @@ export interface CardFormActions {
 export function cardFormActions<K extends keyof SourceSettings>(
   spec: CardFormActionsSpec<K>,
 ): CardFormActions {
-  const { mode, label, form, bridge, secret, look, list } = spec;
+  const { mode, label, form, bridge, secret, look, content } = spec;
+  /** The user asked for the card while nothing was picked: it starts with the first pick. */
+  let awaited = false;
 
   /** @returns the colours the card shows now */
   const colors = (): AppStyle =>
@@ -122,6 +124,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
   const load = async (): Promise<boolean> => {
     const start = spec.start(form.settings, colors());
     if (start === null) return false;
+    awaited = false;
     const setStatus = (text: string): void => form.say(text);
     const problem = await startTemplateCard({
       mode,
@@ -135,9 +138,11 @@ export function cardFormActions<K extends keyof SourceSettings>(
     return true;
   };
 
-  /** Start the card the user asked for, or say that there is nothing in its list. */
+  /** Start the card the user asked for, or say that there is nothing to show. */
   const loadOrTell = async (): Promise<void> => {
-    if (!(await load()) && list !== undefined) form.say(t(list.empty));
+    if ((await load()) || content === undefined) return;
+    awaited = true;
+    form.say(t(content.empty));
   };
 
   /** Save what was entered, then start the card. */
@@ -159,7 +164,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
       return;
     }
     if (secret !== undefined && result.secrets.length > 0) {
-      form.clearSecret();
+      form.secretStored();
       await readStatus(secret);
     }
     await loadOrTell();
@@ -195,10 +200,10 @@ export function cardFormActions<K extends keyof SourceSettings>(
       refresh: () => readStatus(required),
     });
 
-  /** The list of the card changed: a card on the display starts again with it, or leaves when nothing is left. */
-  const listChanged = async (): Promise<void> => {
-    if (!isRunning()) return;
-    if (spec.start(form.settings, colors()) === null) {
+  /** The content of the card changed: a card on the display starts again with it, or leaves when nothing is left. */
+  const contentChanged = async (): Promise<void> => {
+    if (!isRunning() && !(awaited && state.screenMode === mode)) return;
+    if (isRunning() && spec.start(form.settings, colors()) === null) {
       bridge.stop();
       state.activeView = null;
       setCardConnected(false);
@@ -214,16 +219,17 @@ export function cardFormActions<K extends keyof SourceSettings>(
   return {
     ...(secret === undefined ? {} : { refreshStatus: () => readStatus(secret) }),
     autoLoad: async () => {
+      awaited = false;
       if (secret === undefined || (await readStatus(secret)) || !secret.required) await load();
     },
     wire: () => {
       form.onSubmit = () => void submit();
       form.onChange = (patch) => {
         saveSettings();
-        if (list !== undefined && list.key in patch) {
-          // That nothing is in the list may no longer be true.
+        if (content?.keys.some((key) => key in patch) === true) {
+          // That nothing is picked may no longer be true.
           form.say("");
-          void listChanged();
+          void contentChanged();
           return;
         }
         spec.apply?.(patch as Partial<Pick<SourceSettings, K>>);

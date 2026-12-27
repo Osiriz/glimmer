@@ -1,34 +1,29 @@
-/** What the form of Discord may send and when it is valid, and the texts for a list that could not be read. */
+/** What the form of Discord may save and when it is valid, and the texts for a list that could not be read. */
 
-import type { MessageKey } from "../../../../src/shared/i18n/messages";
-import type { AppSettings } from "../../../../src/shared/settings";
-import { DISCORD_TOKEN_PATTERN, type DiscordListReason } from "../../../../src/sources/discord/model";
-import {
-  checkSecret,
-  formCheck,
-  type FormCheck,
-  pick,
-  saveSecret,
-} from "../../../../src/sourcekit/form/check";
+import type { MessageKey } from "../../../shared/i18n/messages";
+import type { AppSettings } from "../../../shared/settings";
+import { DISCORD_TOKEN_PATTERN, type DiscordListReason } from "../model";
+import { checkSecret, formCheck, type FormCheck, pick, saveSecret } from "../../../sourcekit/form/check";
 
 /**
  * Check the form.
  * @param draft the settings of the controls
  * @param token the typed bot token
- * @param stored whether the server holds a token
- * @returns what to send, or the text of the wrong field
+ * @param stored whether a token is stored
+ * @returns what to save, or the text of the wrong field
  */
 export function checkDiscord(draft: AppSettings, token: string, stored: boolean): FormCheck {
+  const typed = token.trim();
   return formCheck(
     {
-      secret: checkSecret(token, stored, {
+      secret: checkSecret(typed, stored, {
         pattern: DISCORD_TOKEN_PATTERN,
         invalid: "discord.tokenInvalid",
         missing: "discord.tokenMissing",
       }),
     },
     pick(draft, ["discordGuildId", "discordChannelId"]),
-    saveSecret("discord:saveSecret", token),
+    saveSecret("discord:saveSecret", typed),
   );
 }
 
@@ -44,7 +39,7 @@ const DISCORD_TEXTS: Readonly<Record<DiscordListReason, MessageKey>> = {
 
 /**
  * The text for a Discord list that could not be read.
- * @param reason the reason the server gave
+ * @param reason the reason the host gave
  * @returns the catalogue key
  */
 export function discordReasonText(reason: DiscordListReason): MessageKey {

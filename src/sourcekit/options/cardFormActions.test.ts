@@ -55,7 +55,7 @@ function setup(options: Options = {}) {
     loadButton: { disabled: false },
     onSubmit: (): void => undefined,
     onChange: (_patch: Partial<AppSettings>): void => undefined,
-    onAsk: (_channel: IpcChannel, _args: readonly string[]): Promise<Asked<unknown>> =>
+    onAsk: (_channel: IpcChannel, _args: readonly unknown[]): Promise<Asked<unknown>> =>
       Promise.resolve({ ok: false, text: "" }),
     onRemoveSecret: () => Promise.resolve(),
     draft,
@@ -65,7 +65,7 @@ function setup(options: Options = {}) {
     keep: vi.fn((patch: Partial<AppSettings>) => void Object.assign(draft, patch)),
     check: vi.fn((): FormCheck => options.result ?? { ok: true, patch: {}, secrets: [] }),
     setStored: vi.fn(),
-    clearSecret: vi.fn(),
+    secretStored: vi.fn(),
     showAppColors: vi.fn(),
     say: vi.fn(),
   };
@@ -91,8 +91,8 @@ function setup(options: Options = {}) {
       ? {
           ...spec,
           apply,
-          // The address stands in for a list: the card has something to show while it is not empty.
-          list: { key: "piholeUrl", empty: "rss.noFeeds" },
+          // The address stands in for what is picked: the card has something to show while it is not empty.
+          content: { keys: ["piholeUrl"], empty: "rss.noFeeds" },
           look: {
             colors: {
               follow: "clockUseAppColors",
@@ -216,7 +216,7 @@ describe("sending the form", () => {
     expect(vi.mocked(saveSettings).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(storeSecret).mock.invocationCallOrder[0]!,
     );
-    expect(form.clearSecret).toHaveBeenCalledTimes(1);
+    expect(form.secretStored).toHaveBeenCalledTimes(1);
     expect(bridge.status).toHaveBeenCalledTimes(2);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
     // The line of the last try is cleared.
@@ -227,7 +227,7 @@ describe("sending the form", () => {
     const { form, bridge, submit } = setup({ stored: true, result: { ok: true, patch, secrets: [] } });
     await submit();
     expect(storeSecret).not.toHaveBeenCalled();
-    expect(form.clearSecret).not.toHaveBeenCalled();
+    expect(form.secretStored).not.toHaveBeenCalled();
     expect(bridge.status).toHaveBeenCalledTimes(1);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
   });
@@ -237,7 +237,7 @@ describe("sending the form", () => {
     const { form, submit } = setup({ stored: true, result: { ok: true, patch, secrets: [SECRET] } });
     await submit();
     expect(form.say).toHaveBeenLastCalledWith("encryption unavailable", true);
-    expect(form.clearSecret).not.toHaveBeenCalled();
+    expect(form.secretStored).not.toHaveBeenCalled();
     expect(startTemplateCard).not.toHaveBeenCalled();
   });
 });
@@ -356,14 +356,14 @@ describe("the look of the card", () => {
   });
 });
 
-// Change the list as a control of the form does.
+// Change the content as a control of the form does.
 const change = async ({ form }: ReturnType<typeof setup>, piholeUrl: string): Promise<void> => {
   form.draft.piholeUrl = piholeUrl;
   form.onChange({ piholeUrl });
   await settle();
 };
 
-describe("the list a card is made of", () => {
+describe("the content a card is made of", () => {
   beforeEach(() => {
     Object.assign(state, { screenMode: "pihole", activeView: "pihole" });
     vi.mocked(isViewOpen).mockReturnValue(true);
@@ -411,6 +411,35 @@ describe("the list a card is made of", () => {
     vi.mocked(isViewOpen).mockReturnValue(false);
     form.onChange({ piholeUrl: "a" });
     expect(form.say).toHaveBeenLastCalledWith("");
+  });
+
+  it("starts the card the user asked for once something is picked", async () => {
+    vi.mocked(isViewOpen).mockReturnValue(false);
+    const t = setup({ secret: "none" });
+    await t.submit();
+    await change(t, "");
+    expect(startTemplateCard).not.toHaveBeenCalled();
+    await change(t, "a");
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+    expect(t.bridge.stop).not.toHaveBeenCalled();
+    // Asked for once, not for every later change.
+    await change(t, "b");
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a card the user turned away from", async () => {
+    vi.mocked(isViewOpen).mockReturnValue(false);
+    const t = setup({ secret: "none" });
+    await t.submit();
+    state.screenMode = "steam";
+    await change(t, "a");
+    expect(startTemplateCard).not.toHaveBeenCalled();
+    // Chosen again without anything picked: that is no request to load it.
+    t.form.draft.piholeUrl = "";
+    state.screenMode = "pihole";
+    await t.actions.autoLoad();
+    await change(t, "a");
+    expect(startTemplateCard).not.toHaveBeenCalled();
   });
 });
 
