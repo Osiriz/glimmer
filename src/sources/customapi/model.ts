@@ -114,14 +114,17 @@ const NumberDisplaySchema = z.object({
 });
 export type NumberDisplay = z.infer<typeof NumberDisplaySchema>;
 
+/** An optional regular expression that takes a part out of the text; without a match the value is not known. */
+const pattern = Key.optional();
+
 /** How a single value is shown, which also says what type it has to have. */
 const ValueDisplaySchema = z.discriminatedUnion("kind", [
   NumberDisplaySchema,
   /** A dot. `good`: green when true, else red. `bad`: the other way round (a fault). `neutral`: on or off. */
   z.object({ kind: z.literal("boolean"), meaning: z.enum(["good", "bad", "neutral"]) }),
-  z.object({ kind: z.literal("text") }),
+  z.object({ kind: z.literal("text"), pattern }),
   /** The text with a dot: green when it is `good`, else red. */
-  z.object({ kind: z.literal("status"), good: Key }),
+  z.object({ kind: z.literal("status"), good: Key, pattern }),
   z.object({ kind: z.literal("time"), show: z.enum(["clock", "date", "relative"]) }),
   /** The number of entries of a list that is itself in an entry. */
   z.object({ kind: z.literal("count") }),

@@ -37,6 +37,7 @@ import { buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs }
 import { connectionText } from "../connection";
 import type { Connection } from "../connection";
 import { CustomapiHistory } from "../history";
+import { limitedMatch } from "./limitedMatch";
 
 /** First retry delay after a failure; doubles with every further failure of the same kind. */
 export const RETRY_BASE_MS = 10_000;
@@ -228,7 +229,7 @@ export class CustomapiService {
 
   private publishAnswer(run: Run, last: LastAnswer): void {
     const stale = this.isStale(run, last);
-    this.publish(run, buildBody(run.setup, last.data, run.memo.history, this.now(), stale));
+    this.publish(run, buildBody(run.setup, last.data, run.memo.history, this.now(), stale, limitedMatch()));
   }
 
   private async cycle(run: Run): Promise<void> {
@@ -240,7 +241,7 @@ export class CustomapiService {
       const last = { data, at: this.now() };
       recordGraphs(memo.history, setup, data, last.at);
       // Built first: only an answer that makes a card is a success and may be shown again later.
-      const body = buildBody(setup, data, memo.history, last.at, false);
+      const body = buildBody(setup, data, memo.history, last.at, false, limitedMatch());
       memo.last = last;
       run.loop.succeeded();
       this.outage.answered();

@@ -9,6 +9,7 @@ import {
   PRESENTATION_GROUPS,
   presentationOf,
   mixedUnits,
+  patternOf,
   switchFormat,
   thousandsIn,
   typedNumber,
@@ -61,6 +62,22 @@ describe("the looks of a value", () => {
   it("take the text of now as the good one", () => {
     expect(withPresentation(TEXT, "status", "running")).toEqual({ kind: "status", good: "running" });
     expect(withPresentation(TEXT, "status", undefined)).toEqual({ kind: "status", good: "" });
+  });
+});
+
+describe("the expression of a text", () => {
+  const pattern = "Phase (\\w+)";
+  const TEXT_PART: ValueDisplay = { kind: "text", pattern };
+
+  it("stays with every look of a text", () => {
+    const status = withPresentation(TEXT_PART, "status", "Phase Rinse, 12 min");
+    expect(status).toEqual({ kind: "status", good: "Rinse", pattern });
+    expect(withPresentation(status, "text", "")).toEqual(TEXT_PART);
+  });
+
+  it("belongs to texts only", () => {
+    expect(patternOf(withPresentation(TEXT_PART, "bar", 1))).toEqual({});
+    expect([patternOf(TEXT), patternOf({ kind: "text", pattern: "" })]).toEqual([{}, {}]);
   });
 });
 

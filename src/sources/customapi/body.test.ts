@@ -42,6 +42,34 @@ const listOf = (changes: Partial<EntriesDisplay>, data: DataValue): EntriesReadi
   return reading;
 };
 
+describe("buildBody: expressions", () => {
+  const pattern = "Phase\\s+(\\w+)";
+
+  it("shows the part of a text, and nothing known without a match", () => {
+    const display = { kind: "text", pattern } as const;
+    expect(readingOf(display, "Phase  Rinse, 12 min")).toEqual({ kind: "text", text: "Rinse" });
+    expect(readingOf(display, "off")).toEqual(readingOf({ kind: "text" }));
+    // Searched before the text is cut for the card.
+    const long = `${"x".repeat(CUSTOMAPI_TEXT_MAX_LENGTH * 5)} Phase Rinse`;
+    expect(readingOf(display, long)).toEqual({ kind: "text", text: "Rinse" });
+  });
+
+  it("compares the part with the good text", () => {
+    const display = { kind: "status", good: "rinse", pattern } as const;
+    const tones = ["Phase Rinse, 12 min", "Phase Spin", "off"].map((value) => readingOf(display, value));
+    expect(tones).toMatchObject([{ tone: "good", text: "Rinse" }, { tone: "bad" }, { tone: "unknown" }]);
+  });
+
+  it("works for the names and the attributes of a list", () => {
+    const name = { path: pathOf("id"), display: { kind: "text", pattern: "[^/]+$" } } as const;
+    const columns = [column("state", { kind: "text", pattern })];
+    const list = listOf({ name, columns }, { rooms: [{ id: "home/cellar", state: "Phase Spin" }] });
+    expect(list.rows).toEqual([
+      { name: { kind: "text", text: "cellar" }, cells: [{ kind: "text", text: "Spin" }] },
+    ]);
+  });
+});
+
 describe("buildBody: numbers", () => {
   it("writes a number with its unit and its level", () => {
     const display = numberDisplay("figure", {

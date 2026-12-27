@@ -297,6 +297,14 @@
   display: flex;
   gap: 6px;
 }
+/* A regular expression can be long. */
+.capi-details > .capi-wide {
+  grid-column: 1 / -1;
+}
+.capi-name-now {
+  grid-column: 1 / -1;
+  text-align: left;
+}
 /* A button among the options has a line of its own, so that its text has room. */
 .capi-details > .capi-add {
   grid-column: 1 / -1;

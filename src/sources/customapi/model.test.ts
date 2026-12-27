@@ -67,6 +67,8 @@ describe("CustomapiSetupSchema", () => {
     { kind: "status", good: "ok" },
     numberDisplay("bar", { unknown: -1 }),
     { kind: "text" },
+    { kind: "text", pattern: "(\\d+)" },
+    { kind: "status", good: "ok", pattern: "(\\w+)$" },
   ])("keeps the display %j, for a value and in a list", (each) => {
     const setup = valuesSetup([{ ...FIELD, display: each }]);
     expect(CustomapiSetupSchema.parse(setup)).toEqual(setup);

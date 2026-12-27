@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PLAIN_FIGURE } from "../model";
 import type { Alert, Display, EntriesDisplay, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
-import { firstProblem, limitUnit, noteLimits, problemsOf } from "./checks";
+import { findsNothing, firstProblem, limitUnit, noteLimits, problemsOf } from "./checks";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft, Draft } from "./draft";
 import { formatOf } from "./presentations";
@@ -173,6 +173,17 @@ describe("problemsOf", () => {
     expect(problemsOf({ kind: "status", good: "online" })).toEqual([]);
   });
 
+  it("refuses an expression that is not valid", () => {
+    const wrong = { text: "customapi.patternInvalid", values: {}, controls: ["customapi.pattern"] };
+    expect(problemsOf({ kind: "text", pattern: "(" })).toEqual([wrong]);
+    expect(problemsOf({ kind: "status", good: "ok", pattern: "(" })).toEqual([wrong]);
+    expect(textsOf({ kind: "status", good: "", pattern: "(" })).toEqual([
+      wrong.text,
+      "customapi.goodMissing",
+    ]);
+    expect(problemsOf({ kind: "text", pattern: "(a)" })).toEqual([]);
+  });
+
   it("has nothing to say about the other displays", () => {
     const others: Display[] = [
       { kind: "text" },
@@ -184,7 +195,33 @@ describe("problemsOf", () => {
   });
 });
 
+describe("findsNothing", () => {
+  const DIGITS: ValueDisplay = { kind: "text", pattern: "\\d" };
+
+  it("tells when no value has a match", () => {
+    expect(findsNothing(["a", "b"], DIGITS)).toBe(true);
+    expect(findsNothing(["a", "b1"], DIGITS)).toBe(false);
+    expect(findsNothing([12], DIGITS)).toBe(false);
+    expect(findsNothing(["a b"], { kind: "text", pattern: "\\s" })).toBe(true);
+  });
+
+  it("says nothing without a text or an expression", () => {
+    expect(findsNothing([], DIGITS)).toBe(false);
+    expect(findsNothing([null, undefined, " "], DIGITS)).toBe(false);
+    expect(findsNothing(["a"], { kind: "text" })).toBe(false);
+  });
+});
+
 describe("firstProblem", () => {
+  it("finds the name of the entries when it is shown", () => {
+    const display: ValueDisplay = { kind: "text", pattern: "(" };
+    const [problem] = problemsOf(display);
+    const named = list(FINE, { name: { path: pathOf("name"), display } });
+    const open = [JSON.stringify(pathOf("v0"))];
+    expect(firstProblem(draft(values(named)))).toEqual({ card: 0, open, problem });
+    expect(firstProblem(draft(values({ ...named, show: "single" })))).toBeNull();
+  });
+
   it("finds the value on whichever card it is", () => {
     const [problem] = problemsOf(REVERSED_BAR);
     expect(firstProblem(draft(values(FINE), values(FINE, REVERSED_BAR)))).toEqual({

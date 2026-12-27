@@ -230,7 +230,11 @@ async function fakeApi(): Promise<{ url: string; close: () => void }> {
   const http = createHttpServer((request, response) => {
     const known = request.headers["x-api-key"] === PASSWORD;
     response.writeHead(known ? 200 : 401, { "content-type": "application/json" });
-    response.end(known ? '{"battery":{"level":76},"rooms":[{"name":"Cellar","humidity":71}]}' : "{}");
+    response.end(
+      known
+        ? '{"battery":{"level":76},"rooms":[{"name":"Cellar","humidity":71}],"step":"Phase Rinse, 12 min"}'
+        : "{}",
+    );
   });
   const address = networkAddress();
   await new Promise<void>((resolve) => {
@@ -490,7 +494,29 @@ describe("the editor of the Custom API", () => {
       expect(await attribute.count()).toBe(0);
       await dialog.getByRole("button", { name: t("customapi.undo") }).click();
       expect(await attribute.count()).toBe(1);
+      // An expression takes a part out of a text, for the name of an entry and for a value; a wrong one is not saved.
+      await dialog.locator('[data-focus$=" entryName customapi.pattern"]').fill("^(.)");
+      expect(await dialog.locator(".capi-name-now").textContent()).toBe("C");
       await dialog.locator('[data-focus="tab 0"]').click();
+      await dialog.locator(".capi-row", { hasText: "step" }).locator('[data-focus^="add"]').click();
+      const text = dialog.locator(".capi-field").last();
+      await text.locator('[data-focus$=" more"]').click();
+      const pattern = text.locator('[data-focus$=" customapi.pattern"]');
+      await pattern.fill("(");
+      expect(await pattern.getAttribute("aria-invalid")).toBe("true");
+      await dialog.locator(".capi-footer .btn-primary").click();
+      expect(await message.textContent()).toBe(t("customapi.patternInvalid"));
+      await pattern.fill("Phase (\\d+)");
+      expect(await text.locator(".capi-hint").textContent()).toBe(t("customapi.patternMissed"));
+      await pattern.fill("Phase (\\w+)");
+      expect(await text.locator(".capi-now").textContent()).toBe("Rinse");
+      expect(await text.locator(".capi-hint").isHidden()).toBe(true);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
+      expect((await stateOf()).settings.customapiSetup?.cards).toMatchObject([
+        { fields: [{}, { display: { kind: "text", pattern: "Phase (\\w+)" } }] },
+        { fields: [{ display: { name: { display: { pattern: "^(.)" } } } }] },
+      ]);
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });

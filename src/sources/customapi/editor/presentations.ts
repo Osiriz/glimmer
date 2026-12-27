@@ -4,6 +4,7 @@ import type { DataValue } from "../answer";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../model";
 import type { NumberFormat, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
+import { extracted, plainMatch } from "../pattern";
 import { numberOf } from "../values";
 
 /** The looks of a single value by its type, in the order of the dropdown. */
@@ -17,6 +18,16 @@ export const PRESENTATION_GROUPS = [
 export const LIST_LOOKS = ["table", "tiles", "single"] as const;
 /** What a value can be shown as; a list inside of an entry is only counted. */
 export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number] | "count";
+
+/**
+ * The expression that takes a part out of a text.
+ * @param display the display
+ * @returns the expression as an option of a display, nothing without one
+ */
+export function patternOf(display: ValueDisplay): { readonly pattern?: string } {
+  const isText = display.kind === "text" || display.kind === "status";
+  return isText && display.pattern ? { pattern: display.pattern } : {};
+}
 
 /** The formats of a number, in the order of the dropdown. */
 export const FORMATS = [
@@ -77,7 +88,7 @@ export function mixedUnits(values: readonly (DataValue | undefined)[]): readonly
 }
 
 /**
- * Give a value another look. A number keeps its format and its limits.
+ * Give a value another look. A number keeps its format and its limits, a text its expression.
  * @param display the display now
  * @param look the picked look
  * @param value the value of the sample
@@ -104,10 +115,14 @@ export function withPresentation(
     case "clock":
     case "date":
       return { kind: "time", show: look };
-    case "status":
+    case "status": {
+      const kept = patternOf(display);
       // Most often everything is fine while the user sets it up.
-      return { kind: "status", good: (scalarText(value) ?? "").slice(0, CUSTOMAPI_KEY_MAX_LENGTH) };
+      const good = extracted(scalarText(value) ?? "", kept.pattern, plainMatch);
+      return { kind: "status", good: good.slice(0, CUSTOMAPI_KEY_MAX_LENGTH), ...kept };
+    }
     case "text":
+      return { kind: "text", ...patternOf(display) };
     case "count":
       return { kind: look };
   }

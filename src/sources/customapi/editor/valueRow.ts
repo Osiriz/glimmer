@@ -6,7 +6,7 @@ import { beyondEnds } from "../body";
 import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { ValueDisplay } from "../model";
 import type { ValueView } from "../view";
-import { problemsOf } from "./checks";
+import { findsNothing, problemsOf } from "./checks";
 import { announce, el, markInvalid, newId, signButton, textField } from "./dom";
 import type { Draft } from "./draft";
 import { mixedUnits, thousandsIn } from "./presentations";
@@ -98,7 +98,7 @@ export function hintLine(): HTMLElement {
 
 /**
  * Say that a number cannot be used, which options contradict each other, how a number was read that can be meant in another
- * way, that the limits were typed for another format, or why a bar or a graph does not move: its values are beyond one of its ends. The fields are marked.
+ * way, that an expression finds nothing, that the limits were typed for another format, or why a bar or a graph does not move: its values are beyond one of its ends. The fields are marked.
  * @param place where the hint and the controls are
  * @param display the display, undefined when there is none
  * @param values the value of the sample, or those of the entries of a list
@@ -128,7 +128,9 @@ export function writeHint(
   const units = display?.kind === "number" ? mixedUnits(entries) : [];
   const unitsText = units.length === 0 ? beyondText : t("customapi.mixedUnits", { units: units.join(", ") });
   const formatText = hasOldLimits ? t("customapi.limitsKept") : unitsText;
-  const usual = unclear ? t("customapi.numberRead", unclear) : formatText;
+  const isMissed = display !== undefined && findsNothing(values, display);
+  const readText = isMissed ? t("customapi.patternMissed") : formatText;
+  const usual = unclear ? t("customapi.numberRead", unclear) : readText;
   const isUnusable = inputs.some((input) => input.hasAttribute("data-unusable"));
   const contradiction = first === undefined ? null : t(first.text, first.values);
   const text = isUnusable ? t("customapi.numberInvalid") : (contradiction ?? usual);
