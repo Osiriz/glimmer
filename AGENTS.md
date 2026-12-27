@@ -33,6 +33,8 @@ Details live in `docs/`:
   Linux CI [.github/workflows/glimmer-server.yml](.github/workflows/glimmer-server.yml)); `server/docker/` holds the Dockerfile, `compose.yaml` and `.env.example`; `server/pages/` holds the card pages that only the server has (the gallery, D67); `server/web/` is the configuration page (D69).
   The Electron app never reads `server/`, and nothing in `server/` may change the Electron build, its CI or its installer.
 
+- **Website:** `site/` is the one-page site on GitHub Pages ([site/README.md](site/README.md), D111). It runs the card pages of `src/sources/` with invented data and imports from `src/`; nothing in `src/` or `server/` imports from it, and no package contains it.
+
 ## One app, two variants (binding, D99)
 
 Glimmer is **one app in two variants**: Windows (Electron, `src/`) and Linux (Docker, `server/`). **Every new feature, option and fix is built for both in the same change**,
@@ -119,7 +121,8 @@ Run everything from the root of the repository.
 | Build + run                      | `npm start` (runs `npm run build`, then `electron .`)                                                    |
 | Build only                       | `npm run build` (clean, typecheck, esbuild, copy assets)                                                 |
 | Watch build                      | `npm run build:watch` (+ `npx tsc --noEmit --watch` for types)                                           |
-| Typecheck                        | `npm run typecheck` (main, renderer, tests: three tsconfigs)                                             |
+| Typecheck                        | `npm run typecheck` (main, renderer, tests, website: four tsconfigs)                                     |
+| Website                          | `npm run start:site` (http://localhost:4173/) / `npm run build:site` (output in `site/dist/`)            |
 | Lint                             | `npm run lint` (oxlint `--deny-warnings` + `scripts/check-jsdoc.mjs`)                                    |
 | Format                           | `npm run format` / `npm run format:check` (Prettier)                                                     |
 | All checks                       | `npm run check` (app) / `npm run check:all` (app and `server/`)                                          |
