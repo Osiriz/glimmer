@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-27
+
 ### Added
 
 - **Your own content sources.** **Set up your own content source…** above the list of content sources makes one from any JSON or XML API. With its name it stands under **Your APIs** in the list, in the Content Source Switcher and in the tray menu, and **Edit content source…** changes or deletes it. Up to 8 of them, each with an address, a login, an interval and colours of its own, in the app and the Docker variant ([docs/sources.md](docs/sources.md#custom-api-card)).
