@@ -241,6 +241,7 @@ describe("adding an address", () => {
     bridge.add.mockRejectedValue(new Error("Error invoking remote method 'calendar:add': Error: boom"));
     await add(URL_A);
     expect(controls.calendarStatus.textContent).toBe("boom");
+    expect(controls.calendarUrlInput.value).toBe(URL_A);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logged()).not.toContain("a.example");
     expect(controls.calendarAddBtn.disabled).toBe(false);

@@ -99,6 +99,12 @@ describe("the colours in the form", () => {
     expect(customapiState.inForm).toBeNull();
   });
 
+  it("are saved while their card is still the chosen one", () => {
+    showOwnCard("customapi:00000001");
+    controls.customapiHueRange.value = "99";
+    expect(readCustomapiSettings()).toEqual({ customapiCards: [SOLAR, { ...HEATING, hue: 99 }] });
+  });
+
   it("come with an empty status line, as the old one was about another card", () => {
     controls.customapiStatus.textContent = "problem";
     showOwnCard("customapi:main");

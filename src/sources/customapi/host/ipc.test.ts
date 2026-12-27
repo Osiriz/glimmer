@@ -257,6 +257,8 @@ describe("the card", () => {
     // A sample with other data says nothing about the stored one.
     await call("customapi:sample", "main", TEXT);
     await call("customapi:start", ...START);
+    // A request would come with the next timer.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(cards.at(-1)?.body.kind).toBe("message");
     expect(fetchFn).toHaveBeenCalledTimes(2);
     await call("customapi:sample", "main", null);

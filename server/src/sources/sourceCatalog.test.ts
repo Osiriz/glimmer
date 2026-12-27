@@ -319,7 +319,9 @@ describe("the source catalog", () => {
           HEATING.theme,
         ],
       ]);
-      await expect(startCall("customapi", DEFAULT_SETTINGS)).rejects.toThrow();
+      await expect(startCall("customapi", DEFAULT_SETTINGS)).rejects.toThrow("does not exist");
+      // Its colours can still be asked for: it was deleted a moment ago.
+      expect(restyleCall("customapi", DEFAULT_SETTINGS)).toEqual([]);
     });
   });
 

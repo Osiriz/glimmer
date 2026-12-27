@@ -208,6 +208,8 @@ describe("SourceManager", () => {
       lhm: fakeSource([], "lhm"),
     });
     expect(await value.usableModes()).toEqual(["clock", "lhm"]);
+    // The own cards have modes of their own; there is none for the source itself.
+    expect(await manager({ customapi: fakeSource([], "own") }).value.usableModes()).toEqual([]);
   });
 
   it("shows each own card through their one source, which says which of them are set up", async () => {

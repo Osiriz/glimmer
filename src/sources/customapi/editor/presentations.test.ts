@@ -62,6 +62,8 @@ describe("the looks of a value", () => {
   it("take the text of now as the good one", () => {
     expect(withPresentation(TEXT, "status", "running")).toEqual({ kind: "status", good: "running" });
     expect(withPresentation(TEXT, "status", undefined)).toEqual({ kind: "status", good: "" });
+    // A long text is cut to what can be saved.
+    expect(DisplaySchema.safeParse(withPresentation(TEXT, "status", "x".repeat(5000))).success).toBe(true);
   });
 });
 

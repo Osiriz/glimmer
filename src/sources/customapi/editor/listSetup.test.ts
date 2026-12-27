@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import { entriesIn } from "../entries";
-import { CUSTOMAPI_MAX_COLUMNS, PLAIN_ENTRIES } from "../model";
+import { CUSTOMAPI_MAX_COLUMNS, DisplaySchema, PLAIN_ENTRIES } from "../model";
 import type { EntriesDisplay, Field } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
 import {
@@ -129,6 +129,15 @@ describe("the attributes a list starts with", () => {
       "id",
       ["v"],
     ],
+    [
+      "a text that names it rather than one that is the same everywhere",
+      [
+        { id: 1, city: "A", stop: "x" },
+        { id: 2, city: "A", stop: "y" },
+      ],
+      "stop",
+      ["id", "city"],
+    ],
     ["the first attribute", [{ v: 5, w: 1 }], "v", ["w"]],
     ["the entry itself", ["a", "b"], "", []],
     ["not a list", [{ tags: ["t"], v: 1 }], "v", []],
@@ -195,7 +204,7 @@ describe("the attributes of a list", () => {
   });
 
   it("suggest their different values in order", () => {
-    expect(suggestionsFor([...TRAINS, { delay: 12 }, { delay: 7 }, {}], pathOf("delay"))).toEqual([
+    expect(suggestionsFor([{ delay: 12 }, ...TRAINS, { delay: 7 }, {}], pathOf("delay"))).toEqual([
       "0",
       "7",
       "12",
@@ -219,6 +228,10 @@ describe("the conditions", () => {
     expect(filter).toEqual({ path: attribute.path, op: ops[0], value: "" });
     expect(new Set(ops).size).toBe(ops.length);
     expect(ops).toEqual(expect.arrayContaining(["present", "missing"]));
+    for (const op of ops) {
+      const filters = [{ ...filter, op }];
+      expect(DisplaySchema.safeParse(entriesDisplay({ filters })).success).toBe(true);
+    }
   });
 
   it("keep the picked one when the type is another one now", () => {

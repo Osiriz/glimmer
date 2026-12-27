@@ -341,6 +341,7 @@ describe("somebody who is not logged in", () => {
     session = null;
     const { incoming, answered } = fakeChange(path);
     await eventually(() => expect(answered.status).toBe(401));
+    expect(JSON.parse(answered.body ?? "")).toEqual({ ok: false, error: "loginRequired" });
     expect(answered.headers?.Connection).toBe("close");
     expect(incoming.resume).toHaveBeenCalledTimes(1);
     expect(incoming.listenerCount("data")).toBe(0);

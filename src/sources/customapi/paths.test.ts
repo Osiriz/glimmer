@@ -79,6 +79,7 @@ describe("a list in XML", () => {
     expect(listIn("<a><other/></a>")).toBeNull();
     expect(listIn("<a><jobs>none</jobs></a>")).toBeNull();
     expect(listIn("<a><jobs><task/></jobs></a>")).toBeNull();
+    expect(listIn('<a><jobs total="1"><task/></jobs></a>')).toBeNull();
     expect(valueAt(readAnswer('<a total="1"/>').data, [key("@missing")])).toBeUndefined();
     expect(valueAt({}, [key("job")])).toBeUndefined();
   });

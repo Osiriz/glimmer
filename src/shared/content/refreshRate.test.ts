@@ -94,6 +94,7 @@ describe("describeRefresh", () => {
       digitGroups(describeRefresh(mode, [solar, heating], 30).value);
     expect(shown("customapi:main")).toEqual(["30"]);
     expect(shown("customapi:00000001")).toEqual(["5"]);
+    expect(describeRefresh("customapi:main", [solar], 30).value).toBe(`every ${formatInterval(30_000)}`);
     expect(digitGroups(describeRefresh("customapi:main", [], 30).value)).toEqual(["2", "60"]);
   });
 

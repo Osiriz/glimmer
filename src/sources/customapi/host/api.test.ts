@@ -155,7 +155,7 @@ describe("Retry-After", () => {
     expect(await waitOf(429, "Fri, 25 Dec 2026 12:05:00 GMT")).toBe(300_000);
   });
 
-  it.each([undefined, "", "0", "-5", "1.5", "soon", "Fri, 25 Dec 2026 11:00:00 GMT"])(
+  it.each([undefined, "", "0", "-5", "1.5", "soon", "1 Jan 2027", "Fri, 25 Dec 2026 11:00:00 GMT"])(
     "is ignored when it is %j",
     async (header) => {
       expect(await waitOf(429, header)).toBeNull();

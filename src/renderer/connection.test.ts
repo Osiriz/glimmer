@@ -558,6 +558,13 @@ describe("connect", () => {
           await settled(disconnect());
         },
       ],
+      [
+        "picked a display that is not supported",
+        async () => {
+          stubSerial([], WEACT_SMALL);
+          await connect({ viaUserGesture: true });
+        },
+      ],
     ])("forgets the outage once the user %s", async (_name, giveUp) => {
       stubSerial([turingPort()]);
       vi.mocked(openSession).mockRejectedValueOnce(new Error("busy"));

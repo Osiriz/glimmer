@@ -305,6 +305,12 @@ describe("planBoard: a list", () => {
 });
 
 const LABELS = ["Used", "Free", "Temp", "Active"];
+// Entries that all have the same name and the same text in every attribute.
+const alike = (total: number, name: string, text: string, cells: number): EntriesView["rows"] =>
+  Array.from({ length: total }, () => ({
+    name,
+    cells: Array.from({ length: cells }, () => small({ text })),
+  }));
 const TABLE = listField("Disks", entries(12, { labels: LABELS }));
 const BOXES = listField("Disks", entries(12, { labels: LABELS, show: "tiles" }));
 const MIXED: readonly [string, CardView[]][] = [
@@ -744,11 +750,204 @@ const PLANS: readonly [string, CardView[], Room, string[]][] = [
       "0/1/1 gap 6 hidden 0: figure 0 30 26 ; tiles 34 2(1x1,2x1)",
     ],
   ],
+  [
+    "a long list beside two cards",
+    [
+      values([
+        listField("", entries(30, { labels: LABELS })),
+        small({ text: "", dot: "good", label: "A rather long name here" }),
+        listField("", entries(5)),
+      ]),
+      values([small({ label: "", text: "1,234 kWh" })], ""),
+      values([
+        small({ label: "A rather long name here" }),
+        small(),
+        small({ text: "charging", dot: "good" }),
+      ]),
+    ],
+    { width: 460, height: 430 },
+    [
+      "1 | 2 | 307 116",
+      "0/0/2 gap 6 hidden 24: table 6/1x6x27=196 ; table 5/1x5x27=151 ; tiles 27 1(1x1)",
+      "1/0/1 gap 6 hidden 0: figure 0 287 34 alone",
+      "1/1/1 gap 6 hidden 0: figure 0 30 26 ; tiles 36 2(1x1,2x1)",
+    ],
+  ],
+  [
+    "dots and texts",
+    [
+      values([small({ text: "charging", dot: "good" }), dot()], ""),
+      values([small({ text: "charging", dot: "good" })]),
+    ],
+    { width: 300, height: 900 },
+    [
+      "1.5 | 1 | 313 279",
+      "0/0/1 gap 14 hidden 0: tiles 52 2(0x2) ; tiles 44 2(1x2)",
+      "0/1/1 gap 14 hidden 0: tiles 52 1(0x1)",
+    ],
+  ],
+  [
+    "four on a large display",
+    [
+      values([prose("medium long text"), prose("medium long text")]),
+      values([small({ text: "charging", dot: "good" }), listField("", entries(12)), graph()]),
+      values([listField("", entries(5)), bar(), prose("medium long text")]),
+      values([small(), graph()], ""),
+    ],
+    { width: 780, height: 900 },
+    [
+      "1.2 | 1 | 78 351 195 105",
+      "0/0/1 gap 14 hidden 0: figure 0 32 28 || tiles 34 1(1x1)",
+      "0/1/1 gap 6 hidden 2: table 10/1x10x27=306 || line 2 18, plot 2 246 ; tiles 34 1(0x1)",
+      "0/2/1 gap 14 hidden 0: table 5/1x5x27=151 || line 1 18, bar 1 9 ; tiles 52 1(2x1)",
+      "0/3/1 gap 14 hidden 0: figure 0 50 44 || line 1 18, plot 1 64",
+    ],
+  ],
+  [
+    "wide and low",
+    [
+      values([bar(), listField("", entries(12)), small(), bar(), dot()]),
+      values(
+        [
+          small(),
+          small({ text: "charging", dot: "good" }),
+          dot(),
+          small({ label: "", text: "1,234 kWh" }),
+          small(),
+        ],
+        "",
+      ),
+    ],
+    { width: 1400, height: 90 },
+    [
+      "1 | 2 | 90",
+      "0/0/1 gap 14 hidden 14: line 0 18, bar 0 9 || table 1/1x1x43=43",
+      "1/0/1 gap 6 hidden 0: figure 0 30 26 ; tiles 34 2(1x1,2x1) || tiles 52 2(3x1,4x1)",
+    ],
+  ],
+  [
+    "four untitled and titled, no room for all",
+    [
+      values([listField("Disks", entries(12)), small({ text: "", dot: "good", label: "Grid" })], ""),
+      values([small({ label: "A rather long name here" }), small()]),
+      values([small(), listField("", entries(30, { labels: LABELS, show: "tiles" }))], ""),
+      values([graph()]),
+    ],
+    { width: 240, height: 600 },
+    [
+      "1 | 1 | 131 114 217 117",
+      "0/0/1 gap 6 hidden 10: heading 18 +10, table 2/1x2x27=58 ; tiles 26 1(1x1)",
+      "0/1/1 gap 6 hidden 0: figure 0 30 26 ; tiles 34 1(1x1)",
+      "0/2/1 gap 6 hidden 29: line 0 18 ; boxes 1/1x149=149 cells 4",
+      "0/3/1 gap 14 hidden 0: figure 0 30 26, plot 0 40",
+    ],
+  ],
+  [
+    "a list beside a value",
+    [
+      values([listField("", entries(2)), small()], ""),
+      values([small({ text: "", dot: "good", label: "A rather long name here" })], ""),
+    ],
+    { width: 300, height: 430 },
+    [
+      "1.65 | 1 | 182 70",
+      "0/0/1 gap 14 hidden 0: table 2/1x2x43=90 ; tiles 52 1(1x1)",
+      "0/1/1 gap 14 hidden 0: tiles 44 1(0x1)",
+    ],
+  ],
+  [
+    "untitled, no room for all",
+    [values([bar(), small()], "")],
+    { width: 380, height: 70 },
+    ["1 | 1 | 74", "0/0/1 gap 14 hidden 1: line 0 18, bar 0 9"],
+  ],
+  [
+    "three with a short list",
+    [
+      values([small(), listField("", entries(2, { labels: LABELS })), small()], ""),
+      values([dot(), small()]),
+      values([small({ label: "", text: "1,234 kWh" })]),
+    ],
+    { width: 780, height: 400 },
+    [
+      "1.65 | 2 | 110 124",
+      "0/0/2 gap 7 hidden 0: figure 0 50 44 ; table 2/1x2x43=104 ; tiles 52 1(2x1)",
+      "1/0/1 gap 14 hidden 0: tiles 52 2(0x1,1x1)",
+      "1/1/1 gap 6 hidden 0: figure 0 80 36 alone",
+    ],
+  ],
+  [
+    "boxes below a graph",
+    [values([graph(), listField("", entries(3, { labels: LABELS, show: "tiles" }))])],
+    { width: 600, height: 130 },
+    ["1 | 1 | 130", "0/0/1 gap 14 hidden 1: line 0 18, plot 0 65 || boxes 2/2x86=86 cells 3"],
+  ],
+  [
+    "boxes with two attributes",
+    [list(30, { labels: LABELS.slice(0, 2), show: "tiles", rows: alike(30, "A", "21.5 °C", 2) })],
+    { width: 780, height: 234 },
+    ["1 | 1 | 234", "0/0/1 gap 14 hidden 15: boxes 15/5x59=189 cells 2"],
+  ],
+  [
+    "a table and boxes on a large display",
+    [
+      values([listField("Rooms", entries(12)), small()], ""),
+      values(
+        [graph(), listField("Disks", entries(7, { labels: LABELS.slice(0, 1), show: "tiles" })), small()],
+        "",
+      ),
+    ],
+    { width: 1000, height: 600 },
+    [
+      "1.5 | 2 | 400",
+      "0/0/1 gap 6 hidden 2: heading 18 +2, table 10/1x10x28=316 ; tiles 37 1(1x1)",
+      "1/0/1 gap 6 hidden 0: figure 0 30 26, plot 0 127 ; heading 18 +0, boxes 7/3x47=153 cells 1 ; tiles 34 1(2x1)",
+    ],
+  ],
 ];
 
 describe("planBoard: the exact plan", () => {
   it.each(PLANS)("%s", (_name, cards, room, expected) => {
     expect(describePlan(plan(cards, room))).toEqual(expected);
+  });
+});
+
+describe("planBoard: the widths of a table", () => {
+  it.each<[string, EntriesView, Room, object]>([
+    [
+      "gives what is left to the first long texts",
+      entries(5, { labels: LABELS, rows: alike(5, "Kitchen", "charging slowly", 4) }),
+      { width: 460, height: 270 },
+      { columns: 1, head: true, widths: [91, 84, 84, 84], width: 434, hasNote: false, cut: 0 },
+    ],
+    [
+      "leaves out attributes for the names, and has room to say so",
+      entries(5, { labels: LABELS, rows: alike(5, "A longer name of a room", "charging slowly", 4) }),
+      { width: 240, height: 270 },
+      { columns: 1, head: true, widths: [97], width: 214, hasNote: true, cut: 3 },
+    ],
+    [
+      "puts short entries side by side",
+      entries(12, { labels: ["Used"], rows: alike(12, "Kitchen", "charging slowly", 1) }),
+      { width: 380, height: 270 },
+      { columns: 2, head: true, widths: [97], width: expect.closeTo(150.73), hasNote: false, cut: 0 },
+    ],
+    [
+      "needs the whole width for a bar",
+      entries(12, { labels: LABELS }),
+      { width: 700, height: 110 },
+      {
+        columns: 3,
+        head: true,
+        widths: [27, 29, 29, 40],
+        width: expect.closeTo(212.67),
+        hasNote: false,
+        cut: 0,
+      },
+    ],
+  ])("%s", (_name, view, room, expected) => {
+    const [card] = plan([values([listField("", view)], "Disks")], room).cards;
+    expect(blockOf(card, "table")).toMatchObject(expected);
   });
 });
 

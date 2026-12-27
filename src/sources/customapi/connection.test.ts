@@ -31,6 +31,7 @@ describe("parseApiAddress", () => {
     "http//api.example.com",
     "https;//api.example.com",
     "192.168.1/api",
+    "http://192.168.1",
     "http://10:8080",
     "http://192.168.1.010/",
     "http:///api",
@@ -50,6 +51,13 @@ describe("parseApiAddress", () => {
   ])("refuses %s", (input) => {
     expect(parseApiAddress(input, true)).toEqual({ problem: "invalid" });
   });
+
+  it.each(["http://api.example.com/http//x", "http://api.example.com/http://192.168.1/"])(
+    "does not take a part of the path for the host: %s",
+    (input) => {
+      expect(parseApiAddress(input, true)).toEqual({ address: input });
+    },
+  );
 
   it.each(["http://169.254.169.254/latest", "http://2852039166/", "http://[fe80::1]/"])(
     "never asks the link-local address %s",

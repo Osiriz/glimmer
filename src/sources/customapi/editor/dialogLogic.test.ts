@@ -202,6 +202,7 @@ describe("what may be sent", () => {
 
   it("keeps the stored address when none is typed, else checks what is typed", () => {
     expect(connectionToSend(typed, true, false)).toEqual({ ok: true, text: null });
+    expect(connectionToSend({ ...typed, address: "  " }, true, false)).toEqual({ ok: true, text: null });
     expect(connectionToSend(typed, false, false)).toMatchObject({ ok: false });
     const address = "http://192.0.2.1/";
     expect(connectionToSend({ ...typed, address }, true, false)).toMatchObject({ ok: true });
@@ -341,6 +342,7 @@ describe("the controls", () => {
 
   it("counts what does not fit", () => {
     expect(fitOf([])).toEqual({ hidden: 0, filled: false });
+    expect(fitOf([{ fields: [], missing: [], hidden: 0 }])).toEqual({ hidden: 0, filled: false });
     const view = {
       label: "",
       text: "",

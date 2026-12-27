@@ -8,6 +8,7 @@ import {
   OwnCardIdSchema,
   OwnCardsSchema,
   ownMode,
+  OwnModeSchema,
   ownNames,
   SavedOwnCardsSchema,
   withCard,
@@ -73,6 +74,23 @@ describe("the id of a new card", () => {
     expect(newCardId([HEATING], ["00000001", "main"])).toBe("main");
     expect(newCardId([SOLAR], ["main"])).not.toBe("main");
     expect(newCardId([], ["00000001"])).not.toBe("main");
+  });
+});
+
+describe("the id of a card", () => {
+  // It becomes part of a file name.
+  it.each(["", "main2", "../main", "x/00000001", "00000001/x", "00000001.bin", "0000000G", "0000001"])(
+    "is refused when it is anything else: %j",
+    (id) => {
+      expect(OwnCardIdSchema.safeParse(id).success).toBe(false);
+      expect(OwnModeSchema.safeParse(`customapi:${id}`).success).toBe(false);
+    },
+  );
+
+  it("makes a mode only behind the name of the source", () => {
+    expect(OwnModeSchema.safeParse("customapi:main").success).toBe(true);
+    for (const mode of ["otherapi:main", "main", "", 5])
+      expect(OwnModeSchema.safeParse(mode).success).toBe(false);
   });
 });
 

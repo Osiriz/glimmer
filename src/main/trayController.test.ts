@@ -100,6 +100,8 @@ describe("showUpdate", () => {
     const { controller, listener } = setup();
     const open = vi.fn();
     controller.showUpdate("1.2.3", open);
+    // At once, not only with the next report.
+    expect(menu.template[0]?.["label"]).toContain("1.2.3");
     listener({}, ["clock"], "clock", []);
     const first = menu.template[0] as { label: string; click: () => void };
     expect(first.label).toContain("1.2.3");

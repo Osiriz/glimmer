@@ -249,6 +249,18 @@ describe("firstProblem", () => {
     expect(firstProblem(draft(values(list(FINE, { number: REVERSED_BAR }))))).toBeNull();
   });
 
+  it("lets one end of a bar follow the values everywhere in a list, but not beside one", () => {
+    const from150 = number({ show: "bar", min: 150, max: null });
+    expect(firstProblem(draft(values(from150)))).not.toBeNull();
+    for (const shown of [
+      list(from150),
+      list(FINE, { name: { path: pathOf("name"), display: from150 } }),
+      list(FINE, { show: "single", number: from150 }),
+    ]) {
+      expect(firstProblem(draft(values(shown)))).toBeNull();
+    }
+  });
+
   it("finds nothing when all is well", () => {
     expect(firstProblem(NEW_DRAFT)).toBeNull();
     expect(firstProblem(draft(values(FINE), values(list(FINE), entriesDisplay())))).toBeNull();

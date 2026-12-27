@@ -3,7 +3,7 @@ import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
 import type { Column, CustomapiSetup, Display, EntriesDisplay, EntriesReading, Reading } from "./model";
 import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
-import { beyondEnds, buildBody, hasPickedValues, recordGraphs, seedGraphs } from "./body";
+import { beyondEnds, buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs } from "./body";
 import { CustomapiHistory } from "./history";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -121,6 +121,9 @@ describe("buildBody: numbers", () => {
     expect(beyondEnds([20], numberDisplay("graph", { min: 100 }))).toEqual({ end: "low", limit: 100 });
     expect(beyondEnds([20], numberDisplay("graph", { max: 10 }))).toEqual({ end: "high", limit: 10 });
     expect(beyondEnds([2000], numberDisplay("graph"))).toBeNull();
+    // The figure keeps the ends of its bar, but does not show them.
+    expect(beyondEnds([20], numberDisplay("figure", { min: 100 }))).toBeNull();
+    expect(beyondEnds([20], { kind: "text" })).toBeNull();
   });
 
   it("has its limits in the unit of the number", () => {
@@ -435,6 +438,19 @@ describe("the dot of a status", () => {
   });
 });
 
+const pickedBy = (op: "past" | "above") =>
+  entriesDisplay({ filters: [{ path: pathOf("at"), op, value: "1" }] });
+const shownAs = (...displays: Display[]): CustomapiSetup =>
+  valuesSetup(displays.map((display) => ({ label: "", path: pathOf("x"), display })));
+
+describe("changesWithTime", () => {
+  it("is true only for a list that picks its entries by the time", () => {
+    expect(changesWithTime(shownAs({ kind: "text" }, pickedBy("past")))).toBe(true);
+    expect(changesWithTime(shownAs({ kind: "text" }, pickedBy("above")))).toBe(false);
+    expect(changesWithTime(shownAs({ kind: "text" }))).toBe(false);
+  });
+});
+
 describe("hasPickedValues", () => {
   const values = valuesSetup([
     { label: "a", path: pathOf("a", "b"), display: { kind: "text" } },
@@ -496,7 +512,7 @@ describe("buildBody: graphs of one list", () => {
       sum({ filters: [{ path: pathOf("mb"), op: "above", value: "2" }] }),
       sum({ of: pathOf("x") }),
       sum({ number: { ...number, unknown: 3 } }),
-      sum({ filters: above }),
+      sum({ filters: above, columns: [column("mb", numberDisplay("figure"))] }),
       sum({ filters: above, columns: [column("mb", numberDisplay("figure", { unknown: 3 }))] }),
     ]);
     const history = new CustomapiHistory(INTERVAL);

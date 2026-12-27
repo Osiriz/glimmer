@@ -109,6 +109,7 @@ describe("saving a card", () => {
     invoke.mockRejectedValueOnce(new Error("ENOSPC, open '/data/customapi-0000000a.bin.tmp'"));
     const answer = await route(added());
     expect(answer.status).toBe(422);
+    expect(answer.body).toMatchObject({ ok: false, error: expect.stringContaining("ENOSPC") });
     expect(JSON.stringify(answer)).not.toContain("/data");
     expect(world.order).toEqual([]);
   });
@@ -160,11 +161,17 @@ describe("deleting a card", () => {
     await picked.route(remove);
     expect(picked.world.settings.screenMode).toBe("clock");
     expect(picked.applyChange).toHaveBeenCalledWith(expect.arrayContaining(["screenMode"]));
-    const rotated = setup([SOLAR], "customapi:main");
+    const rotated = setup([SOLAR, HEATING], "customapi:main");
     rotated.world.settings = { ...rotated.world.settings, screenMode: "rss" };
     await rotated.route(remove);
     expect(rotated.world.settings.screenMode).toBe("rss");
     expect(rotated.applyChange).toHaveBeenCalledWith(["customapiCards", "screenMode"]);
+  });
+
+  it("leaves another own card on the display", async () => {
+    const { route, applyChange } = setup([SOLAR, HEATING, ownCard("00000002", "Roof")], "customapi:00000001");
+    await route(remove);
+    expect(applyChange).toHaveBeenCalledWith(["customapiCards"]);
   });
 
   it("is done also for one that is gone already, and not when the address stays", async () => {

@@ -283,6 +283,7 @@ describe("startServer", () => {
   it.each([
     ["steam-key.bin", true],
     ["page-pin.bin", true],
+    ["customapi-0123abcd.bin", true],
     [`calendar-${"a".repeat(32)}.bin`, true],
     ["settings.json", false],
     // Nothing is known then: no warning that may be wrong.
@@ -508,6 +509,8 @@ describe("the PIN of the configuration page", () => {
       expect(card).toBeDefined();
       return card!;
     });
+    // The card says how long the code can be used.
+    expect(codeCard()).toEqual({ code, minutes: 10 });
     expect(messages(records, "warn").some((line) => line.includes(code))).toBe(true);
     const { ticket } = (await askLogin(port, { action: "enterCode", code })).body;
     const created = await askLogin(port, { action: "create", ticket, pin: "904512" });

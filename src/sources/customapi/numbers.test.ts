@@ -240,6 +240,19 @@ describe("axisOf with one typed end", () => {
     expect(typedAxis([10, 20], null, 45)).toMatchObject({ bottom: 0, top: 45, labels: ["45", "22.5", "0"] });
   });
 
+  it("starts below a typed top at 0 only when the values are not far above it or below", () => {
+    expect(typedAxis([], null, 100).bottom).toBe(0);
+    expect(typedAxis([55], null, 100).bottom).toBe(0);
+    expect(typedAxis([65], null, 100).bottom).toBeGreaterThan(0);
+    expect(typedAxis([-5, 50], null, 100).bottom).toBeLessThanOrEqual(-5);
+  });
+
+  it("has round ends in the unit of its labels, whichever end is the larger one", () => {
+    expect(axisOf([3 * 3600], SECONDS, 0, null).top).toBe(4 * 3600);
+    expect(axisOf([-3 * 3600], SECONDS, null, -60).bottom).toBe(-4 * 3600);
+    expect(typedAxis([31_000], 10_000, null).top).toBe(40_000);
+  });
+
   it("leaves values beyond the typed end outside of the axis", () => {
     expect(typedAxis([10, 70], 45, null).bottom).toBe(45);
     expect(typedAxis([10, 70], null, 45).top).toBe(45);
