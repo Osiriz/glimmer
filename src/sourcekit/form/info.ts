@@ -4,10 +4,10 @@
  * made only for the addresses of `shared/app/infoLinks.ts`.
  */
 
-import { setRichText } from "../../../src/renderer/i18n";
-import { type InfoLinkUrl, isInfoLinkUrl } from "../../../src/shared/app/infoLinks";
-import { t } from "../../../src/shared/i18n/translate";
-import type { MessageKey } from "../../../src/shared/i18n/messages";
+import { setRichText } from "../../renderer/i18n";
+import { type InfoLinkUrl, isInfoLinkUrl } from "../../shared/app/infoLinks";
+import { t } from "../../shared/i18n/translate";
+import type { MessageKey } from "../../shared/i18n/messages";
 import { el, uid } from "./dom";
 
 /**

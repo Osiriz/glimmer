@@ -21,8 +21,9 @@ import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../p
 import type { PageState } from "../state";
 import { displayNeedsAttention, displayText, formSource, problemText } from "../view";
 import type { Context } from "./context";
-import { byId, el } from "./dom";
-import { secureLinks, wireInfo } from "./info";
+import { el } from "../../../src/sourcekit/form/dom";
+import { byId } from "./dom";
+import { secureLinks, wireInfo } from "../../../src/sourcekit/form/info";
 import { type LoginOverlay, createLoginOverlay } from "./loginOverlay";
 import { mountPinChange } from "./pinChange";
 import { mountPreview } from "./preview";

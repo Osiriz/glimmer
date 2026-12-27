@@ -181,7 +181,7 @@ function resetState(): void {
     serialUnavailableLogged: false,
     settingsApplied: false,
     screenMode: "test",
-    websiteLoaded: false,
+    activeView: null,
     sendLoop: null,
     availablePorts: [],
     simulatedDisplaysEnabled: false,
@@ -403,7 +403,7 @@ describe("connect", () => {
   it("does not restart a template card that is already running", async () => {
     stubSerial([turingPort()]);
     state.screenMode = "steam";
-    state.websiteLoaded = true;
+    state.activeView = "steam";
     await connect();
     expect(TEMPLATE_SOURCES.steam.autoLoad).not.toHaveBeenCalled();
   });
@@ -1333,7 +1333,7 @@ describe("applyOrientation", () => {
   it("captures the view again after a change of size", async () => {
     liveLcd();
     state.screenMode = "weather";
-    state.websiteLoaded = true;
+    state.activeView = "weather";
     const done = applyOrientation();
     await vi.advanceTimersByTimeAsync(250);
     await done;
@@ -1346,7 +1346,7 @@ describe("applyOrientation", () => {
     // Bug this catches: after a quarter turn the first frame was compared with a baseline of the old width.
     liveLcd();
     state.screenMode = "weather";
-    state.websiteLoaded = true;
+    state.activeView = "weather";
     const done = applyOrientation();
     await vi.advanceTimersByTimeAsync(250);
     await done;
@@ -1359,7 +1359,7 @@ describe("applyOrientation", () => {
   it("keeps the captured view frame when only the direction flips", async () => {
     liveLcd();
     state.screenMode = "weather";
-    state.websiteLoaded = true;
+    state.activeView = "weather";
     state.viewFrameDrawn = true;
     el["orientationSelect"]!.value = "reverse_portrait";
     const done = applyOrientation();
@@ -1382,7 +1382,7 @@ describe("applyOrientation", () => {
     // so the orientation step sees no change of size on its own: the frame of the old size must not be kept.
     liveLcd();
     state.screenMode = "weather";
-    state.websiteLoaded = true;
+    state.activeView = "weather";
     state.viewFrameDrawn = true;
     el["orientationSelect"]!.value = "portrait";
     setDisplaySize({ width: 480, height: 800 });

@@ -10,8 +10,9 @@ import { cardOf, NEW_CARD_LOOK, newCardId, ownMode } from "../../../../src/sourc
 import type { OwnCard, OwnCardLook } from "../../../../src/sources/customapi/ownCards";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import type { Context } from "../../ui/context";
-import { dropdown } from "../../ui/controls";
-import { button, byId, el } from "../../ui/dom";
+import { dropdown } from "../../../../src/sourcekit/form/controls";
+import { button, el } from "../../../../src/sourcekit/form/dom";
+import { byId } from "../../ui/dom";
 import { failure, type FormKit, type SourceForm, themes } from "../../ui/formKit";
 import { afterExists, cardLook, savedCard } from "./check";
 

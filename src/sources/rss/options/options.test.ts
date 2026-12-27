@@ -139,7 +139,7 @@ beforeEach(() => {
   controls.rssLoadBtn.disabled = false;
   bridge.check.mockResolvedValue({ ok: true, title: "News", entries: 7 });
   list.removed.mockReturnValue(null);
-  Object.assign(state, { screenMode: "test", websiteLoaded: false });
+  Object.assign(state, { screenMode: "test", activeView: null });
   Object.assign(rssState, { feeds: [] });
 });
 
@@ -253,16 +253,16 @@ describe("adding a feed", () => {
 
 describe("a changed list while the card is on the display", () => {
   it("restarts the card with the new list", async () => {
-    Object.assign(state, { screenMode: "rss", websiteLoaded: true });
+    Object.assign(state, { screenMode: "rss", activeView: "rss" });
     await add(FEED);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the display alone when the card is not running", async () => {
     await add(FEED);
-    Object.assign(state, { screenMode: "rss", websiteLoaded: false });
+    Object.assign(state, { screenMode: "rss", activeView: null });
     await add(OTHER);
-    Object.assign(state, { screenMode: "weather", websiteLoaded: true });
+    Object.assign(state, { screenMode: "weather", activeView: "weather" });
     await add("https://c.example/feed");
     expect(startTemplateCard).not.toHaveBeenCalled();
     expect(removeStoredSecret).not.toHaveBeenCalled();
@@ -298,7 +298,7 @@ describe("removing a feed", () => {
 
   it("restarts a running card with the remaining feeds", async () => {
     rssState.feeds = [FEED, OTHER];
-    Object.assign(state, { screenMode: "rss", websiteLoaded: true });
+    Object.assign(state, { screenMode: "rss", activeView: "rss" });
     await clickRemove(FEED);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
     expect(removeStoredSecret).not.toHaveBeenCalled();
@@ -306,7 +306,7 @@ describe("removing a feed", () => {
 
   it("takes a running card off the display when the last feed goes", async () => {
     rssState.feeds = [FEED];
-    Object.assign(state, { screenMode: "rss", websiteLoaded: true });
+    Object.assign(state, { screenMode: "rss", activeView: "rss" });
     await clickRemove(FEED);
     expect(startTemplateCard).not.toHaveBeenCalled();
     const spec = vi.mocked(removeStoredSecret).mock.calls[0]![0];

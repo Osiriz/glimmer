@@ -132,7 +132,7 @@ beforeEach(async () => {
   bridge.saveSecret.mockResolvedValue(undefined);
   Object.assign(state, {
     screenMode: "test",
-    websiteLoaded: false,
+    activeView: null,
   });
   Object.assign(discordState, { guildId: "", channelId: "" });
 });
@@ -437,7 +437,7 @@ describe("picking a server or channel", () => {
   });
 
   it("restarts a running card with the new server", async () => {
-    Object.assign(state, { screenMode: "discord", websiteLoaded: true });
+    Object.assign(state, { screenMode: "discord", activeView: "discord" });
     await pick(controls.discordGuildSelect, GUILD);
     await settle();
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
@@ -450,7 +450,7 @@ describe("picking a server or channel", () => {
     expect(discordState.channelId).toBe(CHANNEL);
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(startTemplateCard).not.toHaveBeenCalled();
-    Object.assign(state, { screenMode: "discord", websiteLoaded: true });
+    Object.assign(state, { screenMode: "discord", activeView: "discord" });
     await pick(controls.discordChannelSelect, "");
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
   });
@@ -531,7 +531,7 @@ describe("details of the Discord form", () => {
     { title: "another source is shown", mode: "test", loaded: true },
     { title: "the card is not loaded", mode: "discord", loaded: false },
   ])("does not restart the card after a pick when $title", async ({ mode, loaded }) => {
-    Object.assign(state, { screenMode: mode, websiteLoaded: loaded });
+    Object.assign(state, { screenMode: mode, activeView: loaded ? mode : null });
     await pick(controls.discordGuildSelect, GUILD);
     await pick(controls.discordChannelSelect, CHANNEL);
     expect(startTemplateCard).not.toHaveBeenCalled();

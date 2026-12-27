@@ -26,7 +26,7 @@ import {
   refreshOpenrouterStatus,
   wireOpenrouterControls,
 } from "../sources/openrouter/options/options";
-import { autoLoadPihole, refreshPiholeStatus, wirePiholeControls } from "../sources/pihole/options/options";
+import { piholeActions } from "../sources/pihole/options/options";
 import { autoLoadRss, wireRssControls } from "../sources/rss/options/options";
 import { autoLoadSteam, refreshSteamStatus, wireSteamControls } from "../sources/steam/options/options";
 import { autoLoadUnraid, refreshUnraidStatus, wireUnraidControls } from "../sources/unraid/options/options";
@@ -94,11 +94,7 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
     wire: wireDiscordControls,
     refreshStatus: refreshDiscordStatus,
   },
-  pihole: {
-    autoLoad: autoLoadPihole,
-    wire: wirePiholeControls,
-    refreshStatus: refreshPiholeStatus,
-  },
+  pihole: piholeActions,
   adguardhome: {
     autoLoad: autoLoadAdguardhome,
     wire: wireAdguardhomeControls,

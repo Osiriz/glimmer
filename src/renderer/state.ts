@@ -51,7 +51,8 @@ export interface RendererState {
   serialUnavailableLogged: boolean;
   screenMode: ScreenMode;
   websiteUrl: string;
-  websiteLoaded: boolean;
+  // The mode whose page (the website or a card) is open, null while none is: ask isViewOpen() (activeView.ts).
+  activeView: ScreenMode | null;
   // Where the website was scrolled to in the setup window, with its address (persisted; null = top).
   websiteScroll: SavedWebsiteScroll | null;
   // Content Source Switcher (persisted in the settings): on/off, minutes per source, rotation order.
@@ -168,7 +169,7 @@ export const state: RendererState = {
   screenMode: "clock",
   websiteUrl: "",
   websiteScroll: null,
-  websiteLoaded: false,
+  activeView: null,
   switcherEnabled: false,
   switcherIntervalMin: 1,
   switcherOrder: [],

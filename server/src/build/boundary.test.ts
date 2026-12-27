@@ -193,7 +193,7 @@ describe("boundaryPlugin", () => {
     expect(await bundle(`export * from "../../src/sources/${name}/host/ipc";`)).toEqual([]);
   });
 
-  it.each(["sources/pihole/options/loginHint", "sourcekit/options/templateCard"])(
+  it.each(["sources/unraid/options/loginHint", "sourcekit/options/templateCard"])(
     "keeps the window code %s out",
     async (name) => {
       const errors = await bundle(`import "../../src/${name}";`);

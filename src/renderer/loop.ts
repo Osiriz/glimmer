@@ -5,11 +5,11 @@
  * blocks for about 2 s.
  */
 
+import { isViewOpen } from "./activeView";
 import { logger, previewTime } from "./elements";
 import { maskedStack } from "./errorStack";
 import { advanceGallery, drawGalleryImage, prepareGallery } from "./gallery";
 import { shouldAdvanceGallery } from "../shared/content/galleryLogic";
-import { isViewMode } from "./screenModeView";
 import { updateDarkPreview } from "./darkModeForm";
 import { drawClock, ensureScene, sendChangedFrame } from "./scene";
 import { state } from "./state";
@@ -40,7 +40,7 @@ async function guarded(step: () => void | Promise<void>): Promise<void> {
 
 /** Draw the scene the loop starts with. */
 async function drawFirstFrame(): Promise<void> {
-  if (isViewMode(state.screenMode) && state.websiteLoaded) {
+  if (isViewOpen()) {
     await captureWebsiteFrame();
   } else if (state.screenMode === "test") {
     ensureScene();
@@ -59,7 +59,7 @@ function drawFrame(): void {
   if (previewTime.textContent !== time) previewTime.textContent = time;
   updateDarkPreview();
   if (state.screenMode === "website") {
-    if (state.websiteLoaded) void captureWebsiteFrame();
+    if (isViewOpen()) void captureWebsiteFrame();
   } else if (cardSource(state.screenMode) !== null) {
     // Event-driven: the template view reports each painted card (see the
     // wire* function of each source in templateSources.ts), so there is

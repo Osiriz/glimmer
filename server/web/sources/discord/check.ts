@@ -3,7 +3,13 @@
 import type { MessageKey } from "../../../../src/shared/i18n/messages";
 import type { AppSettings } from "../../../../src/shared/settings";
 import { DISCORD_TOKEN_PATTERN, type DiscordListReason } from "../../../../src/sources/discord/model";
-import { checkSecret, formCheck, type FormCheck, pick, saveSecret } from "../../formCheck";
+import {
+  checkSecret,
+  formCheck,
+  type FormCheck,
+  pick,
+  saveSecret,
+} from "../../../../src/sourcekit/form/check";
 
 /**
  * Check the form.

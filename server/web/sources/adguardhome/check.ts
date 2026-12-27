@@ -1,7 +1,7 @@
 /** What the form of AdGuard Home may send and when it is valid. */
 
 import { normalizeAdguardhomeUrl } from "../../../../src/sources/adguardhome/model";
-import { checkLogin, formCheck, type FormCheck, saveLogin } from "../../formCheck";
+import { checkLogin, formCheck, type FormCheck, saveLogin } from "../../../../src/sourcekit/form/check";
 
 /** What the user typed. */
 export interface AdguardhomeTyped {

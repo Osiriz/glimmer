@@ -10,6 +10,7 @@ import { lhm } from "../sources/lhm/options/bridge";
 import { mediaplayer } from "../sources/mediaplayer/options/bridge";
 import { openrouter } from "../sources/openrouter/options/bridge";
 import { pihole } from "../sources/pihole/options/bridge";
+import { storeSecret } from "../sourcekit/options/cardBridge";
 import { rss } from "../sources/rss/options/bridge";
 import { steam } from "../sources/steam/options/bridge";
 import { unraid } from "../sources/unraid/options/bridge";
@@ -225,4 +226,9 @@ describe("the channel contract", () => {
     );
     expect([...channelsUsed].toSorted()).toEqual(declared.toSorted());
   });
+});
+
+it("stores a secret on the channel the check of the form named", async () => {
+  await storeSecret({ channel: "pihole:saveSecret", args: ["secret"] });
+  expect(cardSources.invoke).toHaveBeenLastCalledWith("pihole:saveSecret", "secret");
 });

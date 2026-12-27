@@ -127,7 +127,7 @@ beforeEach(() => {
   state.websiteScroll = null;
   Object.assign(state, {
     screenMode: "website",
-    websiteLoaded: true,
+    activeView: "website",
     websiteUrl: "",
     websiteCaptureInProgress: false,
     websiteCaptureQueued: false,
@@ -152,7 +152,7 @@ afterEach(() => {
 describe("captureWebsiteFrame", () => {
   it.each([
     ["not in a view mode", { screenMode: "test" }],
-    ["the page is not loaded", { websiteLoaded: false }],
+    ["the page is not loaded", { activeView: null }],
     ["there is no scene canvas", { sceneCanvas: null }],
     ["there is no scene context", { sceneCtx: null }],
     ["a capture is already running", { websiteCaptureInProgress: true }],
@@ -362,7 +362,7 @@ describe("sending a captured frame", () => {
 
 describe("holdForCard", () => {
   beforeEach(() => {
-    state.screenMode = "steam";
+    Object.assign(state, { screenMode: "steam", activeView: "steam" });
   });
 
   afterEach(() => {
@@ -528,7 +528,7 @@ describe("loadWebsiteUrl", () => {
   it("shows the page, captures it and remembers the address", async () => {
     state.lcd = {} as never;
     await load();
-    expect(state).toMatchObject({ screenMode: "website", websiteLoaded: true, websiteUrl: url.href });
+    expect(state).toMatchObject({ screenMode: "website", activeView: "website", websiteUrl: url.href });
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     expect(websiteCapture.load).toHaveBeenCalledWith(url.href, 0, 0);
@@ -563,7 +563,7 @@ describe("loadWebsiteUrl", () => {
       return Promise.resolve("");
     });
     await load();
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(saveSettings).not.toHaveBeenCalled();
   });
 
@@ -579,7 +579,7 @@ describe("loadWebsiteUrl", () => {
   it("clears the view and reports a page that fails to load", async () => {
     vi.mocked(websiteCapture.load).mockRejectedValueOnce(new Error("offline"));
     await load();
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(websiteCapture.clear).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(websiteStatus.textContent).not.toBe("");
@@ -815,7 +815,7 @@ describe("a page that cannot be loaded", () => {
     load.mockResolvedValue("");
     await vi.advanceTimersByTimeAsync(5000);
     expect(load).toHaveBeenCalledTimes(3);
-    expect(state.websiteLoaded).toBe(true);
+    expect(state.activeView).toBe("website");
     expect(websiteStatus.textContent).toBe("");
     expect(logger.notice).toHaveBeenCalledTimes(1);
     // The tries came after 15 s and 30 s more.
@@ -860,11 +860,11 @@ describe("a page that cannot be loaded", () => {
     const newer = loadWebsiteUrl(new URL("https://example.org/"));
     finish[0]!("");
     await older;
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     finish[1]!("");
     await vi.advanceTimersByTimeAsync(5000);
     await newer;
-    expect(state.websiteLoaded).toBe(true);
+    expect(state.activeView).toBe("website");
   });
 
   it("is not tried again while its setup window is open", async () => {
@@ -887,7 +887,7 @@ describe("a page that cannot be loaded", () => {
     expect(websiteLoadBtn.disabled).toBe(true);
     await vi.advanceTimersByTimeAsync(5000);
     await newer;
-    expect(state.websiteLoaded).toBe(true);
+    expect(state.activeView).toBe("website");
     expect(websiteLoadBtn.disabled).toBe(false);
   });
 });

@@ -3,7 +3,7 @@
 import type { AppSettings } from "../../../../src/shared/settings";
 import { calendarRejectText } from "../../../../src/sources/calendar/addCalendar";
 import { CALENDAR_MAX, normalizeCalendarUrl } from "../../../../src/sources/calendar/model";
-import { formCheck, type FormCheck, pick } from "../../formCheck";
+import { formCheck, type FormCheck, pick } from "../../../../src/sourcekit/form/check";
 import type { Say } from "../../view";
 
 /**

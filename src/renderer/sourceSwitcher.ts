@@ -18,6 +18,7 @@
  *    normal permanent mode would.
  */
 
+import { isViewOpen } from "./activeView";
 import { logger, settingsDialog } from "./elements";
 import {
   decideSwitcherTick,
@@ -101,7 +102,7 @@ async function tick(mine: number): Promise<void> {
     try {
       await activate(target);
       // A page or card that cannot be started reports that itself; the rotation goes on.
-      const started = !isViewMode(target) || state.websiteLoaded;
+      const started = !isViewMode(target) || isViewOpen();
       logger.info(
         started
           ? `Content Source Switcher: switched to ${target}.`

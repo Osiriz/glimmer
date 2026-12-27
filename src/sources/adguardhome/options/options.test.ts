@@ -97,7 +97,7 @@ beforeEach(() => {
   bridge.status.mockResolvedValue({ hasKey: false, encryptionAvailable: true });
   bridge.saveSecret.mockResolvedValue(undefined);
   bridge.clearSecret.mockResolvedValue(undefined);
-  Object.assign(state, { screenMode: "test", websiteLoaded: false });
+  Object.assign(state, { screenMode: "test", activeView: null });
 });
 
 describe("refreshAdguardhomeStatus", () => {
@@ -237,7 +237,7 @@ describe("the form", () => {
 
 describe("removing the login", () => {
   it("restarts a card that is shown", async () => {
-    Object.assign(state, { screenMode: "adguardhome", websiteLoaded: true });
+    Object.assign(state, { screenMode: "adguardhome", activeView: "adguardhome" });
     await removeLogin();
     expect(bridge.clearSecret).toHaveBeenCalledTimes(1);
     expect(controls.adguardhomeStatus.textContent).not.toBe("");
@@ -245,10 +245,10 @@ describe("removing the login", () => {
   });
 
   it.each([
-    { title: "another source is shown", screenMode: "test", websiteLoaded: true },
-    { title: "the card is not loaded", screenMode: "adguardhome", websiteLoaded: false },
-  ])("starts nothing when $title", async ({ screenMode, websiteLoaded }) => {
-    Object.assign(state, { screenMode, websiteLoaded });
+    { title: "another source is shown", screenMode: "test", activeView: "test" },
+    { title: "the card is not loaded", screenMode: "adguardhome", activeView: null },
+  ])("starts nothing when $title", async ({ screenMode, activeView }) => {
+    Object.assign(state, { screenMode, activeView });
     await removeLogin();
     expect(bridge.status).toHaveBeenCalled();
     expect(startTemplateCard).not.toHaveBeenCalled();

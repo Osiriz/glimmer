@@ -5,9 +5,9 @@
  * Thin DOM code: the rules live in `check.ts` of the sources and in `view.ts`, which are tested.
  */
 
-import { mountBadgeList } from "../../../src/renderer/controls/badgeList";
-import { appPalette } from "../../../src/shared/appearance/appTheme";
-import { HUE_STEPS } from "../../../src/shared/appearance/hue";
+import { mountBadgeList } from "../../renderer/controls/badgeList";
+import { appPalette } from "../../shared/appearance/appTheme";
+import { HUE_STEPS } from "../../shared/appearance/hue";
 import { el, uid } from "./dom";
 import { infoParts, type InfoSpec } from "./info";
 
@@ -62,7 +62,8 @@ function labelled(label: string, input: HTMLElement, info?: InfoSpec): Control {
     root: el("div", { class: "field" }, row, panel, input, error),
     setError: (text) => {
       error.textContent = text ?? "";
-      input.toggleAttribute("aria-invalid", text !== null);
+      if (text === null) input.removeAttribute("aria-invalid");
+      else input.setAttribute("aria-invalid", "true");
     },
   };
 }

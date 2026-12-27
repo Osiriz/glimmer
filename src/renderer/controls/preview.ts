@@ -3,10 +3,10 @@
  * for the recovery after a change of the monitors, which only draws again.
  */
 
+import { isViewOpen } from "../activeView";
 import { refreshPreviewBtn, systemBridge } from "../elements";
 import { drawGalleryImage } from "../gallery";
 import { drawClock, drawPreview, ensureScene, renderDiff, resetPixelDiff } from "../scene";
-import { isViewMode } from "../screenModeView";
 import { state } from "../state";
 import { captureWebsiteFrame } from "../website";
 
@@ -15,7 +15,7 @@ import { captureWebsiteFrame } from "../website";
  * (every start of the app reports one) does not touch the display, so nothing has to be resent.
  */
 export function redrawPreview(): void {
-  if (isViewMode(state.screenMode) && state.websiteLoaded) {
+  if (isViewOpen()) {
     void captureWebsiteFrame();
   } else if (state.screenMode === "gallery") {
     drawGalleryImage();

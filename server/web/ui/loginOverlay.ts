@@ -5,7 +5,7 @@
  */
 
 import type { LoginApi } from "../login";
-import { el } from "./dom";
+import { el } from "../../../src/sourcekit/form/dom";
 import { mountLoginWindow } from "./loginWindow";
 
 /** The window. */

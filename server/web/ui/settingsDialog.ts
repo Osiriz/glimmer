@@ -22,7 +22,7 @@ import { ownNames } from "../../../src/sources/customapi/ownCards";
 import type { PageMode } from "../formModes";
 import { LANGUAGE_STORAGE_KEY, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
-import { swatchColor } from "./controls";
+import { swatchColor } from "../../../src/sourcekit/form/controls";
 import { byId } from "./dom";
 import { appColorsNow, applyAppColors, onAppColorStep } from "./theme";
 

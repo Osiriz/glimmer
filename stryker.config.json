@@ -14,6 +14,8 @@
     "!src/testContracts/**",
     "!src/sourcekit/card/**",
     "!src/sources/*/card/**",
+    "!src/sourcekit/form/{dom,info,controls,formParts,formFrame}.ts",
+    "!src/sources/*/form/form.ts",
     "!src/renderer/controls/badgeList.ts",
     "!src/renderer/controls/switcherSettings.ts",
     "!src/sources/lhm/options/cards.ts",

@@ -1,25 +1,11 @@
-/**
- * The saved settings in the Pi-hole form: reading and showing them. Kept apart from options.ts so the settings module
- * can use it without an import cycle (options.ts saves the settings).
- */
+/** The Pi-hole form in the app window. */
 
-import { piholeUrlInput } from "./elements";
-import { updatePiholeLoginHint } from "./loginHint";
-import type { PiholeSettings } from "../settings";
+import { CardForm } from "../../../sourcekit/options/cardForm";
+import { piholeForm } from "../form/form";
+import { piholeSection } from "./elements";
 
-/**
- * Read the settings from the form.
- * @returns the settings to save
- */
-export function readPiholeSettings(): PiholeSettings {
-  return { piholeUrl: piholeUrlInput.value.trim() };
-}
-
-/**
- * Show saved settings in the form.
- * @param saved the saved settings
- */
-export function showPiholeSettings(saved: PiholeSettings): void {
-  piholeUrlInput.value = saved.piholeUrl;
-  updatePiholeLoginHint();
-}
+export const piholeCardForm = new CardForm({
+  section: piholeSection,
+  keys: ["piholeUrl"],
+  build: piholeForm,
+});

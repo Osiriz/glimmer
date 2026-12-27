@@ -27,7 +27,7 @@ import { redrawPreview, refreshPreview, wirePreviewControls } from "./preview";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(state, { screenMode: "test", websiteLoaded: false, lcd: null });
+  Object.assign(state, { screenMode: "test", activeView: null, lcd: null });
 });
 
 describe("refreshPreview", () => {
@@ -39,7 +39,7 @@ describe("refreshPreview", () => {
   });
 
   it("captures a loaded website or template view", () => {
-    Object.assign(state, { screenMode: "weather", websiteLoaded: true });
+    Object.assign(state, { screenMode: "weather", activeView: "weather" });
     refreshPreview();
     expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
     expect(drawClock).not.toHaveBeenCalled();

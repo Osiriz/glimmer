@@ -1,6 +1,6 @@
 /** What the form of the website may send and when it is valid. */
 
-import { formCheck, type FormCheck } from "../../formCheck";
+import { formCheck, type FormCheck } from "../../../../src/sourcekit/form/check";
 
 /**
  * Whether a text is a complete http(s) address.

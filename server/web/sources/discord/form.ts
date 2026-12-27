@@ -2,8 +2,8 @@
 
 import { t } from "../../../../src/shared/i18n/translate";
 import { DiscordListSchema, type DiscordOption } from "../../../../src/sources/discord/model";
-import { dropdown } from "../../ui/controls";
-import { button, el } from "../../ui/dom";
+import { dropdown } from "../../../../src/sourcekit/form/controls";
+import { button, el } from "../../../../src/sourcekit/form/dom";
 import { failure, type FormKit, type SourceForm, statusLine } from "../../ui/formKit";
 import { checkDiscord, discordReasonText } from "./check";
 

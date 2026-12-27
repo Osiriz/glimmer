@@ -1,7 +1,7 @@
 /** What the form of the gallery may send and when it is valid. */
 
 import type { AppSettings } from "../../../../src/shared/settings";
-import { formCheck, type FormCheck, pick } from "../../formCheck";
+import { formCheck, type FormCheck, pick } from "../../../../src/sourcekit/form/check";
 
 /**
  * Check the form. Whether the folder can be read is the server's to say.

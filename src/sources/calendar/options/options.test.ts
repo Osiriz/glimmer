@@ -151,7 +151,7 @@ beforeEach(() => {
   bridge.import.mockResolvedValue({ ok: true, entry: WASTE, upcoming: 1 });
   bridge.remove.mockResolvedValue(undefined);
   list.removed.mockReturnValue(null);
-  Object.assign(state, { screenMode: "test", websiteLoaded: false });
+  Object.assign(state, { screenMode: "test", activeView: null });
   Object.assign(calendarState, { list: [] });
 });
 
@@ -305,7 +305,7 @@ describe("importing a file", () => {
 
 describe("a changed list while the card is on the display", () => {
   beforeEach(() => {
-    Object.assign(state, { screenMode: "calendar", websiteLoaded: true });
+    Object.assign(state, { screenMode: "calendar", activeView: "calendar" });
   });
 
   it("restarts the card and says again what was added", async () => {
@@ -328,9 +328,9 @@ describe("a changed list while the card is on the display", () => {
   });
 
   it("leaves the display alone when the card is not running", async () => {
-    Object.assign(state, { screenMode: "calendar", websiteLoaded: false });
+    Object.assign(state, { screenMode: "calendar", activeView: null });
     await add(URL_A);
-    Object.assign(state, { screenMode: "weather", websiteLoaded: true });
+    Object.assign(state, { screenMode: "weather", activeView: "weather" });
     await add(URL_A);
     expect(startTemplateCard).not.toHaveBeenCalled();
     expect(removeStoredSecret).not.toHaveBeenCalled();
@@ -377,7 +377,7 @@ describe("removing a calendar", () => {
 
   it("restarts a running card with the rest, and takes it off with the last one", async () => {
     calendarState.list = [FAMILY, WASTE];
-    Object.assign(state, { screenMode: "calendar", websiteLoaded: true });
+    Object.assign(state, { screenMode: "calendar", activeView: "calendar" });
     await clickRemove(FAMILY.id);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
     expect(removeStoredSecret).not.toHaveBeenCalled();

@@ -7,6 +7,7 @@
  * name of each calendar, saved as soon as a calendar was stored. Nothing typed or picked is ever logged.
  */
 
+import { isViewOpen } from "../../../renderer/activeView";
 import { t, tn } from "../../../shared/i18n/translate";
 import { logger } from "../../../renderer/elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
@@ -77,9 +78,10 @@ export async function autoLoadCalendar(): Promise<void> {
 async function applyListChange(): Promise<void> {
   showCalendarList(calendarState.list);
   saveSettings();
-  if (state.screenMode !== "calendar" || !state.websiteLoaded) return;
+  if (state.screenMode !== "calendar" || !isViewOpen()) return;
   if (calendarState.list.length === 0) {
     await removeStoredSecret({
+      source: "calendar",
       clear: () => Promise.resolve(calendar.stop()),
       setStatus,
       message: t("calendar.noneLeft"),

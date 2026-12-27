@@ -5,6 +5,7 @@
  * frame whenever the template reports a painted card.
  */
 
+import { isViewOpen } from "../../renderer/activeView";
 import { connectedBadge, logger } from "../../renderer/elements";
 import { ipcErrorMessage } from "../../renderer/ipcErrors";
 import { prepareWebsiteScene, resetPixelDiff } from "../../renderer/scene";
@@ -59,7 +60,7 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
   spec.loadButton.disabled = true;
   state.screenMode = mode;
   // Set before start(): the template may report "painted" before start() resolves.
-  state.websiteLoaded = true;
+  state.activeView = mode;
   // Keep the previous image on the display until the first card is painted.
   holdForCard();
   prepareWebsiteScene();
@@ -75,7 +76,7 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
     return null;
   } catch (error) {
     if (state.screenMode !== mode) return null;
-    state.websiteLoaded = false;
+    state.activeView = null;
     spec.bridge.stop();
     setCardConnected(false);
     const problem = ipcErrorMessage(error);
@@ -89,6 +90,7 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
 
 /** What differs between the sources when their stored secret is deleted. */
 export interface RemoveSecretSpec {
+  readonly source: TemplateMode;
   /** Ask the main process to delete the secret (it also stops the card). */
   readonly clear: () => Promise<unknown>;
   readonly setStatus: (text: string) => void;
@@ -105,8 +107,11 @@ export interface RemoveSecretSpec {
 export async function removeStoredSecret(spec: RemoveSecretSpec): Promise<void> {
   try {
     await spec.clear();
-    state.websiteLoaded = false;
-    setCardConnected(false);
+    // The mode was switched while the secret was deleted: the page on the display belongs to another source.
+    if (cardSource(state.screenMode) === spec.source) {
+      state.activeView = null;
+      setCardConnected(false);
+    }
     spec.setStatus(spec.message);
   } catch (error) {
     spec.setStatus(ipcErrorMessage(error));
@@ -123,7 +128,7 @@ export function wireCardSignals(source: TemplateMode, bridge: TemplateCardBridge
   // The template painted a new card: capture it (the main process drops
   // unchanged frames, so this costs nothing when nothing changed).
   bridge.onRendered(() => {
-    if (cardSource(state.screenMode) === source && state.websiteLoaded) void cardPainted();
+    if (cardSource(state.screenMode) === source && isViewOpen()) void cardPainted();
   });
   bridge.onConnected((connected) => setCardConnected(connected && cardSource(state.screenMode) === source));
 }

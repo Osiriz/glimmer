@@ -36,13 +36,11 @@ const { controls, galleryBridge } = vi.hoisted(() => {
     "rssForm",
     "calendarForm",
     "discordForm",
-    "piholeForm",
     "adguardhomeForm",
     "uptimekumaForm",
     "customapiForm",
     "mediaplayerForm",
     "clockForm",
-    "piholeUrlInput",
     "adguardhomeUrlInput",
     "websiteForm",
     "websiteUrlInput",
@@ -107,7 +105,13 @@ vi.mock("../sources/customapi/options/form", () => ({
 }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
-vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
+vi.mock("../sources/pihole/options/form", () => ({
+  piholeCardForm: {
+    section: { hidden: false },
+    read: vi.fn(() => ({ piholeUrl: "pi.hole" })),
+    show: vi.fn(),
+  },
+}));
 vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
@@ -121,7 +125,6 @@ vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
 vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
-vi.mock("../sources/pihole/options/loginHint", () => ({ updatePiholeLoginHint: vi.fn() }));
 vi.mock("../sources/adguardhome/options/loginHint", () => ({ updateAdguardhomeLoginHint: vi.fn() }));
 vi.mock("./darkModeForm", () => ({ showDarkMode: vi.fn() }));
 vi.mock("./appThemeForm", () => ({
@@ -186,7 +189,7 @@ import { showClockSettings } from "../sources/clock/options/form";
 import { showAppTheme } from "./appThemeForm";
 import { showDarkMode } from "./darkModeForm";
 import { updateUnraidLoginHint } from "../sources/unraid/options/loginHint";
-import { updatePiholeLoginHint } from "../sources/pihole/options/loginHint";
+import { piholeCardForm } from "../sources/pihole/options/form";
 import { updateAdguardhomeLoginHint } from "../sources/adguardhome/options/loginHint";
 import { weatherState } from "../sources/weather/options/state";
 import { discordState } from "../sources/discord/options/state";
@@ -376,7 +379,6 @@ describe("saveSettings", () => {
     c["galleryCoverCheckbox"]!.checked = true;
     c["steamIdInput"]!.value = " 76561198000000000 ";
     c["unraidUrlInput"]!.value = " nas.local ";
-    c["piholeUrlInput"]!.value = " pi.hole ";
     c["adguardhomeUrlInput"]!.value = " adguard.local ";
     c["openrouterBudgetInput"]!.value = " 25 ";
     discordState.guildId = "123456789012345678";
@@ -479,7 +481,7 @@ describe("applyScreenModeUi", () => {
     expect(c["lhmForm"]!.hidden).toBe(true);
     expect(c["rssForm"]!.hidden).toBe(true);
     expect(c["discordForm"]!.hidden).toBe(true);
-    expect(c["piholeForm"]!.hidden).toBe(true);
+    expect(piholeCardForm.section.hidden).toBe(true);
     expect(c["adguardhomeForm"]!.hidden).toBe(true);
     expect(c["mediaplayerForm"]!.hidden).toBe(true);
     expect(c["clockForm"]!.hidden).toBe(true);
@@ -512,7 +514,9 @@ describe("applyScreenModeUi", () => {
     for (const [mode] of sections) {
       c["screenModeSelect"]!.value = mode;
       applyScreenModeUi();
-      const shown = sections.filter(([, name]) => !c[name]!.hidden).map(([other]) => other);
+      const shown = sections
+        .filter(([other, name]) => !(other === "pihole" ? piholeCardForm.section : c[name]!).hidden)
+        .map(([other]) => other);
       expect(shown).toEqual([mode]);
     }
   });
@@ -595,11 +599,10 @@ describe("applySettings", () => {
     expect(c["websiteUrlInput"]!.value).toBe("https://example.com");
     expect(c["steamIdInput"]!.value).toBe("76561198000000000");
     expect(c["unraidUrlInput"]!.value).toBe("nas.local");
-    expect(c["piholeUrlInput"]!.value).toBe("192.168.1.53");
+    expect(vi.mocked(piholeCardForm.show).mock.calls[0]![0]).toMatchObject({ piholeUrl: "192.168.1.53" });
     expect(c["adguardhomeUrlInput"]!.value).toBe("192.168.1.54:3000");
     expect(c["openrouterBudgetInput"]!.value).toBe("24.50");
     expect(updateUnraidLoginHint).toHaveBeenCalledTimes(1);
-    expect(updatePiholeLoginHint).toHaveBeenCalledTimes(1);
     expect(updateAdguardhomeLoginHint).toHaveBeenCalledTimes(1);
     expect(c["galleryDurationSelect"]!.value).toBe("90");
     expect(state.galleryDurationMs).toBe(90_000);

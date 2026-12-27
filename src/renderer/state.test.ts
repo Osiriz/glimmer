@@ -41,7 +41,7 @@ describe("renderer state defaults", () => {
   it("defaults gallery and website modes to inactive", () => {
     expect(state.galleryFiles).toEqual([]);
     expect(state.galleryIndex).toBe(-1);
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(state.websiteFrameDirty).toBe(false);
     expect(state.viewFrameDrawn).toBe(false);
     expect(state.deviceHoldUntil).toBe(0);
@@ -58,7 +58,7 @@ describe("renderer state initial values", () => {
 
   it("starts with no website", () => {
     expect(state.websiteUrl).toBe("");
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
   });
 
   it("starts the Content Source Switcher off with nothing picked", () => {

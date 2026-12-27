@@ -1,6 +1,6 @@
 /**
- * What the forms of the sources are built with (`sources/<name>/form.ts`): the controls of the page, tied to the
- * settings the form changes, and the lines for errors. A form puts them together by hand and adds what only it needs.
+ * What the forms of the sources are built with on this page (`sources/<name>/form.ts`): the parts shared with the app
+ * window (`src/sourcekit/form/formParts.ts`), and controls tied to the settings the form changes.
  */
 
 import { HUE_STEPS } from "../../../src/shared/appearance/hue";
@@ -9,25 +9,20 @@ import { t } from "../../../src/shared/i18n/translate";
 import { sourceOf } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { Problem, Result, SaveOutcome } from "../api";
-import type { FormCheck } from "../formCheck";
-import type { FormMode, PageMode } from "../formModes";
+import { FormParts, type SourceForm as SharedForm } from "../../../src/sourcekit/form/formParts";
+import type { PageMode } from "../formModes";
 import { problemText } from "../view";
 import type { Context } from "./context";
-import { checkbox, type Control, dropdown, type HueControl, hueSlider, textInput } from "./controls";
-import type { TextControl } from "./controls";
-import { button, el } from "./dom";
-import type { InfoSpec } from "./info";
+import { checkbox, dropdown, type HueControl, hueSlider } from "../../../src/sourcekit/form/controls";
+import { el } from "../../../src/sourcekit/form/dom";
+import type { InfoSpec } from "../../../src/sourcekit/form/info";
 import { appColorsNow, onAppColorStep } from "./theme";
 
 /** The settings with a value of a type. */
 type KeyOf<V> = { [K in keyof AppSettings]: AppSettings[K] extends V ? K : never }[keyof AppSettings];
 
-/** The form of a source. */
-export interface SourceForm {
-  /** The fields, in order. */
-  readonly nodes: readonly HTMLElement[];
-  /** Check what was entered and work out what to send. */
-  readonly check: () => FormCheck;
+/** The form of a source on this page. */
+export interface SourceForm extends SharedForm {
   /** Sends a checked form in its own way; without it, its settings and secrets are saved. */
   readonly send?: () => Promise<Result<SaveOutcome>>;
   /** A button that loads the form like the first one, and then does something with what is on the display. */
@@ -51,39 +46,34 @@ export const themes = () =>
     { value: "light", text: t("common.themeLight") },
   ] as const;
 
-/** The parts of one form on the screen. */
-export class FormKit {
+/** The parts of one form on this page: the shared ones, and those tied to the settings the form changes. */
+export class FormKit extends FormParts {
   /** The settings the form changes (a copy of the saved ones). */
   readonly draft: AppSettings;
-  /** The buttons that remove a stored secret (they stand next to the button that loads the form). */
-  readonly removers: HTMLButtonElement[] = [];
-  /** Whether the user entered something. */
-  changed = false;
   readonly ctx: Context;
-  /** The entry of the dropdown the form belongs to. */
   readonly mode: PageMode;
-  readonly #mode: FormMode;
-  readonly #errors = new Map<string, Control["setError"]>();
 
   /**
-   * @param mode the entry of the dropdown
+   * @param mode the entry of the dropdown the form belongs to
    * @param ctx the shared parts of the page
    */
   constructor(mode: PageMode, ctx: Context) {
-    this.mode = mode;
-    this.#mode = sourceOf(mode);
+    const source = sourceOf(mode);
+    super({
+      hasSecret: () => ctx.state().secrets[source]?.hasKey === true,
+      storesOnThisPc: false,
+      removeSecret: async () => {
+        const answer = await ctx.api.call(`${source}:clearSecret`, []);
+        if (!answer.ok) return failure(answer.problem);
+        // What the last save said is no longer true.
+        ctx.notify(mode, "", false);
+        await ctx.refresh();
+        return null;
+      },
+    });
     this.ctx = ctx;
+    this.mode = mode;
     this.draft = structuredClone(ctx.state().settings);
-  }
-
-  /** @returns whether the server holds the secret of the source now (a new address deletes it) */
-  get hasSecret(): boolean {
-    return this.ctx.state().secrets[this.#mode]?.hasKey === true;
-  }
-
-  /** Tell the form that something was entered (so that a redraw does not throw it away). */
-  touched(): void {
-    this.changed = true;
   }
 
   /**
@@ -94,80 +84,6 @@ export class FormKit {
   set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
     this.draft[key] = value;
     this.touched();
-  }
-
-  /**
-   * Give a control the name its errors have in the check of the form.
-   * @param name the name
-   * @param control the control
-   * @returns the same control
-   */
-  named<C extends Control>(name: string, control: C): C {
-    this.#errors.set(name, control.setError);
-    return control;
-  }
-
-  /**
-   * Show the errors of a check and clear the lines of all other fields.
-   * @param errors the text per field
-   */
-  showErrors(errors: Readonly<Record<string, MessageKey>>): void {
-    for (const [name, setError] of this.#errors) {
-      const key = errors[name];
-      setError(key === undefined ? null : t(key));
-    }
-  }
-
-  /**
-   * A text field.
-   * @param name the name of its errors
-   * @param label the label
-   * @param options start value, limit, placeholder, kind and the text behind the "i" button
-   * @returns the control; its `input.value` is what the user typed
-   */
-  text(
-    name: string,
-    label: MessageKey,
-    options: { value: string; maxLength: number; placeholder?: string; secret?: boolean; info?: InfoSpec },
-  ): TextControl {
-    return this.named(name, textInput(t(label), { ...options, onInput: () => this.touched() }));
-  }
-
-  /**
-   * The field of the source's secret, with the button that removes a stored one. A stored secret is never shown.
-   * @param label the label
-   * @param options the text of the button, the placeholder while none is stored and the text behind the "i" button
-   * @returns the control
-   */
-  secret(
-    label: MessageKey,
-    options: { removeLabel: MessageKey; placeholder?: MessageKey; info?: InfoSpec },
-  ): TextControl {
-    this.addRemover(options.removeLabel);
-    const placeholder = this.hasSecret ? "common.storedKeepEmpty" : options.placeholder;
-    return this.text("secret", label, {
-      value: "",
-      maxLength: 4096,
-      secret: true,
-      ...(placeholder === undefined ? {} : { placeholder: t(placeholder) }),
-      ...(options.info === undefined ? {} : { info: options.info }),
-    });
-  }
-
-  /**
-   * Add the button that removes the stored secret, when there is one.
-   * @param label the text of the button
-   */
-  addRemover(label: MessageKey): void {
-    if (!this.hasSecret) return;
-    const remove = async (): Promise<void> => {
-      const answer = await this.ctx.api.call(`${this.#mode}:clearSecret`, []);
-      if (!answer.ok) return this.#errors.get("secret")?.(failure(answer.problem));
-      // What the last save said is no longer true.
-      this.ctx.notify(this.mode, "", false);
-      await this.ctx.refresh();
-    };
-    this.removers.push(button(t(label), () => void remove(), { class: "btn-secondary" }));
   }
 
   /**

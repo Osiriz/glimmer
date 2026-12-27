@@ -63,7 +63,7 @@ function setup(overrides: Partial<Parameters<typeof startTemplateCard>[0]> = {})
 beforeEach(() => {
   vi.clearAllMocks();
   state.screenMode = "test";
-  state.websiteLoaded = false;
+  state.activeView = null;
   elements.connectedBadge.hidden = true;
 });
 
@@ -81,7 +81,7 @@ describe("startTemplateCard", () => {
     const t = setup();
     await startTemplateCard(t.spec);
     expect(state.screenMode).toBe("steam");
-    expect(state.websiteLoaded).toBe(true);
+    expect(state.activeView).toBe("steam");
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     // Only before start(): the card may be painted before start() resolves, and nothing may hold it back then.
@@ -122,7 +122,7 @@ describe("startTemplateCard", () => {
       ),
     });
     expect(await startTemplateCard(t.spec)).toBe("No key");
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(t.bridge.stop).toHaveBeenCalledTimes(1);
     expect(elements.connectedBadge.hidden).toBe(true);
     expect(t.statuses).toEqual(["No key"]);
@@ -145,16 +145,16 @@ describe("startTemplateCard", () => {
   });
 
   it("leaves the new mode's state alone when the user switched mode during a failing start", async () => {
-    state.websiteLoaded = false;
+    state.activeView = null;
     const t = setup({
       start: vi.fn(() => {
         state.screenMode = "gallery";
-        state.websiteLoaded = true;
+        state.activeView = "gallery";
         return Promise.reject(new Error("late"));
       }),
     });
     expect(await startTemplateCard(t.spec)).toBeNull();
-    expect(state.websiteLoaded).toBe(true);
+    expect(state.activeView).toBe("gallery");
     expect(t.bridge.stop).not.toHaveBeenCalled();
     expect(t.statuses).toEqual([]);
   });
@@ -162,35 +162,63 @@ describe("startTemplateCard", () => {
 
 describe("removeStoredSecret", () => {
   it("takes the card off the display, confirms and refreshes the form", async () => {
-    state.websiteLoaded = true;
+    Object.assign(state, { screenMode: "steam", activeView: "steam" });
     elements.connectedBadge.hidden = false;
     const statuses: string[] = [];
     const refresh = vi.fn(() => Promise.resolve());
     await removeStoredSecret({
+      source: "steam",
       clear: () => Promise.resolve(),
       setStatus: (text) => void statuses.push(text),
       message: "deleted",
       refresh,
     });
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(elements.connectedBadge.hidden).toBe(true);
     expect(statuses).toEqual(["deleted"]);
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("reports a failure, keeps the card state and still refreshes the form", async () => {
-    state.websiteLoaded = true;
+    Object.assign(state, { screenMode: "steam", activeView: "steam" });
     const statuses: string[] = [];
     const refresh = vi.fn(() => Promise.resolve());
     await removeStoredSecret({
+      source: "steam",
       clear: () => Promise.reject(new Error("Error invoking remote method 'x:y': disk full")),
       setStatus: (text) => void statuses.push(text),
       message: "deleted",
       refresh,
     });
-    expect(state.websiteLoaded).toBe(true);
+    expect(state.activeView).toBe("steam");
     expect(statuses).toEqual(["disk full"]);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the card of another source alone when the mode was switched while the secret was deleted", async () => {
+    // Bug this catches: the late answer closed the page of the new source, whose card then never reached the display.
+    Object.assign(state, { screenMode: "steam", activeView: "steam" });
+    const { bridge, fireRendered } = fakeBridge();
+    wireCardSignals("weather", bridge);
+    const finish: Array<() => void> = [];
+    const statuses: string[] = [];
+    const removing = removeStoredSecret({
+      source: "steam",
+      clear: () => new Promise<void>((resolve) => void finish.push(resolve)),
+      setStatus: (text) => void statuses.push(text),
+      message: "deleted",
+      refresh: () => Promise.resolve(),
+    });
+    await startTemplateCard(setup({ mode: "weather", bridge }).spec);
+    setCardConnected(true);
+    finish[0]!();
+    await removing;
+    fireRendered();
+    expect(state.activeView).toBe("weather");
+    expect(cardPainted).toHaveBeenCalledTimes(1);
+    expect(elements.connectedBadge.hidden).toBe(false);
+    // The form of the first source still says what happened.
+    expect(statuses).toEqual(["deleted"]);
   });
 });
 
@@ -199,7 +227,7 @@ describe("wireCardSignals", () => {
     const { bridge, fireRendered } = fakeBridge();
     wireCardSignals("weather", bridge);
     state.screenMode = "weather";
-    state.websiteLoaded = true;
+    state.activeView = "weather";
     fireRendered();
     expect(cardPainted).toHaveBeenCalledTimes(1);
   });
@@ -208,10 +236,10 @@ describe("wireCardSignals", () => {
     const { bridge, fireRendered } = fakeBridge();
     wireCardSignals("weather", bridge);
     state.screenMode = "steam";
-    state.websiteLoaded = true;
+    state.activeView = "steam";
     fireRendered();
     state.screenMode = "weather";
-    state.websiteLoaded = false;
+    state.activeView = null;
     fireRendered();
     expect(cardPainted).not.toHaveBeenCalled();
   });

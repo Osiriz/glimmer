@@ -1,7 +1,7 @@
 /** The form of AdGuard Home. Thin DOM code: the rules are in `check.ts`. */
 
 import { t } from "../../../../src/shared/i18n/translate";
-import { el } from "../../ui/dom";
+import { el } from "../../../../src/sourcekit/form/dom";
 import type { FormKit, SourceForm } from "../../ui/formKit";
 import { checkAdguardhome } from "./check";
 

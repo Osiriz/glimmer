@@ -25,11 +25,13 @@
     "src/shared/**/*.ts",
     "src/sourcekit/*.ts",
     "src/sourcekit/card/**/*.ts",
+    "src/sourcekit/form/**/*.ts",
     "src/sourcekit/options/**/*.ts",
     "src/sources/*.ts",
     "src/sources/*/*.ts",
     "src/sources/*/card/**/*.ts",
     "src/sources/*/editor/**/*.ts",
+    "src/sources/*/form/**/*.ts",
     "src/sources/*/options/**/*.ts"
   ],
   "exclude": ["src/**/*.test.ts"]
