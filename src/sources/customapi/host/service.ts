@@ -321,7 +321,7 @@ function retryDelay(kind: string, error: unknown, intervalMs: number, failures: 
 const REFUSED = messageCard(
   "unauthorized",
   "Login refused",
-  "Edit the card in Glimmer and save its login again. Nothing is asked until then.",
+  "Edit the content source in Glimmer and save its login again. Nothing is asked until then.",
 );
 
 /**
@@ -344,15 +344,15 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       return messageCard(
         "unsupported",
         "Values not found",
-        "The picked values are no longer in the answer. Edit the card in Glimmer. Retrying automatically.",
+        "The picked values are no longer in the answer. Edit the content source in Glimmer. Retrying automatically.",
       );
-    // Only without a login: a refused login has its own card (REFUSED).
+    // Only without a login: a refused login has a message of its own (REFUSED).
     case "refused":
       return status === 401
         ? messageCard(
             "unauthorized",
             "Login needed",
-            "The API wants a login. Edit the card in Glimmer to enter it. Retrying automatically.",
+            "The API wants a login. Edit the content source in Glimmer to enter it. Retrying automatically.",
           )
         : messageCard(
             "forbidden",
@@ -363,7 +363,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       return messageCard(
         "unsupported",
         "The address redirects",
-        "Edit the card in Glimmer and enter the address it leads to. Retrying automatically.",
+        "Edit the content source in Glimmer and enter the address it leads to. Retrying automatically.",
       );
     case "network":
       return messageCard(
@@ -375,7 +375,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       return messageCard(
         "not-found",
         "Nothing at this address",
-        "Edit the card in Glimmer to check its address. Retrying automatically.",
+        "Edit the content source in Glimmer to check its address. Retrying automatically.",
       );
     case "rate":
       return messageCard(

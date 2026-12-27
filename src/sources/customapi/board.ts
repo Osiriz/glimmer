@@ -360,8 +360,21 @@ function sectionColumns(
  */
 function cardHeight(box: CardBox, fit: Fit, count = Infinity): number {
   const { card, width } = box;
-  const title = card.title === "" ? 0 : TITLE_HEIGHT + SECTION_GAP;
-  return CARD_PAD_Y + title + Math.max(...sectionColumns(card, width, fit, count).map(stackedSections));
+  const columns = sectionColumns(card, width, fit, count);
+  const title = hasTitleLine(card, columns, width) ? TITLE_HEIGHT + SECTION_GAP : 0;
+  return CARD_PAD_Y + title + Math.max(...columns.map(stackedSections));
+}
+
+/**
+ * Whether a card has the line of its title: with a title, and to tell how many entries of a list without a name are
+ * missing.
+ * @param card the card
+ * @param columns its sections
+ * @param width its width inside
+ * @returns true when the line is there
+ */
+function hasTitleLine(card: CardView, columns: readonly (readonly Section[])[], width: number): boolean {
+  return card.title !== "" || missingEntries(columns, listsOf(card, width)).untold > 0;
 }
 
 /**
@@ -725,9 +738,13 @@ function worthOf(box: CardBox, height: number): number {
  * @returns the height
  */
 function firstHeight(box: CardBox): number {
+  const { card, width } = box;
   const first = cardHeight(box, "compact", 1);
-  const isTold = box.card.title !== "" || cardHeight(box, "compact") === first;
-  return isTold ? first : first + TITLE_HEIGHT + SECTION_GAP;
+  const isAlone = card.title !== "" || cardHeight(box, "compact") === first;
+  // A title line that is counted already tells about the other values as well.
+  return isAlone || hasTitleLine(card, sectionColumns(card, width, "compact", 1), width)
+    ? first
+    : first + TITLE_HEIGHT + SECTION_GAP;
 }
 
 /** The steps in which rows of cards are made higher while not everything fits. */
@@ -853,6 +870,33 @@ function leastLoss(plans: readonly { readonly plan: BoardPlan; readonly loss: nu
  * @returns the plan
  */
 export function planBoard(cards: readonly CardView[], room: Room, landscape: boolean): BoardPlan {
+  const plan = divide(cards, room, landscape);
+  if (stacked(plan.rows, CARD_GAP) <= room.height) return plan;
+  // Too high even with one value each: the lists of the cards with a title give up the lines with their names.
+  return divide(cards.map(withoutListNames), room, landscape);
+}
+
+/**
+ * A card whose lists have no lines of their own for their names; what is missing is told in the line of the title.
+ * @param card the card
+ * @returns the card, unchanged without a title
+ */
+function withoutListNames(card: CardView): CardView {
+  if (card.title === "") return card;
+  return {
+    ...card,
+    fields: card.fields.map((view) => (view.entries === null ? view : { ...view, label: "" })),
+  };
+}
+
+/**
+ * Find the best division of the page.
+ * @param cards the cards
+ * @param room the room
+ * @param landscape whether cards rather stand side by side
+ * @returns the plan
+ */
+function divide(cards: readonly CardView[], room: Room, landscape: boolean): BoardPlan {
   const options: readonly number[] = COLUMNS[Math.min(cards.length, COLUMNS.length) - 1] ?? [1];
   const order = landscape ? options.toReversed() : options;
   const at = (scale: number): Room => ({ width: room.width / scale, height: room.height / scale });

@@ -19,6 +19,7 @@ export interface FooterActions {
 export interface EditorFooter {
   readonly node: HTMLElement;
   readonly save: HTMLButtonElement;
+  readonly erase: HTMLButtonElement;
   /** Say something; it takes the place of what was said before, and of the offer to undo. */
   readonly say: (text: string, failed?: boolean) => void;
   /** Offer to undo, next to what was just said. */
@@ -85,6 +86,7 @@ export function editorFooter(actions: FooterActions): EditorFooter {
   return {
     node,
     save,
+    erase,
     say,
     offerUndo: () => {
       undo.hidden = false;

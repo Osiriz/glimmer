@@ -216,7 +216,8 @@ export function labelled(label: string, control: HTMLElement, info: readonly Mes
 
 /**
  * Draw a part of the editor anew. The focus goes back to the control that had it, or to the one that took its place;
- * a number that cannot be used stays in its field, still marked.
+ * a number that cannot be used stays in its field, still marked. The field that is being typed in keeps its text as
+ * typed: the draft has it without the spaces around it, and "1." as 1.
  * @param host the part
  * @param nodes its new content
  */
@@ -224,7 +225,12 @@ export function redraw(host: HTMLElement, nodes: readonly Node[]): void {
   const controls = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>("[data-focus]")];
   const before = controls();
   const place = before.findIndex((each) => each === document.activeElement);
-  const key = before[place]?.dataset["focus"];
+  const focused = before[place];
+  const key = focused?.dataset["focus"];
+  const typed =
+    focused instanceof HTMLInputElement
+      ? { text: focused.value, start: focused.selectionStart, end: focused.selectionEnd }
+      : null;
   const unusable = [...host.querySelectorAll<HTMLInputElement>("input[data-unusable]")];
   const scroll = host.scrollTop;
   host.replaceChildren(...nodes);
@@ -246,4 +252,7 @@ export function redraw(host: HTMLElement, nodes: readonly Node[]): void {
     ? next.parentElement?.querySelector<HTMLElement>("[data-focus]:enabled")
     : null;
   (other ?? next)?.focus({ preventScroll: true });
+  if (typed === null || !(next instanceof HTMLInputElement) || next.dataset["focus"] !== key) return;
+  next.value = typed.text;
+  next.setSelectionRange(typed.start, typed.end);
 }

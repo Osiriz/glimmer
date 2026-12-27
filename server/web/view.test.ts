@@ -58,6 +58,10 @@ describe("problemText", () => {
     for (const problem of problems) expect(isMessageKey(problemText(problem).key)).toBe(true);
   });
 
+  it("says for a taken id what it says for a taken name", () => {
+    expect(problemText({ kind: "ownCardExists" })).toEqual(problemText({ kind: "ownCardName" }));
+  });
+
   it("tells the failures the user can act on apart", () => {
     expect(new Set(problems.map((problem) => problemText(problem).key)).size).toBe(problems.length);
   });

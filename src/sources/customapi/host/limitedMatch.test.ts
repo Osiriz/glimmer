@@ -23,4 +23,11 @@ describe("limitedMatch", () => {
     // The next card tries it again.
     expect(extracted("aaa", SLOW, limitedMatch())).toBe("aaa");
   });
+
+  it("runs no expression any more once they took too long together", () => {
+    const match = limitedMatch();
+    for (let at = 0; at < 5; at += 1) expect(extracted(HOSTILE, `${SLOW}|x{${at}}y`, match)).toBe("");
+    expect(extracted("a 7", "\\d", match)).toBe("");
+    expect(extracted("a 7", "\\d", limitedMatch())).toBe("7");
+  });
 });

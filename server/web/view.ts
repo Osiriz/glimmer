@@ -74,6 +74,8 @@ export function problemText(problem: Problem): Say {
       return { key: "web.error.invalid" };
     case "ownCardGone":
       return { key: "customapi.gone" };
+    // Only when the new card could not move to another id (form.ts).
+    case "ownCardExists":
     case "ownCardName":
       return { key: "customapi.nameTaken" };
     case "ownCardsFull":

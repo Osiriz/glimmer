@@ -218,11 +218,11 @@ describe("the editor", () => {
     const host = edit();
     expect(host).toMatchObject({
       allowLoopback: true,
-      draftKey: "main",
       mountPicture: mountDisplayPicture,
       onOpen: holdContent,
       onClose: releaseContent,
     });
+    expect(host.draftKey()).toBe("main");
     expect(host.displaySize()).toEqual({ width: 480, height: 320 });
     expect([host.saved(), host.hasConnection(), host.otherNames()]).toEqual([SOLAR.setup, true, ["Heating"]]);
   });
@@ -231,7 +231,7 @@ describe("the editor", () => {
     Object.assign(customapiState, { cards: [SOLAR], stored: ["main"] });
     state.screenMode = "customapi:main";
     const host = create();
-    expect([host.draftKey, host.saved(), host.hasConnection(), host.otherNames()]).toEqual([
+    expect([host.draftKey(), host.saved(), host.hasConnection(), host.otherNames()]).toEqual([
       "new",
       null,
       false,

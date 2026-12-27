@@ -364,3 +364,45 @@ describe("the controls", () => {
     });
   });
 });
+
+describe("a save and what was typed meanwhile", () => {
+  const changed: Draft = { ...SETUP, title: "Roof" };
+
+  it("asks again for the sample when that of an unsaved address is listed and the stored one stays", () => {
+    const session = new EditorSession("main", SETUP);
+    session.loaded(sampleOf("other.example"), "typed");
+    expect(session.saved(SETUP, session.draft, null)).toBe(true);
+    expect(session.sample).toBeNull();
+  });
+
+  it("does not keep what a save answered after closing has saved", () => {
+    const session = new EditorSession("answered", SETUP);
+    session.change(changed);
+    session.close();
+    session.savedClosed(changed);
+    expect(new EditorSession("answered", SETUP).draft).toEqual(SETUP);
+  });
+
+  it("keeps it when the save failed", () => {
+    const session = new EditorSession("failed", SETUP);
+    session.change(changed);
+    session.close();
+    expect(new EditorSession("failed", SETUP).draft).toBe(changed);
+  });
+
+  it("keeps the changes of a new one under the key it has when it is closed", () => {
+    const session = new EditorSession("new", null);
+    session.change(changed);
+    session.close("0000000a");
+    expect(new EditorSession("0000000a", null).draft).toBe(changed);
+  });
+});
+
+describe("a save answered after closing without anything kept", () => {
+  it("has nothing to forget", () => {
+    const session = new EditorSession("nothing", SETUP);
+    session.close();
+    session.savedClosed(SETUP);
+    expect(new EditorSession("nothing", SETUP).draft).toEqual(SETUP);
+  });
+});

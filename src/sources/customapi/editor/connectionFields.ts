@@ -26,6 +26,8 @@ export interface ConnectionFields {
    * @returns the text to store, null to use the stored one, undefined when something is wrong
    */
   readonly read: (isStored: boolean, allowLoopback: boolean) => string | null | undefined;
+  /** @returns everything that is typed and picked, to tell whether it changed */
+  readonly stamp: () => string;
   /** Empty the fields. */
   readonly clear: () => void;
   readonly focus: () => void;
@@ -114,6 +116,7 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     boxes: [boxes.address, boxes.login, ...ALL_LOGIN_FIELDS.map((name) => boxes[name])],
     note,
     address: () => address.value,
+    stamp: () => JSON.stringify(typed()),
     show: (isStored, storedHost) => {
       const view = loginView(address.value, login.value as LoginType, isStored);
       login.disabled = !view.enabled;
