@@ -21,8 +21,7 @@ import { openrouterForm } from "../sources/openrouter/options/elements";
 import { readOpenrouterSettings, showOpenrouterSettings } from "../sources/openrouter/options/form";
 import { adguardhomeForm } from "../sources/adguardhome/options/elements";
 import { readAdguardhomeSettings, showAdguardhomeSettings } from "../sources/adguardhome/options/form";
-import { piholeForm } from "../sources/pihole/options/elements";
-import { readPiholeSettings, showPiholeSettings } from "../sources/pihole/options/form";
+import { piholeCardForm } from "../sources/pihole/options/form";
 import { rssForm } from "../sources/rss/options/elements";
 import { readRssSettings, showRssSettings } from "../sources/rss/options/form";
 import { steamForm } from "../sources/steam/options/elements";
@@ -44,13 +43,13 @@ export interface SourceForm {
    * Read its settings from the form.
    * @returns the settings to save
    */
-  readonly read: () => Partial<SourceSettings>;
+  read(): Partial<SourceSettings>;
   /**
    * Show saved settings in the form.
    * @param saved the saved settings
    * @param appStyle the colours of the app, for a card that can follow them
    */
-  readonly show: (saved: SourceSettings, appStyle: AppStyle) => void;
+  show(saved: SourceSettings, appStyle: AppStyle): void;
   /**
    * What the app asks for before it offers the source, besides the `ready` rule of the source table.
    * @returns false to keep it out of the tray menu and the switcher
@@ -69,7 +68,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   rss: { section: rssForm, read: readRssSettings, show: showRssSettings },
   calendar: { section: calendarForm, read: readCalendarSettings, show: showCalendarSettings },
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
-  pihole: { section: piholeForm, read: readPiholeSettings, show: showPiholeSettings },
+  pihole: piholeCardForm,
   adguardhome: { section: adguardhomeForm, read: readAdguardhomeSettings, show: showAdguardhomeSettings },
   uptimekuma: { section: uptimekumaForm, read: readUptimekumaSettings, show: showUptimekumaSettings },
   customapi: { section: customapiForm, read: readCustomapiSettings, show: showCustomapiSettings },

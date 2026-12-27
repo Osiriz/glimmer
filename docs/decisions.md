@@ -118,6 +118,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D109. Custom API: lists are fields, with options that come only from the answer (2026-12-26)](#d109-custom-api-lists-are-fields-with-options-that-come-only-from-the-answer-2026-12-26)
 - [D110. Custom API: every card is a content source of its own (2026-12-27)](#d110-custom-api-every-card-is-a-content-source-of-its-own-2026-12-27)
 - [D111. The website: one page on GitHub Pages that runs the real cards (2026-12-27)](#d111-the-website-one-page-on-github-pages-that-runs-the-real-cards-2026-12-27)
+- [D112. One form for both variants, tried with Pi-hole (2026-12-27)](#d112-one-form-for-both-variants-tried-with-pi-hole-2026-12-27)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1207,7 +1208,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 - **Why:** the files of one source were spread over `shared/`, `core/`, `renderer/` and `templates/`. Who works on a source should find it in one place and hardly touch the core.
 - **Decision:** `src/sources/<name>/` is cut by source first and by where the code runs second: `model.ts` and `view.ts` (pure), `host/` (Node), `card/` (card page), `options/` (app window). All ten card sources moved, without a change of behavior; Website and Gallery show no card and stay where they are. Media Player has `hostWindows/` instead of `host/`, because it needs Electron and a native Windows library. The card folder of Steam is now called `steam` instead of `steam-profile`, like the source.
-- **Every source writes its own block of options** as HTML and code. A declarative description of the forms was rejected: it would need exceptions again and again.
+- **Every source writes its own block of options** as HTML and code. A declarative description of the forms was rejected: it would need exceptions again and again. D112 refines this.
 - **Checked by:** the lint rules per folder, and the server's build, which refuses `options/` and `hostWindows/` everywhere and `host/` in the web page.
 - `settings.ts`, `ipc.ts`, `bridges.ts`, the preload and the texts still named every source; D92 changed that.
 
@@ -1232,7 +1233,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 ## D93. Every source has its own form on the configuration page (2026-12-23)
 
 - **Why:** the page described its forms as data in one file (`forms.ts`, D69), with special kinds of fields for the weather, RSS, Discord and LibreHardwareMonitor. That is the pattern D90 rejected for the app: every new source needed a change in the shared parts.
-- **Decision:** `server/web/sources/<name>/` has `check.ts` (what the form may send and when it is valid, tested) and `form.ts` (the fields, written by hand). They use the shared parts of `ui/formKit.ts`: text, secret, switch, dropdown, the two colours with their lock. `ui/sourceForms.ts` has one line per source; a missing one does not compile. The forms stay in `server/`, because `src/` never imports from it.
+- **Decision:** `server/web/sources/<name>/` has `check.ts` (what the form may send and when it is valid, tested) and `form.ts` (the fields, written by hand). They use the shared parts of `ui/formKit.ts`: text, secret, switch, dropdown, the two colours with their lock. `ui/sourceForms.ts` has one line per source; a missing one does not compile. The forms stay in `server/`, because `src/` never imports from it (changed by D112).
 - **Unchanged for users:** the old and the new page were compared in a browser, with and without stored secrets: same markup and same requests.
 - **The preload bundles no zod:** it took `parseLanguageState` from a file that imports zod and was 760 KB. Now the renderer checks the answer, as it does for every other bridge, and `preload.test.ts` fails when a package from `node_modules` gets into the bundle.
 
@@ -1478,3 +1479,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Motion:** one button stops all of it, and with "reduce motion" the page stands still from the start.
 - **English only,** like the documentation.
 - **Not covered by the unit tests:** `site/` is type-checked, linted and formatted with the app, and looked at in a browser.
+
+## D112. One form for both variants, tried with Pi-hole (2026-12-27)
+
+- **Why:** every source had two forms, and they drifted apart: the password of Pi-hole could have 256 characters in the app and 4,096 on the server page, and only the app warned about a password sent over plain HTTP.
+- **Decision:** a form can live in `src/sources/<name>/form/` (`check.ts` and `form.ts`), written by hand from the parts in `src/sourcekit/form/`. Pi-hole is the first one; the others keep their two forms until it is decided whether they follow.
+- **Still not declarative** (D90): a form is code that calls parts and may add what only it needs. A part comes into the kit only when at least two sources need it, and gets no option for a single one.
+- **The variants differ in one place each:** `FormHost` says whether a secret is stored, how it is removed and whether it stays on this PC. The app saves over IPC (`sourcekit/options/cardForm.ts`, `cardFormActions.ts`), the page over HTTP (`server/web/ui/sourceForm.ts`). A form never asks where it runs.
+- **Changed in the app:** the address is saved when the form is loaded, not while something else is saved, and errors are lines below the fields instead of the bubbles of the browser.

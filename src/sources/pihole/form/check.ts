@@ -1,7 +1,7 @@
 /** What the form of Pi-hole may send and when it is valid. */
 
-import { normalizePiholeUrl, PIHOLE_PASSWORD_PATTERN } from "../../../../src/sources/pihole/model";
-import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../formCheck";
+import { normalizePiholeUrl, PIHOLE_PASSWORD_PATTERN } from "../model";
+import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../../sourcekit/form/check";
 
 /** What the user typed. */
 export interface PiholeTyped {
@@ -12,8 +12,8 @@ export interface PiholeTyped {
 /**
  * Check the form.
  * @param typed what the user typed
- * @param stored whether the server holds a password
- * @returns what to send, or the text per wrong field
+ * @param stored whether a password is stored
+ * @returns what to save, or the text per wrong field
  */
 export function checkPihole(typed: PiholeTyped, stored: boolean): FormCheck {
   const piholeUrl = typed.url.trim();

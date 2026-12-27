@@ -67,7 +67,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
   // The images are only needed while they are shown.
   if (mode !== "gallery") resetGalleryPlayback();
   if (source !== null) {
-    state.websiteLoaded = false;
+    state.activeView = null;
     websiteCapture.clear();
     // Keep the previous image on the display until the card is rendered
     // (no black frame in between); the start of the card then waits for its first picture (holdForCard).
@@ -80,7 +80,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
   }
 
   if (state.screenMode === "website") {
-    state.websiteLoaded = false;
+    state.activeView = null;
     prepareWebsiteScene();
     resetPixelDiff();
     if (loadsContentNext) {
@@ -92,7 +92,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
     return;
   }
 
-  state.websiteLoaded = false;
+  state.activeView = null;
   websiteCapture.clear();
   resetScene();
 

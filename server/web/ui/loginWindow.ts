@@ -11,7 +11,7 @@ import type { MessageKey } from "../../../src/shared/i18n/messages";
 import { CODE_DIGITS, PIN_DEFAULT_DIGITS, PIN_MAX_DIGITS, PIN_MIN_DIGITS } from "../../src/auth/pinRules";
 import { digitsOf, formatRemaining, isTyped, loginProblemText } from "../login";
 import type { LoginApi, LoginResult } from "../login";
-import { button, el, uid } from "./dom";
+import { button, el, uid } from "../../../src/sourcekit/form/dom";
 
 /** The time until the window tries to reach the server again. */
 const RETRY_MS = 3000;

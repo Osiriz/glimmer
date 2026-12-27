@@ -136,6 +136,7 @@ async function submitSteamForm(event: SubmitEvent): Promise<void> {
 /** Delete the stored key and stop the card. */
 async function removeKey(): Promise<void> {
   await removeStoredSecret({
+    source: "steam",
     clear: () => steam.clearSecret(),
     setStatus,
     message: t("common.keyDeleted"),

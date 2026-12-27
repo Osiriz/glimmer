@@ -137,7 +137,7 @@ beforeEach(() => {
   bridge.status.mockResolvedValue({ hasKey: false, encryptionAvailable: true });
   bridge.saveSecret.mockResolvedValue(undefined);
   bridge.clearSecret.mockResolvedValue(undefined);
-  Object.assign(state, { screenMode: "test", websiteLoaded: false });
+  Object.assign(state, { screenMode: "test", activeView: null });
   Object.assign(lhmState, { configured: false });
 });
 
@@ -292,7 +292,7 @@ describe("the form", () => {
 
 describe("removing the login", () => {
   it("deletes the login and restarts a running card", async () => {
-    Object.assign(state, { screenMode: "lhm", websiteLoaded: true });
+    Object.assign(state, { screenMode: "lhm", activeView: "lhm" });
     controls.lhmClearLoginBtn.dispatchEvent(new Event("click"));
     await settle();
     expect(bridge.clearSecret).toHaveBeenCalledTimes(1);
@@ -308,7 +308,7 @@ describe("removing the login", () => {
     expect(bridge.status).toHaveBeenCalled();
     expect(startTemplateCard).not.toHaveBeenCalled();
 
-    Object.assign(state, { screenMode: "lhm", websiteLoaded: true });
+    Object.assign(state, { screenMode: "lhm", activeView: "lhm" });
     form.origin.mockReturnValue(null);
     bridge.clearSecret.mockResolvedValue(undefined);
     controls.lhmClearLoginBtn.dispatchEvent(new Event("click"));
@@ -457,7 +457,7 @@ describe("restarting the card after the login was removed", () => {
     { title: "another source is shown", mode: "test", loaded: true },
     { title: "the card is not loaded", mode: "lhm", loaded: false },
   ])("does nothing when $title", async ({ mode, loaded }) => {
-    Object.assign(state, { screenMode: mode, websiteLoaded: loaded });
+    Object.assign(state, { screenMode: mode, activeView: loaded ? mode : null });
     controls.lhmClearLoginBtn.dispatchEvent(new Event("click"));
     await settle();
     expect(bridge.clearSecret).toHaveBeenCalledTimes(1);

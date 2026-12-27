@@ -30,7 +30,7 @@ function resetState(): void {
   Object.assign(connection, new ConnectionMachine());
   Object.assign(state, {
     screenMode: "test",
-    websiteLoaded: false,
+    activeView: null,
     websiteFrameDirty: false,
     darkMode: DARK_MODE_DEFAULT,
     darkShown: false,
@@ -109,21 +109,21 @@ describe("startAnimation", () => {
   });
 
   it("captures a loaded website at the start and on every tick", async () => {
-    Object.assign(state, { screenMode: "website", websiteLoaded: true });
+    Object.assign(state, { screenMode: "website", activeView: "website" });
     await runFor(2);
     expect(captureWebsiteFrame).toHaveBeenCalledTimes(3);
     expect(ensureScene).not.toHaveBeenCalled();
   });
 
   it("leaves a website that is not loaded yet alone", async () => {
-    Object.assign(state, { screenMode: "website", websiteLoaded: false });
+    Object.assign(state, { screenMode: "website", activeView: null });
     await runFor(2);
     expect(captureWebsiteFrame).not.toHaveBeenCalled();
     expect(drawClock).not.toHaveBeenCalled();
   });
 
   it("captures a loaded template view at the start but waits for its painted events afterwards", async () => {
-    Object.assign(state, { screenMode: "steam", websiteLoaded: true });
+    Object.assign(state, { screenMode: "steam", activeView: "steam" });
     await runFor(2);
     expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
     expect(drawClock).not.toHaveBeenCalled();
@@ -178,7 +178,7 @@ describe("startAnimation", () => {
   });
 
   it("goes on after a failed start", async () => {
-    Object.assign(state, { screenMode: "website", websiteLoaded: true });
+    Object.assign(state, { screenMode: "website", activeView: "website" });
     vi.mocked(captureWebsiteFrame).mockRejectedValueOnce(new Error("capture failed"));
     await runFor(2);
     expect(logger.error).toHaveBeenCalledTimes(1);

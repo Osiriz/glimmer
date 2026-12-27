@@ -7,7 +7,7 @@ import {
   LhmPortSchema,
   normalizeLhmEndpoint,
 } from "../../../../src/sources/lhm/model";
-import { checkLogin, formCheck, type FormCheck, pick, saveLogin } from "../../formCheck";
+import { checkLogin, formCheck, type FormCheck, pick, saveLogin } from "../../../../src/sourcekit/form/check";
 
 /** What the user typed. */
 export interface LhmTyped {

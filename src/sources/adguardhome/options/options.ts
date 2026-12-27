@@ -9,6 +9,7 @@
  * that it painted a new card (no polling).
  */
 
+import { isViewOpen } from "../../../renderer/activeView";
 import { t } from "../../../shared/i18n/translate";
 import { logger } from "../../../renderer/elements";
 import { adguardhome } from "./bridge";
@@ -131,7 +132,7 @@ async function removeLogin(): Promise<void> {
   }
   await refreshAdguardhomeStatus();
   // A card that stopped at a refused login runs again.
-  if (state.screenMode === "adguardhome" && state.websiteLoaded) await autoLoadAdguardhome();
+  if (state.screenMode === "adguardhome" && isViewOpen()) await autoLoadAdguardhome();
 }
 
 /** Wire the AdGuard Home form and the "card painted" signal of the template view. */

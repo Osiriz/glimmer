@@ -2,7 +2,7 @@
 
 import { UNRAID_KEY_PATTERN } from "../../../../src/sources/unraid/model";
 import { normalizeServerUrl } from "../../../../src/sourcekit/serverUrl";
-import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../formCheck";
+import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../../../src/sourcekit/form/check";
 
 /** What the user typed. */
 export interface UnraidTyped {

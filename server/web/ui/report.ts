@@ -4,7 +4,8 @@
  */
 
 import { t } from "../../../src/shared/i18n/translate";
-import { byId, el } from "./dom";
+import { el } from "../../../src/sourcekit/form/dom";
+import { byId } from "./dom";
 
 /** How long the note next to the button stays visible. */
 const REPORT_STATUS_MS = 4000;

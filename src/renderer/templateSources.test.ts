@@ -47,9 +47,7 @@ vi.mock("../sources/discord/options/options", () => ({
   refreshDiscordStatus: vi.fn(),
 }));
 vi.mock("../sources/pihole/options/options", () => ({
-  autoLoadPihole: vi.fn(),
-  wirePiholeControls: vi.fn(),
-  refreshPiholeStatus: vi.fn(),
+  piholeActions: { autoLoad: vi.fn(), wire: vi.fn(), refreshStatus: vi.fn() },
 }));
 vi.mock("../sources/adguardhome/options/options", () => ({
   autoLoadAdguardhome: vi.fn(),
@@ -73,7 +71,7 @@ import * as discord from "../sources/discord/options/options";
 import * as lhm from "../sources/lhm/options/options";
 import * as mediaplayer from "../sources/mediaplayer/options/options";
 import * as openrouter from "../sources/openrouter/options/options";
-import * as pihole from "../sources/pihole/options/options";
+import { piholeActions } from "../sources/pihole/options/options";
 import * as rss from "../sources/rss/options/options";
 import * as steam from "../sources/steam/options/options";
 import * as unraid from "../sources/unraid/options/options";
@@ -91,7 +89,11 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   rss,
   calendar,
   discord,
-  pihole,
+  pihole: {
+    autoLoadPihole: piholeActions.autoLoad,
+    wirePiholeControls: piholeActions.wire,
+    refreshPiholeStatus: piholeActions.refreshStatus,
+  },
   adguardhome,
   uptimekuma,
   customapi,

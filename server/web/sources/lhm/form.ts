@@ -8,8 +8,8 @@ import {
   LHM_MAX_CARDS,
   type LhmCardId,
 } from "../../../../src/sources/lhm/model";
-import { badgeBoxes } from "../../ui/controls";
-import { el } from "../../ui/dom";
+import { badgeBoxes } from "../../../../src/sourcekit/form/controls";
+import { el } from "../../../../src/sourcekit/form/dom";
 import { type FormKit, note, type SourceForm } from "../../ui/formKit";
 import { checkLhm } from "./check";
 

@@ -14,6 +14,7 @@
  * process then shows a waiting card and keeps trying.
  */
 
+import { isViewOpen } from "../../../renderer/activeView";
 import { wireLhmCards } from "./cards";
 import { t } from "../../../shared/i18n/translate";
 import { logger } from "../../../renderer/elements";
@@ -169,7 +170,7 @@ async function removeLogin(): Promise<void> {
   }
   await refreshLhmStatus();
   // A card that stopped at a rejected login runs again.
-  const endpoint = state.screenMode === "lhm" && state.websiteLoaded ? parseLhmEndpoint() : null;
+  const endpoint = state.screenMode === "lhm" && isViewOpen() ? parseLhmEndpoint() : null;
   if (endpoint) await loadLhm(endpoint);
 }
 

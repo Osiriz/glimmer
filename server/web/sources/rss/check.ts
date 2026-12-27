@@ -3,7 +3,7 @@
 import type { MessageKey } from "../../../../src/shared/i18n/messages";
 import type { AppSettings } from "../../../../src/shared/settings";
 import { normalizeFeedUrl, RSS_MAX_FEEDS, type RssRejectReason } from "../../../../src/sources/rss/model";
-import { formCheck, type FormCheck, pick } from "../../formCheck";
+import { formCheck, type FormCheck, pick } from "../../../../src/sourcekit/form/check";
 import type { Say } from "../../view";
 
 /**

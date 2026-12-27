@@ -10,6 +10,7 @@
  * polling). Addresses may carry private tokens, so they are never logged.
  */
 
+import { isViewOpen } from "../../../renderer/activeView";
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t, tn } from "../../../shared/i18n/translate";
 import { logger } from "../../../renderer/elements";
@@ -60,7 +61,7 @@ function setStatus(text: string): void {
  * @returns true while the RSS mode is active and its card is loaded
  */
 function cardIsRunning(): boolean {
-  return state.screenMode === "rss" && state.websiteLoaded;
+  return state.screenMode === "rss" && isViewOpen();
 }
 
 /**
@@ -97,6 +98,7 @@ async function applyFeedChange(): Promise<void> {
   if (!cardIsRunning()) return;
   if (rssState.feeds.length === 0) {
     await removeStoredSecret({
+      source: "rss",
       clear: () => Promise.resolve(rss.stop()),
       setStatus,
       message: t("rss.noFeedsLeft"),

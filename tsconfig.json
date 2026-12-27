@@ -25,9 +25,11 @@
   "exclude": [
     "src/renderer",
     "src/sourcekit/card",
+    "src/sourcekit/form",
     "src/sourcekit/options",
     "src/sources/*/card",
     "src/sources/*/editor",
+    "src/sources/*/form",
     "src/sources/*/options",
     "node_modules",
     "dist"

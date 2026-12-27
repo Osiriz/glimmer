@@ -15,6 +15,9 @@ import * as z from "zod";
 import { MessageCardSchema } from "../../sourcekit/messageCard";
 import { SERVER_URL_MAX_LENGTH, normalizeServerUrl } from "../../sourcekit/serverUrl";
 
+/** Upper bound for the password typed by the user. */
+export const PIHOLE_PASSWORD_MAX_LENGTH = 256;
+
 /** Any visible text without control characters (a password may hold spaces and non-ASCII letters). */
 export const PIHOLE_PASSWORD_PATTERN = /^\P{Cc}{1,256}$/u;
 
@@ -47,7 +50,6 @@ export const PiholeStatusSchema = z.object({
   hasKey: z.boolean(),
   encryptionAvailable: z.boolean(),
 });
-export type PiholeStatus = z.infer<typeof PiholeStatusSchema>;
 
 const Count = z.number().int().min(0);
 const Percent = z.number().min(0).max(100);

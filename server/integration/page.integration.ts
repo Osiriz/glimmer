@@ -360,7 +360,7 @@ function discordList(items: { id: string; name: string }[]): { json: unknown } {
  * @returns the line below the form that says how the last save went
  */
 function formMessage(page: Page): Locator {
-  return page.locator("#source-form form > .form-status");
+  return page.locator("#source-form form > [role=status]");
 }
 
 /**

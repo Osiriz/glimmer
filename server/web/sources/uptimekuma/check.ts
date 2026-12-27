@@ -2,7 +2,7 @@
 
 import type { AppSettings } from "../../../../src/shared/settings";
 import { parseStatusPageUrl } from "../../../../src/sources/uptimekuma/model";
-import { formCheck, type FormCheck, pick } from "../../formCheck";
+import { formCheck, type FormCheck, pick } from "../../../../src/sourcekit/form/check";
 
 /**
  * Check the form.

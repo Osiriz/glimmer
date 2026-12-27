@@ -9,6 +9,7 @@
  * reports that it painted a new card (no polling).
  */
 
+import { isViewOpen } from "../../../renderer/activeView";
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import { logger } from "../../../renderer/elements";
@@ -63,7 +64,7 @@ function setStatus(text: string): void {
  * @returns true while the Discord mode is active and its card is loaded
  */
 function cardIsRunning(): boolean {
-  return state.screenMode === "discord" && state.websiteLoaded;
+  return state.screenMode === "discord" && isViewOpen();
 }
 
 /**
@@ -236,6 +237,7 @@ async function pickChannel(): Promise<void> {
 async function removeToken(): Promise<void> {
   guildsLoaded = false;
   await removeStoredSecret({
+    source: "discord",
     clear: () => discord.clearSecret(),
     setStatus,
     message: t("discord.tokenDeleted"),

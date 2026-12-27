@@ -187,8 +187,11 @@ describe("a switch", () => {
 
   it("does not claim a switch to a source that could not be started", async () => {
     const lines: string[] = [];
-    for (const websiteLoaded of [true, false]) {
-      state.websiteLoaded = websiteLoaded;
+    for (const opened of [true, false]) {
+      activate.mockImplementationOnce((mode) => {
+        Object.assign(state, { screenMode: mode, activeView: opened ? mode : null });
+        return Promise.resolve();
+      });
       restartSourceSwitcher();
       await vi.advanceTimersByTimeAsync(INTERVAL);
       lines.push(String(vi.mocked(logger.info).mock.calls.at(-1)?.[0]));

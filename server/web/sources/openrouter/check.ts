@@ -1,7 +1,7 @@
 /** What the form of OpenRouter may send and when it is valid. */
 
 import { OPENROUTER_KEY_PATTERN, parseBudget } from "../../../../src/sources/openrouter/model";
-import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../formCheck";
+import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../../../src/sourcekit/form/check";
 
 /** What the user typed. */
 export interface OpenrouterTyped {

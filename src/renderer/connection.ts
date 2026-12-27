@@ -18,6 +18,7 @@ import {
   portOptionsEqual,
   pickReappearedPort,
 } from "../shared/display/connectionLogic";
+import { isViewOpen } from "./activeView";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
 import { awakePort, grantedPanels, panelOf, requestPanel, UsbPort, type DisplayPort } from "./displayPorts";
@@ -406,7 +407,7 @@ function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
 async function startSavedContent(): Promise<void> {
   const mode = state.screenMode;
   if (mode === "website") {
-    if (state.websiteLoaded || !websiteUrlInput.value.trim()) return;
+    if (isViewOpen() || !websiteUrlInput.value.trim()) return;
     const url = parseWebsiteUrl();
     if (url) {
       logger.info("Loading the webpage from the settings automatically.");
@@ -415,7 +416,7 @@ async function startSavedContent(): Promise<void> {
     return;
   }
   const source = cardSource(mode);
-  if (source !== null && !state.websiteLoaded) {
+  if (source !== null && !isViewOpen()) {
     logger.info(`Starting the ${screenModeTitle(mode, [])} card from the settings automatically.`);
     await TEMPLATE_SOURCES[source].autoLoad();
   }
@@ -607,7 +608,7 @@ export async function applyOrientation(sync = true): Promise<void> {
 
   if (isViewMode(state.screenMode)) {
     if (!keepViewFrame) prepareWebsiteScene();
-    if (state.websiteLoaded) {
+    if (isViewOpen()) {
       // The page follows the new size (announced by prepareWebsiteScene) within a few frames.
       await sleep(250);
       await captureWebsiteFrame();

@@ -95,8 +95,10 @@
       "files": [
         "src/renderer/**/*.ts",
         "src/sourcekit/card/**/*.ts",
+        "src/sourcekit/form/**/*.ts",
         "src/sourcekit/options/**/*.ts",
         "src/sources/*/card/**/*.ts",
+        "src/sources/*/form/**/*.ts",
         "src/sources/*/options/**/*.ts"
       ],
       "excludeFiles": ["**/*.test.ts"],

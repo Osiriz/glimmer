@@ -7,7 +7,7 @@ import { galleryForm } from "../sources/gallery/form";
 import { lhmForm } from "../sources/lhm/form";
 import { openrouterForm } from "../sources/openrouter/form";
 import { adguardhomeForm } from "../sources/adguardhome/form";
-import { piholeForm } from "../sources/pihole/form";
+import { piholeForm } from "../../../src/sources/pihole/form/form";
 import { calendarForm } from "../sources/calendar/form";
 import { rssForm } from "../sources/rss/form";
 import { steamForm } from "../sources/steam/form";
@@ -30,7 +30,7 @@ export const SOURCE_FORMS: Readonly<Record<FormMode, BuildSourceForm>> = {
   rss: rssForm,
   calendar: calendarForm,
   discord: discordForm,
-  pihole: piholeForm,
+  pihole: (kit) => piholeForm(kit, kit.draft),
   adguardhome: adguardhomeForm,
   uptimekuma: uptimekumaForm,
   customapi: customapiForm,

@@ -2,8 +2,8 @@
 
 import { t } from "../../../../src/shared/i18n/translate";
 import { feedLabel, RssCheckSchema } from "../../../../src/sources/rss/model";
-import { textInput } from "../../ui/controls";
-import { button, el } from "../../ui/dom";
+import { textInput } from "../../../../src/sourcekit/form/controls";
+import { button, el } from "../../../../src/sourcekit/form/dom";
 import { failure, type FormKit, onEnter, type SourceForm, statusLine } from "../../ui/formKit";
 import { checkFeedAddress, checkRss, rssRejectText } from "./check";
 

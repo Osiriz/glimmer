@@ -6,6 +6,7 @@
 
 import type { IpcArgs, IpcChannel, SourceChannel } from "../../shared/ipc";
 import type { TemplateMode } from "../../sources/names";
+import type { SecretCall } from "../form/check";
 
 /** The sources with a stored key, token, password or login. */
 type SecretSource = IpcChannel extends infer C ? (C extends `${infer S}:saveSecret` ? S : never) : never;
@@ -18,6 +19,15 @@ type SecretSource = IpcChannel extends infer C ? (C extends `${infer S}:saveSecr
  */
 export function invokeSource<C extends SourceChannel>(channel: C, ...args: IpcArgs<C>): Promise<unknown> {
   return window.cardSources.invoke(channel, ...args);
+}
+
+/**
+ * Store a secret the check of a form let pass.
+ * @param call the channel and what was typed
+ * @returns resolves once it is stored
+ */
+export function storeSecret(call: SecretCall): Promise<unknown> {
+  return window.cardSources.invoke(call.channel, ...call.args);
 }
 
 /**

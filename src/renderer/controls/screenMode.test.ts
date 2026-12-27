@@ -124,7 +124,7 @@ async function settle(): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(state, { screenMode: "test", websiteLoaded: true, lcd: null });
+  Object.assign(state, { screenMode: "test", activeView: "test", lcd: null });
 });
 
 describe("selectScreenMode", () => {
@@ -150,7 +150,7 @@ describe("selectScreenMode", () => {
 
   it("shows the test pattern", async () => {
     await selectScreenMode();
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(bridges.websiteCapture.clear).toHaveBeenCalledTimes(1);
     expect(resetScene).toHaveBeenCalledTimes(1);
     expect(ensureScene).toHaveBeenCalledTimes(1);
@@ -209,7 +209,7 @@ describe("selectScreenMode", () => {
     state.screenMode = "website";
     state.lcd = {} as never;
     await selectScreenMode();
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
     expect(renderDiff).toHaveBeenCalledTimes(1);
     expect(controls.websiteUrlInput.focus).toHaveBeenCalledTimes(1);
@@ -237,7 +237,7 @@ describe("selectScreenMode", () => {
     expect(stopped.mock.calls.flat()).toEqual(TEMPLATE_MODES.filter((other) => other !== mode));
     expect(setCardConnected).toHaveBeenCalledTimes(TEMPLATE_MODES.length - 1);
     expect(TEMPLATE_SOURCES[mode].autoLoad).toHaveBeenCalledTimes(1);
-    expect(state.websiteLoaded).toBe(false);
+    expect(state.activeView).toBeNull();
     expect(holdDeviceFrames).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });

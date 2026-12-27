@@ -40,7 +40,7 @@ npm run test:electron     # the contracts in a real Electron, a few seconds
 
 - Provider v8, thresholds 100 % for statements, branches, functions and lines. **Every file under `src/` counts** (`include: src/**/*.ts`)
   except the ones in the `exclude` list of [vitest.config.mts](../vitest.config.mts), which is grouped and commented by reason
-  (template page scripts, the worker thread `mediaplayer/hostWindows/worker.ts` that only connects the native library to the tested `wire.ts`, and the DOM-only renderer files such as `controls/switcherSettings.ts`, `rss/options/feedList.ts`, `calendar/options/calendarList.ts` and `discord/options/selects.ts`).
+  (template page scripts, the worker thread `mediaplayer/hostWindows/worker.ts` that only connects the native library to the tested `wire.ts`, and the DOM-only renderer files such as `controls/switcherSettings.ts`, `rss/options/feedList.ts`, `calendar/options/calendarList.ts` and `discord/options/selects.ts`, and the shared form parts in `sourcekit/form/` with `sources/*/form/form.ts`).
   Excluded from the thresholds does not mean untested: the shared page runtime `sourcekit/card/runtime.ts` (render reports, ticking
   cards) has its own tests with `window` and `requestAnimationFrame` stubbed.
 - **A new file is covered by default and must reach 100 %.** If it needs a real DOM and cannot be tested meaningfully,

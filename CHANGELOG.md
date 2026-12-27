@@ -6,6 +6,14 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Changed
+
+- Pi-hole: the app and the configuration page now show the same form. The configuration page also warns when the password would be sent unencrypted, and the app shows errors below the fields and saves the address when you press **Load**.
+
+### Fixed
+
+- App: the content on the display could stop updating when you switched to another content source while a saved password or key was being removed.
+
 ## [0.20.0] - 2026-12-27
 
 ### Added

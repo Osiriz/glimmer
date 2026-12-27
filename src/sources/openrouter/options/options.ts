@@ -142,6 +142,7 @@ async function submitOpenrouterForm(event: SubmitEvent): Promise<void> {
 /** Delete the stored key and stop the card. */
 async function removeKey(): Promise<void> {
   await removeStoredSecret({
+    source: "openrouter",
     clear: () => openrouter.clearSecret(),
     setStatus,
     message: t("common.keyDeleted"),

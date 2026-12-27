@@ -19,6 +19,10 @@ export default defineConfig({
         // Template page scripts: DOM rendering of a card in its own view.
         "src/sourcekit/card/**",
         "src/sources/*/card/**",
+        // The kit of the forms and the forms built with it: creating elements and wiring them. What may be saved is
+        // decided in the `check.ts` files (covered). Checked by the page tests of the server and by hand.
+        "src/sourcekit/form/{dom,info,controls,formParts,formFrame}.ts",
+        "src/sources/*/form/form.ts",
         // The renderer files that are built on real DOM traversal (closest, dataset, classList,
         // drag events, focus) and the thin wiring of the two badge lists around it. Their list logic is
         // in shared/content/badgeList.ts (covered); a test would need a DOM implementation, which the project

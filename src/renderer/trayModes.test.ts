@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { controls, tray } = vi.hoisted(() => ({
+const { controls, pihole, tray } = vi.hoisted(() => ({
   controls: {
     websiteUrlInput: { value: "" },
     steamIdInput: { value: "" },
     unraidUrlInput: { value: "" },
-    piholeUrlInput: { value: "" },
     adguardhomeUrlInput: { value: "" },
     uptimekumaUrlInput: { value: "" },
     openrouterBudgetInput: { value: "" },
@@ -18,7 +17,6 @@ const { controls, tray } = vi.hoisted(() => ({
         "lhmForm",
         "mediaplayerForm",
         "openrouterForm",
-        "piholeForm",
         "adguardhomeForm",
         "uptimekumaForm",
         "customapiForm",
@@ -67,6 +65,7 @@ const { controls, tray } = vi.hoisted(() => ({
     ),
     galleryFolderLabel: { dataset: {} as Record<string, string> },
   },
+  pihole: { url: "" },
   tray: { reportModes: vi.fn(), onSelectMode: vi.fn() },
 }));
 
@@ -77,7 +76,9 @@ vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
-vi.mock("../sources/pihole/options/elements", () => ({ ...controls }));
+vi.mock("../sources/pihole/options/form", () => ({
+  piholeCardForm: { read: () => ({ piholeUrl: pihole.url }) },
+}));
 vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
@@ -127,7 +128,7 @@ beforeEach(() => {
   controls.websiteUrlInput.value = "";
   controls.steamIdInput.value = "";
   controls.unraidUrlInput.value = "";
-  controls.piholeUrlInput.value = "";
+  pihole.url = "";
   controls.adguardhomeUrlInput.value = "";
   controls.uptimekumaUrlInput.value = "";
   controls.lhmPortInput.value = "8085";
@@ -223,7 +224,7 @@ describe("getAvailableModes (Pi-hole)", () => {
     const { getAvailableModes, setSecretStored } = await load();
     setSecretStored("pihole", true);
     expect(getAvailableModes()).not.toContain("pihole");
-    controls.piholeUrlInput.value = "http://192.168.1.53/admin/";
+    pihole.url = "http://192.168.1.53/admin/";
     expect(getAvailableModes()).toContain("pihole");
     setSecretStored("pihole", false);
     expect(getAvailableModes()).not.toContain("pihole");
@@ -345,7 +346,7 @@ describe("trayModes, details", () => {
     const { getAvailableModes, discordState } = await load();
     controls.steamIdInput.value = STEAM_ID;
     controls.unraidUrlInput.value = "192.168.1.10";
-    controls.piholeUrlInput.value = "192.168.1.53";
+    pihole.url = "192.168.1.53";
     discordState.guildId = "123456789012345678";
     const modes = getAvailableModes();
     for (const mode of ["steam", "openrouter", "unraid", "discord", "pihole"] as const) {
@@ -378,7 +379,7 @@ describe("trayModes, details", () => {
 
   it("refreshes the menu when a Pi-hole password is stored or removed", async () => {
     const { setSecretStored } = await load();
-    controls.piholeUrlInput.value = "192.168.1.53";
+    pihole.url = "192.168.1.53";
     setSecretStored("pihole", true);
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       expect.arrayContaining(["pihole"]),

@@ -1,7 +1,7 @@
 /** What the form of Steam may send and when it is valid. */
 
 import { STEAM_ID_PATTERN, STEAM_KEY_PATTERN } from "../../../../src/sources/steam/model";
-import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../formCheck";
+import { checkSecret, formCheck, type FormCheck, saveSecret } from "../../../../src/sourcekit/form/check";
 
 /** What the user typed. */
 export interface SteamTyped {

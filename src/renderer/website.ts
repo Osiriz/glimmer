@@ -4,6 +4,7 @@
  * size first, to log in or close a cookie banner.
  */
 
+import { isViewOpen } from "./activeView";
 import { t } from "../shared/i18n/translate";
 import {
   logger,
@@ -20,7 +21,6 @@ import { ipcErrorMessage } from "./ipcErrors";
 import type { WebsiteScroll } from "../shared/settings";
 import { screenModeTitle, WebsiteScrollSchema } from "../shared/settings";
 import { saveSettings } from "./settings";
-import { isViewMode } from "./screenModeView";
 import { state } from "./state";
 import { viewBridgeFor } from "./viewBridge";
 import { describeDuration } from "../shared/diagnostics/duration";
@@ -141,8 +141,7 @@ function sendCapturedFrame(): void {
  *  template view) into the scene canvas and send it to the display.
  *  @returns true when a new frame was drawn */
 export async function captureWebsiteFrame(): Promise<boolean> {
-  if (!isViewMode(state.screenMode) || !state.websiteLoaded || !state.sceneCanvas || !state.sceneCtx)
-    return false;
+  if (!isViewOpen() || !state.sceneCanvas || !state.sceneCtx) return false;
   if (state.websiteCaptureInProgress) {
     // A card that reports "painted" while the capture before it is still waiting for the view would be
     // lost (cards are not polled): the running capture may end without a frame, so ask for one more.
@@ -319,7 +318,7 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
   websiteLoadBtn.disabled = true;
   websiteSetupBtn.disabled = true;
   state.screenMode = "website";
-  state.websiteLoaded = false;
+  state.activeView = null;
   state.websiteUrl = url.href;
   holdDeviceFrames();
   prepareWebsiteScene();
@@ -330,7 +329,7 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     // The mode was switched while loading; leave the other mode's state alone.
     if (state.screenMode !== "website" || load !== currentLoad) return;
     holdDeviceFrames();
-    state.websiteLoaded = true;
+    state.activeView = "website";
     websiteStatus.textContent = "";
     if (failing?.href === url.href) {
       const duration = describeDuration(Date.now() - failing.since);
@@ -347,7 +346,7 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     logger.info(`Webpage loaded: ${url.host}`);
   } catch (error) {
     if (state.screenMode !== "website" || load !== currentLoad) return;
-    state.websiteLoaded = false;
+    state.activeView = null;
     websiteCapture.clear();
     retryLater(url, error);
   } finally {
