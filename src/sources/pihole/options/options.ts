@@ -10,10 +10,8 @@ export const piholeActions = cardFormActions({
   label: "Pi-hole",
   form: piholeCardForm,
   bridge: pihole,
-  status: PiholeStatusSchema,
-  secret: "required",
-  secretRemoved: "pihole.passwordDeleted",
-  start: ({ piholeUrl = "" }) => {
+  secret: { store: pihole, status: PiholeStatusSchema, required: true, removed: "pihole.passwordDeleted" },
+  start: ({ piholeUrl }) => {
     const origin = normalizePiholeUrl(piholeUrl);
     return origin === null ? null : () => pihole.start(origin);
   },

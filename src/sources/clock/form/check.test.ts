@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
+import { DEFAULT_SETTINGS } from "../../../shared/settings";
 import { checkClock } from "./check";
 
 it("sends its own settings and nothing else", () => {

@@ -6,11 +6,10 @@
 
 import type { AppStyle } from "../shared/appearance/appTheme";
 import { TEMPLATE_MODES } from "../shared/settings";
-import type { SourceSettings, TemplateMode } from "../shared/settings";
+import type { AppSettings, SourceSettings, TemplateMode } from "../shared/settings";
 import { calendarForm } from "../sources/calendar/options/elements";
 import { readCalendarSettings, showCalendarSettings } from "../sources/calendar/options/form";
-import { clockForm } from "../sources/clock/options/elements";
-import { readClockSettings, showClockSettings } from "../sources/clock/options/form";
+import { clockCardForm } from "../sources/clock/options/form";
 import { discordForm } from "../sources/discord/options/elements";
 import { readDiscordSettings, showDiscordSettings } from "../sources/discord/options/form";
 import { lhmForm } from "../sources/lhm/options/elements";
@@ -24,8 +23,7 @@ import { rssForm } from "../sources/rss/options/elements";
 import { readRssSettings, showRssSettings } from "../sources/rss/options/form";
 import { steamCardForm } from "../sources/steam/options/form";
 import { unraidCardForm } from "../sources/unraid/options/form";
-import { uptimekumaForm } from "../sources/uptimekuma/options/elements";
-import { readUptimekumaSettings, showUptimekumaSettings } from "../sources/uptimekuma/options/form";
+import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
 import { customapiForm } from "../sources/customapi/options/elements";
 import { readCustomapiSettings, showCustomapiSettings } from "../sources/customapi/options/form";
 import { weatherForm } from "../sources/weather/options/elements";
@@ -45,7 +43,7 @@ export interface SourceForm {
    * @param saved the saved settings
    * @param appStyle the colours of the app, for a card that can follow them
    */
-  show(saved: SourceSettings, appStyle: AppStyle): void;
+  show(saved: AppSettings, appStyle: AppStyle): void;
   /**
    * What the app asks for before it offers the source, besides the `ready` rule of the source table.
    * @returns false to keep it out of the tray menu and the switcher
@@ -55,7 +53,7 @@ export interface SourceForm {
 
 /** The table: a new source does not compile until it has its row. */
 export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
-  clock: { section: clockForm, read: readClockSettings, show: showClockSettings },
+  clock: clockCardForm,
   steam: steamCardForm,
   openrouter: openrouterCardForm,
   unraid: unraidCardForm,
@@ -66,7 +64,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
   pihole: piholeCardForm,
   adguardhome: adguardhomeCardForm,
-  uptimekuma: { section: uptimekumaForm, read: readUptimekumaSettings, show: showUptimekumaSettings },
+  uptimekuma: uptimekumaCardForm,
   customapi: { section: customapiForm, read: readCustomapiSettings, show: showCustomapiSettings },
   mediaplayer: { section: mediaplayerForm, read: readMediaplayerSettings, show: showMediaplayerSettings },
 };
@@ -84,6 +82,6 @@ export function readSourceSettings(): SourceSettings {
  * @param saved the saved settings
  * @param appStyle the colours of the app
  */
-export function showSourceSettings(saved: SourceSettings, appStyle: AppStyle): void {
+export function showSourceSettings(saved: AppSettings, appStyle: AppStyle): void {
   for (const mode of TEMPLATE_MODES) SOURCE_FORMS[mode].show(saved, appStyle);
 }

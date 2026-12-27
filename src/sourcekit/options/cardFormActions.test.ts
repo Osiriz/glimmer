@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 
+vi.mock("../../renderer/appThemeForm", () => ({ onAppStyleChange: vi.fn() }));
 vi.mock("../../renderer/elements", () => ({ logger: { warn: vi.fn() } }));
 vi.mock("../../renderer/activeView", () => ({ isViewOpen: vi.fn() }));
 vi.mock("../../renderer/state", () => ({ state: { screenMode: "pihole" } }));
@@ -14,11 +15,12 @@ vi.mock("./templateCard", () => ({
 }));
 
 import { isViewOpen } from "../../renderer/activeView";
+import { onAppStyleChange } from "../../renderer/appThemeForm";
 import { logger } from "../../renderer/elements";
 import { saveSettings } from "../../renderer/settings";
 import { state } from "../../renderer/state";
 import { setSecretStored } from "../../renderer/trayModes";
-import type { SourceSettings } from "../../shared/settings";
+import { type AppSettings, DEFAULT_SETTINGS } from "../../shared/settings";
 import type { FormCheck } from "../form/check";
 import { storeSecret } from "./cardBridge";
 import type { CardForm } from "./cardForm";
@@ -32,20 +34,34 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+interface Options {
+  readonly url?: string;
+  readonly stored?: boolean;
+  /** Without it the card needs its secret. */
+  readonly secret?: "optional" | "none";
+  readonly result?: FormCheck;
+}
+
+const APP = { primary: 150, secondary: 60 };
+const OWN = { clockHuePrimary: 11, clockHueSecondary: 22 };
+
 // The actions with a fake form that holds its settings, and a bridge that remembers whether a secret is stored.
-function setup(options: { url?: string; stored?: boolean; secret?: "optional"; result?: FormCheck } = {}) {
-  let saved: Partial<SourceSettings> = { piholeUrl: options.url ?? "" };
+function setup(options: Options = {}) {
+  const draft: AppSettings = { ...DEFAULT_SETTINGS, ...OWN, piholeUrl: options.url ?? "" };
   const form = {
     loadButton: { disabled: false },
     onSubmit: (): void => undefined,
+    onChange: (): void => undefined,
     onRemoveSecret: () => Promise.resolve(),
-    read: () => saved,
-    keep: vi.fn((patch: Partial<SourceSettings>) => {
-      saved = { ...saved, ...patch };
-    }),
+    draft,
+    settings: draft,
+    appColors: APP,
+    read: () => draft,
+    keep: vi.fn((patch: Partial<AppSettings>) => void Object.assign(draft, patch)),
     check: vi.fn((): FormCheck => options.result ?? { ok: true, patch: {}, secrets: [] }),
     setStored: vi.fn(),
     clearSecret: vi.fn(),
+    showAppColors: vi.fn(),
     say: vi.fn(),
   };
   const bridge = {
@@ -56,23 +72,44 @@ function setup(options: { url?: string; stored?: boolean; secret?: "optional"; r
     clearSecret: vi.fn(() => Promise.resolve()),
   };
   const open = vi.fn(() => Promise.resolve());
-  const actions = cardFormActions({
+  const spec = {
     mode: "pihole",
     label: "Pi-hole",
-    form: form as unknown as CardForm<"piholeUrl">,
+    form: form as unknown as CardForm<"piholeUrl" | "clockUseAppColors">,
     bridge,
-    status: z.object({ hasKey: z.boolean() }),
-    secret: options.secret ?? "required",
-    secretRemoved: "pihole.passwordDeleted",
-    start: ({ piholeUrl }) => (piholeUrl === "" ? null : open),
-  });
+    start: vi.fn(({ piholeUrl }: { piholeUrl: string }) => (piholeUrl === "" ? null : open)),
+  } as const;
+  const restyle = vi.fn();
+  const actions = cardFormActions(
+    options.secret === "none"
+      ? {
+          ...spec,
+          look: {
+            colors: {
+              follow: "clockUseAppColors",
+              primary: "clockHuePrimary",
+              secondary: "clockHueSecondary",
+            },
+            restyle,
+          },
+        }
+      : {
+          ...spec,
+          secret: {
+            store: bridge,
+            status: z.object({ hasKey: z.boolean() }),
+            required: options.secret !== "optional",
+            removed: "pihole.passwordDeleted",
+          },
+        },
+  );
   actions.wire();
   // Send the form and wait until everything it started is done.
   const submit = async (): Promise<void> => {
     form.onSubmit();
     await settle();
   };
-  return { form, bridge, open, actions, submit };
+  return { form, bridge, open, start: spec.start, restyle, actions, submit };
 }
 
 beforeEach(() => {
@@ -86,7 +123,7 @@ describe("refreshStatus", () => {
     "shows in the form and the tray menu that a secret is stored: %s",
     async (stored) => {
       const { form, actions } = setup({ stored });
-      expect(await actions.refreshStatus()).toBe(stored);
+      expect(await actions.refreshStatus!()).toBe(stored);
       expect(form.setStored).toHaveBeenCalledWith(stored);
       expect(setSecretStored).toHaveBeenCalledWith("pihole", stored);
     },
@@ -98,7 +135,7 @@ describe("refreshStatus", () => {
   ])("counts as none and warns when the status %s", async (_name, status) => {
     const { form, bridge, actions } = setup();
     bridge.status.mockImplementation(status);
-    expect(await actions.refreshStatus()).toBe(false);
+    expect(await actions.refreshStatus!()).toBe(false);
     expect(form.setStored).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
@@ -203,10 +240,12 @@ describe("wire", () => {
   });
 
   it("removes the stored secret", async () => {
-    const { form, bridge, actions } = setup();
+    const { form, bridge } = setup();
     await form.onRemoveSecret();
     const spec = vi.mocked(removeStoredSecret).mock.calls[0]![0];
-    expect(spec).toMatchObject({ source: "pihole", refresh: actions.refreshStatus });
+    expect(spec).toMatchObject({ source: "pihole" });
+    await spec.refresh();
+    expect(form.setStored).toHaveBeenCalledWith(false);
     expect(spec.message).toMatch(/\S/);
     await spec.clear();
     expect(bridge.clearSecret).toHaveBeenCalledTimes(1);
@@ -247,5 +286,62 @@ describe("removing a secret the card can do without", () => {
     await form.onRemoveSecret();
     expect(form.say).toHaveBeenLastCalledWith("locked", true);
     expect(startTemplateCard).not.toHaveBeenCalled();
+  });
+});
+
+describe("a source without a secret", () => {
+  it("has no status and starts from its settings alone", async () => {
+    const { bridge, actions, start } = setup({ url: "pi.hole", secret: "none" });
+    expect(actions).not.toHaveProperty("refreshStatus");
+    await actions.autoLoad();
+    expect(bridge.status).not.toHaveBeenCalled();
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+    // The card follows the colours of the app by default.
+    expect(start).toHaveBeenCalledWith(expect.anything(), APP);
+  });
+
+  it("saves and starts when the form is sent", async () => {
+    const { bridge, submit } = setup({ url: "pi.hole", secret: "none" });
+    await submit();
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(bridge.status).not.toHaveBeenCalled();
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing when the form asks to remove one", async () => {
+    const { form, bridge } = setup({ secret: "none" });
+    await form.onRemoveSecret();
+    expect(bridge.clearSecret).not.toHaveBeenCalled();
+  });
+});
+
+describe("the look of the card", () => {
+  it("changes at once with a control, and is saved", () => {
+    const { form, restyle } = setup({ secret: "none" });
+    form.draft.clockUseAppColors = false;
+    form.onChange();
+    expect(restyle).toHaveBeenCalledWith({ primary: 11, secondary: 22 }, form.settings);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(startTemplateCard).not.toHaveBeenCalled();
+  });
+
+  it("follows the colours of the app, which saves nothing", () => {
+    const { form, restyle } = setup({ secret: "none" });
+    const tell = vi.mocked(onAppStyleChange).mock.calls[0]![0];
+    form.draft.clockUseAppColors = true;
+    tell(APP, true);
+    expect(form.showAppColors).toHaveBeenCalledWith(APP);
+    expect(restyle).toHaveBeenCalledWith(APP, form.settings);
+    form.draft.clockUseAppColors = false;
+    tell(APP, false);
+    expect(restyle).toHaveBeenCalledTimes(1);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("is only saved for a card without colours", () => {
+    const { form } = setup();
+    expect(onAppStyleChange).not.toHaveBeenCalled();
+    form.onChange();
+    expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,22 +4,40 @@
  * comes in here only when at least two sources need it, and never gets an option for a single one.
  */
 
+import type { AppStyle } from "../../shared/appearance/appTheme";
+import { HUE_STEPS } from "../../shared/appearance/hue";
 import type { MessageKey } from "../../shared/i18n/messages";
 import { t } from "../../shared/i18n/translate";
+import type { AppSettings } from "../../shared/settings";
 import { isPlainHttpToOtherHost } from "../plainHttp";
+import type { ColorKeys, KeyOf } from "./cardLook";
 import type { FormCheck } from "./check";
-import { type Control, type TextControl, textInput } from "./controls";
+import {
+  checkbox,
+  type Control,
+  dropdown,
+  type HueControl,
+  hueSlider,
+  type TextControl,
+  textInput,
+} from "./controls";
 import { button, el } from "./dom";
 import type { InfoSpec } from "./info";
 
 /** Everything in which the app window and the page of the server differ for a form. */
 export interface FormHost {
+  /** The settings the form changes: a copy of the saved ones. */
+  readonly settings: AppSettings;
+  /** A control changed a setting: the app window applies it at once, the page of the server when the form is loaded. */
+  readonly settingChanged: () => void;
+  /** The colours of the app now. */
+  readonly appColors: () => AppStyle;
   /** Whether a secret of the source is stored now. */
   readonly hasSecret: () => boolean;
   /** Delete the stored secret; answers with the text to show at its field, null when there is none. */
   readonly removeSecret: () => Promise<string | null>;
-  /** Whether secrets are kept on the PC the user sits at. */
-  readonly storesOnThisPc: boolean;
+  /** Whether everything runs and is kept on the PC the user sits at. */
+  readonly onThisPc: boolean;
 }
 
 /** The form of a source. */
@@ -30,22 +48,41 @@ export interface SourceForm {
   readonly check: () => FormCheck;
 }
 
+/** The two colours of a card, and whether it follows those of the app. */
+export interface Colors {
+  follow: boolean;
+  primary: number;
+  secondary: number;
+}
+
+/** @returns the entries of the theme dropdown */
+export const themes = () =>
+  [
+    { value: "dark", text: t("common.themeDark") },
+    { value: "light", text: t("common.themeLight") },
+  ] as const;
+
 /** The parts of one form on the screen. */
 export class FormParts {
   /** The buttons that remove a stored secret (they stand next to the button that loads the form). */
   readonly removers: HTMLButtonElement[] = [];
+  /** The settings the form changes (a copy of the saved ones). */
+  readonly draft: AppSettings;
   /** Whether the user entered something. */
   changed = false;
   readonly #host: FormHost;
   readonly #controls = new Map<string, Control>();
   /** The fields of the secret. */
   readonly #secretInputs: HTMLInputElement[] = [];
+  /** Draws what shows the colours of the app. */
+  readonly #appColorParts: (() => void)[] = [];
   /** Draws what depends on whether a secret is stored. */
   readonly #secretParts: (() => void)[] = [];
 
   /** @param host what the page does for the form */
   constructor(host: FormHost) {
     this.#host = host;
+    this.draft = host.settings;
   }
 
   /** @returns whether a secret of the source is stored now (a new address deletes it) */
@@ -56,6 +93,15 @@ export class FormParts {
   /** Tell the form that something was entered (so that a redraw does not throw it away). */
   touched(): void {
     this.changed = true;
+  }
+
+  /**
+   * Texts that are true only where everything runs on the PC of the user.
+   * @param texts the texts
+   * @returns them in the app window, none on the page of the server
+   */
+  thisPc(...texts: MessageKey[]): MessageKey[] {
+    return this.#host.onThisPc ? texts : [];
   }
 
   /**
@@ -99,10 +145,124 @@ export class FormParts {
   }
 
   /**
+   * Change settings of the form with a control. What is typed is no change yet: the check reads it when the form is sent.
+   * @param patch the settings
+   */
+  change(patch: Partial<AppSettings>): void {
+    Object.assign(this.draft, patch);
+    this.touched();
+    this.#host.settingChanged();
+  }
+
+  /**
+   * Change a setting of the draft.
+   * @param key the name of the setting
+   * @param value the new value
+   */
+  set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
+    this.change({ [key]: value });
+  }
+
+  /**
+   * A switch for a setting.
+   * @param key the setting
+   * @param label the label
+   * @param onChange called with the new value
+   * @returns the node
+   */
+  flag(key: KeyOf<boolean>, label: MessageKey, onChange?: (value: boolean) => void): HTMLElement {
+    return checkbox(t(label), this.draft[key], (value) => {
+      onChange?.(value);
+      this.set(key, value);
+    });
+  }
+
+  /**
+   * A dropdown for a setting.
+   * @param key the setting
+   * @param label the label
+   * @param options the entries
+   * @returns the node
+   */
+  choice<K extends KeyOf<string | number>>(
+    key: K,
+    label: MessageKey,
+    options: readonly { readonly value: AppSettings[K]; readonly text: string }[],
+  ): HTMLElement {
+    return dropdown(t(label), options, this.draft[key], (value) => this.set(key, value)).root;
+  }
+
+  /**
+   * The dropdown of a card that has a dark and a light look.
+   * @param key the setting
+   * @returns the node
+   */
+  theme(key: "lhmTheme" | "rssTheme" | "calendarTheme" | "uptimekumaTheme"): HTMLElement {
+    return this.choice(key, "common.theme", themes());
+  }
+
+  /**
+   * The two colours of a card and the switch that lets it follow the colours of the app. While it follows, the sliders
+   * are locked and show the colours of the app.
+   * @param keys the settings: the switch and the two sliders
+   * @param info the text behind the "i" button of the first slider
+   * @returns the nodes
+   */
+  colors(keys: ColorKeys, info?: InfoSpec): HTMLElement[] {
+    const { draft } = this;
+    const colors = {
+      follow: draft[keys.follow],
+      primary: draft[keys.primary],
+      secondary: draft[keys.secondary],
+    };
+    const save = ({ follow, primary, secondary }: Colors): void =>
+      this.change({ [keys.follow]: follow, [keys.primary]: primary, [keys.secondary]: secondary });
+    return this.colorControls(colors, save, info);
+  }
+
+  /**
+   * The controls of {@link colors} for colours that are no settings of their own.
+   * @param colors the colours; they are changed
+   * @param save called after every change
+   * @param info the text behind the "i" button of the first slider
+   * @returns the nodes
+   */
+  colorControls(colors: Colors, save: (colors: Colors) => void, info?: InfoSpec): HTMLElement[] {
+    const change = (part: Partial<Colors>): void => {
+      Object.assign(colors, part);
+      save(colors);
+    };
+    const primary = hueSlider(
+      t("common.primaryColor"),
+      colors.primary % HUE_STEPS,
+      false,
+      (step) => change({ primary: step }),
+      info,
+    );
+    const secondary = hueSlider(t("common.secondaryColor"), colors.secondary % HUE_STEPS, true, (step) =>
+      change({ secondary: step }),
+    );
+    const show = (): void => {
+      const app = this.#host.appColors();
+      const place = (slider: HueControl, own: number, followed: number): void =>
+        slider.setLocked(colors.follow, colors.follow ? followed : own % HUE_STEPS);
+      place(primary, colors.primary, app.primary);
+      place(secondary, colors.secondary, app.secondary);
+    };
+    show();
+    this.#appColorParts.push(show);
+    const follow = checkbox(t("common.useAppColors"), colors.follow, (value) => {
+      change({ follow: value });
+      show();
+    });
+    return [follow, primary.root, secondary.root];
+  }
+
+  /**
    * The field of the source's secret, with the button that removes a stored one. A stored secret is never shown.
    * @param label the label
    * @param options the text of the button, the placeholder while none is stored, the limit and the text behind the "i"
-   *   button, with a paragraph that is true only where the secret is kept on the PC of the user
+   *   button
    * @returns the control
    */
   secret(
@@ -112,7 +272,6 @@ export class FormParts {
       placeholder?: MessageKey;
       maxLength?: number;
       info?: InfoSpec;
-      thisPcInfo?: MessageKey;
     },
   ): TextControl {
     const { info, placeholder } = options;
@@ -120,7 +279,7 @@ export class FormParts {
       value: "",
       maxLength: options.maxLength ?? 4096,
       secret: true,
-      ...(info === undefined ? {} : { info: this.#secretInfo(info, options.thisPcInfo) }),
+      ...(info === undefined ? {} : { info }),
     });
     this.#secretInputs.push(control.input);
     this.#drawnWithSecret(() => {
@@ -134,19 +293,18 @@ export class FormParts {
   /**
    * The user name and the password of a login that is optional, side by side, with the button that removes a stored one.
    * The names of their errors are "user" and "secret" (as in `checkLogin`).
-   * @param options the texts, with a paragraph that is true only where the login is kept on the PC of the user
+   * @param options the texts
    * @returns the row and its two fields
    */
-  login(options: {
-    userLabel: MessageKey;
-    userPlaceholder: MessageKey;
-    info: InfoSpec;
-    thisPcInfo: MessageKey;
-  }): { readonly root: HTMLElement; readonly user: TextControl; readonly password: TextControl } {
+  login(options: { userLabel: MessageKey; userPlaceholder: MessageKey; info: InfoSpec }): {
+    readonly root: HTMLElement;
+    readonly user: TextControl;
+    readonly password: TextControl;
+  } {
     const user = this.text("user", options.userLabel, {
       value: "",
       maxLength: 128,
-      info: this.#secretInfo(options.info, options.thisPcInfo),
+      info: options.info,
     });
     const password = this.text("secret", "common.password", { value: "", maxLength: 256, secret: true });
     this.#secretInputs.push(user.input, password.input);
@@ -208,20 +366,14 @@ export class FormParts {
     for (const input of this.#secretInputs) input.value = "";
   }
 
+  /** The colours of the app changed: move the sliders that show them. */
+  appColorsChanged(): void {
+    for (const draw of this.#appColorParts) draw();
+  }
+
   /** A secret was stored or deleted: draw what depends on it. */
   secretChanged(): void {
     for (const draw of this.#secretParts) draw();
-  }
-
-  /**
-   * The text behind the "i" button of a secret.
-   * @param info the text
-   * @param thisPcInfo a paragraph that is true only where the secret is kept on the PC of the user
-   * @returns the text for this page
-   */
-  #secretInfo(info: InfoSpec, thisPcInfo?: MessageKey): InfoSpec {
-    if (thisPcInfo === undefined || !this.#host.storesOnThisPc) return info;
-    return { ...info, texts: [...info.texts, thisPcInfo] };
   }
 
   /**

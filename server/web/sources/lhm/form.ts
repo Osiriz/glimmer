@@ -58,8 +58,7 @@ export function lhmForm(kit: FormKit): SourceForm {
   const { root, user, password } = kit.login({
     userLabel: "lhm.userLabel",
     userPlaceholder: "lhm.userPlaceholder",
-    info: { label: "lhm.loginInfoLabel", texts: ["lhm.loginInfo1"] },
-    thisPcInfo: "lhm.loginInfo2",
+    info: { label: "lhm.loginInfoLabel", texts: ["lhm.loginInfo1", ...kit.thisPc("lhm.loginInfo2")] },
   });
   return {
     nodes: [

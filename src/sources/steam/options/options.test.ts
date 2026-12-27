@@ -11,22 +11,23 @@ import { steamCardForm } from "./form";
 import { steamActions } from "./options";
 
 const spec = vi.mocked(cardFormActions<"steamId">).mock.calls[0]![0];
+const COLORS = { primary: 11, secondary: 22 };
 
 beforeEach(() => vi.clearAllMocks());
 
 it("belongs to the form and the bridge of Steam", () => {
   expect(steamActions).toBe("actions");
-  expect(spec).toMatchObject({ mode: "steam", secret: "required", bridge });
+  expect(spec).toMatchObject({ mode: "steam", secret: { store: bridge, required: true }, bridge });
   expect(spec.form).toBe(steamCardForm);
-  expect(spec.status.safeParse({ hasKey: true, encryptionAvailable: true }).success).toBe(true);
+  expect(spec.secret!.status.safeParse({ hasKey: true, encryptionAvailable: true }).success).toBe(true);
 });
 
 it("starts the card with the saved setting", async () => {
-  await spec.start({ steamId: "76561198000000000" })!();
+  await spec.start({ steamId: "76561198000000000" }, COLORS)!();
   expect(bridge.start).toHaveBeenCalledWith("76561198000000000");
 });
 
 it("starts nothing without a usable setting", () => {
-  expect(spec.start({})).toBeNull();
-  expect(spec.start({ steamId: "123" })).toBeNull();
+  expect(spec.start({ steamId: "123" }, COLORS)).toBeNull();
+  expect(spec.start({ steamId: "" }, COLORS)).toBeNull();
 });

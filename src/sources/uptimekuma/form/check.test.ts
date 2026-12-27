@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
+import { DEFAULT_SETTINGS } from "../../../shared/settings";
 import { checkUptimekuma } from "./check";
 
 describe("the form of Uptime Kuma", () => {

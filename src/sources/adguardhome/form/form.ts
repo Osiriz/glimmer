@@ -2,18 +2,16 @@
 
 import type { FormParts, SourceForm } from "../../../sourcekit/form/formParts";
 import { ADGUARDHOME_URL_MAX_LENGTH, normalizeAdguardhomeUrl } from "../model";
-import type { AdguardhomeSettings } from "../settings";
 import { checkAdguardhome } from "./check";
 
 /**
  * Build the form.
  * @param parts what it is built with
- * @param saved the saved settings
  * @returns the fields and their check
  */
-export function adguardhomeForm(parts: FormParts, saved: AdguardhomeSettings): SourceForm {
+export function adguardhomeForm(parts: FormParts): SourceForm {
   const url = parts.text("adguardhomeUrl", "adguardhome.urlLabel", {
-    value: saved.adguardhomeUrl,
+    value: parts.draft.adguardhomeUrl,
     maxLength: ADGUARDHOME_URL_MAX_LENGTH,
     placeholder: "http://192.168.1.2",
     info: { label: "adguardhome.urlInfoLabel", texts: ["adguardhome.urlInfo"] },
@@ -21,8 +19,10 @@ export function adguardhomeForm(parts: FormParts, saved: AdguardhomeSettings): S
   const { root, user, password } = parts.login({
     userLabel: "adguardhome.userLabel",
     userPlaceholder: "adguardhome.userPlaceholder",
-    info: { label: "adguardhome.loginInfoLabel", texts: ["adguardhome.loginInfo1"] },
-    thisPcInfo: "adguardhome.loginInfo2",
+    info: {
+      label: "adguardhome.loginInfoLabel",
+      texts: ["adguardhome.loginInfo1", ...parts.thisPc("adguardhome.loginInfo2")],
+    },
   });
   return {
     nodes: [url.root, root, parts.plainHttpHint(url, password, normalizeAdguardhomeUrl, "plainHttp.login")],

@@ -18,3 +18,10 @@ export const uptimekumaSettings = {
 };
 
 export type UptimekumaSettings = z.infer<z.ZodObject<typeof uptimekumaSettings>>;
+
+/** The settings of its colours, for the form. */
+export const UPTIMEKUMA_COLORS = {
+  follow: "uptimekumaUseAppColors",
+  primary: "uptimekumaHue",
+  secondary: "uptimekumaHue2",
+} as const;

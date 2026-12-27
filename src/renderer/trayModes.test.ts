@@ -3,24 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { controls, saved, tray } = vi.hoisted(() => ({
   controls: {
     websiteUrlInput: { value: "" },
-    uptimekumaUrlInput: { value: "" },
     lhmHostInput: { value: "localhost" },
     lhmPortInput: { value: "8085" },
     ...Object.fromEntries(
       [
-        "clockForm",
         "discordForm",
         "lhmForm",
         "mediaplayerForm",
-        "uptimekumaForm",
         "customapiForm",
         "rssForm",
         "calendarForm",
         "weatherForm",
-        "clockAppColorsCheckbox",
-        "clockMinimalCheckbox",
-        "clockPrimaryRange",
-        "clockSecondaryRange",
         "lhmAppColorsCheckbox",
         "lhmHueRange",
         "lhmHue2Range",
@@ -40,12 +33,6 @@ const { controls, saved, tray } = vi.hoisted(() => ({
         "calendarThemeSelect",
         "calendarSwatch",
         "calendarSwatch2",
-        "uptimekumaAppColorsCheckbox",
-        "uptimekumaHueRange",
-        "uptimekumaHue2Range",
-        "uptimekumaThemeSelect",
-        "uptimekumaSwatch",
-        "uptimekumaSwatch2",
         "customapiAppColorsCheckbox",
         "customapiHueRange",
         "customapiHue2Range",
@@ -57,13 +44,20 @@ const { controls, saved, tray } = vi.hoisted(() => ({
     ),
     galleryFolderLabel: { dataset: {} as Record<string, string> },
   },
-  saved: { steamId: "", openrouterBudget: "", unraidUrl: "", piholeUrl: "", adguardhomeUrl: "" },
+  saved: {
+    steamId: "",
+    openrouterBudget: "",
+    unraidUrl: "",
+    piholeUrl: "",
+    adguardhomeUrl: "",
+    uptimekumaUrl: "",
+  },
   tray: { reportModes: vi.fn(), onSelectMode: vi.fn() },
 }));
 
 vi.mock("./elements", () => ({ ...controls, trayBridge: tray }));
 vi.mock("./appThemeForm", () => ({ readAppStyle: vi.fn() }));
-vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
+vi.mock("../sources/clock/options/form", () => ({ clockCardForm: { read: () => ({}) } }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
@@ -78,7 +72,9 @@ vi.mock("../sources/adguardhome/options/form", () => ({
 }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
-vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
+vi.mock("../sources/uptimekuma/options/form", () => ({
+  uptimekumaCardForm: { read: () => ({ uptimekumaUrl: saved.uptimekumaUrl }) },
+}));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/form", () => ({
   steamCardForm: { read: () => ({ steamId: saved.steamId }) },
@@ -130,7 +126,7 @@ beforeEach(() => {
   saved.unraidUrl = "";
   saved.piholeUrl = "";
   saved.adguardhomeUrl = "";
-  controls.uptimekumaUrlInput.value = "";
+  saved.uptimekumaUrl = "";
   controls.lhmPortInput.value = "8085";
   controls.galleryFolderLabel.dataset = {};
 });
@@ -246,9 +242,9 @@ describe("getAvailableModes (Uptime Kuma)", () => {
   it("offers Uptime Kuma with the address of a status page", async () => {
     const { getAvailableModes } = await load();
     expect(getAvailableModes()).not.toContain("uptimekuma");
-    controls.uptimekumaUrlInput.value = "http://kuma.example/status/home";
+    saved.uptimekumaUrl = "http://kuma.example/status/home";
     expect(getAvailableModes()).toContain("uptimekuma");
-    controls.uptimekumaUrlInput.value = "http://kuma.example/dashboard";
+    saved.uptimekumaUrl = "http://kuma.example/dashboard";
     expect(getAvailableModes()).not.toContain("uptimekuma");
   });
 });

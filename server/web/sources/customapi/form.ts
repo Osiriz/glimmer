@@ -12,8 +12,9 @@ import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import type { Context } from "../../ui/context";
 import { dropdown } from "../../../../src/sourcekit/form/controls";
 import { button, el } from "../../../../src/sourcekit/form/dom";
+import { themes } from "../../../../src/sourcekit/form/formParts";
 import { byId } from "../../ui/dom";
-import { failure, type FormKit, type SourceForm, themes } from "../../ui/formKit";
+import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
 import { afterExists, cardLook, savedCard } from "./check";
 
 /** The id of the button that opens the editor. */

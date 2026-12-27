@@ -10,6 +10,7 @@ import { ownNames } from "../../../src/sources/customapi/ownCards";
 import type { PageMode } from "../formModes";
 import { problemText, savedText } from "../view";
 import type { Context } from "./context";
+import { onAppColorStep } from "./theme";
 import { button } from "../../../src/sourcekit/form/dom";
 import { formFrame } from "../../../src/sourcekit/form/formFrame";
 import { FormKit } from "./formKit";
@@ -87,5 +88,10 @@ export function sourceForm(
     await ctx.refresh();
     return answer.value.startError === null;
   };
+  // The colour cycle moves the colours a card follows: the locked sliders move with them, until the form is gone.
+  const stopAsking = onAppColorStep(() => {
+    if (frame.root.isConnected) kit.appColorsChanged();
+    else stopAsking();
+  });
   return { root: frame.root, dirty: () => kit.changed };
 }

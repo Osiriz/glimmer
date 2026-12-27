@@ -10,7 +10,6 @@
 import { availableScreenModes, ScreenModeSchema } from "../shared/settings";
 import type { ScreenModeSetting, TemplateMode } from "../shared/settings";
 import { SOURCES } from "../sources/registry";
-import type { SecretMode } from "../sources/registry";
 import { ownNames, startableModes } from "../sources/customapi/ownCards";
 import { customapiState } from "../sources/customapi/options/state";
 import { galleryFolderLabel, trayBridge, websiteUrlInput } from "./elements";
@@ -57,7 +56,7 @@ export function syncTrayModes(): void {
  * @param mode the source
  * @param stored true when the main process holds its key, token or password
  */
-export function setSecretStored(mode: SecretMode, stored: boolean): void {
+export function setSecretStored(mode: TemplateMode, stored: boolean): void {
   if (stored) storedSecrets.add(mode);
   else storedSecrets.delete(mode);
   syncTrayModes();
