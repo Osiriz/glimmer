@@ -33,7 +33,7 @@ describe("isViewMode", () => {
 describe("presentScreenMode", () => {
   it("test mode shows a dash", () => {
     const v = presentScreenMode("test", [], "https://x.y", "C:/pics");
-    expect(v.footerLabel).not.toBe("");
+    expect(v.footerLabel).toBe(NO_FOOTER);
   });
   it("website mode shows the URL host", () => {
     const v = presentScreenMode("website", [], "https://example.com/a", "");

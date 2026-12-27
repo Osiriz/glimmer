@@ -97,6 +97,11 @@ describe("readAnswer: long whole numbers", () => {
     });
   });
 
+  it("finds the shortest one that does not fit, also without another digit beside it", () => {
+    expect(readAnswer('{"id":9007199254740993}').data).toEqual({ id: "9007199254740993" });
+    expect(readAnswer('{"id":9007199254740992.5}').data).toEqual({ id: 9007199254740992 });
+  });
+
   it("keeps __proto__ as data with them", () => {
     const { data } = readAnswer('{"__proto__":{"x":12345678901234567890}}');
     expect(isDataObject(data) && Object.hasOwn(data, "__proto__")).toBe(true);
@@ -117,6 +122,12 @@ describe("isTooWide", () => {
     const wide = Object.fromEntries(zeros(100).map((_, index) => [`k${index}`, []]));
     expect(isTooWide([{ a: { ...wide, long: zeros(10_000) } }])).toBe(true);
     expect(isTooWide([{ a: { ...wide, long: zeros(1000) } }])).toBe(false);
+  });
+
+  it("lets as many values pass as there may be, but not one row more", () => {
+    const others = Object.fromEntries(zeros(49).map((_, index) => [`k${index}`, []]));
+    expect(isTooWide({ ...others, long: zeros(10_000) })).toBe(false);
+    expect(isTooWide({ ...others, long: zeros(10_001) })).toBe(true);
   });
 
   it("lets a long list of entries pass", () => {

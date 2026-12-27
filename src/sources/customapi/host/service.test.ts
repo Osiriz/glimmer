@@ -582,6 +582,16 @@ describe("an answer without the picked values", () => {
     expect(reasonOf(s.cards.at(-1))).toBe("offline");
   });
 
+  it("does not ask sooner for the same values when the card is shown again", async () => {
+    s.world.answer = gone;
+    start();
+    await pass(0);
+    s.service.stop();
+    start();
+    await pass(0);
+    expect(s.requests).toHaveLength(1);
+  });
+
   it("asks at once when other values were picked", async () => {
     s.world.answer = () => answerOf(200, '{"other":1}');
     start();

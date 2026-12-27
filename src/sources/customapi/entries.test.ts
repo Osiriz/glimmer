@@ -82,8 +82,8 @@ describe("the conditions", () => {
     ["missing", "", [0, "", null, "a"], ["", null]],
     ["past", "", [at(-1), at(0), at(1), "x"], [at(-1), at(0)]],
     ["future", "", [at(-1), at(1), "x"], [at(1)]],
-    ["last", "2", [at(-3), at(-2), at(-1), at(1), "x"], [at(-2), at(-1)]],
-    ["next", "2", [at(-1), at(1), at(3)], [at(1)]],
+    ["last", "2", [at(-3), at(-2), at(-1), at(0), at(1), "x"], [at(-2), at(-1), at(0)]],
+    ["next", "2", [at(-1), at(0), at(1), at(3)], [at(0), at(1)]],
     ["next", "", ["x"], ["x"]],
   ])("%s %j", (op, value, values, expected) => {
     expect(meeting(op, value, values)).toEqual(expected);
@@ -221,6 +221,7 @@ describe("what a later answer can look like", () => {
 
 describe("isListAnswer", () => {
   const usd = { label: "", path: pathOf("value", "usd"), display: { kind: "text" } } as const;
+  const eur = { ...usd, path: pathOf("value", "eur") };
   const key = { path: pathOf("key"), display: { kind: "text" } } as const;
   const map = entriesDisplay({ form: "map", name: key, columns: [usd] });
   const time = { path: pathOf("time"), display: { kind: "text" } } as const;
@@ -240,6 +241,10 @@ describe("isListAnswer", () => {
     ["an object for a count of objects", { ...map, columns: [] }, { a: { usd: 1 } }, true],
     ["lists side by side", columns, { time: [1], rain: [2] }, true],
     ["empty lists side by side", columns, { time: [], rain: [] }, true],
+    ["an error with an empty list of details", columns, { error: "x", details: [] }, false],
+    ["empty lists beside an error, for objects", map, { error: "x", a: [], b: [] }, false],
+    ["a value that only some entries have", map, { a: { usd: 1 }, b: { eur: 2 } }, true],
+    ["a column that is gone", { ...map, columns: [usd, eur] }, { a: { usd: 1 }, b: { usd: 2 } }, true],
     ["an error beside its code", columns, { error: "x", code: 5 }, false],
     ["a list", entriesDisplay(), [{ name: "a" }], true],
     ["one element", entriesDisplay(), { name: "a" }, true],

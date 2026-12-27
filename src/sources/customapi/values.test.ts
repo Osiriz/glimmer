@@ -124,6 +124,8 @@ describe("detectDisplay", () => {
     ["code", " -07", "text"],
     ["power", " 0.5 ", "number"],
     ["power", "100", "number"],
+    ["power", "1e12", "number"],
+    ["power", "1e-12", "number"],
     ["ok", " false ", "boolean"],
     ["mode", "true north", "text"],
     ["mode", "untrue", "text"],
@@ -163,6 +165,8 @@ describe("numbers that are not what they look like", () => {
     ["2,5e3 Hz", 2500],
     ["5e-1 V", 0.5],
     ["5e3 4", null],
+    ["1e12 W", 1e12],
+    ["1e-12 3", null],
     ["5kW", 5],
     ["21.5°C", 21.5],
     ["12 %", 12],
@@ -178,6 +182,7 @@ describe("numbers that are not what they look like", () => {
 
   it("starts a whole number with more digits than a number holds as a text", () => {
     expect(detectDisplay("serial", "12345678901234567890")?.kind).toBe("text");
+    expect(detectDisplay("serial", "-12345678901234567890")?.kind).toBe("text");
     expect(detectDisplay("serial", "9007199254740991")?.kind).toBe("number");
   });
 });

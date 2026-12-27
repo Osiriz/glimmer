@@ -40,6 +40,7 @@ describe("the files of the cards", () => {
       "customapi-x.bin",
       "steam-key.bin",
       "customapi-0123abcd.bin.tmp",
+      "old-customapi-0123abcd.bin",
     ]) {
       expect(cardOfFile(file)).toBeNull();
     }

@@ -484,9 +484,11 @@ describe("createGallerySource: order and timing", () => {
   it("ignores an image that was being read for an earlier show, when it is shown again meanwhile", async () => {
     let held: Promise<void> | null = null;
     let release!: () => void;
+    let waiting = 0;
     const gated = {
       ...fs,
       open: async (...args: Parameters<typeof fs.open>) => {
+        if (held !== null) waiting++;
         await held;
         return fs.open(...args);
       },
@@ -504,6 +506,9 @@ describe("createGallerySource: order and timing", () => {
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     held = new Promise<void>((resolve) => (release = resolve));
     await vi.advanceTimersByTimeAsync(10_000);
+    // Only now is the old image really being read.
+    await settle(() => waiting > 0);
+    expect(waiting).toBe(1);
     await source.hide();
     held = null;
     await source.show(settings(), "gallery");

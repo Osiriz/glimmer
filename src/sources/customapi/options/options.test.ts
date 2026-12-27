@@ -192,10 +192,12 @@ describe("starting the chosen card", () => {
   });
 
   it("is given up when another source was chosen meanwhile", async () => {
-    state.screenMode = "customapi:main";
-    const loading = autoLoadCustomapi();
-    state.screenMode = "customapi:00000001";
-    await loading;
+    for (const other of ["customapi:00000001", "clock"] as const) {
+      state.screenMode = "customapi:main";
+      const loading = autoLoadCustomapi();
+      state.screenMode = other;
+      await loading;
+    }
     expect(startTemplateCard).not.toHaveBeenCalled();
   });
 

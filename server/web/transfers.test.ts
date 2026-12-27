@@ -28,6 +28,12 @@ describe("PageTransfers", () => {
     expect(transfers.list()).toEqual([record(1), record(6)]);
   });
 
+  it.each(["region", "full", "failed"] as const)("takes a transfer of the kind %s", (kind) => {
+    const transfers = new PageTransfers(() => 0);
+    expect(transfers.add(JSON.stringify({ ...record(1), kind }))).toBe(true);
+    expect(transfers.list()).toEqual([{ ...record(1), kind }]);
+  });
+
   it("keeps a transfer that arrived while the state was on its way, and none twice", () => {
     const transfers = new PageTransfers(() => 0);
     transfers.add(JSON.stringify(record(4)));
