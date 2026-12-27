@@ -387,6 +387,9 @@ describe("start", () => {
     await boot();
     expect(order(m.fns.serveAppPages)).toBeLessThan(order(m.fns.moveSettings));
     expect(m.windows.create).not.toHaveBeenCalled();
+    // A second start meanwhile must not open a window of its own.
+    m.appHandlers.get("second-instance")!();
+    expect(m.windows.show).not.toHaveBeenCalled();
     const { file, flush } = m.fns.moveSettings.mock.calls[0]![0] as { file: string; flush: () => void };
     expect(file).toContain("startup.json");
     flush();

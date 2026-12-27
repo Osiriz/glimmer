@@ -272,7 +272,10 @@ export class FormParts {
       place(secondary, colors.secondary, app.secondary);
     };
     show();
-    this.#appColorParts.push(show);
+    // Only sliders that follow: the others may be in the hand of the user.
+    this.#appColorParts.push(() => {
+      if (colors.follow) show();
+    });
     const follow = checkbox(t("common.useAppColors"), colors.follow, (value) => {
       change({ follow: value });
       show();

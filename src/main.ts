@@ -197,7 +197,6 @@ async function start(): Promise<void> {
   const website = new WebsiteViewHost({ getMainWindow: () => windows.window, log: logger });
 
   const windows: WindowController = new WindowController({ gate, log: logger });
-  mainWindows = windows;
   const tray = new TrayController(windows, isMainRenderer);
 
   // The language is known before any window or menu exists: the texts of the main process (tray menu, dialogs,
@@ -302,6 +301,8 @@ async function start(): Promise<void> {
   // Before the window reads its settings.
   await moveSettings({ file: startupConfigFile, flush: flushSettings, log: logger });
   windows.create();
+  // Only now: a second start of the app shows the window, and would create one of its own before.
+  mainWindows = windows;
   tray.setup();
   // A development build only checks on request.
   if (app.isPackaged) updates.start();

@@ -34,13 +34,20 @@ function fillOptions(
   select.value = current;
 }
 
+/** The lists of the form. */
+interface ServerLists {
+  readonly root: HTMLElement;
+  /** Read the servers again while none is picked: the bot may have been invited since. */
+  readonly lookAgain: () => void;
+}
+
 /**
  * The server and channel lists of the Discord source. They are read once the form is on the screen: the app builds all
  * forms when it starts, and nobody may be asked then. A new token reads them again.
  * @param parts what the form is built with
- * @returns the node
+ * @returns the node and how to read the servers again
  */
-function serverLists(parts: FormParts): HTMLElement {
+function serverLists(parts: FormParts): ServerLists {
   const { draft } = parts;
   const status = statusLine();
   const guilds = dropdown(t("discord.server"), [], "", () => undefined);
@@ -80,16 +87,19 @@ function serverLists(parts: FormParts): HTMLElement {
     );
   const drawChannels = async (): Promise<void> => {
     const guild = draft.discordGuildId;
+    channels.select.disabled = true;
     // The server was changed while the list was on its way: that change loads its own.
     const stale = (): boolean => guild !== draft.discordGuildId;
     const items = guild === "" ? [] : await read("discord:channels", [guild], stale);
-    if (!stale()) showChannels(items ?? []);
+    if (stale()) return;
+    showChannels(items ?? []);
+    channels.select.disabled = false;
   };
   const pick = (discordGuildId: string): void => {
     parts.change({ discordGuildId, discordChannelId: "" });
   };
   let newest = 0;
-  /** Whether the servers were read with the stored token. */
+  /** Whether the servers were read with the stored token and one is picked. */
   let known = false;
   const drawGuilds = async (): Promise<void> => {
     newest += 1;
@@ -101,15 +111,17 @@ function serverLists(parts: FormParts): HTMLElement {
     }
     const items = await read("discord:guilds", [], () => mine !== newest);
     if (items === null) return;
-    known = true;
     const [only] = items;
     if (draft.discordGuildId === "" && only !== undefined && items.length === 1) pick(only.id);
+    known = draft.discordGuildId !== "";
     showGuilds(items);
     await drawChannels();
     if (items.length === 0) status.say(t("discord.noServers"));
   };
   guilds.select.addEventListener("change", () => {
     pick(guilds.select.value);
+    // The channels of the server before are no choice any more.
+    showChannels([]);
     void drawChannels();
   });
   channels.select.addEventListener("change", () => parts.set("discordChannelId", channels.select.value));
@@ -130,7 +142,12 @@ function serverLists(parts: FormParts): HTMLElement {
     known = false;
     if (root.checkVisibility()) void drawGuilds();
   });
-  return root;
+  return {
+    root,
+    lookAgain: () => {
+      if (parts.hasSecret && draft.discordGuildId === "") void drawGuilds();
+    },
+  };
 }
 
 /**
@@ -149,8 +166,13 @@ export function discordForm(parts: FormParts): SourceForm {
       links: [{ url: "https://discord.com/developers/applications", text: "discord.portal" }],
     },
   });
+  const lists = serverLists(parts);
   return {
-    nodes: [token.root, serverLists(parts)],
-    check: () => checkDiscord(parts.draft, token.input.value, parts.hasSecret),
+    nodes: [token.root, lists.root],
+    check: () => {
+      // The form is sent; a server picked by itself then starts the card.
+      lists.lookAgain();
+      return checkDiscord(parts.draft, token.input.value, parts.hasSecret);
+    },
   };
 }

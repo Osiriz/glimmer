@@ -47,7 +47,7 @@ import { readStartupConfig, updateStartupConfig } from "../core/startupConfig";
 import { DEFAULT_STARTUP_CONFIG } from "../shared/app/startupConfig";
 import { SETTINGS_KEY } from "../shared/settings";
 import { LEGACY_ORIGIN_PAGE, SETUP_FRAME_URL } from "./appInfo";
-import { moveSettings, SETTINGS_MOVE_MAX_MS } from "./settingsMove";
+import { moveSettings, SETTINGS_MOVE_MAX_MS, SETTINGS_MOVED_KEY } from "./settingsMove";
 
 const FILE = "startup.json";
 const SAVED = JSON.stringify({ websiteUrl: `https://example.com/?a="b'\\\u2028\`\${x}` });
@@ -89,11 +89,22 @@ describe("moveSettings", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("does not replace settings the new address has already", async () => {
+  it("replaces the defaults the app saved after a failed try", async () => {
     page.stores.old.set(SETTINGS_KEY, SAVED);
-    page.stores.current.set(SETTINGS_KEY, "newer");
+    page.stores.current.set(SETTINGS_KEY, "defaults");
     await run();
-    expect(page.stores.current.get(SETTINGS_KEY)).toBe("newer");
+    expect(page.stores.current.get(SETTINGS_KEY)).toBe(SAVED);
+  });
+
+  it("does not copy twice when only the start-up file could not be written", async () => {
+    page.stores.old.set(SETTINGS_KEY, SAVED);
+    await run();
+    page.stores.current.set(SETTINGS_KEY, "changed since");
+    log.notice.mockClear();
+    await run();
+    expect(page.stores.current.get(SETTINGS_KEY)).toBe("changed since");
+    expect(page.stores.current.has(SETTINGS_MOVED_KEY)).toBe(true);
+    expect(log.notice).not.toHaveBeenCalled();
   });
 
   it("does not look again after a first start without old settings", async () => {
