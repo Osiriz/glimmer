@@ -97,7 +97,7 @@ const runDelta = mountDelta(
 
 /** On a small window the lights stay with the display, which stays below the bar. */
 function placeField(): void {
-  (WIDE.matches ? el("stage") : el("stage-device")).prepend(el("field"));
+  (WIDE.matches ? el("stage") : scene).prepend(el("field"));
 }
 WIDE.addEventListener("change", placeField);
 placeField();
@@ -232,7 +232,7 @@ function fit(): void {
   const [width, height] = sideways ? [548, 380] : [380, 548];
   const unit = Math.min(
     (place.width - (wide ? 40 : 24)) / width,
-    (place.height - (wide ? 170 : 64)) / height,
+    (place.height - (wide ? 170 : 48)) / height,
     1.3,
   );
   device.style.setProperty("--u", unit.toFixed(4));
