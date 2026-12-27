@@ -1,11 +1,15 @@
 /** Which options of a value contradict each other. The card copes with all of them, but it would show nonsense. */
 
 import type { MessageKey } from "../../../shared/i18n/messages";
+import type { DataValue } from "../answer";
 import { BAR_MAX, BAR_MIN } from "../model";
-import type { Alert, Display, NumberDisplay, NumberFormat } from "../model";
+import type { Alert, Display, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { scaled } from "../numbers";
+import { scalarText } from "../paths";
+import { expressionOf, extracted, plainMatch } from "../pattern";
 import type { Draft } from "./draft";
 import { columnKey, fieldKey } from "./listSetup";
+import { patternOf } from "./presentations";
 
 /** Options that do not go together. */
 export interface Problem {
@@ -54,17 +58,42 @@ function alertProblem(alert: Alert): Problem | null {
 }
 
 /**
+ * Whether the expression of a text is not valid.
+ * @param display the display
+ * @returns the problem, null when there is none
+ */
+function patternProblem(display: ValueDisplay): Problem | null {
+  const { pattern } = patternOf(display);
+  if (pattern === undefined || expressionOf(pattern) !== null) return null;
+  return { text: "customapi.patternInvalid", values: {}, controls: ["customapi.pattern"] };
+}
+
+/**
+ * Whether the expression of a text finds nothing in any of its values.
+ * @param values the value of the sample, or those of the entries of a list
+ * @param display how they are shown
+ * @returns true when it does not; false without a text to search
+ */
+export function findsNothing(values: readonly (DataValue | undefined)[], display: ValueDisplay): boolean {
+  const { pattern } = patternOf(display);
+  const texts = values.map((value) => scalarText(value) ?? "").filter((text) => text.trim() !== "");
+  return texts.length > 0 && texts.every((text) => extracted(text, pattern, plainMatch).trim() === "");
+}
+
+/**
  * The options of a value that contradict each other.
  * @param display the display; that of a list has none itself, only its parts
  * @param inList whether the value is part of a list
  * @returns the problems, in the order of the controls
  */
 export function problemsOf(display: Display, inList = false): Problem[] {
-  if (display.kind === "status") {
+  if (display.kind === "text" || display.kind === "status") {
     // An empty text of the answer is shown as unknown, so the dot could never be green.
-    return display.good.trim() === ""
-      ? [{ text: "customapi.goodMissing", values: {}, controls: ["customapi.goodText"] }]
-      : [];
+    const goodMissing: Problem | null =
+      display.kind === "status" && display.good.trim() === ""
+        ? { text: "customapi.goodMissing", values: {}, controls: ["customapi.goodText"] }
+        : null;
+    return [patternProblem(display), goodMissing].filter((problem) => problem !== null);
   }
   if (display.kind !== "number") return [];
   const { format, alert } = display;
@@ -95,6 +124,8 @@ export function firstProblem(
         if (problem) return { card, open: [key], problem };
         continue;
       }
+      const [naming] = problemsOf(display.name.display, true);
+      if (naming) return { card, open: [key], problem: naming };
       for (const column of display.columns) {
         const [problem] = problemsOf(column.display, true);
         if (problem) return { card, open: [key, columnKey(key, column)], problem };

@@ -20,6 +20,8 @@ import { calculate, endsOf, entriesIn, goesByTime, isListAnswer, selected } from
 import type { BarEnds } from "./entries";
 import { axisOf, durationText, figureOf, levelOf, scaled } from "./numbers";
 import { entriesOf, scalarText, valueAt } from "./paths";
+import { extracted, plainMatch } from "./pattern";
+import type { MatchRunner } from "./pattern";
 import { booleanOf, numberOf, timeOf } from "./values";
 import type { CustomapiHistory } from "./history";
 
@@ -29,10 +31,16 @@ const LARGEST = 1e300;
 /**
  * A text of the answer in one line.
  * @param value the value
+ * @param pattern the expression that takes a part out of it, undefined for the whole text
+ * @param match runs the expression
  * @returns the text, cut at the limit of the card; the placeholder when there is none
  */
-function lineOf(value: DataValue | undefined): string {
-  const text = (scalarText(value) ?? "")
+function lineOf(
+  value: DataValue | undefined,
+  pattern: string | undefined = undefined,
+  match: MatchRunner = plainMatch,
+): string {
+  const text = extracted(scalarText(value) ?? "", pattern, match)
     .slice(0, CUSTOMAPI_TEXT_MAX_LENGTH * 4)
     .replace(/[\s\p{Cc}]+/gu, " ")
     .trim()
@@ -170,6 +178,7 @@ function numberReading(
  * @param display how it is shown
  * @param ends the ends of a bar without limits of its own
  * @param graph where the history of a graph is, null in a list
+ * @param match runs the expressions of texts
  * @returns the reading; a value that does not fit the display is shown as unknown
  */
 function valueReading(
@@ -177,6 +186,7 @@ function valueReading(
   display: ValueDisplay,
   ends: BarEnds,
   graph: GraphSource | null,
+  match: MatchRunner,
 ): ValueReading {
   switch (display.kind) {
     case "number":
@@ -188,7 +198,7 @@ function valueReading(
       return { kind: "dot", tone: state === (display.meaning === "good") ? "good" : "bad", text: "" };
     }
     case "status": {
-      const text = lineOf(value);
+      const text = lineOf(value, display.pattern, match);
       if (text === PLACEHOLDER) return { kind: "dot", tone: "unknown", text };
       // Cleaned like the text of the answer, or two spaces in it could never match.
       const isGood = text.toLowerCase() === lineOf(display.good).toLowerCase();
@@ -206,7 +216,7 @@ function valueReading(
       };
     }
     case "text":
-      return { kind: "text", text: lineOf(value) };
+      return { kind: "text", text: lineOf(value, display.pattern, match) };
   }
 }
 
@@ -230,6 +240,7 @@ function listEnds(ends: BarEnds, format: NumberDisplay["format"]): BarEnds {
  * @param display how it is shown
  * @param show as a table or as boxes
  * @param now the present
+ * @param match runs the expressions of texts
  * @returns the reading
  */
 function entriesReading(
@@ -237,6 +248,7 @@ function entriesReading(
   display: EntriesDisplay,
   show: EntriesReading["show"],
   now: number,
+  match: MatchRunner,
 ): EntriesReading {
   const all = entriesIn(value, display.form);
   const every = all ?? [];
@@ -262,8 +274,10 @@ function entriesReading(
     labels: columns.map(({ label }) => label),
     total: all === null ? null : entries.length,
     rows: entries.slice(0, CUSTOMAPI_MAX_ROWS).map((entry) => ({
-      name: valueReading(valueAt(entry, name.path), name.display, USUAL_ENDS, null),
-      cells: columns.map(({ path, shown, ends }) => valueReading(valueAt(entry, path), shown, ends, null)),
+      name: valueReading(valueAt(entry, name.path), name.display, USUAL_ENDS, null, match),
+      cells: columns.map(({ path, shown, ends }) =>
+        valueReading(valueAt(entry, path), shown, ends, null, match),
+      ),
     })),
   };
 }
@@ -304,14 +318,21 @@ function seriesNumber(field: Field, data: DataValue, at: number): number | null 
  * @param data the answer
  * @param history the history of the graphs
  * @param now the right end of the graphs
+ * @param match runs the expressions of texts
  * @returns the reading
  */
-function readingOf(field: Field, data: DataValue, history: CustomapiHistory, now: number): Reading {
+function readingOf(
+  field: Field,
+  data: DataValue,
+  history: CustomapiHistory,
+  now: number,
+  match: MatchRunner,
+): Reading {
   const { path, display } = field;
   const value = valueAt(data, path);
   const graph: GraphSource = { history, key: seriesKey(field), now };
-  if (display.kind !== "entries") return valueReading(value, display, USUAL_ENDS, graph);
-  if (display.show !== "single") return entriesReading(value, display, display.show, now);
+  if (display.kind !== "entries") return valueReading(value, display, USUAL_ENDS, graph, match);
+  if (display.show !== "single") return entriesReading(value, display, display.show, now, match);
   const { number, ends } = calculate(value, display, now);
   // What stands for "not known" is so in an entry: the result can be that number.
   const shown: NumberDisplay = { ...display.number, unknown: null };
@@ -424,6 +445,7 @@ export function recordGraphs(
  * @param history the history of the graphs
  * @param now the right end of the graphs
  * @param stale whether the answer is from an earlier request
+ * @param match runs the expressions of texts
  * @returns the content
  */
 export function buildBody(
@@ -432,6 +454,7 @@ export function buildBody(
   history: CustomapiHistory,
   now: number,
   stale: boolean,
+  match: MatchRunner = plainMatch,
 ): CustomapiData {
   return {
     kind: "data",
@@ -441,7 +464,7 @@ export function buildBody(
       title: card.title,
       fields: card.fields.map((field) => ({
         label: field.label,
-        reading: readingOf(field, data, history, now),
+        reading: readingOf(field, data, history, now, match),
       })),
     })),
   };

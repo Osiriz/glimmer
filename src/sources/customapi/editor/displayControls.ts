@@ -10,6 +10,7 @@ import { dropdown, labelled, textField } from "./dom";
 import {
   FORMATS,
   formatName,
+  patternOf,
   PRESENTATION_GROUPS,
   presentationOf,
   switchFormat,
@@ -253,8 +254,26 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
 export function detailControls(editing: DisplayEditing): HTMLElement[] {
   const { display } = editing;
   if (display.kind === "number") return numberControls(display, editing);
-  if (display.kind !== "status") return [];
+  if (display.kind !== "text" && display.kind !== "status") return [];
+  const pattern = labelled(
+    t("customapi.pattern"),
+    textField({
+      label: t("customapi.pattern"),
+      value: patternOf(display).pattern ?? "",
+      maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
+      focusKey: `${editing.focusKey}customapi.pattern`,
+      onInput: (typed) => {
+        const latest = editing.latest();
+        if (latest.kind !== "text" && latest.kind !== "status") return;
+        editing.onChange({ ...latest, pattern: typed === "" ? undefined : typed }, false);
+      },
+    }),
+    ["customapi.patternInfo"],
+  );
+  pattern.classList.add("capi-wide");
+  if (display.kind === "text") return [pattern];
   return [
+    pattern,
     labelled(
       t("customapi.goodText"),
       textField({
@@ -262,7 +281,7 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
         value: display.good,
         maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
         focusKey: `${editing.focusKey}customapi.goodText`,
-        onInput: (good) => editing.onChange({ kind: "status", good }, false),
+        onInput: (good) => editing.onChange({ kind: "status", good, ...patternOf(editing.latest()) }, false),
       }),
     ),
   ];

@@ -9,6 +9,7 @@ version is the one in `package.json`. An entry is written together with the chan
 ### Added
 
 - Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its card with others. It is shown as a table, as boxes or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
+- Custom API: a **regular expression** can take a part out of a text, also in lists and for the name of an entry.
 - Custom API: a number that stands for "not known", such as `-1`, can be shown as "—".
 - Custom API: intervals of 2 and 5 seconds, and numbers that the API gives in kilobytes, megabytes or gigabytes, also per second; their limits are typed in the same unit.
 

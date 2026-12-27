@@ -344,18 +344,37 @@ function entriesGroup(context: ListContext, counted: HTMLElement): HTMLElement {
   );
 }
 
+/** The controls for the name of an entry, and the places that are written again. */
+interface NameControls {
+  readonly controls: HTMLElement;
+  /** The name of the first entry. */
+  readonly now: HTMLElement;
+  readonly hint: HTMLElement;
+}
+
 /**
  * How the name of an entry is picked.
  * @param context the list
  * @returns the controls
  */
-function nameControls(context: ListContext): HTMLElement {
-  const { display, attributes, focusKey, latest, onChange } = context;
+function nameControls(context: ListContext): NameControls {
+  const { deps, display, attributes, key, focusKey, latest, onChange } = context;
   const { name } = display;
   const single = attributes.filter(({ type }) => type !== "list");
   const isTime = name.display.kind === "time" || attributeAt(attributes, name.path)?.type === "time";
   const look = name.display.kind === "time" ? name.display.show : "text";
-  return el(
+  const editing: DisplayEditing = {
+    display: name.display,
+    latest: () => latest().name.display,
+    value: attributeAt(attributes, name.path)?.value,
+    role: "column",
+    focusKey: `${focusKey}entryName `,
+    formats: deps.formats,
+    formatKey: `${deps.active()} ${key} name`,
+    onChange: (next, redraw) => onChange({ ...latest(), name: { ...latest().name, display: next } }, redraw),
+  };
+  const now = el("span", { class: "capi-now capi-name-now" });
+  const controls = el(
     "div",
     { class: "capi-details" },
     labelled(
@@ -384,13 +403,17 @@ function nameControls(context: ListContext): HTMLElement {
             (picked) => {
               const show = NAME_LOOKS.find((each) => each === picked) ?? "text";
               const next: ValueDisplay = show === "text" ? { kind: "text" } : { kind: "time", show };
-              onChange({ ...latest(), name: { path: name.path, display: next } }, false);
+              // Only a text has an expression.
+              onChange({ ...latest(), name: { path: name.path, display: next } }, true);
             },
             `${focusKey}entryNameLook`,
           ),
         )
       : null,
+    ...detailControls(editing),
+    now,
   );
+  return { controls, now, hint: hintLine() };
 }
 
 /**
@@ -452,20 +475,31 @@ function columnsGroup(context: ListContext): ListPart {
       },
     );
   });
+  const naming = entries.length === 0 && columns.length === 0 ? null : nameControls(context);
   const empty = deps.hasSample() ? "customapi.noEntries" : "customapi.noEntriesSample";
   return {
     nodes: [
       group(
         "customapi.perEntry",
         entries.length === 0 ? el("p", { class: "capi-hint", text: t(empty) }) : null,
-        entries.length === 0 && columns.length === 0 ? null : nameControls(context),
+        naming?.controls ?? null,
+        naming?.hint ?? null,
         rows.length === 0 ? null : el("ul", { class: "capi-fields" }, ...rows.map(({ row }) => row)),
         more.length === 0 ? null : el("div", { class: "capi-add-row capi-attributes" }, ...more),
       ),
     ],
-    show: (view) => rows.forEach(({ now }, index) => writeValue(now, view?.entries?.rows[0]?.cells[index])),
+    show: (view) => {
+      const first = view?.entries?.rows[0];
+      if (naming) naming.now.textContent = first?.name ?? "";
+      rows.forEach(({ now }, index) => writeValue(now, first?.cells[index]));
+    },
     check: () => {
-      const now = latest().columns;
+      const { name, columns: now } = latest();
+      if (naming) {
+        const names = entries.map((entry) => valueAt(entry, name.path));
+        const place = { hint: naming.hint, controls: naming.controls, hasOldLimits: false };
+        writeHint(place, name.display, names, true);
+      }
       rows.forEach(({ row, hint }, index) => {
         const column = now[index];
         const values = column === undefined ? [] : entries.map((entry) => valueAt(entry, column.path));
