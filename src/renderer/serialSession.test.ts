@@ -24,6 +24,7 @@ import { UsbPort } from "./displayPorts";
 import { attachDisconnectListener, closeSession, createSerialWriter, openSession } from "./serialSession";
 import { SERIAL_WRITE_TIMEOUT_MS } from "./displayPorts";
 import { updateMeta } from "./settings";
+import { sessionStreams } from "./serialSession";
 import { state } from "./state";
 import { SERIAL_WRITER_CONTRACT } from "../testContracts/serialWriterContract";
 
@@ -137,7 +138,8 @@ async function settle(): Promise<void> {
 /** Forget the session of the previous test. */
 function resetSession(): void {
   outage.clear();
-  Object.assign(state, { lcd: null, serialPort: null, writerRef: null, readerRef: null, sendLoop: null });
+  Object.assign(state, { lcd: null, serialPort: null, sendLoop: null });
+  Object.assign(sessionStreams, { reader: null, writer: null });
 }
 
 beforeEach(() => {
@@ -175,8 +177,8 @@ describe("openSession", () => {
     expect(mocks.open.mock.calls[0]).toEqual([expect.objectContaining({ flowControl: "hardware" })]);
     expect(state.serialPort).toBe(port);
     expect(state.lcd).toBe(lcd);
-    expect(state.writerRef).not.toBeNull();
-    expect(state.readerRef).not.toBeNull();
+    expect(sessionStreams.writer).not.toBeNull();
+    expect(sessionStreams.reader).not.toBeNull();
     expect(state.sendLoop).not.toBeNull();
     expect(lcd.getDrainWrites?.()).toBe(true);
   });
@@ -302,17 +304,17 @@ describe("openSession", () => {
   it("works without a readable stream", async () => {
     const { port } = fakePort({ withoutReadable: true });
     await openSession(port, vi.fn());
-    expect(state.readerRef).toBeNull();
+    expect(sessionStreams.reader).toBeNull();
     expect(state.lcd).not.toBeNull();
   });
 
   it("writes the LCD commands to the port and drains each write", async () => {
     const { port, written } = fakePort();
     const lcd = await openSession(port, vi.fn());
-    const writerBefore = state.writerRef;
+    const writerBefore = sessionStreams.writer;
     await lcd.setOrientation(0);
     expect(written.length).toBeGreaterThan(0);
-    expect(state.writerRef).not.toBe(writerBefore);
+    expect(sessionStreams.writer).not.toBe(writerBefore);
   });
 
   it("fails when the port hands out no new stream after the first drain (the size request)", async () => {
@@ -342,7 +344,7 @@ describe("openSession", () => {
   it("ends the reader loop when the stream is closed", async () => {
     const { port } = fakePort();
     await openSession(port, vi.fn());
-    await state.readerRef?.cancel();
+    await sessionStreams.reader?.cancel();
     await settle();
     expect(logger.debug).not.toHaveBeenCalled();
   });
@@ -423,10 +425,12 @@ describe("closeSession", () => {
     expect(onError).not.toHaveBeenCalled();
     expect(state).toMatchObject({
       sendLoop: null,
-      readerRef: null,
-      writerRef: null,
       serialPort: null,
       lcd: null,
+    });
+    expect(sessionStreams).toMatchObject({
+      reader: null,
+      writer: null,
     });
   });
 
@@ -434,8 +438,8 @@ describe("closeSession", () => {
     const { port, mocks } = fakePort();
     await openSession(port, vi.fn());
     const order: string[] = [];
-    const reader = state.readerRef!;
-    const writer = state.writerRef!;
+    const reader = sessionStreams.reader!;
+    const writer = sessionStreams.writer!;
     const cancel = reader.cancel.bind(reader);
     const close = writer.close.bind(writer);
     vi.spyOn(reader, "cancel").mockImplementation((reason) => {
@@ -489,9 +493,9 @@ describe("closeSession", () => {
   it("reports each failing step and carries on", async () => {
     const { port, mocks } = fakePort();
     await openSession(port, vi.fn());
-    vi.spyOn(state.readerRef!, "cancel").mockRejectedValue(new Error("reader"));
-    vi.spyOn(state.writerRef!, "close").mockRejectedValue(new Error("writer"));
-    vi.spyOn(state.writerRef!, "abort").mockRejectedValue(new Error("abort"));
+    vi.spyOn(sessionStreams.reader!, "cancel").mockRejectedValue(new Error("reader"));
+    vi.spyOn(sessionStreams.writer!, "close").mockRejectedValue(new Error("writer"));
+    vi.spyOn(sessionStreams.writer!, "abort").mockRejectedValue(new Error("abort"));
     mocks.close.mockRejectedValue(new Error("port"));
     const onError = vi.fn();
     await closeSession(onError);
@@ -617,7 +621,7 @@ describe("a stalled panel", () => {
     const lcd = await openSession(port, vi.fn());
     stall();
     void rejection(lcd.setOrientation(0));
-    const abort = vi.spyOn(state.writerRef!, "abort");
+    const abort = vi.spyOn(sessionStreams.writer!, "abort");
     // Like Chromium: a port whose stream is locked refuses to close.
     mocks.close.mockImplementation(() =>
       mocks.writable?.locked ? Promise.reject(new TypeError("locked")) : Promise.resolve(),
@@ -630,7 +634,7 @@ describe("a stalled panel", () => {
     expect(onError.mock.calls.map((call) => call[0])).toEqual(["Closing writer"]);
     expect(abort).toHaveBeenCalledTimes(1);
     expect(mocks.close).toHaveBeenCalledTimes(1);
-    expect(state.writerRef).toBeNull();
+    expect(sessionStreams.writer).toBeNull();
   });
 
   it("gives up on a port that does not close in time", async () => {

@@ -22,6 +22,8 @@ import { logger } from "./elements";
 import { advanceGallery, drawGalleryImage, prepareGallery } from "./gallery";
 import { startAnimation } from "./loop";
 import { drawClock, ensureScene, sendChangedFrame } from "./scene";
+import { galleryState } from "./galleryState";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { captureWebsiteFrame } from "./website";
 
@@ -31,17 +33,21 @@ function resetState(): void {
   Object.assign(state, {
     screenMode: "test",
     activeView: null,
-    websiteFrameDirty: false,
     darkMode: DARK_MODE_DEFAULT,
-    darkShown: false,
-    galleryFiles: [],
-    galleryIndex: -1,
-    galleryDurationMs: 30000,
-    galleryLastSwitchAt: 0,
     lcd: null,
-    pixelDiff: null,
     animEnabled: false,
     animLoopRunning: false,
+  });
+  Object.assign(sceneState, {
+    frameDirty: false,
+    darkShown: false,
+    pixelDiff: null,
+  });
+  Object.assign(galleryState, {
+    files: [],
+    index: -1,
+    durationMs: 30000,
+    lastSwitchAt: 0,
   });
 }
 
@@ -139,15 +145,17 @@ describe("startAnimation", () => {
   it("advances the gallery when the interval elapsed", async () => {
     Object.assign(state, {
       screenMode: "gallery",
-      galleryFiles: ["a", "b"],
-      galleryIndex: 0,
-      galleryDurationMs: 1000,
-      galleryLastSwitchAt: performance.now(),
+    });
+    Object.assign(galleryState, {
+      files: ["a", "b"],
+      index: 0,
+      durationMs: 1000,
+      lastSwitchAt: performance.now(),
     });
     const start = performance.now();
     await runFor(1);
     expect(advanceGallery).toHaveBeenCalledTimes(1);
-    expect(state.galleryLastSwitchAt).toBe(start + 1000);
+    expect(galleryState.lastSwitchAt).toBe(start + 1000);
   });
 
   it("keeps switching gallery images after the system clock was set back", async () => {
@@ -155,10 +163,12 @@ describe("startAnimation", () => {
     // the same image up for an hour.
     Object.assign(state, {
       screenMode: "gallery",
-      galleryFiles: ["a", "b"],
-      galleryIndex: 0,
-      galleryDurationMs: 1000,
-      galleryLastSwitchAt: performance.now(),
+    });
+    Object.assign(galleryState, {
+      files: ["a", "b"],
+      index: 0,
+      durationMs: 1000,
+      lastSwitchAt: performance.now(),
     });
     vi.setSystemTime(Date.now() - 3_600_000);
     await runFor(1);
@@ -168,10 +178,12 @@ describe("startAnimation", () => {
   it("keeps the gallery image while the interval has not elapsed", async () => {
     Object.assign(state, {
       screenMode: "gallery",
-      galleryFiles: ["a", "b"],
-      galleryIndex: 0,
-      galleryDurationMs: 60_000,
-      galleryLastSwitchAt: performance.now(),
+    });
+    Object.assign(galleryState, {
+      files: ["a", "b"],
+      index: 0,
+      durationMs: 60_000,
+      lastSwitchAt: performance.now(),
     });
     await runFor(1);
     expect(advanceGallery).not.toHaveBeenCalled();

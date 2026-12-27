@@ -9,7 +9,9 @@ import { gallery, galleryFolderLabel, galleryStatus, logger } from "./elements";
 import { fitImage } from "../shared/content/galleryLogic";
 import { ipcErrorMessage } from "./ipcErrors";
 import { drawPreview, frameSize, prepareWebsiteScene } from "./scene";
-import { state, type GalleryPicture } from "./state";
+import { galleryState, type GalleryPicture } from "./galleryState";
+import { sceneState } from "./sceneState";
+import { state } from "./state";
 
 /** Whether the last switch found no readable image: said in the window and in the log once, until one can be read. */
 let nothingReadable = false;
@@ -52,15 +54,15 @@ export function resetGalleryPlayback(): void {
   loadingFrom = null;
   newestLoad = null;
   drawn = null;
-  state.galleryIndex = -1;
-  state.galleryImage = null;
+  galleryState.index = -1;
+  galleryState.image = null;
   forgetPreloaded();
 }
 
 /** Drop the preloaded image. */
 function forgetPreloaded(): void {
-  state.galleryNextImage = null;
-  state.galleryNextIndex = -1;
+  galleryState.nextImage = null;
+  galleryState.nextIndex = -1;
 }
 
 /** Turn a base64 data URL into a blob. By hand, because the page's CSP forbids fetch().
@@ -79,7 +81,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
  *  @returns the picture for the display */
 function scaleToFrame(image: ImageBitmap): GalleryPicture {
   const { w, h } = frameSize(state.currentOrientation);
-  const cover = state.galleryCover;
+  const cover = galleryState.cover;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -107,7 +109,7 @@ function hasFrameSize(picture: GalleryPicture): boolean {
  *  @param index index into the current gallery file list
  *  @returns the scaled picture, or null when out of range or the read fails */
 export async function loadGalleryImage(index: number): Promise<GalleryPicture | null> {
-  const file = state.galleryFiles[index];
+  const file = galleryState.files[index];
   if (file === undefined) return null;
   try {
     const dataUrl = await gallery.readImage(file);
@@ -119,8 +121,8 @@ export async function loadGalleryImage(index: number): Promise<GalleryPicture | 
       image.close();
     }
   } catch (error) {
-    if (!state.galleryLoadFailedLogged) {
-      state.galleryLoadFailedLogged = true;
+    if (!galleryState.loadFailedLogged) {
+      galleryState.loadFailedLogged = true;
       logger.error(`Image could not be loaded: ${ipcErrorMessage(error)}`);
     }
     return null;
@@ -139,7 +141,7 @@ function noteReadable(tried: number): void {
   showGalleryError(failed ? t("gallery.noneReadable") : "");
   if (failed)
     logger.error(
-      `Gallery: none of ${tried} images could be read (${state.galleryFiles.length} in the folder).`,
+      `Gallery: none of ${tried} images could be read (${galleryState.files.length} in the folder).`,
     );
 }
 
@@ -149,7 +151,7 @@ function noteReadable(tried: number): void {
  *  @param own the generation of this load
  *  @param keepShown whether the shown image stays when none of the tried files can be read */
 async function showReadableImage(start: number, own: number, keepShown: boolean): Promise<void> {
-  const files = state.galleryFiles;
+  const files = galleryState.files;
   const tries = Math.min(files.length, MAX_TRIES);
   let picture: GalleryPicture | null = null;
   let index = start;
@@ -159,8 +161,8 @@ async function showReadableImage(start: number, own: number, keepShown: boolean)
     if (own !== generation) return;
   }
   loadingFrom = null;
-  state.galleryIndex = index;
-  if (picture || !keepShown) state.galleryImage = picture;
+  galleryState.index = index;
+  if (picture || !keepShown) galleryState.image = picture;
   noteReadable(picture ? 0 : tries);
   drawGalleryImage();
   preloadFollowing();
@@ -185,14 +187,14 @@ async function startLoad(start: number, keepShown: boolean): Promise<void> {
 
 /** Load the image after the shown one in the background. */
 function preloadFollowing(): void {
-  const count = state.galleryFiles.length;
+  const count = galleryState.files.length;
   if (count < 2) return;
   const own = generation;
-  const following = (state.galleryIndex + 1) % count;
+  const following = (galleryState.index + 1) % count;
   void loadGalleryImage(following).then((picture) => {
     if (!picture || own !== generation) return;
-    state.galleryNextImage = picture;
-    state.galleryNextIndex = following;
+    galleryState.nextImage = picture;
+    galleryState.nextIndex = following;
   });
 }
 
@@ -200,18 +202,18 @@ function preloadFollowing(): void {
  *  start preloading the one after, so the screen never shows a black gap. */
 export async function advanceGallery(): Promise<void> {
   // Reading slow or broken files can take longer than the time per image.
-  if (state.galleryFiles.length === 0 || loadingFrom !== null) return;
-  const nextIndex = (state.galleryIndex + 1) % state.galleryFiles.length;
-  const next = state.galleryNextImage;
+  if (galleryState.files.length === 0 || loadingFrom !== null) return;
+  const nextIndex = (galleryState.index + 1) % galleryState.files.length;
+  const next = galleryState.nextImage;
   // The display can have got another size since the image was preloaded.
   if (
     next &&
-    state.galleryNextIndex === nextIndex &&
+    galleryState.nextIndex === nextIndex &&
     hasFrameSize(next) &&
-    next.cover === state.galleryCover
+    next.cover === galleryState.cover
   ) {
-    state.galleryIndex = nextIndex;
-    state.galleryImage = next;
+    galleryState.index = nextIndex;
+    galleryState.image = next;
     noteReadable(0);
     forgetPreloaded();
     preloadFollowing();
@@ -223,10 +225,10 @@ export async function advanceGallery(): Promise<void> {
 /** Bring the current gallery image into the scene and the preview, and mark the frame as changed for the render loop.
  *  Costs nothing when both hold it already. */
 export function drawGalleryImage(): void {
-  const scene = state.sceneCtx;
+  const scene = sceneState.context;
   // A caller can come back from a load after the gallery was left: the scene belongs to another source then.
   if (state.screenMode !== "gallery" || !scene) return;
-  const picture = state.galleryImage;
+  const picture = galleryState.image;
   // Until the image for this scene is loaded, the display keeps what it shows.
   if (picture ? !hasFrameSize(picture) : loadingFrom !== null) return;
 
@@ -239,15 +241,15 @@ export function drawGalleryImage(): void {
     scene.fillRect(0, 0, w, h);
   }
   drawn = { scene, picture };
-  state.websiteFrameDirty = true;
+  sceneState.frameDirty = true;
   drawPreview();
 }
 
 /** Load the shown image again after the fit mode changed; it stays until the new picture is ready.
  *  @returns a promise that resolves when the new picture is drawn */
 export async function refitGallery(): Promise<void> {
-  if (state.galleryFiles.length === 0) return;
-  await startLoad(loadingFrom ?? Math.max(state.galleryIndex, 0), true);
+  if (galleryState.files.length === 0) return;
+  await startLoad(loadingFrom ?? Math.max(galleryState.index, 0), true);
 }
 
 /** (Re)initialize the gallery scene, load the image for it and preload the next one. An image that is shown already
@@ -256,12 +258,12 @@ export async function prepareGallery(): Promise<void> {
   prepareWebsiteScene();
   // The scene is only black now: nothing goes to the display before the image is drawn.
   drawn = null;
-  state.websiteFrameDirty = false;
-  state.galleryLoadFailedLogged = false;
-  if (state.galleryFiles.length === 0) {
+  sceneState.frameDirty = false;
+  galleryState.loadFailedLogged = false;
+  if (galleryState.files.length === 0) {
     drawGalleryImage();
     return;
   }
-  state.galleryLastSwitchAt = performance.now();
-  await startLoad(loadingFrom ?? (state.galleryImage ? state.galleryIndex : 0), false);
+  galleryState.lastSwitchAt = performance.now();
+  await startLoad(loadingFrom ?? (galleryState.image ? galleryState.index : 0), false);
 }

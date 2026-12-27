@@ -4,7 +4,7 @@
  * gallery, content sources, autostart, system events) lives in its own module.
  */
 
-import { app, dialog, ipcMain, shell } from "electron";
+import { app, dialog, ipcMain, session, shell } from "electron";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -32,6 +32,7 @@ import {
   applyWebsiteSessionPolicy,
   refuseClientCertificates,
 } from "./main/sessionPolicy";
+import { registerSettingsFlush } from "./main/settingsFlush";
 import { StartupGate } from "./main/startupGate";
 import { registerSystemColors } from "./main/systemColors";
 import { registerDisplayChangeKick, registerPowerEvents } from "./main/systemEvents";
@@ -205,6 +206,11 @@ function start(): void {
 
   void deleteRemovedSourceFiles(app.getPath("userData"), fs, logger);
   registerExternalLinksIpc(isMainRenderer);
+  registerSettingsFlush({
+    ipc: ipcMain,
+    isMainRenderer,
+    flush: () => session.defaultSession.flushStorageData(),
+  });
   registerReportIpc(isMainRenderer);
   registerSystemColors({
     isMainRenderer,

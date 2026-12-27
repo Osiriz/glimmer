@@ -12,6 +12,7 @@ import { Orientation, TURING_3_5_SIZE } from "../../shared/display/panelDriver";
 import { digitGroups } from "../../testUtils";
 import { connection } from "../connectionMachine";
 import { renderDiff } from "../sceneCore";
+import { sceneState } from "../sceneState";
 import { state } from "../state";
 import { wireImageRetention } from "./imageRetention";
 
@@ -34,12 +35,14 @@ beforeEach(() => {
     sendLoop: loop,
     displaySize: TURING_3_5_SIZE,
     currentOrientation: Orientation.PORTRAIT,
-    websiteFrameDirty: false,
+  });
+  Object.assign(sceneState, {
+    frameDirty: false,
   });
 });
 
 afterEach(() => {
-  if (state.retentionRunning) click();
+  if (sceneState.retentionRunning) click();
   Object.assign(state, { lcd: null, sendLoop: null });
   vi.useRealTimers();
 });
@@ -47,7 +50,7 @@ afterEach(() => {
 describe("image retention", () => {
   it("sends full white and full black pictures in turn, starting at once", () => {
     click();
-    expect(state.retentionRunning).toBe(true);
+    expect(sceneState.retentionRunning).toBe(true);
     vi.advanceTimersByTime(2 * RETENTION_TICK_MS);
     expect(shades()).toEqual([0xff, 0x00, 0xff]);
     expect(loop.submit.mock.calls[0]![0].byteLength).toBe(320 * 480 * 2);
@@ -69,12 +72,12 @@ describe("image retention", () => {
     vi.advanceTimersByTime(18_000);
     expect(digitGroups(button.textContent)).toEqual(["42"]);
     vi.advanceTimersByTime(RETENTION_DURATION_MS - 18_000 - RETENTION_TICK_MS);
-    expect(state.retentionRunning).toBe(true);
+    expect(sceneState.retentionRunning).toBe(true);
     expect(renderDiff).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(RETENTION_TICK_MS);
-    expect(state.retentionRunning).toBe(false);
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.retentionRunning).toBe(false);
+    expect(sceneState.frameDirty).toBe(true);
     expect(renderDiff).toHaveBeenCalledTimes(1);
     expect(button.textContent).toBe(t("settings.retentionStart"));
     expect(vi.getTimerCount()).toBe(0);
@@ -84,7 +87,7 @@ describe("image retention", () => {
     click();
     vi.advanceTimersByTime(20_000);
     click();
-    expect(state.retentionRunning).toBe(false);
+    expect(sceneState.retentionRunning).toBe(false);
     expect(renderDiff).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
 
@@ -97,7 +100,7 @@ describe("image retention", () => {
   it("does nothing without a display", () => {
     state.lcd = null;
     click();
-    expect(state.retentionRunning).toBe(false);
+    expect(sceneState.retentionRunning).toBe(false);
     expect(renderDiff).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -110,7 +113,7 @@ describe("image retention", () => {
     click();
     change();
     vi.advanceTimersByTime(RETENTION_TICK_MS);
-    expect(state.retentionRunning).toBe(false);
+    expect(sceneState.retentionRunning).toBe(false);
     expect(loop.submit).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });

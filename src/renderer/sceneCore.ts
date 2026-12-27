@@ -19,6 +19,7 @@ import {
 import { createPanelDiff, sendFrame } from "../shared/display/sendFrame";
 import { isViewMode } from "./screenModeView";
 import { connection } from "./connectionMachine";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { logger } from "./logger";
 
@@ -39,8 +40,8 @@ export function setDisplaySize(size: DisplaySize): void {
   const current = state.displaySize;
   if (size.width === current.width && size.height === current.height) return;
   state.displaySize = size;
-  state.frameConverter = null;
-  state.viewFrameDrawn = false;
+  sceneState.converter = null;
+  sceneState.viewFrameDrawn = false;
   resetScene();
 }
 
@@ -48,27 +49,27 @@ export function setDisplaySize(size: DisplaySize): void {
  *  @param capabilities the capabilities after lcd.initSize() */
 export function setCapabilities(capabilities: PanelCapabilities): void {
   if (capabilities.pixelFormat !== state.capabilities.pixelFormat) {
-    state.frameConverter = null;
-    state.pixelDiff = null;
+    sceneState.converter = null;
+    sceneState.pixelDiff = null;
   }
   state.capabilities = capabilities;
 }
 
 /** (Re)create the static background and reset the clock change-tracking. */
 export function resetScene(): void {
-  state.bgCanvas = null;
-  state.sceneCanvas = null;
-  state.sceneCtx = null;
-  state.pixelDiff = null;
+  sceneState.background = null;
+  sceneState.canvas = null;
+  sceneState.context = null;
+  sceneState.pixelDiff = null;
 }
 
 /** Create a fresh PixelDiff baseline for the current orientation. */
 export function resetPixelDiff(): void {
   const { w, h } = frameSize(state.currentOrientation);
-  state.pixelDiff = createPanelDiff(state.capabilities, w, h);
+  sceneState.pixelDiff = createPanelDiff(state.capabilities, w, h);
   // A fresh PixelDiff baseline means the next loop iteration must send,
   // regardless of the website change-detection flag.
-  state.websiteFrameDirty = true;
+  sceneState.frameDirty = true;
 }
 
 /** Whether the frame for the panel is to be darkened now (the dark mode of the settings and the time of day).
@@ -83,12 +84,12 @@ export function darkModeNow(): boolean {
  *  @returns the frame of the current scene canvas */
 export function captureFrame(): Uint8Array {
   const { w, h } = frameSize(state.currentOrientation);
-  const sc = state.sceneCtx!;
+  const sc = sceneState.context!;
   const imageData = sc.getImageData(0, 0, w, h);
-  state.darkShown = darkModeNow();
-  if (state.darkShown) darkenPixels(imageData.data);
-  state.frameConverter ??= createFrameConverter(state.capabilities.pixelFormat, w * h);
-  return state.frameConverter.convert(imageData);
+  sceneState.darkShown = darkModeNow();
+  if (sceneState.darkShown) darkenPixels(imageData.data);
+  sceneState.converter ??= createFrameConverter(state.capabilities.pixelFormat, w * h);
+  return sceneState.converter.convert(imageData);
 }
 
 /**
@@ -100,24 +101,25 @@ export function captureFrame(): Uint8Array {
  */
 export async function transferFrame(frame: Uint8Array): Promise<void> {
   const lcd = state.lcd;
-  const pixelDiff = state.pixelDiff;
+  const pixelDiff = sceneState.pixelDiff;
   if (!lcd || !pixelDiff) return;
   const sent = await sendFrame({
     lcd,
     diff: pixelDiff,
     frame,
-    record: (record) => state.transferHistory.record(record),
+    record: (record) => sceneState.transferHistory.record(record),
     // The overlay on the preview flashes changed regions (not full frames) right away: the writes take long on the
     // serial link, and the preview already shows the new picture.
-    onRegions: (areas) => state.transferHistory.begin({ areas, frame: frameSize(state.currentOrientation) }),
+    onRegions: (areas) =>
+      sceneState.transferHistory.begin({ areas, frame: frameSize(state.currentOrientation) }),
     now: () => performance.now(),
     wallClock: () => Date.now(),
   });
   if (sent === null) return;
 
   const now = Date.now();
-  if (now - state.lastDiffLog > 2000) {
-    state.lastDiffLog = now;
+  if (now - sceneState.lastDiffLog > 2000) {
+    sceneState.lastDiffLog = now;
     logger.debug(`diff: ${sent.kind} · ${sent.rects} rect(s) · ${(sent.bytes / 1024).toFixed(1)} KiB`);
   }
 }
@@ -129,22 +131,22 @@ export async function transferFrame(frame: Uint8Array): Promise<void> {
  * draw rate.
  */
 export function renderDiff(): void {
-  if (!state.lcd || !state.pixelDiff || !state.sceneCtx || !state.sendLoop) return;
+  if (!state.lcd || !sceneState.pixelDiff || !sceneState.context || !state.sendLoop) return;
   // While connecting, the init sequence is still running; the new connection sends the first frame itself. A frame
   // sent before that would go out a second time, because the new connection starts with a new diff baseline.
   if (connection.isClosing || connection.isConnecting) return;
   // Hold-off after a screen switch (see holdDeviceFrames in website.ts): the
   // scene is not complete yet. The frame stays marked, so the end of the hold sends it.
   // The same goes for the minute against image retention, which has the panel for itself (D97).
-  if (state.retentionRunning || performance.now() < state.deviceHoldUntil) {
-    state.websiteFrameDirty = true;
+  if (sceneState.retentionRunning || performance.now() < sceneState.holdUntil) {
+    sceneState.frameDirty = true;
     return;
   }
   // A view mode has nothing to show until its first frame is captured: the scene is only the black
   // placeholder, which must not reach the device. The capture sends its frame itself.
-  if (isViewMode(state.screenMode) && !state.viewFrameDrawn) return;
+  if (isViewMode(state.screenMode) && !sceneState.viewFrameDrawn) return;
   state.sendLoop.submit(captureFrame());
-  state.websiteFrameDirty = false;
+  sceneState.frameDirty = false;
 }
 
 /**
@@ -156,6 +158,6 @@ export function sendChangedFrame(): void {
   // diff otherwise. The test pattern redraws every tick and always needs a diff run.
   // The dark mode starting or ending changes every pixel without any source having drawn something new.
   const marksChanges = isViewMode(state.screenMode) || state.screenMode === "gallery";
-  if (marksChanges && !state.websiteFrameDirty && darkModeNow() === state.darkShown) return;
+  if (marksChanges && !sceneState.frameDirty && darkModeNow() === sceneState.darkShown) return;
   renderDiff();
 }

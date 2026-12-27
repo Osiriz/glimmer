@@ -49,7 +49,7 @@ npm run test:electron     # the contracts in a real Electron, a few seconds
 - `src/testUtils.ts` and `*.d.ts` are excluded (helpers and declarations).
 - **Server package:** `server/vitest.config.mts` counts every file of `server/src` and `server/web`. Excluded, with reasons in the file: the process entries `server.ts` and `healthcheck.ts`, the Chromium glue `render/chromiumBrowser.ts`, and `web/ui/**` with `web/sources/*/form.ts` (the DOM layer of the configuration page, which only puts the tested `check.ts` files, `api.ts` and `view.ts` on the screen). The page is driven in a real browser by the integration tests (section 10).
 - `vitest.config.mts` is the authority for what is covered.
-- `renderer/connection.ts` is covered by `connection.test.ts` with the serial session and the other renderer modules mocked;
+- `renderer/connection.ts` is covered by `connection.test.ts` with the serial session and the other renderer modules mocked (the port list, the reconnect timer and the state machine are the real ones);
   `serialSession.ts` by `serialSession.test.ts` with a fake `SerialPort` on real streams. `renderer.ts` and `elements.ts` are
   covered too (`elements.test.ts` also checks that every requested id exists in `index.html`).
 

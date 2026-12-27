@@ -20,6 +20,7 @@ import {
   transferSaved,
   transferTip,
 } from "../elements";
+import { sceneState } from "../sceneState";
 import { state } from "../state";
 import { createTransferChart } from "./transferChartView";
 
@@ -40,13 +41,13 @@ export function wireTransferChart(): void {
       rate: telemetryRate,
     },
     {
-      records: () => state.transferHistory.list(),
+      records: () => sceneState.transferHistory.list(),
       fullFrame: () => fullFrameBytes(state.displaySize, state.capabilities),
       partial: () => state.capabilities.partial,
       now: () => Date.now(),
     },
   );
-  state.transferHistory.subscribe(chart.render);
-  state.transferHistory.subscribeStart(chart.flash);
+  sceneState.transferHistory.subscribe(chart.render);
+  sceneState.transferHistory.subscribeStart(chart.flash);
   systemBridge?.onVisibilityChanged(chart.setVisible);
 }

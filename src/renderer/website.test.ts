@@ -44,6 +44,8 @@ import { saveSettings } from "./settings";
 import { Orientation } from "../shared/display/panelDriver";
 import { WEBSITE_RETRY_BASE_MS } from "../shared/content/websiteRetry";
 import { t } from "../shared/i18n/translate";
+import { sceneState } from "./sceneState";
+import { websiteState } from "./websiteState";
 import { state } from "./state";
 import {
   CARD_SETTLE_MS,
@@ -123,23 +125,27 @@ beforeEach(() => {
   websiteLoadBtn.disabled = false;
   websiteSetupBtn.disabled = false;
   urlInput.value = "";
-  state.websiteSetupOpen = false;
-  state.websiteScroll = null;
+  websiteState.setupOpen = false;
+  websiteState.scroll = null;
   Object.assign(state, {
     screenMode: "website",
     activeView: "website",
-    websiteUrl: "",
-    websiteCaptureInProgress: false,
-    websiteCaptureQueued: false,
-    websiteCaptureErrorLogged: false,
-    websiteSizeMismatchLogged: false,
-    websiteFrameDirty: false,
-    viewFrameDrawn: false,
-    websiteScratchCanvas: null,
-    deviceHoldUntil: 0,
     lcd: null,
-    sceneCanvas: { fake: "scene" },
-    sceneCtx: sceneContext,
+  });
+  Object.assign(websiteState, {
+    url: "",
+    captureInProgress: false,
+    captureQueued: false,
+    captureErrorLogged: false,
+    sizeMismatchLogged: false,
+    scratchCanvas: null,
+  });
+  Object.assign(sceneState, {
+    frameDirty: false,
+    viewFrameDrawn: false,
+    holdUntil: 0,
+    canvas: { fake: "scene" },
+    context: sceneContext,
   });
 });
 
@@ -151,13 +157,13 @@ afterEach(() => {
 
 describe("captureWebsiteFrame", () => {
   it.each([
-    ["not in a view mode", { screenMode: "test" }],
-    ["the page is not loaded", { activeView: null }],
-    ["there is no scene canvas", { sceneCanvas: null }],
-    ["there is no scene context", { sceneCtx: null }],
-    ["a capture is already running", { websiteCaptureInProgress: true }],
-  ])("does nothing when %s", async (_name, change) => {
-    Object.assign(state, change);
+    ["not in a view mode", state, { screenMode: "test" }],
+    ["the page is not loaded", state, { activeView: null }],
+    ["there is no scene canvas", sceneState, { canvas: null }],
+    ["there is no scene context", sceneState, { context: null }],
+    ["a capture is already running", websiteState, { captureInProgress: true }],
+  ])("does nothing when %s", async (_name, part, change) => {
+    Object.assign(part, change);
     expect(await captureWebsiteFrame()).toBe(false);
     expect(capture).not.toHaveBeenCalled();
   });
@@ -171,7 +177,8 @@ describe("captureWebsiteFrame", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await first;
     expect(capture).toHaveBeenCalledTimes(2);
-    expect(state).toMatchObject({ viewFrameDrawn: true, websiteCaptureQueued: false });
+    expect(sceneState.viewFrameDrawn).toBe(true);
+    expect(websiteState.captureQueued).toBe(false);
   });
 
   it("draws a changed frame into the scene with R and B swapped", async () => {
@@ -180,7 +187,7 @@ describe("captureWebsiteFrame", () => {
     expect([...(imageData[0]?.data.slice(0, 4) ?? [])]).toEqual([30, 20, 10, 255]);
     expect(sceneContext.clearRect).toHaveBeenCalledWith(0, 0, 320, 480);
     expect(sceneContext.drawImage).toHaveBeenCalledWith(
-      state.websiteScratchCanvas,
+      websiteState.scratchCanvas,
       0,
       0,
       2,
@@ -191,10 +198,12 @@ describe("captureWebsiteFrame", () => {
       480,
     );
     expect(drawPreview).toHaveBeenCalledTimes(1);
-    expect(state).toMatchObject({
-      websiteFrameDirty: true,
+    expect(sceneState).toMatchObject({
+      frameDirty: true,
       viewFrameDrawn: true,
-      websiteCaptureInProgress: false,
+    });
+    expect(websiteState).toMatchObject({
+      captureInProgress: false,
     });
   });
 
@@ -207,7 +216,7 @@ describe("captureWebsiteFrame", () => {
   it("changes nothing for an unchanged frame", async () => {
     capture.mockResolvedValue({ changed: false });
     expect(await captureWebsiteFrame()).toBe(false);
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(sceneState.frameDirty).toBe(false);
   });
 
   it("changes nothing when there is no frame yet", async () => {
@@ -224,7 +233,7 @@ describe("captureWebsiteFrame", () => {
     expect(await captureWebsiteFrame()).toBe(false);
     capture.mockImplementation(() => {
       state.screenMode = "website";
-      state.sceneCtx = { other: true } as never;
+      sceneState.context = { other: true } as never;
       return Promise.resolve(frame());
     });
     expect(await captureWebsiteFrame()).toBe(false);
@@ -250,7 +259,7 @@ describe("captureWebsiteFrame", () => {
     expect(await captureWebsiteFrame()).toBe(false);
     expect(await captureWebsiteFrame()).toBe(false);
     expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(state.websiteCaptureInProgress).toBe(false);
+    expect(websiteState.captureInProgress).toBe(false);
   });
 
   it("logs again after a successful frame", async () => {
@@ -276,7 +285,7 @@ describe("captureWebsiteFrame", () => {
 
   it("resizes the scratch canvas only when the capture size changed", async () => {
     await captureWebsiteFrame();
-    const scratch = state.websiteScratchCanvas as unknown as FakeScratch;
+    const scratch = websiteState.scratchCanvas as unknown as FakeScratch;
     expect([scratch.width, scratch.height]).toEqual([2, 3]);
     capture.mockResolvedValue({ changed: true, width: 4, height: 6, data: new Uint8Array(96) });
     await captureWebsiteFrame();
@@ -299,7 +308,7 @@ describe("holdDeviceFrames", () => {
     capture.mockResolvedValue(null);
     holdDeviceFrames();
     await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS);
-    expect(state.viewFrameDrawn).toBe(false);
+    expect(sceneState.viewFrameDrawn).toBe(false);
     expect(logger.debug).toHaveBeenCalledTimes(1);
   });
 
@@ -315,7 +324,7 @@ describe("holdDeviceFrames", () => {
 
   it("keeps holding when the deadline was moved while the timer ran", async () => {
     holdDeviceFrames(500);
-    state.deviceHoldUntil += 700;
+    sceneState.holdUntil += 700;
     await vi.advanceTimersByTimeAsync(500);
     expect(capture).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(700);
@@ -344,8 +353,8 @@ describe("holdDeviceFrames", () => {
 describe("sending a captured frame", () => {
   it("happens right after the capture, without waiting for the render loop", async () => {
     vi.mocked(sendChangedFrame).mockImplementationOnce(() => {
-      expect(state.websiteFrameDirty).toBe(true);
-      expect(state.websiteCaptureInProgress).toBe(false);
+      expect(sceneState.frameDirty).toBe(true);
+      expect(websiteState.captureInProgress).toBe(false);
     });
     await captureWebsiteFrame();
     expect(sendChangedFrame).toHaveBeenCalledTimes(1);
@@ -356,7 +365,7 @@ describe("sending a captured frame", () => {
       throw new Error("no memory for the frame");
     });
     await expect(captureWebsiteFrame()).resolves.toBe(true);
-    expect(state.websiteFrameDirty).toBe(true);
+    expect(sceneState.frameDirty).toBe(true);
   });
 });
 
@@ -375,7 +384,7 @@ describe("holdForCard", () => {
     await vi.advanceTimersByTimeAsync(VIEW_SETTLE_MS * 2);
     expect(capture).not.toHaveBeenCalled();
     await cardPainted();
-    expect(state.deviceHoldUntil).toBe(performance.now() + CARD_SETTLE_MS);
+    expect(sceneState.holdUntil).toBe(performance.now() + CARD_SETTLE_MS);
     await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS - 1);
     expect(capture).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -398,9 +407,9 @@ describe("holdForCard", () => {
     holdForCard();
     await cardPainted();
     await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS);
-    const until = state.deviceHoldUntil;
+    const until = sceneState.holdUntil;
     await cardPainted();
-    expect(state.deviceHoldUntil).toBe(until);
+    expect(sceneState.holdUntil).toBe(until);
   });
 
   it("drops the check when another mode takes over", async () => {
@@ -423,27 +432,27 @@ describe("holdForCard", () => {
 
   it("does not let a capture without a painted card end it", async () => {
     holdForCard();
-    const until = state.deviceHoldUntil;
+    const until = sceneState.holdUntil;
     await captureWebsiteFrame();
-    expect(state.deviceHoldUntil).toBe(until);
+    expect(sceneState.holdUntil).toBe(until);
   });
 
   it("leaves the hold of the hardware test alone", async () => {
     holdForCard();
-    state.deviceHoldUntil = Number.POSITIVE_INFINITY;
+    sceneState.holdUntil = Number.POSITIVE_INFINITY;
     await cardPainted();
-    expect(state.deviceHoldUntil).toBe(Number.POSITIVE_INFINITY);
+    expect(sceneState.holdUntil).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("neither ends a hold of somebody else nor captures for it", async () => {
     holdForCard();
     const until = performance.now() + 60_000;
-    state.deviceHoldUntil = until;
+    sceneState.holdUntil = until;
     await cardPainted();
     await vi.advanceTimersByTimeAsync(CARD_SETTLE_MS + VIEW_SETTLE_MS);
     expect(capture).toHaveBeenCalledTimes(1);
     endCardHold();
-    expect(state.deviceHoldUntil).toBe(until);
+    expect(sceneState.holdUntil).toBe(until);
   });
 
   it("drops the check of the card before when it waits for the next one", async () => {
@@ -458,7 +467,7 @@ describe("holdForCard", () => {
   it("is dropped when another mode takes over", async () => {
     holdForCard();
     endCardHold();
-    expect(state.deviceHoldUntil).toBe(0);
+    expect(sceneState.holdUntil).toBe(0);
     await vi.advanceTimersByTimeAsync(CARD_WAIT_MS);
     expect(capture).not.toHaveBeenCalled();
   });
@@ -466,9 +475,9 @@ describe("holdForCard", () => {
   it("does not count a card painted before the wait began", async () => {
     await cardPainted();
     holdForCard();
-    const until = state.deviceHoldUntil;
+    const until = sceneState.holdUntil;
     await captureWebsiteFrame();
-    expect(state.deviceHoldUntil).toBe(until);
+    expect(sceneState.holdUntil).toBe(until);
   });
 });
 
@@ -528,7 +537,8 @@ describe("loadWebsiteUrl", () => {
   it("shows the page, captures it and remembers the address", async () => {
     state.lcd = {} as never;
     await load();
-    expect(state).toMatchObject({ screenMode: "website", activeView: "website", websiteUrl: url.href });
+    expect(state).toMatchObject({ screenMode: "website", activeView: "website" });
+    expect(websiteState.url).toBe(url.href);
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     expect(websiteCapture.load).toHaveBeenCalledWith(url.href, 0, 0);
@@ -543,7 +553,7 @@ describe("loadWebsiteUrl", () => {
   it("saves the address when nothing could be captured", async () => {
     capture.mockResolvedValue(null);
     await load();
-    expect(state.websiteFrameDirty).toBe(false);
+    expect(sceneState.frameDirty).toBe(false);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
@@ -630,12 +640,12 @@ function countingScratch() {
 describe("captureWebsiteFrame details", () => {
   it("drops a frame when only the scene changed during the capture", async () => {
     capture.mockImplementation(() => {
-      state.sceneCtx = { other: true } as never;
+      sceneState.context = { other: true } as never;
       return Promise.resolve(frame());
     });
     expect(await captureWebsiteFrame()).toBe(false);
     expect(sceneContext.drawImage).not.toHaveBeenCalled();
-    expect(state.viewFrameDrawn).toBe(false);
+    expect(sceneState.viewFrameDrawn).toBe(false);
   });
 
   it("reports an invalid reply as such and not as a crash", async () => {
@@ -762,9 +772,9 @@ describe("loadWebsiteUrl details", () => {
       () => new Promise((resolve) => setTimeout(() => resolve(""), 500)),
     );
     const loading = loadWebsiteUrl(url);
-    expect(state.deviceHoldUntil).toBe(start + VIEW_SETTLE_MS);
+    expect(sceneState.holdUntil).toBe(start + VIEW_SETTLE_MS);
     await vi.advanceTimersByTimeAsync(500);
-    expect(state.deviceHoldUntil).toBe(start + 500 + VIEW_SETTLE_MS);
+    expect(sceneState.holdUntil).toBe(start + 500 + VIEW_SETTLE_MS);
     await vi.advanceTimersByTimeAsync(2000);
     await loading;
   });
@@ -905,7 +915,7 @@ describe("setupWebsite", () => {
     urlInput.value = "https://example.com/news";
     const states: boolean[] = [];
     vi.mocked(websiteCapture.setup).mockImplementation(() => {
-      states.push(websiteSetupBtn.disabled, websiteLoadBtn.disabled, state.websiteSetupOpen);
+      states.push(websiteSetupBtn.disabled, websiteLoadBtn.disabled, websiteState.setupOpen);
       return Promise.resolve();
     });
     const pending = setupWebsite();
@@ -913,7 +923,7 @@ describe("setupWebsite", () => {
     await pending;
     expect(websiteCapture.setup).toHaveBeenCalledWith("https://example.com/news", 0, 0);
     expect(states).toEqual([true, true, true]);
-    expect(state.websiteSetupOpen).toBe(false);
+    expect(websiteState.setupOpen).toBe(false);
     expect(websiteSetupBtn.disabled).toBe(false);
     expect(websiteLoadBtn.disabled).toBe(false);
     expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/news", 0, 0);
@@ -925,7 +935,7 @@ describe("setupWebsite", () => {
     const pending = setupWebsite();
     await vi.advanceTimersByTimeAsync(2000);
     await pending;
-    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 640 });
+    expect(websiteState.scroll).toEqual({ url: "https://example.com/news", x: 0, y: 640 });
     expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/news", 0, 640);
     // Once for the position, once more after the page was loaded.
     expect(saveSettings).toHaveBeenCalledTimes(2);
@@ -938,21 +948,21 @@ describe("setupWebsite", () => {
       return Promise.resolve({ x: 0, y: 640 });
     });
     await setupWebsite();
-    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 640 });
+    expect(websiteState.scroll).toEqual({ url: "https://example.com/news", x: 0, y: 640 });
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(websiteCapture.load).not.toHaveBeenCalled();
   });
 
   it("opens the setup window where the display shows the page", async () => {
     urlInput.value = "https://example.com/news";
-    state.websiteScroll = { url: "https://example.com/news", x: 0, y: 200 };
+    websiteState.scroll = { url: "https://example.com/news", x: 0, y: 200 };
     vi.mocked(websiteCapture.setup).mockResolvedValue(null);
     const pending = setupWebsite();
     await vi.advanceTimersByTimeAsync(2000);
     await pending;
     expect(websiteCapture.setup).toHaveBeenCalledWith("https://example.com/news", 0, 200);
     // Unknown position (closed by the app or no answer): the one there was stays.
-    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 200 });
+    expect(websiteState.scroll).toEqual({ url: "https://example.com/news", x: 0, y: 200 });
     expect(websiteCapture.load).toHaveBeenCalledWith("https://example.com/news", 0, 200);
     // Saved only by the load, not for the unknown position.
     expect(saveSettings).toHaveBeenCalledTimes(1);
@@ -960,13 +970,13 @@ describe("setupWebsite", () => {
 
   it("starts another address at the top and ignores an answer of the wrong shape", async () => {
     urlInput.value = "https://example.org/";
-    state.websiteScroll = { url: "https://example.com/news", x: 0, y: 200 };
+    websiteState.scroll = { url: "https://example.com/news", x: 0, y: 200 };
     vi.mocked(websiteCapture.setup).mockResolvedValue({ x: -1, y: "far" });
     const pending = setupWebsite();
     await vi.advanceTimersByTimeAsync(2000);
     await pending;
     expect(websiteCapture.setup).toHaveBeenCalledWith("https://example.org/", 0, 0);
-    expect(state.websiteScroll).toEqual({ url: "https://example.com/news", x: 0, y: 200 });
+    expect(websiteState.scroll).toEqual({ url: "https://example.com/news", x: 0, y: 200 });
     expect(websiteCapture.load).toHaveBeenCalledWith("https://example.org/", 0, 0);
   });
 
@@ -985,7 +995,7 @@ describe("setupWebsite", () => {
     urlInput.value = "https://example.com/";
     vi.mocked(websiteCapture.setup).mockRejectedValue(new Error("Unauthorized renderer."));
     await setupWebsite();
-    expect(state.websiteSetupOpen).toBe(false);
+    expect(websiteState.setupOpen).toBe(false);
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("Unauthorized renderer."));
     expect(websiteStatus.textContent).toBe(t("website.setupFailed"));
     expect(websiteSetupBtn.disabled).toBe(false);

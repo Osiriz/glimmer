@@ -29,6 +29,8 @@ import {
 } from "../shared/content/sourceSwitcher";
 import type { ScreenModeSetting } from "../shared/settings";
 import { isViewMode } from "./screenModeView";
+import { switcherState } from "./switcherState";
+import { websiteState } from "./websiteState";
 import { state } from "./state";
 import { getAvailableModes } from "./trayModes";
 import { VIEW_SETTLE_MS } from "./website";
@@ -86,10 +88,10 @@ async function waitUntilShown(mine: number): Promise<void> {
 async function tick(mine: number): Promise<void> {
   timer = null;
   const decision = decideSwitcherTick({
-    enabled: state.switcherEnabled,
+    enabled: switcherState.enabled,
     suspended: isSuspended(),
     connected: state.lcd !== null,
-    dialogOpen: settingsDialog.open || state.websiteSetupOpen || state.editorOpen,
+    dialogOpen: settingsDialog.open || websiteState.setupOpen || state.editorOpen,
     transferBusy: state.sendLoop?.isBusy ?? false,
   });
   if (decision === "off") return;
@@ -97,7 +99,7 @@ async function tick(mine: number): Promise<void> {
     arm(SWITCHER_WAIT_RECHECK_MS);
     return;
   }
-  const target = nextSource(state.switcherOrder, getAvailableModes(), state.screenMode);
+  const target = nextSource(switcherState.order, getAvailableModes(), state.screenMode);
   if (target !== undefined && activate !== null) {
     try {
       await activate(target);
@@ -115,7 +117,7 @@ async function tick(mine: number): Promise<void> {
   }
   // The user changed something meanwhile: the restart already armed the next timer.
   if (mine !== generation) return;
-  arm(switcherIntervalMs(state.switcherIntervalMin));
+  arm(switcherIntervalMs(switcherState.intervalMin));
 }
 
 /**
@@ -126,7 +128,7 @@ export function restartSourceSwitcher(): void {
   generation++;
   if (timer !== null) clearTimeout(timer);
   timer = null;
-  if (state.switcherEnabled && !isSuspended()) arm(switcherIntervalMs(state.switcherIntervalMin));
+  if (switcherState.enabled && !isSuspended()) arm(switcherIntervalMs(switcherState.intervalMin));
 }
 
 /**

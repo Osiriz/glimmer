@@ -18,6 +18,8 @@ import { PixelDiff } from "../shared/display/pixelDiff";
 import { beginHwTest, endHwTest, hwTestInfo, listHwTestSteps, runHwTestStep } from "./hwTest";
 import { startAnimation } from "./loop";
 import { resetPixelDiff } from "./scene";
+import { sceneState } from "./sceneState";
+import { switcherState } from "./switcherState";
 import { state } from "./state";
 
 /** Records the image handed to putImageData. */
@@ -52,11 +54,15 @@ beforeEach(() => {
     lcd,
     sendLoop,
     screenMode: "test",
-    switcherEnabled: false,
     currentOrientation: Orientation.PORTRAIT,
     animEnabled: true,
     animLoopRunning: false,
-    deviceHoldUntil: 0,
+  });
+  Object.assign(switcherState, {
+    enabled: false,
+  });
+  Object.assign(sceneState, {
+    holdUntil: 0,
   });
   lcd.getDrainWrites.mockReturnValue(true);
 });
@@ -80,14 +86,14 @@ describe("hwTestInfo and listHwTestSteps", () => {
 
 describe("beginHwTest", () => {
   it.each([
-    ["no display is connected", { lcd: null }],
-    ["there is no send loop", { sendLoop: null }],
-    ["the test pattern is not selected", { screenMode: "gallery" }],
-    ["the Content Source Switcher is on", { switcherEnabled: true }],
-  ])("refuses when %s", async (_name, change) => {
-    Object.assign(state, change);
+    ["no display is connected", state, { lcd: null }],
+    ["there is no send loop", state, { sendLoop: null }],
+    ["the test pattern is not selected", state, { screenMode: "gallery" }],
+    ["the Content Source Switcher is on", switcherState, { enabled: true }],
+  ])("refuses when %s", async (_name, part, change) => {
+    Object.assign(part, change);
     await expect(beginHwTest()).rejects.toThrow();
-    expect(state.deviceHoldUntil).toBe(0);
+    expect(sceneState.holdUntil).toBe(0);
   });
 
   it("holds the panel, stops the render loop and waits for the send pipeline", async () => {
@@ -96,7 +102,7 @@ describe("beginHwTest", () => {
       state.animLoopRunning = false;
     }, 60);
     await beginHwTest();
-    expect(state.deviceHoldUntil).toBe(Number.POSITIVE_INFINITY);
+    expect(sceneState.holdUntil).toBe(Number.POSITIVE_INFINITY);
     expect(state.animEnabled).toBe(false);
     expect(sendLoop.flush).toHaveBeenCalledTimes(1);
     endHwTest();
@@ -186,9 +192,9 @@ describe("runHwTestStep", () => {
 
 describe("endHwTest", () => {
   it("releases the hold, forces a full frame and restarts the render loop", () => {
-    state.deviceHoldUntil = Number.POSITIVE_INFINITY;
+    sceneState.holdUntil = Number.POSITIVE_INFINITY;
     endHwTest();
-    expect(state.deviceHoldUntil).toBe(0);
+    expect(sceneState.holdUntil).toBe(0);
     expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     expect(startAnimation).toHaveBeenCalledTimes(1);
   });
@@ -261,22 +267,24 @@ describe("hardware test details", () => {
 
   it("gives every refusal of beginHwTest its own message", async () => {
     const messages: string[] = [];
-    for (const change of [
-      { lcd: null },
-      { sendLoop: null },
-      { screenMode: "gallery" },
-      { switcherEnabled: true },
-      { capabilities: { ...DEFAULT_CAPABILITIES, pixelFormat: "rgba" } },
-    ]) {
-      Object.assign(state, change);
+    for (const [part, change] of [
+      [state, { lcd: null }],
+      [state, { sendLoop: null }],
+      [state, { screenMode: "gallery" }],
+      [switcherState, { enabled: true }],
+      [state, { capabilities: { ...DEFAULT_CAPABILITIES, pixelFormat: "rgba" } }],
+    ] as const) {
+      Object.assign(part, change);
       const error = await rejection(beginHwTest());
       messages.push(error instanceof Error ? error.message : "");
       Object.assign(state, {
         lcd,
         sendLoop,
         screenMode: "test",
-        switcherEnabled: false,
         capabilities: DEFAULT_CAPABILITIES,
+      });
+      Object.assign(switcherState, {
+        enabled: false,
       });
     }
     expect(messages.every((message) => message !== "")).toBe(true);

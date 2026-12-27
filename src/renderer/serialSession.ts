@@ -25,6 +25,13 @@ import { setCapabilities, setDisplaySize, transferFrame } from "./scene";
 import { updateMeta } from "./settings";
 import { state } from "./state";
 
+/** The open streams of a serial port. The reader drains what the panel sends: unexpected data must not pile up in the
+ *  buffer of Chromium and stall the link. */
+export const sessionStreams: {
+  reader: ReadableStreamDefaultReader<Uint8Array> | null;
+  writer: WritableStreamDefaultWriter<Uint8Array> | null;
+} = { reader: null, writer: null };
+
 // One listener per port, so detaching always removes exactly what was attached.
 const disconnectListeners = new WeakMap<DisplayPort, () => void>();
 
@@ -99,7 +106,7 @@ function isAlreadyOpen(error: unknown): boolean {
 }
 
 /**
- * Wrap an open port into a SerialWriter for the shared LCD class. The stream's writer is kept in `state.writerRef`, so
+ * Wrap an open port into a SerialWriter for the shared LCD class. The stream's writer is kept in `sessionStreams.writer`, so
  * a later close can release it before closing the port.
  * @param port the open port
  * @returns the writer
@@ -109,7 +116,7 @@ export function createSerialWriter(port: SerialPort): SerialWriter {
   const writable = port.writable;
   if (!writable) throw new Error("The serial port has no writable stream.");
   let writer = writable.getWriter();
-  state.writerRef = writer;
+  sessionStreams.writer = writer;
   return {
     write(data: Uint8Array) {
       return withSerialTimeout(writer.write(data), "Serial write");
@@ -121,7 +128,7 @@ export function createSerialWriter(port: SerialPort): SerialWriter {
       const next = port.writable;
       if (!next) throw new Error("The serial port has no writable stream after draining.");
       writer = next.getWriter();
-      state.writerRef = writer;
+      sessionStreams.writer = writer;
     },
   };
 }
@@ -167,7 +174,7 @@ async function openSerialDriver(port: SerialPort, panel: SerialPanel): Promise<P
   const readable = port.readable;
   if (readable) {
     const reader = readable.getReader();
-    state.readerRef = reader;
+    sessionStreams.reader = reader;
     const answer: { listener: ((data: Uint8Array) => void) | null } = { listener: null };
     // A simulated display never answers: it is not asked.
     if (!simulatedDisplayOf(port)) {
@@ -262,26 +269,26 @@ export async function closeSession(onError: (what: string, error: unknown) => vo
     state.sendLoop.stop();
     state.sendLoop = null;
   }
-  if (state.readerRef) {
+  if (sessionStreams.reader) {
     try {
-      await state.readerRef.cancel();
+      await sessionStreams.reader.cancel();
     } catch (error) {
       onError("Closing reader", error);
     }
-    state.readerRef = null;
+    sessionStreams.reader = null;
   }
-  if (state.writerRef) {
+  if (sessionStreams.writer) {
     try {
-      await withSerialTimeout(state.writerRef.close(), "Closing the writer");
+      await withSerialTimeout(sessionStreams.writer.close(), "Closing the writer");
     } catch (error) {
       onError("Closing writer", error);
       // A stalled write keeps close() pending forever. Abort marks the stream as failed; it is not awaited,
       // because by the Streams spec it, too, waits for the write in flight. Closing the port ends that write.
-      state.writerRef.abort().catch(() => undefined);
+      sessionStreams.writer.abort().catch(() => undefined);
       // Without this the stream stays locked, and Chromium refuses to close the port now and on every later try (D94).
-      state.writerRef.releaseLock();
+      sessionStreams.writer.releaseLock();
     }
-    state.writerRef = null;
+    sessionStreams.writer = null;
   }
   if (state.serialPort) {
     // Remove the USB-disconnect listener before closing, so the close does

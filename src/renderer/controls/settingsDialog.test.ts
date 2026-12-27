@@ -59,6 +59,7 @@ import {
 import { darkModeChanged } from "../darkModeForm";
 import { wireImageRetention } from "./imageRetention";
 import { saveSettings } from "../settings";
+import { sceneState } from "../sceneState";
 import { state } from "../state";
 import { wireSettingsDialog } from "./settingsDialog";
 
@@ -74,7 +75,7 @@ describe("settings dialog", () => {
     // The fake controls live for the whole file: reset their counters so no test depends on the order.
     el["settingsDialog"]!.showModalCalls = 0;
     el["settingsDialog"]!.closeCalls = 0;
-    state.pixelDiff = null;
+    sceneState.pixelDiff = null;
     state.lcd = null;
   });
 

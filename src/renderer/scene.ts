@@ -5,6 +5,7 @@
  */
 
 import { canvas, ctx, previewWrapper, screenViewport } from "./elements";
+import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { frameSize } from "./sceneCore";
 import { announceLayoutSize, announceWindowFit } from "./viewBridge";
@@ -64,7 +65,7 @@ export function resizePreview(w: number, h: number): void {
 
 /** Show the scene in the preview; nothing while nobody can see the window (it catches up when it is shown again). */
 export function drawPreview(): void {
-  if (state.windowVisible && state.sceneCanvas) ctx.drawImage(state.sceneCanvas, 0, 0);
+  if (state.windowVisible && sceneState.canvas) ctx.drawImage(sceneState.canvas, 0, 0);
 }
 
 /** Prepare the offscreen scene canvas for the website mode (black base). */
@@ -72,15 +73,15 @@ export function prepareWebsiteScene(): void {
   const { w, h } = frameSize(state.currentOrientation);
   resizePreview(w, h);
 
-  state.bgCanvas = null;
-  if (!state.sceneCanvas) state.sceneCanvas = document.createElement("canvas");
-  state.sceneCanvas.width = w;
-  state.sceneCanvas.height = h;
-  state.sceneCtx = state.sceneCanvas.getContext("2d", { willReadFrequently: true })!;
-  state.sceneCtx.fillStyle = "#000000";
-  state.sceneCtx.fillRect(0, 0, w, h);
+  sceneState.background = null;
+  if (!sceneState.canvas) sceneState.canvas = document.createElement("canvas");
+  sceneState.canvas.width = w;
+  sceneState.canvas.height = h;
+  sceneState.context = sceneState.canvas.getContext("2d", { willReadFrequently: true })!;
+  sceneState.context.fillStyle = "#000000";
+  sceneState.context.fillRect(0, 0, w, h);
   // The scene is only a black placeholder until the first captured frame is drawn into it.
-  state.viewFrameDrawn = false;
+  sceneState.viewFrameDrawn = false;
   drawPreview();
 }
 
@@ -94,12 +95,13 @@ export function ensureScene(): boolean {
   const { w, h } = frameSize(state.currentOrientation);
   resizePreview(w, h);
 
-  if (state.bgCanvas && state.bgCanvas.width === w && state.bgCanvas.height === h) return false;
+  if (sceneState.background && sceneState.background.width === w && sceneState.background.height === h)
+    return false;
 
-  if (!state.bgCanvas) state.bgCanvas = document.createElement("canvas");
-  state.bgCanvas.width = w;
-  state.bgCanvas.height = h;
-  const bctx = state.bgCanvas.getContext("2d", { willReadFrequently: false })!;
+  if (!sceneState.background) sceneState.background = document.createElement("canvas");
+  sceneState.background.width = w;
+  sceneState.background.height = h;
+  const bctx = sceneState.background.getContext("2d", { willReadFrequently: false })!;
 
   // Black base.
   bctx.fillStyle = "#000000";
@@ -166,11 +168,11 @@ export function ensureScene(): boolean {
   bctx.textBaseline = "top";
 
   // (Re)create the offscreen scene canvas and copy the background into it.
-  if (!state.sceneCanvas) state.sceneCanvas = document.createElement("canvas");
-  state.sceneCanvas.width = w;
-  state.sceneCanvas.height = h;
-  state.sceneCtx = state.sceneCanvas.getContext("2d", { willReadFrequently: true })!;
-  state.sceneCtx.drawImage(state.bgCanvas, 0, 0);
+  if (!sceneState.canvas) sceneState.canvas = document.createElement("canvas");
+  sceneState.canvas.width = w;
+  sceneState.canvas.height = h;
+  sceneState.context = sceneState.canvas.getContext("2d", { willReadFrequently: true })!;
+  sceneState.context.drawImage(sceneState.background, 0, 0);
 
   return true;
 }
@@ -178,14 +180,14 @@ export function ensureScene(): boolean {
 /** Draw the dynamic clock centred on the display, restoring its background first. */
 export function drawClock(): void {
   const { w, h } = frameSize(state.currentOrientation);
-  const sc = state.sceneCtx;
-  if (!state.sceneCanvas || !sc || !state.bgCanvas) return;
+  const sc = sceneState.context;
+  if (!sceneState.canvas || !sc || !sceneState.background) return;
 
   const clockW = Math.min(140, w);
   const clockH = Math.min(40, h);
   const clockX = Math.round(w / 2 - clockW / 2);
   const clockY = Math.round(h / 2 - clockH / 2);
-  sc.drawImage(state.bgCanvas, clockX, clockY, clockW, clockH, clockX, clockY, clockW, clockH);
+  sc.drawImage(sceneState.background, clockX, clockY, clockW, clockH, clockX, clockY, clockW, clockH);
 
   const now = new Date();
   const timeStr = now.toTimeString().slice(0, 8);

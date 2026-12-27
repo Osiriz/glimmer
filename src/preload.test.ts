@@ -150,6 +150,7 @@ describe("one-way messages", () => {
     ["viewLayout", "setLayoutSize", [600, 1024], "view:setLayoutSize", [600, 1024]],
     ["viewLayout", "fitWindow", [1470], "view:fitWindow", [1470]],
     ["startup", "reportSettingsComplete", [true], "app:settings-ready", [true]],
+    ["startup", "settingsSaved", [], "app:settingsSaved", []],
     ["system", "displayReleased", [], "app:displayReleased", []],
     ["tray", "reportModes", [["test"], "test", []], "tray:modes", [["test"], "test", []]],
     ["logger", "append", ["warn", "hi"], "log:append", ["warn", "hi"]],

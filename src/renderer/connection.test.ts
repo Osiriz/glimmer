@@ -24,28 +24,13 @@ vi.mock("./elements", () => ({
   connectionBadge: new FakeControlClass(),
   connectionText: new FakeControlClass(),
   liveBadge: new FakeControlClass(),
-  orientationSelect: new FakeControlClass(),
   portSelect: new FakeControlClass(),
   screenViewport: new FakeControlClass(),
-  websiteUrlInput: new FakeControlClass(),
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("./scene", async () => ({
-  drawClock: vi.fn(),
-  ensureScene: vi.fn(),
-  // The real size rule: orientation decides between 320x480 and 480x320.
-  frameSize: (await import("./sceneCore")).frameSize,
-  prepareWebsiteScene: vi.fn(),
-  renderDiff: vi.fn(),
-  resetPixelDiff: vi.fn(),
-  resetScene: vi.fn(),
-}));
-vi.mock("./gallery", () => ({ drawGalleryImage: vi.fn(), prepareGallery: vi.fn() }));
-vi.mock("./website", () => ({
-  captureWebsiteFrame: vi.fn(),
-  loadWebsiteUrl: vi.fn(),
-  parseWebsiteUrl: vi.fn(),
-}));
+vi.mock("./scene", () => ({ renderDiff: vi.fn(), resetPixelDiff: vi.fn() }));
+vi.mock("./applyOrientation", () => ({ applyOrientation: vi.fn() }));
+vi.mock("./savedContent", () => ({ startSavedContent: vi.fn() }));
 vi.mock("./loop", () => ({ startAnimation: vi.fn() }));
 vi.mock("./serialSession", () => ({
   attachDisconnectListener: vi.fn(),
@@ -54,39 +39,22 @@ vi.mock("./serialSession", () => ({
 }));
 vi.mock("../shared/display/initSequence", () => ({ runInitSequence: vi.fn() }));
 vi.mock("../sources/mediaplayer/options/priority", () => ({ applyMediaplayerPriority: vi.fn() }));
-vi.mock("./templateSources", () => ({
-  TEMPLATE_SOURCES: {
-    steam: { autoLoad: vi.fn() },
-    openrouter: { autoLoad: vi.fn() },
-    unraid: { autoLoad: vi.fn() },
-    weather: { autoLoad: vi.fn() },
-  },
-}));
 
-import {
-  applyOrientation,
-  connect,
-  disconnect,
-  reconnectWithModel,
-  refreshPorts,
-  startPortPolling,
-} from "./connection";
+import { applyOrientation } from "./applyOrientation";
+import { renderDiff, resetPixelDiff } from "./scene";
+import { connect, disconnect, portList, reconnectWithModel } from "./connection";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
 import { connection, ConnectionMachine } from "./connectionMachine";
 import { outage } from "./connectionOutage";
-import { buildPortOptions } from "../shared/display/connectionLogic";
-import { drawGalleryImage, prepareGallery } from "./gallery";
-import { drawClock, ensureScene, prepareWebsiteScene, renderDiff, resetPixelDiff, resetScene } from "./scene";
 import * as elements from "./elements";
 import { runInitSequence } from "../shared/display/initSequence";
 import { startAnimation } from "./loop";
+import { reconnectTimer } from "./reconnectTimer";
+import { startSavedContent } from "./savedContent";
 import { applyMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { attachDisconnectListener, closeSession, openSession } from "./serialSession";
 import { state } from "./state";
-import { TEMPLATE_SOURCES } from "./templateSources";
-import { captureWebsiteFrame, loadWebsiteUrl, parseWebsiteUrl } from "./website";
 import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
-import { setDisplaySize } from "./sceneCore";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
 import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
 import { BRIGHTNESS_MAX } from "../shared/settings";
@@ -168,40 +136,30 @@ function fakeSession(): void {
 
 /** Reset the shared state to a fresh start before every test. */
 function resetState(): void {
-  if (state.portPollTimer) clearInterval(state.portPollTimer);
-  if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+  portList.stopPolling();
+  // Everything but its way to connect, which is the real one.
+  Object.assign(portList, { available: [], refreshing: false, missingApiLogged: false });
+  reconnectTimer.cancel();
   Object.assign(connection, new ConnectionMachine());
   outage.clear();
   Object.assign(state, {
     lcd: null,
     serialPort: null,
-    portPollTimer: null,
-    reconnectTimer: null,
-    isRefreshingPorts: false,
-    serialUnavailableLogged: false,
     settingsApplied: false,
     screenMode: "test",
     activeView: null,
     sendLoop: null,
-    availablePorts: [],
     simulatedDisplaysEnabled: false,
     displaySize: TURING_3_5_SIZE,
     capabilities: DEFAULT_CAPABILITIES,
     displayModel: "auto",
     currentOrientation: Orientation.PORTRAIT,
-    viewFrameDrawn: false,
   });
 }
 
 /** The connection is up, as after a successful connect. */
 function markConnected(): void {
   connection.established(connection.beginConnect()!, "test port");
-}
-
-/** A connection is wanted, but the last attempt ended without one. */
-function wantConnection(): void {
-  connection.beginConnect();
-  connection.ended();
 }
 
 /**
@@ -257,18 +215,8 @@ function liveSession() {
   state.serialPort = {} as never;
   markConnected();
   connection.resetSent();
-  state.reconnectTimer = setTimeout(() => {}, 60_000);
+  reconnectTimer.start(60_000, () => undefined);
   return { lcd, sendLoop };
-}
-
-/**
- * A live LCD on the shared state.
- * @returns the fake LCD
- */
-function liveLcd() {
-  const lcd = { setOrientation: vi.fn(() => Promise.resolve()) };
-  state.lcd = lcd as never;
-  return lcd;
 }
 
 describe("connect", () => {
@@ -278,7 +226,6 @@ describe("connect", () => {
     resetState();
     // refreshPorts() selects the first granted port as soon as one exists.
     el["portSelect"]!.value = "0";
-    el["websiteUrlInput"]!.value = "";
     el["brightnessRange"]!.value = "15";
     fakeCloseSession();
     fakeSession();
@@ -313,8 +260,8 @@ describe("connect", () => {
     expect(serial.requestPort).not.toHaveBeenCalled();
     expect(openSession).not.toHaveBeenCalled();
     expect(connection.isConnecting).toBe(false);
-    expect(state.portPollTimer).not.toBeNull();
-    expect(state.reconnectTimer).toBeNull();
+    expect(portList.isPolling).toBe(true);
+    expect(reconnectTimer.isPending).toBe(false);
   });
 
   it("opens the chooser on a user gesture when no port is granted", async () => {
@@ -330,8 +277,8 @@ describe("connect", () => {
     await connect({ viaUserGesture: true });
     expect(openSession).not.toHaveBeenCalled();
     expect(connection.wanted).toBe(false);
-    expect(state.reconnectTimer).toBeNull();
-    expect(state.portPollTimer).not.toBeNull();
+    expect(reconnectTimer.isPending).toBe(false);
+    expect(portList.isPolling).toBe(true);
   });
 
   it("connects to the selected granted port and enters the connected state", async () => {
@@ -349,7 +296,7 @@ describe("connect", () => {
     expect(connection.reconnectAttempts).toBe(0);
     expect(el["connectionBadge"]!.dataset["state"]).toBe("connected");
     // A connect started by the user stops the port polling.
-    expect(state.portPollTimer).toBeNull();
+    expect(portList.isPolling).toBe(false);
   });
 
   it("starts with a hardware RESET only once per loss episode", async () => {
@@ -376,57 +323,12 @@ describe("connect", () => {
     expect(vi.mocked(runInitSequence).mock.calls[0]?.[1].brightness).toBe(BRIGHTNESS_MAX);
   });
 
-  it.each(["steam", "openrouter", "unraid", "weather"] as const)(
-    "starts the %s card from the settings after connecting",
-    async (mode) => {
-      stubSerial([turingPort()]);
-      state.screenMode = mode;
-      await connect();
-      expect(TEMPLATE_SOURCES[mode].autoLoad).toHaveBeenCalledTimes(1);
-      for (const other of Object.keys(TEMPLATE_SOURCES)) {
-        if (other !== mode) {
-          expect(TEMPLATE_SOURCES[other as keyof typeof TEMPLATE_SOURCES].autoLoad).not.toHaveBeenCalled();
-        }
-      }
-    },
-  );
-
   it("lets the Media Player priority look at the display once it is connected and its content started", async () => {
     stubSerial([turingPort()]);
-    state.screenMode = "steam";
     await connect();
     expect(applyMediaplayerPriority).toHaveBeenCalledTimes(1);
-    const started = vi.mocked(TEMPLATE_SOURCES.steam.autoLoad).mock.invocationCallOrder[0]!;
+    const started = vi.mocked(startSavedContent).mock.invocationCallOrder[0]!;
     expect(vi.mocked(applyMediaplayerPriority).mock.invocationCallOrder[0]).toBeGreaterThan(started);
-  });
-
-  it("does not restart a template card that is already running", async () => {
-    stubSerial([turingPort()]);
-    state.screenMode = "steam";
-    state.activeView = "steam";
-    await connect();
-    expect(TEMPLATE_SOURCES.steam.autoLoad).not.toHaveBeenCalled();
-  });
-
-  it("loads the saved website when it has a valid URL", async () => {
-    stubSerial([turingPort()]);
-    state.screenMode = "website";
-    el["websiteUrlInput"]!.value = "https://example.org";
-    const url = new URL("https://example.org");
-    vi.mocked(parseWebsiteUrl).mockReturnValue(url);
-    await connect();
-    expect(loadWebsiteUrl).toHaveBeenCalledWith(url);
-  });
-
-  it("does not load a website without a URL or with an invalid one", async () => {
-    stubSerial([turingPort()]);
-    state.screenMode = "website";
-    await connect();
-    el["websiteUrlInput"]!.value = "nonsense";
-    connection.ended();
-    vi.mocked(parseWebsiteUrl).mockReturnValue(null);
-    await connect();
-    expect(loadWebsiteUrl).not.toHaveBeenCalled();
   });
 
   describe("failure", () => {
@@ -438,7 +340,7 @@ describe("connect", () => {
       expect(connection.isConnecting).toBe(false);
       expect(connection.wanted).toBe(true);
       expect(connection.reconnectAttempts).toBe(1);
-      expect(state.reconnectTimer).not.toBeNull();
+      expect(reconnectTimer.isPending).toBe(true);
       expect(el["connectionBadge"]!.dataset["state"]).toBe("error");
 
       await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
@@ -475,8 +377,8 @@ describe("connect", () => {
       await connect({ viaUserGesture: true });
       expect(connection.wanted).toBe(false);
       expect(connection.reconnectAttempts).toBe(0);
-      expect(state.reconnectTimer).toBeNull();
-      expect(state.portPollTimer).not.toBeNull();
+      expect(reconnectTimer.isPending).toBe(false);
+      expect(portList.isPolling).toBe(true);
       expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
     });
 
@@ -597,7 +499,7 @@ describe("connect", () => {
       });
       await connect();
       expect(attachDisconnectListener).not.toHaveBeenCalled();
-      expect(state.reconnectTimer).not.toBeNull();
+      expect(reconnectTimer.isPending).toBe(true);
     });
   });
 
@@ -615,7 +517,7 @@ describe("connect", () => {
       // Reconnecting: like connecting, but the button stays usable.
       expect(el["connectionBadge"]!.dataset["state"]).toBe("connecting");
       expect(el["btnConnect"]!.disabled).toBe(false);
-      expect(state.reconnectTimer).not.toBeNull();
+      expect(reconnectTimer.isPending).toBe(true);
     });
 
     it("does not promise a reconnect while the computer goes to sleep", async () => {
@@ -655,7 +557,7 @@ describe("connect", () => {
       await user;
       expect(closeSession).toHaveBeenCalledTimes(1);
       expect(connection.wanted).toBe(false);
-      expect(state.reconnectTimer).toBeNull();
+      expect(reconnectTimer.isPending).toBe(false);
       expect(nextRetryResets()).toBe(true);
     });
 
@@ -705,8 +607,43 @@ describe("connect", () => {
       onLoss?.("test");
       await vi.advanceTimersByTimeAsync(0);
       expect(closeSession).toHaveBeenCalledTimes(1);
-      expect(state.reconnectTimer).toBeNull();
+      expect(reconnectTimer.isPending).toBe(false);
     });
+  });
+});
+
+describe("the automatic connect", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    resetState();
+    fakeCloseSession();
+    fakeSession();
+    state.settingsApplied = true;
+  });
+
+  afterEach(() => {
+    resetState();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("connects to the display the list found", async () => {
+    const port = turingPort();
+    stubSerial([port]);
+    el["portSelect"]!.value = "";
+    await portList.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.mocked(openSession).mock.calls.map(([opened]) => opened)).toEqual([port]);
+  });
+
+  it("is tried once, even when the connect fails", async () => {
+    stubSerial([turingPort()]);
+    vi.mocked(openSession).mockRejectedValue(new Error("busy"));
+    await portList.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.phase.kind).toBe("idle");
+    expect(connection.claimAutoStart()).toBe(false);
   });
 });
 
@@ -756,37 +693,29 @@ describe("more connect paths", () => {
     expect(elements.logger.error).toHaveBeenCalledWith(expect.stringContaining("(10 s)"));
     expect(closeSession).toHaveBeenCalled();
     expect(connection.reconnectAttempts).toBe(1);
-    expect(state.reconnectTimer).not.toBeNull();
+    expect(reconnectTimer.isPending).toBe(true);
   });
 
-  it("applies the selected orientation inside the init sequence", async () => {
+  it("applies the selected orientation inside the init sequence, without a frame", async () => {
     stubSerial([turingPort()]);
-    el["orientationSelect"]!.value = "landscape";
-    const setOrientation = vi.fn(() => Promise.resolve());
-    vi.mocked(openSession).mockImplementation((port) => {
-      const lcd = { setOrientation } as never;
-      state.serialPort = port;
-      state.lcd = lcd;
-      return Promise.resolve(lcd);
-    });
     vi.mocked(runInitSequence).mockImplementation(async (_lcd, _options, deps) => {
       await deps.applyOrientation();
       return state.lcd as never;
     });
     await connect();
-    expect(setOrientation).toHaveBeenCalledWith(Orientation.LANDSCAPE);
+    expect(applyOrientation).toHaveBeenCalledWith(false);
   });
 
   it("polls instead of retrying when a retry timer appeared during the attempt", async () => {
     const serial = stubSerial([turingPort()]);
     serial.getPorts.mockResolvedValueOnce([turingPort()]).mockResolvedValue([]);
     vi.mocked(runInitSequence).mockImplementation(() => {
-      state.reconnectTimer = setTimeout(() => {}, 60_000);
+      reconnectTimer.start(60_000, () => undefined);
       return Promise.reject(new Error("link dropped"));
     });
     await connect();
     expect(connection.reconnectAttempts).toBe(0);
-    expect(state.portPollTimer).not.toBeNull();
+    expect(portList.isPolling).toBe(true);
   });
 
   it("treats the USB disconnect event of the port as a connection loss", async () => {
@@ -797,7 +726,7 @@ describe("more connect paths", () => {
     onDisconnect?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(closeSession).toHaveBeenCalledTimes(1);
-    expect(state.reconnectTimer).not.toBeNull();
+    expect(reconnectTimer.isPending).toBe(true);
   });
 
   it("replaces a pending retry when a new loss schedules another", async () => {
@@ -805,11 +734,11 @@ describe("more connect paths", () => {
     await connect();
     serial.getPorts.mockResolvedValue([]);
     const stale = vi.fn();
-    state.reconnectTimer = setTimeout(stale, 500) as unknown as typeof state.reconnectTimer;
+    reconnectTimer.start(500, stale);
     vi.mocked(openSession).mock.calls[0]?.[1]("test");
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(400);
-    expect(state.reconnectTimer).not.toBeNull();
+    expect(reconnectTimer.isPending).toBe(true);
     await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
     expect(stale).not.toHaveBeenCalled();
   });
@@ -817,11 +746,11 @@ describe("more connect paths", () => {
   it("cancels a pending retry when a connect starts", async () => {
     stubSerial([turingPort()]);
     const stale = vi.fn();
-    state.reconnectTimer = setTimeout(stale, 100) as unknown as typeof state.reconnectTimer;
+    reconnectTimer.start(100, stale);
     await connect();
     await vi.advanceTimersByTimeAsync(1000);
     expect(stale).not.toHaveBeenCalled();
-    expect(state.reconnectTimer).toBeNull();
+    expect(reconnectTimer.isPending).toBe(false);
   });
 
   it("gives the init sequence a way to close the session and to log", async () => {
@@ -850,7 +779,7 @@ describe("more connect paths", () => {
     vi.mocked(openSession).mock.calls[0]?.[1]("test");
     await vi.advanceTimersByTimeAsync(0);
     expect(closeSession).toHaveBeenCalledTimes(1);
-    expect(state.reconnectTimer).toBeNull();
+    expect(reconnectTimer.isPending).toBe(false);
   });
 
   it.each(["", "5", "abc"])("does not open a port when the selection is %j", async (value) => {
@@ -870,144 +799,6 @@ describe("more connect paths", () => {
   });
 });
 
-describe("refreshPorts and port polling", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.clearAllMocks();
-    resetState();
-    el["portSelect"]!.value = "";
-    el["portSelect"]!.options = [];
-    fakeCloseSession();
-    fakeSession();
-  });
-
-  afterEach(() => {
-    resetState();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it("lists the granted ports and selects the first one", async () => {
-    const ports = [portWithSerial("A"), portWithSerial("B")];
-    stubSerial(ports);
-    await refreshPorts();
-    expect(el["portSelect"]!.replaceChildren).toHaveBeenCalledTimes(1);
-    expect(el["portSelect"]!.value).toBe("0");
-    expect(state.availablePorts).toEqual(ports);
-    expect(state.isRefreshingPorts).toBe(false);
-  });
-
-  it("keeps the dropdown untouched when nothing changed", async () => {
-    const ports = [portWithSerial("A")];
-    stubSerial(ports);
-    el["portSelect"]!.options = buildPortOptions(ports).map((o) => ({ value: o.value, textContent: o.text }));
-    await refreshPorts();
-    expect(el["portSelect"]!.replaceChildren).not.toHaveBeenCalled();
-  });
-
-  it("keeps the user's selection when its port is still there, even at a new position", async () => {
-    const a = portWithSerial("A");
-    const b = portWithSerial("B");
-    state.availablePorts = [a, b];
-    el["portSelect"]!.value = "1";
-    stubSerial([b, a]);
-    await refreshPorts();
-    expect(el["portSelect"]!.value).toBe("0");
-  });
-
-  it("shows the hint and selects nothing when no port is granted", async () => {
-    stubSerial([]);
-    await refreshPorts();
-    expect(el["portSelect"]!.replaceChildren).toHaveBeenCalledTimes(1);
-    expect(el["portSelect"]!.value).toBe("");
-  });
-
-  it("skips while connected or while another refresh runs", async () => {
-    const serial = stubSerial([turingPort()]);
-    state.lcd = {} as never;
-    await refreshPorts();
-    state.lcd = null;
-    state.isRefreshingPorts = true;
-    await refreshPorts();
-    expect(serial.getPorts).not.toHaveBeenCalled();
-  });
-
-  it("does nothing without the Web Serial API", async () => {
-    vi.stubGlobal("navigator", {});
-    await refreshPorts();
-    expect(state.isRefreshingPorts).toBe(false);
-  });
-
-  it("logs a failing port query and stays usable", async () => {
-    const serial = stubSerial([]);
-    serial.getPorts.mockRejectedValueOnce(new Error("boom"));
-    await refreshPorts();
-    expect(elements.logger.error).toHaveBeenCalledTimes(1);
-    expect(state.isRefreshingPorts).toBe(false);
-  });
-
-  it("connects by itself once settings are restored and a granted port exists", async () => {
-    stubSerial([turingPort()]);
-    state.settingsApplied = true;
-    await refreshPorts();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(openSession).toHaveBeenCalledTimes(1);
-  });
-
-  it("connects by itself to the port the user had selected", async () => {
-    const ports = [portWithSerial("A"), portWithSerial("B")];
-    stubSerial(ports);
-    state.settingsApplied = true;
-    state.availablePorts = ports;
-    el["portSelect"]!.value = "1";
-    await refreshPorts();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(vi.mocked(openSession).mock.calls[0]?.[0]).toBe(ports[1]);
-  });
-
-  it("does not connect by itself before the settings are restored", async () => {
-    stubSerial([turingPort()]);
-    await refreshPorts();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(openSession).not.toHaveBeenCalled();
-  });
-
-  it("connects again when the device is back after an automatic retry gave up", async () => {
-    stubSerial([turingPort()]);
-    connection.claimAutoStart();
-    wantConnection();
-    await refreshPorts();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(openSession).toHaveBeenCalledTimes(1);
-  });
-
-  it("polls every 3 s and stops once a session exists", async () => {
-    const serial = stubSerial([]);
-    startPortPolling();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(serial.getPorts).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(serial.getPorts).toHaveBeenCalledTimes(2);
-    state.lcd = {} as never;
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(state.portPollTimer).toBeNull();
-    expect(serial.getPorts).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not start a second poll timer or poll while connected", () => {
-    const serial = stubSerial([]);
-    startPortPolling();
-    const timer = state.portPollTimer;
-    startPortPolling();
-    expect(state.portPollTimer).toBe(timer);
-    resetState();
-    state.lcd = {} as never;
-    startPortPolling();
-    expect(state.portPollTimer).toBeNull();
-    expect(serial.getPorts).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("simulated displays (development builds)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -1015,9 +806,7 @@ describe("simulated displays (development builds)", () => {
     resetState();
     el["portSelect"]!.value = "";
     el["portSelect"]!.options = [];
-    el["websiteUrlInput"]!.value = "";
     el["brightnessRange"]!.value = "15";
-    el["orientationSelect"]!.value = "portrait";
     fakeCloseSession();
     fakeSession();
     state.simulatedDisplaysEnabled = true;
@@ -1027,77 +816,6 @@ describe("simulated displays (development builds)", () => {
     resetState();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-  });
-
-  it("lists them after the granted ports, numbered on", async () => {
-    const granted = portWithSerial("A");
-    stubSerial([granted]);
-    await refreshPorts();
-    expect(state.availablePorts).toEqual([granted, ...simulatedPorts()]);
-    const children = el["portSelect"]!.replaceChildren.mock.calls[0] as { value?: string }[];
-    expect(children.map((child) => child.value)).toEqual(state.availablePorts.map((_port, i) => String(i)));
-    expect(el["portSelect"]!.value).toBe("0");
-  });
-
-  it("keeps the hint selected when no port is granted, so Connect still opens the chooser", async () => {
-    stubSerial([]);
-    await refreshPorts();
-    const children = el["portSelect"]!.replaceChildren.mock.calls[0] as { value?: string }[];
-    expect(children.map((child) => child.value)).toEqual([
-      "",
-      ...simulatedPorts().map((_port, i) => String(i)),
-    ]);
-    expect(el["portSelect"]!.value).toBe("");
-  });
-
-  it("keeps the user's pick of a simulated display while the port poll runs", async () => {
-    const granted = portWithSerial("A");
-    state.availablePorts = [granted, ...simulatedPorts()];
-    el["portSelect"]!.value = "2";
-    stubSerial([granted]);
-    await refreshPorts();
-    expect(el["portSelect"]!.value).toBe("2");
-  });
-
-  it("keeps the pick of the first simulated display when no panel is granted and the list is rebuilt", async () => {
-    state.availablePorts = [...simulatedPorts()];
-    el["portSelect"]!.value = "0";
-    // A real dropdown falls back to its first entry (the hint) when its options are replaced.
-    el["portSelect"]!.replaceChildren.mockImplementation(() => {
-      el["portSelect"]!.value = "";
-    });
-    stubSerial([]);
-    await refreshPorts();
-    expect(el["portSelect"]!.replaceChildren).toHaveBeenCalledTimes(1);
-    expect(el["portSelect"]!.value).toBe("0");
-    el["portSelect"]!.replaceChildren.mockReset();
-  });
-
-  it("offers none in a packaged build", async () => {
-    state.simulatedDisplaysEnabled = false;
-    const granted = portWithSerial("A");
-    stubSerial([granted]);
-    await refreshPorts();
-    expect(state.availablePorts).toEqual([granted]);
-  });
-
-  it("never connects by itself when only simulated displays exist", async () => {
-    state.settingsApplied = true;
-    wantConnection();
-    stubSerial([]);
-    await refreshPorts();
-    expect(openSession).not.toHaveBeenCalled();
-    expect(connection.isConnecting).toBe(false);
-  });
-
-  it("still connects a granted panel by itself, not a simulated display", async () => {
-    state.settingsApplied = true;
-    const granted = portWithSerial("A");
-    stubSerial([granted]);
-    await refreshPorts();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(openSession).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(openSession).mock.calls[0]?.[0]).toBe(granted);
   });
 
   it.each(SIMULATED_DISPLAYS.map((display, index) => [index, display] as const))(
@@ -1160,7 +878,7 @@ describe("disconnect", () => {
     expect(sendLoop.stop).toHaveBeenCalledTimes(1);
     expect(closeSession).toHaveBeenCalledTimes(1);
     expect(connection.wanted).toBe(false);
-    expect(state.reconnectTimer).toBeNull();
+    expect(reconnectTimer.isPending).toBe(false);
     expect(connection.phase.kind).toBe("idle");
     expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
     expect(nextRetryResets()).toBe(true);
@@ -1181,7 +899,7 @@ describe("disconnect", () => {
     liveSession();
     await settled(disconnect({ keepWantConnected: true }));
     expect(connection.wanted).toBe(true);
-    expect(state.reconnectTimer).not.toBeNull();
+    expect(reconnectTimer.isPending).toBe(true);
     expect(closeSession).toHaveBeenCalledTimes(1);
     expect(nextRetryResets()).toBe(false);
   });
@@ -1286,135 +1004,12 @@ describe("disconnect", () => {
   });
 });
 
-describe("applyOrientation", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.clearAllMocks();
-    resetState();
-    el["orientationSelect"]!.value = "landscape";
-  });
-
-  afterEach(() => {
-    resetState();
-    vi.useRealTimers();
-  });
-
-  it("does nothing without a display", async () => {
-    await applyOrientation();
-    expect(renderDiff).not.toHaveBeenCalled();
-  });
-
-  it("sends the orientation and redraws the test pattern", async () => {
-    const lcd = liveLcd();
-    await applyOrientation();
-    expect(lcd.setOrientation).toHaveBeenCalledWith(Orientation.LANDSCAPE);
-    expect(state.currentOrientation).toBe(Orientation.LANDSCAPE);
-    expect(resetScene).toHaveBeenCalledTimes(1);
-    expect(ensureScene).toHaveBeenCalledTimes(1);
-    expect(drawClock).toHaveBeenCalledTimes(1);
-    expect(renderDiff).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not submit a frame when asked not to sync", async () => {
-    liveLcd();
-    await applyOrientation(false);
-    expect(renderDiff).not.toHaveBeenCalled();
-  });
-
-  it("redraws the gallery image in gallery mode", async () => {
-    liveLcd();
-    state.screenMode = "gallery";
-    await applyOrientation();
-    expect(prepareGallery).toHaveBeenCalledTimes(1);
-    expect(drawGalleryImage).toHaveBeenCalledTimes(1);
-    expect(ensureScene).not.toHaveBeenCalled();
-  });
-
-  it("captures the view again after a change of size", async () => {
-    liveLcd();
-    state.screenMode = "weather";
-    state.activeView = "weather";
-    const done = applyOrientation();
-    await vi.advanceTimersByTimeAsync(250);
-    await done;
-    expect(resetScene).toHaveBeenCalledTimes(1);
-    expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
-    expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
-  });
-
-  it("starts the new pixel diff before the capture, which sends its frame at once", async () => {
-    // Bug this catches: after a quarter turn the first frame was compared with a baseline of the old width.
-    liveLcd();
-    state.screenMode = "weather";
-    state.activeView = "weather";
-    const done = applyOrientation();
-    await vi.advanceTimersByTimeAsync(250);
-    await done;
-    expect(resetPixelDiff).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(resetPixelDiff).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(captureWebsiteFrame).mock.invocationCallOrder[0] ?? 0,
-    );
-  });
-
-  it("keeps the captured view frame when only the direction flips", async () => {
-    liveLcd();
-    state.screenMode = "weather";
-    state.activeView = "weather";
-    state.viewFrameDrawn = true;
-    el["orientationSelect"]!.value = "reverse_portrait";
-    const done = applyOrientation();
-    await vi.advanceTimersByTimeAsync(250);
-    await done;
-    expect(resetScene).not.toHaveBeenCalled();
-    expect(prepareWebsiteScene).not.toHaveBeenCalled();
-  });
-
-  it("prepares a view mode that has no content yet without capturing", async () => {
-    liveLcd();
-    state.screenMode = "website";
-    await applyOrientation();
-    expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
-    expect(captureWebsiteFrame).not.toHaveBeenCalled();
-  });
-
-  it("captures the view again when the display turned out to have another size, with the same orientation", async () => {
-    // The session reports the size of the panel (openSession) before the init sequence applies the orientation,
-    // so the orientation step sees no change of size on its own: the frame of the old size must not be kept.
-    liveLcd();
-    state.screenMode = "weather";
-    state.activeView = "weather";
-    state.viewFrameDrawn = true;
-    el["orientationSelect"]!.value = "portrait";
-    setDisplaySize({ width: 480, height: 800 });
-    const done = applyOrientation(false);
-    await vi.advanceTimersByTimeAsync(250);
-    await done;
-    expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
-    expect(captureWebsiteFrame).toHaveBeenCalledTimes(1);
-  });
-});
-
-// Placeholder until a promise hands out its settle function.
-const noop = (): void => undefined;
-
 /**
  * A granted serial port that is not a Turing panel.
  * @returns the fake port
  */
 function foreignPort() {
   return { getInfo: () => ({ usbVendorId: 0x1234, usbProductId: 0x0001 }) } as unknown as SerialPort;
-}
-
-/**
- * A pending `getPorts()` answer the test resolves by hand.
- * @returns the promise and the function that resolves it
- */
-function deferredPorts() {
-  let release: (ports: SerialPort[]) => void = noop;
-  const promise = new Promise<SerialPort[]>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
 }
 
 describe("connection state details", () => {
@@ -1424,9 +1019,7 @@ describe("connection state details", () => {
     resetState();
     el["portSelect"]!.value = "0";
     el["portSelect"]!.options = [];
-    el["websiteUrlInput"]!.value = "";
     el["brightnessRange"]!.value = "15";
-    el["orientationSelect"]!.value = "portrait";
     el["btnOrient"]!.disabled = true;
     fakeCloseSession();
     fakeSession();
@@ -1452,9 +1045,9 @@ describe("connection state details", () => {
     it("starts the port polling when the connection returns to idle", async () => {
       const serial = stubSerial([turingPort()]);
       await connect();
-      expect(state.portPollTimer).toBeNull();
+      expect(portList.isPolling).toBe(false);
       await disconnect();
-      expect(state.portPollTimer).not.toBeNull();
+      expect(portList.isPolling).toBe(true);
       expect(serial.getPorts).toHaveBeenCalled();
     });
 
@@ -1462,26 +1055,29 @@ describe("connection state details", () => {
       stubSerial([turingPort()]);
       vi.mocked(runInitSequence).mockImplementation(() => {
         // Something started the polling while the attempt was running.
-        state.portPollTimer = setInterval(() => {}, 3000);
+        const { lcd } = state;
+        state.lcd = null;
+        portList.startPolling();
+        state.lcd = lcd;
         return Promise.resolve(state.lcd as never);
       });
       await connect();
-      expect(state.portPollTimer).toBeNull();
+      expect(portList.isPolling).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
     });
 
     it("stops a running port poll as soon as a connect attempt begins", async () => {
       stubSerial([turingPort()]);
-      startPortPolling();
+      portList.startPolling();
       await vi.advanceTimersByTimeAsync(0);
-      expect(state.portPollTimer).not.toBeNull();
-      let timerDuringInit: unknown = "unset";
+      expect(portList.isPolling).toBe(true);
+      let pollingDuringInit: boolean | null = null;
       vi.mocked(runInitSequence).mockImplementation(() => {
-        timerDuringInit = state.portPollTimer;
+        pollingDuringInit = portList.isPolling;
         return Promise.resolve(state.lcd as never);
       });
       await connect();
-      expect(timerDuringInit).toBeNull();
+      expect(pollingDuringInit).toBe(false);
       // The interval is cleared, not only forgotten.
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -1492,96 +1088,6 @@ describe("connection state details", () => {
       const second = connect();
       await Promise.all([first, second]);
       expect(openSession).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe("refreshPorts", () => {
-    it("remembers that the missing Web Serial API was reported", async () => {
-      vi.stubGlobal("navigator", {});
-      await refreshPorts();
-      expect(state.serialUnavailableLogged).toBe(true);
-    });
-
-    it("does not start a second query while one is running", async () => {
-      const serial = stubSerial([turingPort()]);
-      const first = refreshPorts();
-      const second = refreshPorts();
-      await Promise.all([first, second]);
-      expect(serial.getPorts).toHaveBeenCalledTimes(1);
-    });
-
-    it("lists only the Turing ports", async () => {
-      const turing = portWithSerial("A");
-      stubSerial([foreignPort(), turing]);
-      await refreshPorts();
-      expect(state.availablePorts.length).toBe(1);
-      expect(state.availablePorts[0]).toBe(turing);
-    });
-
-    it("builds one option element per port", async () => {
-      stubSerial([portWithSerial("A"), portWithSerial("B")]);
-      const createElement = vi.fn(() => ({}));
-      vi.stubGlobal("document", { createElement });
-      await refreshPorts();
-      expect(createElement).toHaveBeenCalledTimes(2);
-      expect(createElement).toHaveBeenCalledWith("option");
-      const children = el["portSelect"]!.replaceChildren.mock.calls[0] as { value?: string }[];
-      expect(children.map((child) => child.value)).toEqual(["0", "1"]);
-    });
-
-    it("selects the first port when the old selection is empty, whatever the old list was", async () => {
-      const [a, b, c] = [portWithSerial("A"), portWithSerial("B"), portWithSerial("C")] as const;
-      state.availablePorts = [a, b, c];
-      el["portSelect"]!.value = "";
-      stubSerial([c, a, b]);
-      await refreshPorts();
-      expect(el["portSelect"]!.value).toBe("0");
-    });
-
-    it("keeps the selection when it was the first entry of the old list", async () => {
-      const a = portWithSerial("A");
-      const b = portWithSerial("B");
-      state.availablePorts = [a, b];
-      el["portSelect"]!.value = "0";
-      stubSerial([b, a]);
-      await refreshPorts();
-      expect(el["portSelect"]!.value).toBe("1");
-    });
-
-    it("does not start the automatic connect when a session appeared during the port query", async () => {
-      const serial = stubSerial([]);
-      const pending = deferredPorts();
-      serial.getPorts.mockReturnValue(pending.promise);
-      state.settingsApplied = true;
-      wantConnection();
-      const refresh = refreshPorts();
-      state.lcd = {} as never;
-      markConnected();
-      pending.release([turingPort()]);
-      await refresh;
-      await vi.advanceTimersByTimeAsync(0);
-      expect(openSession).not.toHaveBeenCalled();
-    });
-
-    it("remembers the automatic start even when the connect fails", async () => {
-      stubSerial([turingPort()]);
-      state.settingsApplied = true;
-      vi.mocked(openSession).mockRejectedValue(new Error("busy"));
-      await refreshPorts();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(connection.phase.kind).toBe("idle");
-      expect(connection.claimAutoStart()).toBe(false);
-    });
-
-    it("names the port the automatic connect picked, the selected one when there is one", async () => {
-      const ports = [portWithSerial("A"), portWithSerial("B")];
-      stubSerial(ports);
-      state.settingsApplied = true;
-      state.availablePorts = ports;
-      el["portSelect"]!.value = "1";
-      await refreshPorts();
-      const first = vi.mocked(elements.logger.info).mock.calls[0]?.[0] ?? "";
-      expect(first).toContain(describePort(ports[1]!));
     });
   });
 
@@ -1814,15 +1320,6 @@ describe("connection state details", () => {
       expect(renderDiff).toHaveBeenCalledTimes(1);
     });
 
-    it("does not load a website for a URL field with only blanks", async () => {
-      stubSerial([turingPort()]);
-      state.screenMode = "website";
-      el["websiteUrlInput"]!.value = "   ";
-      vi.mocked(parseWebsiteUrl).mockReturnValue(new URL("https://example.org"));
-      await connect();
-      expect(loadWebsiteUrl).not.toHaveBeenCalled();
-    });
-
     it("is idle again after a failed attempt", async () => {
       stubSerial([turingPort()]);
       vi.mocked(openSession).mockRejectedValueOnce(new Error("busy"));
@@ -1842,7 +1339,7 @@ describe("connection state details", () => {
       stubSerial([turingPort()]);
       vi.mocked(openSession).mockRejectedValueOnce(new Error("busy"));
       await connect();
-      expect(state.reconnectTimer).not.toBeNull();
+      expect(reconnectTimer.isPending).toBe(true);
       markConnected();
       await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
       expect(openSession).toHaveBeenCalledTimes(1);
@@ -1864,7 +1361,7 @@ describe("connection state details", () => {
       held.resolve();
       await attempt;
       expect(closeSession).toHaveBeenCalledTimes(1);
-      expect(state.reconnectTimer).toBeNull();
+      expect(reconnectTimer.isPending).toBe(false);
       expect(connection.shouldReconnect).toBe(true);
       expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
       expect(elements.logger.error).not.toHaveBeenCalled();
@@ -1922,7 +1419,7 @@ describe("connection state details", () => {
       await disconnect();
       held.resolve();
       await attempt;
-      expect(state.reconnectTimer).toBeNull();
+      expect(reconnectTimer.isPending).toBe(false);
       expect(connection.wanted).toBe(false);
       expect(el["connectionBadge"]!.dataset["state"]).toBe("idle");
     });
@@ -1954,7 +1451,7 @@ describe("connection state details", () => {
       const stale = vi.fn();
       stubSerial([]);
       liveSession();
-      state.reconnectTimer = setTimeout(stale, 100) as unknown as typeof state.reconnectTimer;
+      reconnectTimer.start(100, stale);
       await settled(disconnect());
       await vi.advanceTimersByTimeAsync(1000);
       expect(stale).not.toHaveBeenCalled();
@@ -1962,8 +1459,10 @@ describe("connection state details", () => {
 
     it("restarts the port polling from scratch", async () => {
       const serial = stubSerial([]);
+      portList.startPolling();
+      await vi.advanceTimersByTimeAsync(0);
       liveSession();
-      state.portPollTimer = setInterval(() => {}, 3000);
+      serial.getPorts.mockClear();
       await settled(disconnect());
       expect(serial.getPorts).toHaveBeenCalledTimes(1);
     });
@@ -1994,39 +1493,6 @@ describe("connection state details", () => {
       await settled(disconnect());
       expect(state.sendLoop).toBeNull();
       expect(connection.phase.kind).toBe("idle");
-    });
-  });
-
-  describe("applyOrientation", () => {
-    beforeEach(() => {
-      el["orientationSelect"]!.value = "reverse_portrait";
-    });
-
-    it.each([
-      { title: "outside a view mode", mode: "test", drawn: true },
-      { title: "in a view mode without a captured frame", mode: "weather", drawn: false },
-    ] as const)("starts a new scene $title even when the size is the same", async ({ mode, drawn }) => {
-      liveLcd();
-      state.screenMode = mode;
-      state.viewFrameDrawn = drawn;
-      await applyOrientation();
-      expect(resetScene).toHaveBeenCalledTimes(1);
-    });
-
-    it("starts a new scene in a view mode when the size changes, even with a captured frame", async () => {
-      liveLcd();
-      state.screenMode = "weather";
-      state.viewFrameDrawn = true;
-      el["orientationSelect"]!.value = "landscape";
-      await applyOrientation();
-      expect(resetScene).toHaveBeenCalledTimes(1);
-    });
-
-    it("primes the pixel diff in gallery mode", async () => {
-      liveLcd();
-      state.screenMode = "gallery";
-      await applyOrientation();
-      expect(resetPixelDiff).toHaveBeenCalledTimes(1);
     });
   });
 });

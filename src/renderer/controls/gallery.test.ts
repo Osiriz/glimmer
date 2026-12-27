@@ -41,6 +41,7 @@ import {
 } from "../gallery";
 import { renderDiff, resetPixelDiff } from "../scene";
 import { saveSettings, showRefreshRate } from "../settings";
+import { galleryState } from "../galleryState";
 import { state } from "../state";
 import { wireGalleryControls } from "./gallery";
 
@@ -67,7 +68,7 @@ describe("choosing a folder", () => {
   it("adopts the folder, restarts playback and saves", async () => {
     galleryBridge.pickFolder.mockResolvedValue({ folder: "C:\\pics", files: ["C:\\pics\\a.png"] });
     await pick();
-    expect(state.galleryFiles).toEqual(["C:\\pics\\a.png"]);
+    expect(galleryState.files).toEqual(["C:\\pics\\a.png"]);
     expect(resetGalleryPlayback).toHaveBeenCalledTimes(1);
     expect(showGalleryFolder).toHaveBeenCalledWith("C:\\pics", ["C:\\pics\\a.png"]);
     expect(saveSettings).toHaveBeenCalledTimes(1);
@@ -112,7 +113,7 @@ describe("choosing a folder", () => {
     galleryBridge.pickFolder.mockResolvedValue({ nonsense: true });
     await pick();
     expect(showGalleryError).toHaveBeenCalledTimes(1);
-    expect(state.galleryFiles).toEqual([]);
+    expect(galleryState.files).toEqual([]);
   });
 });
 
@@ -120,7 +121,7 @@ describe("the switch interval", () => {
   it("applies the chosen seconds and saves", () => {
     controls.galleryDurationSelect.value = "45";
     controls.galleryDurationSelect.dispatchEvent(new Event("change"));
-    expect(state.galleryDurationMs).toBe(45_000);
+    expect(galleryState.durationMs).toBe(45_000);
     expect(showRefreshRate).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith(expect.stringMatching(/\S/));
@@ -151,7 +152,7 @@ describe("the fit mode", () => {
   it("loads the shown image again and saves", () => {
     state.screenMode = "gallery";
     toggle(true);
-    expect(state.galleryCover).toBe(true);
+    expect(galleryState.cover).toBe(true);
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(refitGallery).toHaveBeenCalledTimes(1);
   });
@@ -166,7 +167,7 @@ describe("the fit mode", () => {
 
   it("loads nothing while another mode is shown", () => {
     toggle(true);
-    expect(state.galleryCover).toBe(true);
+    expect(galleryState.cover).toBe(true);
     expect(refitGallery).not.toHaveBeenCalled();
   });
 });

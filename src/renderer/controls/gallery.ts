@@ -13,6 +13,7 @@ import {
 import { ipcErrorMessage } from "../ipcErrors";
 import { renderDiff, resetPixelDiff } from "../scene";
 import { saveSettings, showRefreshRate } from "../settings";
+import { galleryState } from "../galleryState";
 import { state } from "../state";
 
 /** Wire the gallery controls. */
@@ -22,7 +23,7 @@ export function wireGalleryControls(): void {
       const raw = await gallery.pickFolder();
       if (raw === null) return; // cancelled
       const result = GalleryFolderSchema.parse(raw);
-      state.galleryFiles = result.files;
+      galleryState.files = result.files;
       resetGalleryPlayback();
       showGalleryFolder(result.folder, result.files);
       saveSettings();
@@ -39,17 +40,17 @@ export function wireGalleryControls(): void {
   });
 
   galleryDurationSelect.addEventListener("change", () => {
-    state.galleryDurationMs = Number(galleryDurationSelect.value) * 1000;
+    galleryState.durationMs = Number(galleryDurationSelect.value) * 1000;
     showRefreshRate();
     saveSettings();
     logger.info(`Switch interval set to ${galleryDurationSelect.value}s.`);
   });
 
   galleryCoverCheckbox.addEventListener("change", () => {
-    state.galleryCover = galleryCoverCheckbox.checked;
+    galleryState.cover = galleryCoverCheckbox.checked;
     saveSettings();
     logger.info(
-      `Image scaling: ${state.galleryCover ? "cover (fills the screen, overflow is cropped)" : "contain (whole image visible)"}.`,
+      `Image scaling: ${galleryState.cover ? "cover (fills the screen, overflow is cropped)" : "contain (whole image visible)"}.`,
     );
     // The render loop sends the new picture once it is drawn.
     if (state.screenMode === "gallery") void refitGallery();

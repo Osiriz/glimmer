@@ -12,7 +12,7 @@ reasoning and [../AGENTS.md](../AGENTS.md) for the rules.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Panel               | Turing Smart Screen 3.5", Rev. A, 320x480 portrait (480x320 landscape)                                                               |
 | Link                | USB, CH340 serial chip, VID/PID `0x1a86:0x5722`, USB serial number `USB35INCHIPSV2` (`deviceMatcher.ts`)                             |
-| Serial settings     | 115200 baud, 8N1, hardware flow control (RTS/CTS) requested, 1 MiB buffer (`openSession` in `connection.ts`)                         |
+| Serial settings     | 115200 baud, 8N1, hardware flow control (RTS/CTS) requested, 1 MiB buffer (`openSession` in `serialSession.ts`)                      |
 | Direction           | **Write-only** for the 3.5". The panel never answers; there is no acknowledgement, no "frame drawn" signal, no read-back             |
 | Pixel format        | RGB565, little endian, 2 bytes per pixel, no alpha                                                                                   |
 | Unknown to the host | What the panel currently shows. After a start, a reconnect or a failed transfer the content is undefined                             |
@@ -178,7 +178,7 @@ far above what 115200 baud would allow) and its firmware evidently handles every
 25 to 40 % of full frames came out shifted, at random positions, often by a single pixel, independent of content and of any wait
 (hardware test, 2026-12-06). Drain mode closes the writer after every write, which resolves once the data has been transmitted, and
 takes a new one, so each command, header and chunk is its own transfer. With it,
-0 of 15 full frames were shifted. The transport supplies `drain()` (`openSession` in `connection.ts`).
+0 of 15 full frames were shifted. The transport supplies `drain()` (`openSession` in `serialSession.ts`).
 
 ### The panel takes 160 KB/s, however the bytes are split (D87)
 
@@ -342,7 +342,7 @@ approximates the grey; the preview of the server page is the darkened picture it
 
 ### Against image retention (D97)
 
-While `state.retentionRunning` is set, `renderDiff` sends nothing and only marks the frame. `controls/imageRetention.ts` hands full
+While `sceneState.retentionRunning` is set, `renderDiff` sends nothing and only marks the frame. `controls/imageRetention.ts` hands full
 white and full black frames to the same `SendLoop` instead, the next one only when the last is through (about 2 s each, so 25 to 30 in
 the minute). They go through the pixel diff, so its baseline stays right and the content afterwards needs no reset.
 The minute itself is `RetentionRun` in `shared/display/imageRetention.ts`, used by both variants. On the server `DisplayEngine` keeps the newest picture meanwhile and sends it at the end.

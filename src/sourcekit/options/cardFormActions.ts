@@ -90,7 +90,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
   spec: CardFormActionsSpec<K>,
 ): CardFormActions {
   const { mode, label, form, bridge, secret, look, content } = spec;
-  /** The user asked for the card while nothing was picked: it starts with the first pick. */
+  /** The card was to start while nothing was picked: it starts with the first pick. */
   let awaited = false;
 
   /** @returns the colours the card shows now */
@@ -138,7 +138,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
     return true;
   };
 
-  /** Start the card the user asked for, or say that there is nothing to show. */
+  /** Start the card, or say that there is nothing to show. */
   const loadOrTell = async (): Promise<void> => {
     if ((await load()) || content === undefined) return;
     awaited = true;
@@ -220,7 +220,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
     ...(secret === undefined ? {} : { refreshStatus: () => readStatus(secret) }),
     autoLoad: async () => {
       awaited = false;
-      if (secret === undefined || (await readStatus(secret)) || !secret.required) await load();
+      if (secret === undefined || (await readStatus(secret)) || !secret.required) await loadOrTell();
     },
     wire: () => {
       form.onSubmit = () => void submit();

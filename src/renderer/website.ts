@@ -21,6 +21,8 @@ import { ipcErrorMessage } from "./ipcErrors";
 import type { WebsiteScroll } from "../shared/settings";
 import { screenModeTitle, WebsiteScrollSchema } from "../shared/settings";
 import { saveSettings } from "./settings";
+import { sceneState } from "./sceneState";
+import { websiteState } from "./websiteState";
 import { state } from "./state";
 import { viewBridgeFor } from "./viewBridge";
 import { describeDuration } from "../shared/diagnostics/duration";
@@ -71,10 +73,10 @@ let currentLoad = 0;
  */
 export function holdDeviceFrames(ms: number = VIEW_SETTLE_MS): void {
   // A monotonic clock: a wall clock set back would freeze the display for as long as the jump.
-  state.deviceHoldUntil = Math.max(state.deviceHoldUntil, performance.now() + ms);
+  sceneState.holdUntil = Math.max(sceneState.holdUntil, performance.now() + ms);
   if (holdTimer) clearTimeout(holdTimer);
   const release = (): void => {
-    const remaining = state.deviceHoldUntil - performance.now();
+    const remaining = sceneState.holdUntil - performance.now();
     if (remaining > 0) {
       holdTimer = setTimeout(release, remaining);
       return;
@@ -83,11 +85,11 @@ export function holdDeviceFrames(ms: number = VIEW_SETTLE_MS): void {
     // The capture sends its frame, or the one that was captured during the hold. When it is still running (or found
     // nothing yet) the scene is the black placeholder, which is never sent (see renderDiff).
     void captureWebsiteFrame().then(() => {
-      if (!state.viewFrameDrawn)
+      if (!sceneState.viewFrameDrawn)
         logger.debug("View not captured yet after the settle time; the frame follows with the capture.");
     });
   };
-  holdTimer = setTimeout(release, state.deviceHoldUntil - performance.now());
+  holdTimer = setTimeout(release, sceneState.holdUntil - performance.now());
 }
 
 /**
@@ -98,17 +100,17 @@ export function holdDeviceFrames(ms: number = VIEW_SETTLE_MS): void {
 export function holdForCard(): void {
   endCardHold();
   holdDeviceFrames(CARD_WAIT_MS);
-  cardHoldUntil = state.deviceHoldUntil;
+  cardHoldUntil = sceneState.holdUntil;
 }
 
 /** Stop waiting for a card, because another card or mode takes over. A hold of somebody else (the hardware test) stays. */
 export function endCardHold(): void {
   if (checkTimer) clearTimeout(checkTimer);
   checkTimer = null;
-  if (cardHoldUntil !== null && state.deviceHoldUntil === cardHoldUntil) {
+  if (cardHoldUntil !== null && sceneState.holdUntil === cardHoldUntil) {
     if (holdTimer) clearTimeout(holdTimer);
     holdTimer = null;
-    state.deviceHoldUntil = 0;
+    sceneState.holdUntil = 0;
   }
   cardHoldUntil = null;
 }
@@ -120,7 +122,7 @@ export function endCardHold(): void {
  * @returns a promise that resolves once the capture ended
  */
 export async function cardPainted(): Promise<void> {
-  if (cardHoldUntil !== null && state.deviceHoldUntil === cardHoldUntil) {
+  if (cardHoldUntil !== null && sceneState.holdUntil === cardHoldUntil) {
     endCardHold();
     holdDeviceFrames(CARD_SETTLE_MS);
     checkTimer = setTimeout(() => void captureWebsiteFrame(), CARD_SETTLE_MS + VIEW_SETTLE_MS);
@@ -141,27 +143,27 @@ function sendCapturedFrame(): void {
  *  template view) into the scene canvas and send it to the display.
  *  @returns true when a new frame was drawn */
 export async function captureWebsiteFrame(): Promise<boolean> {
-  if (!isViewOpen() || !state.sceneCanvas || !state.sceneCtx) return false;
-  if (state.websiteCaptureInProgress) {
+  if (!isViewOpen() || !sceneState.canvas || !sceneState.context) return false;
+  if (websiteState.captureInProgress) {
     // A card that reports "painted" while the capture before it is still waiting for the view would be
     // lost (cards are not polled): the running capture may end without a frame, so ask for one more.
-    state.websiteCaptureQueued = true;
+    websiteState.captureQueued = true;
     return false;
   }
 
-  state.websiteCaptureInProgress = true;
+  websiteState.captureInProgress = true;
   const mode = state.screenMode;
-  const scene = state.sceneCtx;
+  const scene = sceneState.context;
   try {
     const raw = await viewBridgeFor(mode).capture();
     // The mode or the scene changed during the capture: the frame belongs to the old one.
-    if (state.screenMode !== mode || state.sceneCtx !== scene) return false;
+    if (state.screenMode !== mode || sceneState.context !== scene) return false;
     // null: no view / no frame within the retry window (not an error).
     if (raw === null) return false;
     const parsed = WebsiteCaptureResultSchema.safeParse(raw);
     if (!parsed.success) {
-      if (!state.websiteCaptureErrorLogged) {
-        state.websiteCaptureErrorLogged = true;
+      if (!websiteState.captureErrorLogged) {
+        websiteState.captureErrorLogged = true;
         logger.error(`Invalid capture result from the main process: ${parsed.error.message}`);
       }
       return false;
@@ -173,8 +175,8 @@ export async function captureWebsiteFrame(): Promise<boolean> {
     const { width: capW, height: capH, data } = result;
 
     if (data.length !== capW * capH * 4) {
-      if (!state.websiteCaptureErrorLogged) {
-        state.websiteCaptureErrorLogged = true;
+      if (!websiteState.captureErrorLogged) {
+        websiteState.captureErrorLogged = true;
         logger.error(`Capture bitmap of ${data.length} bytes does not match ${capW}×${capH}.`);
       }
       return false;
@@ -183,11 +185,11 @@ export async function captureWebsiteFrame(): Promise<boolean> {
     // Diagnostic: if the captured frame's aspect ratio differs from the target
     // frame, the preview/device image gets distorted (height mismatch). Log it
     // once per URL so we can pinpoint the cause.
-    if (!state.websiteSizeMismatchLogged) {
+    if (!websiteState.sizeMismatchLogged) {
       const capAspect = capW / capH;
       const wantedAspect = w / h;
       if (Math.abs(capAspect - wantedAspect) > 0.01) {
-        state.websiteSizeMismatchLogged = true;
+        websiteState.sizeMismatchLogged = true;
         logger.warn(
           `Webview capture ${capW}×${capH} (aspect ratio ${capAspect.toFixed(3)}) instead of ${w}×${h} (${wantedAspect.toFixed(3)}) — height will be distorted.`,
         );
@@ -202,10 +204,10 @@ export async function captureWebsiteFrame(): Promise<boolean> {
 
     // Draw the native-size bitmap through a scratch canvas so drawImage scales
     // it exactly like the old Image-decode path (no GPU re-upload of a decode).
-    let scratch: HTMLCanvasElement | null = state.websiteScratchCanvas;
+    let scratch: HTMLCanvasElement | null = websiteState.scratchCanvas;
     if (!scratch) {
       scratch = document.createElement("canvas");
-      state.websiteScratchCanvas = scratch;
+      websiteState.scratchCanvas = scratch;
     }
     if (scratch.width !== capW) scratch.width = capW;
     if (scratch.height !== capH) scratch.height = capH;
@@ -215,20 +217,20 @@ export async function captureWebsiteFrame(): Promise<boolean> {
     scene.clearRect(0, 0, w, h);
     scene.drawImage(scratch, 0, 0, capW, capH, 0, 0, w, h);
     drawPreview();
-    state.websiteCaptureErrorLogged = false;
-    state.websiteFrameDirty = true;
-    state.viewFrameDrawn = true;
+    websiteState.captureErrorLogged = false;
+    sceneState.frameDirty = true;
+    sceneState.viewFrameDrawn = true;
     return true;
   } catch (error) {
-    if (!state.websiteCaptureErrorLogged) {
-      state.websiteCaptureErrorLogged = true;
+    if (!websiteState.captureErrorLogged) {
+      websiteState.captureErrorLogged = true;
       logger.error(`Capturing the ${mode} view failed: ${ipcErrorMessage(error)}`);
     }
     return false;
   } finally {
-    state.websiteCaptureInProgress = false;
-    if (state.websiteCaptureQueued) {
-      state.websiteCaptureQueued = false;
+    websiteState.captureInProgress = false;
+    if (websiteState.captureQueued) {
+      websiteState.captureQueued = false;
       void captureWebsiteFrame();
     } else {
       sendCapturedFrame();
@@ -257,7 +259,7 @@ export function parseWebsiteUrl(): URL | null {
  *  @param url the page's address
  *  @returns the scroll position */
 function scrollFor(url: URL): WebsiteScroll {
-  const saved = state.websiteScroll;
+  const saved = websiteState.scroll;
   return saved?.url === url.href ? { x: saved.x, y: saved.y } : { x: 0, y: 0 };
 }
 
@@ -319,13 +321,13 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
   websiteSetupBtn.disabled = true;
   state.screenMode = "website";
   state.activeView = null;
-  state.websiteUrl = url.href;
+  websiteState.url = url.href;
   holdDeviceFrames();
   prepareWebsiteScene();
   resetPixelDiff();
   try {
     const { x, y } = scrollFor(url);
-    await websiteCapture.load(state.websiteUrl, x, y);
+    await websiteCapture.load(websiteState.url, x, y);
     // The mode was switched while loading; leave the other mode's state alone.
     if (state.screenMode !== "website" || load !== currentLoad) return;
     holdDeviceFrames();
@@ -371,14 +373,14 @@ export async function setupWebsite(): Promise<void> {
   websiteSetupBtn.disabled = true;
   websiteLoadBtn.disabled = true;
   // The Content Source Switcher and the Media Player priority wait meanwhile (the caller catches up).
-  state.websiteSetupOpen = true;
+  websiteState.setupOpen = true;
   try {
     const { x, y } = scrollFor(url);
     const left = WebsiteScrollSchema.nullable().safeParse(await websiteCapture.setup(url.href, x, y));
     // Unknown (the window was closed by the app, or the page did not answer): keep the position there was.
     // A known one is saved at once: the load below may fail, or not happen at all when the mode was switched.
     if (left.success && left.data) {
-      state.websiteScroll = { url: url.href, ...left.data };
+      websiteState.scroll = { url: url.href, ...left.data };
       saveSettings();
     }
   } catch (error) {
@@ -386,7 +388,7 @@ export async function setupWebsite(): Promise<void> {
     logger.error(`Webpage could not be set up: ${ipcErrorMessage(error)}`);
     return;
   } finally {
-    state.websiteSetupOpen = false;
+    websiteState.setupOpen = false;
     websiteSetupBtn.disabled = false;
     websiteLoadBtn.disabled = false;
   }

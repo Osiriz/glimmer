@@ -13,6 +13,8 @@ vi.mock("./website", () => ({ VIEW_SETTLE_MS: 1000 }));
 
 import { logger } from "./elements";
 import { restartSourceSwitcher, wireSourceSwitcher } from "./sourceSwitcher";
+import { switcherState } from "./switcherState";
+import { websiteState } from "./websiteState";
 import { state } from "./state";
 import { getAvailableModes } from "./trayModes";
 import {
@@ -27,10 +29,12 @@ const activate = vi.fn();
 
 /** Everything ready for a switch: enabled, a display connected, two usable sources. */
 function readyToSwitch(): void {
+  Object.assign(switcherState, {
+    enabled: true,
+    intervalMin: 1,
+    order: ["openrouter", "weather"],
+  });
   Object.assign(state, {
-    switcherEnabled: true,
-    switcherIntervalMin: 1,
-    switcherOrder: ["openrouter", "weather"],
     screenMode: "openrouter",
     lcd: {},
     sendLoop: null,
@@ -42,7 +46,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   dialog.open = false;
-  state.websiteSetupOpen = false;
+  websiteState.setupOpen = false;
   state.editorOpen = false;
   activate.mockResolvedValue(undefined);
   readyToSwitch();
@@ -51,7 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.assign(mediaplayerState, { priority: false, playing: false });
-  state.switcherEnabled = false;
+  switcherState.enabled = false;
   restartSourceSwitcher();
   vi.useRealTimers();
 });
@@ -72,7 +76,7 @@ describe("restartSourceSwitcher", () => {
   });
 
   it("arms nothing when the switcher is off", async () => {
-    state.switcherEnabled = false;
+    switcherState.enabled = false;
     restartSourceSwitcher();
     await vi.advanceTimersByTimeAsync(INTERVAL * 3);
     expect(activate).not.toHaveBeenCalled();
@@ -149,11 +153,11 @@ describe("a switch", () => {
   });
 
   it("waits while the website's setup window is open: leaving the website would close it", async () => {
-    state.websiteSetupOpen = true;
+    websiteState.setupOpen = true;
     restartSourceSwitcher();
     await vi.advanceTimersByTimeAsync(INTERVAL + SWITCHER_WAIT_RECHECK_MS * 2);
     expect(activate).not.toHaveBeenCalled();
-    state.websiteSetupOpen = false;
+    websiteState.setupOpen = false;
     await vi.advanceTimersByTimeAsync(SWITCHER_WAIT_RECHECK_MS);
     expect(activate).toHaveBeenCalledTimes(1);
   });
@@ -197,7 +201,7 @@ describe("a switch", () => {
       lines.push(String(vi.mocked(logger.info).mock.calls.at(-1)?.[0]));
     }
     vi.mocked(getAvailableModes).mockReturnValue(["openrouter", "gallery"]);
-    state.switcherOrder = ["openrouter", "gallery"];
+    switcherState.order = ["openrouter", "gallery"];
     restartSourceSwitcher();
     await vi.advanceTimersByTimeAsync(INTERVAL);
     lines.push(String(vi.mocked(logger.info).mock.calls.at(-1)?.[0]));
@@ -224,7 +228,7 @@ describe("a switch", () => {
     );
     restartSourceSwitcher();
     await vi.advanceTimersByTimeAsync(INTERVAL);
-    state.switcherEnabled = false;
+    switcherState.enabled = false;
     restartSourceSwitcher();
     gate.release?.();
     await vi.advanceTimersByTimeAsync(INTERVAL * 3);
@@ -233,7 +237,7 @@ describe("a switch", () => {
 
   it("stops quietly when the switcher was turned off without a restart", async () => {
     restartSourceSwitcher();
-    state.switcherEnabled = false;
+    switcherState.enabled = false;
     await vi.advanceTimersByTimeAsync(INTERVAL * 3);
     expect(activate).not.toHaveBeenCalled();
   });
@@ -241,10 +245,10 @@ describe("a switch", () => {
 
 describe("the timer and the settle time", () => {
   it("keeps no timer when the switcher is off or the rotation is suspended", () => {
-    state.switcherEnabled = false;
+    switcherState.enabled = false;
     restartSourceSwitcher();
     expect(vi.getTimerCount()).toBe(0);
-    Object.assign(state, { switcherEnabled: true });
+    switcherState.enabled = true;
     Object.assign(mediaplayerState, { priority: true, playing: true });
     restartSourceSwitcher();
     expect(vi.getTimerCount()).toBe(0);
@@ -312,10 +316,9 @@ describe("the timer and the settle time", () => {
     const freshState = (await import("./state")).state;
     const freshModes = await import("./trayModes");
     const freshElements = await import("./elements");
+    const { switcherState: freshSwitcher } = await import("./switcherState");
+    Object.assign(freshSwitcher, { enabled: true, intervalMin: 1, order: ["openrouter", "weather"] });
     Object.assign(freshState, {
-      switcherEnabled: true,
-      switcherIntervalMin: 1,
-      switcherOrder: ["openrouter", "weather"],
       screenMode: "openrouter",
       lcd: {},
       sendLoop: null,
@@ -325,7 +328,7 @@ describe("the timer and the settle time", () => {
     await vi.advanceTimersByTimeAsync(INTERVAL);
     expect(freshElements.logger.warn).not.toHaveBeenCalled();
     expect(freshElements.logger.info).not.toHaveBeenCalled();
-    freshState.switcherEnabled = false;
+    freshSwitcher.enabled = false;
     fresh.restartSourceSwitcher();
   });
 });

@@ -18,6 +18,9 @@ import {
 import type { AppSettings, BuiltInMode, TemplateMode } from "../shared/settings";
 import { ownNames } from "../sources/customapi/ownCards";
 import { showOwnCard } from "../sources/customapi/options/form";
+import { galleryState } from "./galleryState";
+import { switcherState } from "./switcherState";
+import { websiteState } from "./websiteState";
 import { customapiState } from "../sources/customapi/options/state";
 import { GalleryFolderSchema } from "../shared/ipc";
 import { describeRefresh } from "../shared/content/refreshRate";
@@ -37,6 +40,7 @@ import {
   refreshLabel,
   refreshValue,
   screenModeSelect,
+  startup,
   telemetryRes,
   websiteForm,
   websiteUrlInput,
@@ -104,10 +108,10 @@ export function saveSettings(): void {
     galleryDurationSec: Number(galleryDurationSelect.value),
     galleryCover: galleryCoverCheckbox.checked,
     ...readSourceSettings(),
-    switcherEnabled: state.switcherEnabled,
-    switcherIntervalMin: state.switcherIntervalMin,
-    switcherOrder: state.switcherOrder,
-    websiteScroll: state.websiteScroll,
+    switcherEnabled: switcherState.enabled,
+    switcherIntervalMin: switcherState.intervalMin,
+    switcherOrder: switcherState.order,
+    websiteScroll: websiteState.scroll,
     appHuePrimary: readAppSavedStyle().primary,
     appHueSecondary: readAppSavedStyle().secondary,
     appUseWindowColors: readUseWindowColors(),
@@ -119,6 +123,7 @@ export function saveSettings(): void {
   };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    startup.settingsSaved();
     saveFailed = false;
   } catch (error) {
     // Best effort (quota, a broken profile): the app goes on with what it shows.
@@ -150,7 +155,7 @@ export function updateMeta(): void {
 
 /** Show how often the active content source refreshes (the Refresh Rate box of the Content Source card). */
 export function showRefreshRate(): void {
-  const info = describeRefresh(state.screenMode, customapiState.cards, state.galleryDurationMs / 1000);
+  const info = describeRefresh(state.screenMode, customapiState.cards, galleryState.durationMs / 1000);
   refreshLabel.textContent = info.label;
   refreshValue.textContent = info.value;
 }
@@ -205,26 +210,26 @@ export async function applySettings(): Promise<void> {
   // After the own cards are in the dropdown.
   screenModeSelect.value = saved.screenMode;
 
-  state.switcherEnabled = saved.switcherEnabled;
-  state.switcherIntervalMin = saved.switcherIntervalMin;
-  state.switcherOrder = saved.switcherOrder;
-  state.websiteScroll = saved.websiteScroll;
+  switcherState.enabled = saved.switcherEnabled;
+  switcherState.intervalMin = saved.switcherIntervalMin;
+  switcherState.order = saved.switcherOrder;
+  websiteState.scroll = saved.websiteScroll;
 
   galleryDurationSelect.value = String(saved.galleryDurationSec);
-  state.galleryDurationMs = saved.galleryDurationSec * 1000;
+  galleryState.durationMs = saved.galleryDurationSec * 1000;
 
   galleryCoverCheckbox.checked = saved.galleryCover;
-  state.galleryCover = saved.galleryCover;
+  galleryState.cover = saved.galleryCover;
 
   // Restore the gallery folder (rescans it so galleryRoot is set again).
   const folder = saved.galleryFolder;
   if (folder) {
     try {
       const result = GalleryFolderSchema.parse(await gallery.useFolder(folder));
-      state.galleryFiles = result.files;
+      galleryState.files = result.files;
       showGalleryFolder(result.folder, result.files);
     } catch (error) {
-      state.galleryFiles = [];
+      galleryState.files = [];
       // Keep showing (and saving) the path so it is not lost, and tell the user what to do.
       showGalleryFolder(folder);
       showGalleryError(t("gallery.unavailable"));
