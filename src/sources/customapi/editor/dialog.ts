@@ -10,7 +10,10 @@
 
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
-import type { CustomapiSetup } from "../model";
+import type { CustomapiSetup, EntriesDisplay } from "../model";
+import type { DataValue } from "../answer";
+import { valueAt } from "../paths";
+import { wholeEntries } from "../sample";
 import { cardPane } from "./cardPane";
 import { drawCardTabs } from "./cardTabs";
 import { connectionFields } from "./connectionFields";
@@ -206,6 +209,20 @@ export function openCustomapiEditor(host: EditorHost): void {
   // ---- the cards ----
   let openPane: ReturnType<typeof cardPane> | null = null;
 
+  const wholeOf = (value: DataValue | undefined, form: EntriesDisplay["form"]): number | null =>
+    session.sample === null ? null : wholeEntries(session.sample, value, form);
+  // Whether a list without room for all is longer than the sample: what is left out is then more than counted.
+  const hidesInSample = (previews: readonly CardPreview[]): boolean => {
+    const { sample, draft } = session;
+    return previews.some(({ missing }, card) =>
+      missing.some((each, at) => {
+        const field = draft.cards[card]?.fields[at];
+        if (!each?.entries || field?.display.kind !== "entries" || sample === null) return false;
+        return wholeOf(valueAt(sample.data, field.path), field.display.form) !== null;
+      }),
+    );
+  };
+
   /** Draw the tabs and the open card. */
   const drawCard = (): void => {
     openPane = cardPane({
@@ -214,6 +231,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       data: () => session.sample?.data ?? null,
       hasSample: () => session.sample !== null,
       format: () => session.sample?.format ?? "json",
+      wholeOf,
       change,
       remove: takeAway,
       mustStay,
@@ -276,7 +294,8 @@ export function openCustomapiEditor(host: EditorHost): void {
     if (open) openPane?.show(open);
     openPane?.check();
     const { hidden, filled } = fitOf(previews);
-    const text = hidden === 0 ? t("customapi.fits") : t("customapi.fitsNot", { count: hidden });
+    const tooMany = hidesInSample(previews) ? "customapi.fitsNotSample" : "customapi.fitsNot";
+    const text = hidden === 0 ? t("customapi.fits") : t(tooMany, { count: hidden });
     announce(fits, filled ? text : "");
     fits.classList.toggle("capi-fits-not", hidden > 0);
     showDirty();

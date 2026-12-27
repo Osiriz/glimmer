@@ -591,7 +591,14 @@ export function listPart(editing: ListEditing): ListPart {
     nodes: [entriesGroup(context, counted), ...part.nodes],
     show: (view) => {
       const shown = selected(entries, editing.latest(), Date.now()).length;
-      announce(counted, t("customapi.entriesOf", { shown, total: entries.length }));
+      const counts = { shown, total: entries.length };
+      const whole = editing.deps.wholeOf(editing.value, editing.display.form);
+      announce(
+        counted,
+        whole === null
+          ? t("customapi.entriesOf", counts)
+          : t("customapi.entriesOfSample", { ...counts, whole }),
+      );
       part.show(view);
     },
     check: part.check,

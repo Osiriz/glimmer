@@ -4,7 +4,7 @@ import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { beyondEnds } from "../body";
 import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
-import type { ValueDisplay } from "../model";
+import type { ValueDisplay, EntriesDisplay } from "../model";
 import type { ValueView } from "../view";
 import { findsNothing, problemsOf } from "./checks";
 import { announce, el, markInvalid, newId, signButton, textField } from "./dom";
@@ -20,6 +20,8 @@ export interface CardPaneDeps {
   /** The sample, null without one. */
   readonly data: () => DataValue;
   readonly hasSample: () => boolean;
+  /** @returns how many entries a list has in the answer when the sample holds only some, else null */
+  readonly wholeOf: (value: DataValue | undefined, form: EntriesDisplay["form"]) => number | null;
   /** @returns the format of the sample, JSON without one */
   readonly format: () => "json" | "xml";
   /**

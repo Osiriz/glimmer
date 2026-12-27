@@ -305,7 +305,7 @@ Shows any values of a JSON or XML API as content sources you set up yourself, in
 **Setup:** click **Set up your own content source…** above the list of content sources. Everything you save there is a content source of its own: it stands under **Your APIs** in the list with the name you give it, can be shown, rotated and picked in the tray menu like any other, and has an address, a login, an interval and colours of its own. **Edit content source…** changes the selected one, its name included, or deletes it with its address and login.
 
 1. Enter the address that answers with JSON or XML, for example `http://192.168.1.10/api/status`, pick the login if the API wants one, and click **Load sample**.
-2. The values of the answer appear on the left with their type. Click **+** next to a value or a list to put it into the open section.
+2. The values of the answer appear on the left with their type. Click **+** next to a value or a list to put it into the open section. Of a long list the editor works with the first 100 entries and says how many it has in all; the display takes every one of them.
 3. Give the content source a name (it is also its heading on the display), name the sections and values if you like, and pick how each one is shown. Every line shows the current value.
 4. Click **Save & show**. The picture on the right is the display itself.
 

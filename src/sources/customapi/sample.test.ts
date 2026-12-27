@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DataValue } from "./answer";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_STEPS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
-import { SAMPLE_MAX_ENTRIES, SAMPLE_MAX_VALUES, SampleAnswerSchema, shortened } from "./sample";
+import { SAMPLE_MAX_ENTRIES, SAMPLE_MAX_VALUES, SampleAnswerSchema, shortened, wholeEntries } from "./sample";
+import type { Sample } from "./sample";
 
 /**
  * Count the values in a sample.
@@ -23,7 +24,11 @@ describe("shortened", () => {
 
   it("cuts long lists and long texts", () => {
     const list = Array.from({ length: SAMPLE_MAX_ENTRIES + 1 }, (_, index) => index);
-    expect(shortened({ list })).toEqual({ data: { list: list.slice(0, SAMPLE_MAX_ENTRIES) }, cut: true });
+    expect(shortened({ list })).toEqual({
+      data: { list: list.slice(0, SAMPLE_MAX_ENTRIES) },
+      cut: true,
+      partial: [{ at: ["list"], total: SAMPLE_MAX_ENTRIES + 1 }],
+    });
     expect(shortened("x".repeat(500)).data).toHaveLength(CUSTOMAPI_TEXT_MAX_LENGTH);
   });
 
@@ -56,6 +61,42 @@ describe("shortened", () => {
     expect(shortened({ [`${longest}k`]: 1, [longest]: 2 })).toEqual({ data: { [longest]: 2 }, cut: true });
     const { data } = shortened(JSON.parse('{"__proto__":{"x":1}}') as DataValue);
     expect(JSON.stringify(data)).toBe('{"__proto__":{"x":1}}');
+  });
+});
+
+const long = Array.from({ length: 250 }, (_, index) => ({ index }));
+const sampleOf = (data: DataValue): Sample => ({
+  ok: true,
+  host: "api.example",
+  format: "json",
+  ...shortened(data),
+});
+const listOf = (sample: Sample, name: string): DataValue | undefined =>
+  (sample.data as Record<string, DataValue>)[name];
+
+describe("wholeEntries", () => {
+  it("tells the true length of a list the sample holds only in part, also after it was sent", () => {
+    const sample = SampleAnswerSchema.parse(
+      JSON.parse(JSON.stringify(sampleOf({ long, short: [1] }))),
+    ) as Sample;
+    expect(wholeEntries(sample, listOf(sample, "long"), "list")).toBe(250);
+    expect(wholeEntries(sample, listOf(sample, "short"), "list")).toBeNull();
+    expect(wholeEntries(sample, undefined, "list")).toBeNull();
+  });
+
+  it("knows nothing more of a sample that has all of the answer", () => {
+    const sample = sampleOf({ list: [1] });
+    expect(wholeEntries(sample, listOf(sample, "list"), "list")).toBeNull();
+  });
+
+  it("goes by the longest of lists side by side", () => {
+    const sample = sampleOf({ table: { time: long, rain: long.slice(0, 200) } });
+    expect(wholeEntries(sample, listOf(sample, "table"), "columns")).toBe(250);
+  });
+
+  it("knows nothing of a place the copy does not have", () => {
+    const sample: Sample = { ...sampleOf({ long: [1] }), partial: [{ at: ["gone", 0], total: 5 }] };
+    expect(wholeEntries(sample, listOf(sample, "long"), "list")).toBeNull();
   });
 });
 
