@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { controls, galleryBridge } = vi.hoisted(() => {
+const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
   /** Minimal stand-in for a DOM control. */
   class FakeControl {
     value = "";
@@ -24,24 +24,16 @@ const { controls, galleryBridge } = vi.hoisted(() => {
     "refreshLabel",
     "refreshValue",
     "screenModeSelect",
-    "openrouterForm",
-    "openrouterBudgetInput",
-    "steamForm",
-    "steamIdInput",
     "telemetryRes",
-    "unraidForm",
-    "unraidUrlInput",
     "weatherForm",
     "lhmForm",
     "rssForm",
     "calendarForm",
     "discordForm",
-    "adguardhomeForm",
     "uptimekumaForm",
     "customapiForm",
     "mediaplayerForm",
     "clockForm",
-    "adguardhomeUrlInput",
     "websiteForm",
     "websiteUrlInput",
   ];
@@ -50,6 +42,8 @@ const { controls, galleryBridge } = vi.hoisted(() => {
       string,
       InstanceType<typeof FakeControl>
     >,
+    // A form of the shared kind (sourcekit/options/cardForm.ts) with its saved settings.
+    cardForm: <T>(saved: T) => ({ section: { hidden: false }, read: vi.fn(() => saved), show: vi.fn() }),
     galleryBridge: { useFolder: vi.fn() },
   };
 });
@@ -104,15 +98,10 @@ vi.mock("../sources/customapi/options/form", () => ({
   showOwnCard: vi.fn(),
 }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
-vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
-vi.mock("../sources/pihole/options/form", () => ({
-  piholeCardForm: {
-    section: { hidden: false },
-    read: vi.fn(() => ({ piholeUrl: "pi.hole" })),
-    show: vi.fn(),
-  },
+vi.mock("../sources/pihole/options/form", () => ({ piholeCardForm: cardForm({ piholeUrl: "pi.hole" }) }));
+vi.mock("../sources/adguardhome/options/form", () => ({
+  adguardhomeCardForm: cardForm({ adguardhomeUrl: "adguard.local" }),
 }));
-vi.mock("../sources/adguardhome/options/elements", () => ({ ...controls }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
@@ -121,11 +110,16 @@ vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
-vi.mock("../sources/steam/options/elements", () => ({ ...controls }));
-vi.mock("../sources/openrouter/options/elements", () => ({ ...controls }));
-vi.mock("../sources/unraid/options/elements", () => ({ ...controls }));
+vi.mock("../sources/steam/options/form", () => ({
+  steamCardForm: cardForm({ steamId: "76561198000000000" }),
+}));
+vi.mock("../sources/openrouter/options/form", () => ({
+  openrouterCardForm: cardForm({ openrouterBudget: "25" }),
+}));
+vi.mock("../sources/unraid/options/form", () => ({
+  unraidCardForm: cardForm({ unraidUrl: "nas.local" }),
+}));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
-vi.mock("../sources/adguardhome/options/loginHint", () => ({ updateAdguardhomeLoginHint: vi.fn() }));
 vi.mock("./darkModeForm", () => ({ showDarkMode: vi.fn() }));
 vi.mock("./appThemeForm", () => ({
   // What the window shows (the colours of Windows) differs from the user's own colours that are saved.
@@ -188,9 +182,11 @@ import { showDiscordSelection } from "../sources/discord/options/selects";
 import { showClockSettings } from "../sources/clock/options/form";
 import { showAppTheme } from "./appThemeForm";
 import { showDarkMode } from "./darkModeForm";
-import { updateUnraidLoginHint } from "../sources/unraid/options/loginHint";
+import { steamCardForm } from "../sources/steam/options/form";
+import { openrouterCardForm } from "../sources/openrouter/options/form";
+import { unraidCardForm } from "../sources/unraid/options/form";
+import { adguardhomeCardForm } from "../sources/adguardhome/options/form";
 import { piholeCardForm } from "../sources/pihole/options/form";
-import { updateAdguardhomeLoginHint } from "../sources/adguardhome/options/loginHint";
 import { weatherState } from "../sources/weather/options/state";
 import { discordState } from "../sources/discord/options/state";
 import { mediaplayerState } from "../sources/mediaplayer/options/state";
@@ -377,10 +373,6 @@ describe("saveSettings", () => {
     c["galleryFolderLabel"]!.dataset = { path: "C:\\pics" };
     c["galleryDurationSelect"]!.value = "60";
     c["galleryCoverCheckbox"]!.checked = true;
-    c["steamIdInput"]!.value = " 76561198000000000 ";
-    c["unraidUrlInput"]!.value = " nas.local ";
-    c["adguardhomeUrlInput"]!.value = " adguard.local ";
-    c["openrouterBudgetInput"]!.value = " 25 ";
     discordState.guildId = "123456789012345678";
     discordState.channelId = "223456789012345678";
     state.websiteScroll = { url: "https://example.com/", x: 0, y: 640 };
@@ -473,16 +465,16 @@ describe("applyScreenModeUi", () => {
     applyScreenModeUi();
     expect(state.screenMode).toBe("website");
     expect(c["websiteForm"]!.hidden).toBe(false);
-    expect(c["steamForm"]!.hidden).toBe(true);
-    expect(c["openrouterForm"]!.hidden).toBe(true);
-    expect(c["openrouterForm"]!.hidden).toBe(true);
-    expect(c["unraidForm"]!.hidden).toBe(true);
+    expect(steamCardForm.section.hidden).toBe(true);
+    expect(openrouterCardForm.section.hidden).toBe(true);
+    expect(openrouterCardForm.section.hidden).toBe(true);
+    expect(unraidCardForm.section.hidden).toBe(true);
     expect(c["weatherForm"]!.hidden).toBe(true);
     expect(c["lhmForm"]!.hidden).toBe(true);
     expect(c["rssForm"]!.hidden).toBe(true);
     expect(c["discordForm"]!.hidden).toBe(true);
     expect(piholeCardForm.section.hidden).toBe(true);
-    expect(c["adguardhomeForm"]!.hidden).toBe(true);
+    expect(adguardhomeCardForm.section.hidden).toBe(true);
     expect(c["mediaplayerForm"]!.hidden).toBe(true);
     expect(c["clockForm"]!.hidden).toBe(true);
     expect(c["galleryRow"]!.hidden).toBe(true);
@@ -511,11 +503,18 @@ describe("applyScreenModeUi", () => {
     const sections = BuiltInSourceSchema.options.map(
       (mode) => [mode, mode === "gallery" ? "galleryRow" : `${mode}Form`] as const,
     );
+    const cardForms: Partial<Record<string, HTMLElement>> = {
+      steam: steamCardForm.section,
+      openrouter: openrouterCardForm.section,
+      unraid: unraidCardForm.section,
+      pihole: piholeCardForm.section,
+      adguardhome: adguardhomeCardForm.section,
+    };
     for (const [mode] of sections) {
       c["screenModeSelect"]!.value = mode;
       applyScreenModeUi();
       const shown = sections
-        .filter(([other, name]) => !(other === "pihole" ? piholeCardForm.section : c[name]!).hidden)
+        .filter(([other, name]) => !(cardForms[other] ?? c[name]!).hidden)
         .map(([other]) => other);
       expect(shown).toEqual([mode]);
     }
@@ -597,13 +596,13 @@ describe("applySettings", () => {
     expect(c["orientationSelect"]!.value).toBe("landscape");
     expect(c["screenModeSelect"]!.value).toBe("steam");
     expect(c["websiteUrlInput"]!.value).toBe("https://example.com");
-    expect(c["steamIdInput"]!.value).toBe("76561198000000000");
-    expect(c["unraidUrlInput"]!.value).toBe("nas.local");
+    expect(vi.mocked(steamCardForm.show).mock.calls[0]![0]).toMatchObject({ steamId: "76561198000000000" });
+    expect(vi.mocked(unraidCardForm.show).mock.calls[0]![0]).toMatchObject({ unraidUrl: "nas.local" });
     expect(vi.mocked(piholeCardForm.show).mock.calls[0]![0]).toMatchObject({ piholeUrl: "192.168.1.53" });
-    expect(c["adguardhomeUrlInput"]!.value).toBe("192.168.1.54:3000");
-    expect(c["openrouterBudgetInput"]!.value).toBe("24.50");
-    expect(updateUnraidLoginHint).toHaveBeenCalledTimes(1);
-    expect(updateAdguardhomeLoginHint).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(adguardhomeCardForm.show).mock.calls[0]![0]).toMatchObject({
+      adguardhomeUrl: "192.168.1.54:3000",
+    });
+    expect(vi.mocked(openrouterCardForm.show).mock.calls[0]![0]).toMatchObject({ openrouterBudget: "24.50" });
     expect(c["galleryDurationSelect"]!.value).toBe("90");
     expect(state.galleryDurationMs).toBe(90_000);
     expect(c["galleryCoverCheckbox"]!.checked).toBe(true);

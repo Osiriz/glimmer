@@ -1,21 +1,24 @@
-/** The form of Steam. Thin DOM code: the rules are in `check.ts`. */
+/** The form of Steam, for the app window and the page of the server. Thin DOM code: the rules are in `check.ts`. */
 
-import type { FormKit, SourceForm } from "../../ui/formKit";
+import type { FormParts, SourceForm } from "../../../sourcekit/form/formParts";
+import type { SteamSettings } from "../settings";
 import { checkSteam } from "./check";
 
 /**
  * Build the form.
- * @param kit what it is built with
+ * @param parts what it is built with
+ * @param saved the saved settings
  * @returns the fields and their check
  */
-export function steamForm(kit: FormKit): SourceForm {
-  const id = kit.text("steamId", "web.steamId", {
-    value: kit.draft.steamId,
+export function steamForm(parts: FormParts, saved: SteamSettings): SourceForm {
+  const id = parts.text("steamId", "web.steamId", {
+    value: saved.steamId,
     maxLength: 17,
     placeholder: "76561198…",
+    inputMode: "numeric",
     info: { label: "steam.idInfoLabel", texts: ["steam.idInfo1", "steam.idInfo2"] },
   });
-  const key = kit.secret("steam.keyLabel", {
+  const key = parts.secret("steam.keyLabel", {
     placeholder: "steam.keyPlaceholder",
     removeLabel: "common.removeStoredKey",
     info: {
@@ -29,6 +32,6 @@ export function steamForm(kit: FormKit): SourceForm {
   });
   return {
     nodes: [id.root, key.root],
-    check: () => checkSteam({ id: id.input.value, key: key.input.value }, kit.hasSecret),
+    check: () => checkSteam({ id: id.input.value, key: key.input.value }, parts.hasSecret),
   };
 }

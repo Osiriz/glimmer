@@ -87,13 +87,13 @@ export class FormParts {
    * A text field.
    * @param name the name of its errors
    * @param label the label
-   * @param options start value, limit, placeholder, kind and the text behind the "i" button
+   * @param options start value, limit, placeholder, kind, the keyboard on a phone and the text behind the "i" button
    * @returns the control; its `input.value` is what the user typed
    */
   text(
     name: string,
     label: MessageKey,
-    options: { value: string; maxLength: number; placeholder?: string; secret?: boolean; info?: InfoSpec },
+    options: Omit<Parameters<typeof textInput>[1], "onInput">,
   ): TextControl {
     return this.named(name, textInput(t(label), { ...options, onInput: () => this.touched() }));
   }
@@ -115,16 +115,12 @@ export class FormParts {
       thisPcInfo?: MessageKey;
     },
   ): TextControl {
-    const { info, thisPcInfo, placeholder } = options;
-    const texts =
-      thisPcInfo !== undefined && this.#host.storesOnThisPc
-        ? [...(info?.texts ?? []), thisPcInfo]
-        : info?.texts;
+    const { info, placeholder } = options;
     const control = this.text("secret", label, {
       value: "",
       maxLength: options.maxLength ?? 4096,
       secret: true,
-      ...(info === undefined ? {} : { info: { ...info, texts: texts ?? [] } }),
+      ...(info === undefined ? {} : { info: this.#secretInfo(info, options.thisPcInfo) }),
     });
     this.#secretInputs.push(control.input);
     this.#drawnWithSecret(() => {
@@ -133,6 +129,37 @@ export class FormParts {
     });
     this.addRemover(options.removeLabel);
     return control;
+  }
+
+  /**
+   * The user name and the password of a login that is optional, side by side, with the button that removes a stored one.
+   * The names of their errors are "user" and "secret" (as in `checkLogin`).
+   * @param options the texts, with a paragraph that is true only where the login is kept on the PC of the user
+   * @returns the row and its two fields
+   */
+  login(options: {
+    userLabel: MessageKey;
+    userPlaceholder: MessageKey;
+    info: InfoSpec;
+    thisPcInfo: MessageKey;
+  }): { readonly root: HTMLElement; readonly user: TextControl; readonly password: TextControl } {
+    const user = this.text("user", options.userLabel, {
+      value: "",
+      maxLength: 128,
+      info: this.#secretInfo(options.info, options.thisPcInfo),
+    });
+    const password = this.text("secret", "common.password", { value: "", maxLength: 256, secret: true });
+    this.#secretInputs.push(user.input, password.input);
+    this.#drawnWithSecret(() => {
+      user.input.placeholder = t(this.hasSecret ? "common.stored" : options.userPlaceholder);
+      password.input.placeholder = t(this.hasSecret ? "common.stored" : "common.password");
+    });
+    this.addRemover("common.removeStoredLogin");
+    return {
+      root: el("div", { class: "form-row form-row--even" }, user.root, password.root),
+      user,
+      password,
+    };
   }
 
   /**
@@ -184,6 +211,17 @@ export class FormParts {
   /** A secret was stored or deleted: draw what depends on it. */
   secretChanged(): void {
     for (const draw of this.#secretParts) draw();
+  }
+
+  /**
+   * The text behind the "i" button of a secret.
+   * @param info the text
+   * @param thisPcInfo a paragraph that is true only where the secret is kept on the PC of the user
+   * @returns the text for this page
+   */
+  #secretInfo(info: InfoSpec, thisPcInfo?: MessageKey): InfoSpec {
+    if (thisPcInfo === undefined || !this.#host.storesOnThisPc) return info;
+    return { ...info, texts: [...info.texts, thisPcInfo] };
   }
 
   /**

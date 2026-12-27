@@ -1,23 +1,11 @@
-/**
- * The saved settings in the OpenRouter form: reading and showing them. Kept apart from options.ts so the settings module
- * can use it without an import cycle (options.ts saves the settings).
- */
+/** The OpenRouter form in the app window. */
 
-import { openrouterBudgetInput } from "./elements";
-import type { OpenrouterSettings } from "../settings";
+import { CardForm } from "../../../sourcekit/options/cardForm";
+import { openrouterForm } from "../form/form";
+import { openrouterSection } from "./elements";
 
-/**
- * Read the settings from the form.
- * @returns the settings to save
- */
-export function readOpenrouterSettings(): OpenrouterSettings {
-  return { openrouterBudget: openrouterBudgetInput.value.trim() };
-}
-
-/**
- * Show saved settings in the form.
- * @param saved the saved settings
- */
-export function showOpenrouterSettings(saved: OpenrouterSettings): void {
-  openrouterBudgetInput.value = saved.openrouterBudget;
-}
+export const openrouterCardForm = new CardForm({
+  section: openrouterSection,
+  keys: ["openrouterBudget"],
+  build: openrouterForm,
+});

@@ -21,7 +21,6 @@ export const UnraidStatusSchema = z.object({
   hasKey: z.boolean(),
   encryptionAvailable: z.boolean(),
 });
-export type UnraidStatus = z.infer<typeof UnraidStatusSchema>;
 
 const Percent = z.number().int().min(0).max(100);
 const Count = z.number().int().min(0);

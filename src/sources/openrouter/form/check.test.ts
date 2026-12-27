@@ -12,6 +12,13 @@ describe("the form of Openrouter", () => {
     });
   });
 
+  it("ignores spaces around a pasted key", () => {
+    expect(checkOpenrouter({ budget: "", key: ` ${KEY}\n` }, false)).toMatchObject({
+      secrets: [{ channel: "openrouter:saveSecret", args: [KEY] }],
+    });
+    expect(checkOpenrouter({ budget: "", key: "  " }, true)).toMatchObject({ ok: true, secrets: [] });
+  });
+
   it("keeps a stored key when the field stays empty", () => {
     expect(checkOpenrouter({ budget: " 24,50 ", key: "" }, true)).toMatchObject({ ok: true, secrets: [] });
   });

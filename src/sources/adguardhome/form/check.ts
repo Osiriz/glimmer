@@ -1,7 +1,7 @@
-/** What the form of AdGuard Home may send and when it is valid. */
+/** What the form of AdGuard Home may save and when it is valid. */
 
-import { normalizeAdguardhomeUrl } from "../../../../src/sources/adguardhome/model";
-import { checkLogin, formCheck, type FormCheck, saveLogin } from "../../../../src/sourcekit/form/check";
+import { normalizeAdguardhomeUrl } from "../model";
+import { checkLogin, formCheck, type FormCheck, saveLogin } from "../../../sourcekit/form/check";
 
 /** What the user typed. */
 export interface AdguardhomeTyped {
@@ -13,7 +13,7 @@ export interface AdguardhomeTyped {
 /**
  * Check the form.
  * @param typed what the user typed
- * @returns what to send, or the text per wrong field
+ * @returns what to save, or the text per wrong field
  */
 export function checkAdguardhome(typed: AdguardhomeTyped): FormCheck {
   const adguardhomeUrl = typed.url.trim();

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 
 vi.mock("../../renderer/elements", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("../../renderer/activeView", () => ({ isViewOpen: vi.fn() }));
+vi.mock("../../renderer/state", () => ({ state: { screenMode: "pihole" } }));
 vi.mock("../../renderer/settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("../../renderer/trayModes", () => ({ setSecretStored: vi.fn() }));
 vi.mock("./cardBridge", () => ({ storeSecret: vi.fn() }));
@@ -11,8 +13,10 @@ vi.mock("./templateCard", () => ({
   wireCardSignals: vi.fn(),
 }));
 
+import { isViewOpen } from "../../renderer/activeView";
 import { logger } from "../../renderer/elements";
 import { saveSettings } from "../../renderer/settings";
+import { state } from "../../renderer/state";
 import { setSecretStored } from "../../renderer/trayModes";
 import type { SourceSettings } from "../../shared/settings";
 import type { FormCheck } from "../form/check";
@@ -29,7 +33,7 @@ async function settle(): Promise<void> {
 }
 
 // The actions with a fake form that holds its settings, and a bridge that remembers whether a secret is stored.
-function setup(options: { url?: string; stored?: boolean; result?: FormCheck } = {}) {
+function setup(options: { url?: string; stored?: boolean; secret?: "optional"; result?: FormCheck } = {}) {
   let saved: Partial<SourceSettings> = { piholeUrl: options.url ?? "" };
   const form = {
     loadButton: { disabled: false },
@@ -58,6 +62,7 @@ function setup(options: { url?: string; stored?: boolean; result?: FormCheck } =
     form: form as unknown as CardForm<"piholeUrl">,
     bridge,
     status: z.object({ hasKey: z.boolean() }),
+    secret: options.secret ?? "required",
     secretRemoved: "pihole.passwordDeleted",
     start: ({ piholeUrl }) => (piholeUrl === "" ? null : open),
   });
@@ -119,6 +124,12 @@ describe("autoLoad", () => {
     const { actions } = setup(options);
     await actions.autoLoad();
     expect(startTemplateCard).not.toHaveBeenCalled();
+  });
+
+  it("does not need a secret that is optional", async () => {
+    const { actions } = setup({ url: "pi.hole", secret: "optional" });
+    await actions.autoLoad();
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
   });
 
   it("shows as a failure why the card did not start", async () => {
@@ -201,5 +212,40 @@ describe("wire", () => {
     expect(bridge.clearSecret).toHaveBeenCalledTimes(1);
     spec.setStatus("gone");
     expect(form.say).toHaveBeenLastCalledWith("gone");
+  });
+});
+
+describe("removing a secret the card can do without", () => {
+  beforeEach(() => {
+    state.screenMode = "pihole";
+    vi.mocked(isViewOpen).mockReturnValue(true);
+  });
+
+  it("starts the card on the display again", async () => {
+    const { form, bridge } = setup({ url: "pi.hole", secret: "optional" });
+    await form.onRemoveSecret();
+    expect(removeStoredSecret).not.toHaveBeenCalled();
+    expect(bridge.clearSecret).toHaveBeenCalledTimes(1);
+    expect(form.say).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(form.setStored).toHaveBeenCalledWith(false);
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing when another source or no card is on the display", async () => {
+    const { form } = setup({ url: "pi.hole", secret: "optional" });
+    state.screenMode = "steam";
+    await form.onRemoveSecret();
+    state.screenMode = "pihole";
+    vi.mocked(isViewOpen).mockReturnValue(false);
+    await form.onRemoveSecret();
+    expect(startTemplateCard).not.toHaveBeenCalled();
+  });
+
+  it("shows why it could not be removed and leaves the card alone", async () => {
+    const { form, bridge } = setup({ url: "pi.hole", stored: true, secret: "optional" });
+    bridge.clearSecret.mockRejectedValue(new Error("locked"));
+    await form.onRemoveSecret();
+    expect(form.say).toHaveBeenLastCalledWith("locked", true);
+    expect(startTemplateCard).not.toHaveBeenCalled();
   });
 });

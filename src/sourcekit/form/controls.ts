@@ -76,7 +76,7 @@ export interface TextControl extends Control {
 /**
  * A text input. Never `type="number"`: a port is text, checked by the form.
  * @param label the label
- * @param options value, limit, placeholder, kind, the text behind the "i" button and the callback
+ * @param options value, limit, placeholder, kind, the keyboard on a phone, the text behind the "i" button and the callback
  * @returns the control
  */
 export function textInput(
@@ -86,6 +86,7 @@ export function textInput(
     maxLength: number;
     placeholder?: string;
     secret?: boolean;
+    inputMode?: "numeric" | "decimal";
     info?: InfoSpec;
     onInput: (value: string) => void;
   },
@@ -97,6 +98,7 @@ export function textInput(
       autocomplete: "off",
       autocapitalize: "none",
       spellcheck: "false",
+      ...(options.inputMode === undefined ? {} : { inputmode: options.inputMode }),
       ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
     },
   });

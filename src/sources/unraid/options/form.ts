@@ -1,25 +1,11 @@
-/**
- * The saved settings in the Unraid form: reading and showing them. Kept apart from options.ts so the settings module
- * can use it without an import cycle (options.ts saves the settings).
- */
+/** The Unraid form in the app window. */
 
-import { unraidUrlInput } from "./elements";
-import { updateUnraidLoginHint } from "./loginHint";
-import type { UnraidSettings } from "../settings";
+import { CardForm } from "../../../sourcekit/options/cardForm";
+import { unraidForm } from "../form/form";
+import { unraidSection } from "./elements";
 
-/**
- * Read the settings from the form.
- * @returns the settings to save
- */
-export function readUnraidSettings(): UnraidSettings {
-  return { unraidUrl: unraidUrlInput.value.trim() };
-}
-
-/**
- * Show saved settings in the form.
- * @param saved the saved settings
- */
-export function showUnraidSettings(saved: UnraidSettings): void {
-  unraidUrlInput.value = saved.unraidUrl;
-  updateUnraidLoginHint();
-}
+export const unraidCardForm = new CardForm({
+  section: unraidSection,
+  keys: ["unraidUrl"],
+  build: unraidForm,
+});

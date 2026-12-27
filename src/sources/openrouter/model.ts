@@ -55,7 +55,6 @@ export const OpenrouterStatusSchema = z.object({
   hasKey: z.boolean(),
   encryptionAvailable: z.boolean(),
 });
-export type OpenrouterStatus = z.infer<typeof OpenrouterStatusSchema>;
 
 const Money = z.number().finite().min(0);
 const Count = z.number().int().min(0);

@@ -12,6 +12,13 @@ describe("the form of Steam", () => {
     });
   });
 
+  it("ignores spaces around a pasted key", () => {
+    expect(checkSteam({ id: "76561198000000000", key: ` ${KEY}\n` }, false)).toMatchObject({
+      secrets: [{ channel: "steam:saveSecret", args: [KEY] }],
+    });
+    expect(checkSteam({ id: "76561198000000000", key: "  " }, true)).toMatchObject({ ok: true, secrets: [] });
+  });
+
   it("keeps a stored key when the field stays empty", () => {
     expect(checkSteam({ id: " 76561198000000000 ", key: "" }, true)).toMatchObject({ ok: true, secrets: [] });
   });

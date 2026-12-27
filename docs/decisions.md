@@ -118,7 +118,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D109. Custom API: lists are fields, with options that come only from the answer (2026-12-26)](#d109-custom-api-lists-are-fields-with-options-that-come-only-from-the-answer-2026-12-26)
 - [D110. Custom API: every card is a content source of its own (2026-12-27)](#d110-custom-api-every-card-is-a-content-source-of-its-own-2026-12-27)
 - [D111. The website: one page on GitHub Pages that runs the real cards (2026-12-27)](#d111-the-website-one-page-on-github-pages-that-runs-the-real-cards-2026-12-27)
-- [D112. One form for both variants, tried with Pi-hole (2026-12-27)](#d112-one-form-for-both-variants-tried-with-pi-hole-2026-12-27)
+- [D112. One form for both variants (2026-12-27)](#d112-one-form-for-both-variants-2026-12-27)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1480,10 +1480,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **English only,** like the documentation.
 - **Not covered by the unit tests:** `site/` is type-checked, linted and formatted with the app, and looked at in a browser.
 
-## D112. One form for both variants, tried with Pi-hole (2026-12-27)
+## D112. One form for both variants (2026-12-27)
 
 - **Why:** every source had two forms, and they drifted apart: the password of Pi-hole could have 256 characters in the app and 4,096 on the server page, and only the app warned about a password sent over plain HTTP.
-- **Decision:** a form can live in `src/sources/<name>/form/` (`check.ts` and `form.ts`), written by hand from the parts in `src/sourcekit/form/`. Pi-hole is the first one; the others keep their two forms until it is decided whether they follow.
+- **Decision:** a form can live in `src/sources/<name>/form/` (`check.ts` and `form.ts`), written by hand from the parts in `src/sourcekit/form/`. Pi-hole was the trial; Steam, OpenRouter, Unraid and AdGuard Home followed. The other sources still have two forms and follow step by step.
 - **Still not declarative** (D90): a form is code that calls parts and may add what only it needs. A part comes into the kit only when at least two sources need it, and gets no option for a single one.
 - **The variants differ in one place each:** `FormHost` says whether a secret is stored, how it is removed and whether it stays on this PC. The app saves over IPC (`sourcekit/options/cardForm.ts`, `cardFormActions.ts`), the page over HTTP (`server/web/ui/sourceForm.ts`). A form never asks where it runs.
-- **Changed in the app:** the address is saved when the form is loaded, not while something else is saved, and errors are lines below the fields instead of the bubbles of the browser.
+- **Changed in the app:** the settings are saved when the form is loaded, not while something else is saved, and errors are lines below the fields instead of the bubbles of the browser.
+- **Changed on the server page:** it warns about plain HTTP for Unraid and AdGuard Home too, and ignores spaces around a pasted key, as the app did.
+- **Not shared:** the login with the PIN. It protects a page that everybody in the network can open; the window of the app has no such page.

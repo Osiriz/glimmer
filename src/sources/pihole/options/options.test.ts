@@ -16,7 +16,7 @@ beforeEach(() => vi.clearAllMocks());
 
 it("belongs to the form and the bridge of Pi-hole", () => {
   expect(piholeActions).toBe("actions");
-  expect(spec).toMatchObject({ mode: "pihole", bridge });
+  expect(spec).toMatchObject({ mode: "pihole", secret: "required", bridge });
   expect(spec.form).toBe(piholeCardForm);
   expect(spec.status.safeParse({ hasKey: true, encryptionAvailable: true }).success).toBe(true);
 });
