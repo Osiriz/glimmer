@@ -35,7 +35,7 @@ export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
   // the button that removes the secret was pressed.
   onSubmit: () => void = () => undefined;
   onChange: (patch: Readonly<Partial<AppSettings>>) => void = () => undefined;
-  onAsk: (channel: IpcChannel, args: readonly string[]) => Promise<Asked<unknown>> = () =>
+  onAsk: (channel: IpcChannel, args: readonly unknown[]) => Promise<Asked<unknown>> = () =>
     Promise.resolve({ ok: false, text: "" });
   onRemoveSecret: () => Promise<void> = () => Promise.resolve();
   readonly #spec: CardFormSpec<K>;
@@ -130,13 +130,14 @@ export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
    * @param stored whether one is
    */
   setStored(stored: boolean): void {
+    if (stored === this.#stored) return;
     this.#stored = stored;
     this.#shown().parts.secretChanged();
   }
 
-  /** Forget the typed secret (it was stored). */
-  clearSecret(): void {
-    this.#shown().parts.clearSecret();
+  /** The typed secret was stored: forget it. */
+  secretStored(): void {
+    this.#shown().parts.secretStored();
   }
 
   /** @returns the button that loads the form */

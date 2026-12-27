@@ -2,7 +2,7 @@
 
 import type { FormMode } from "../formModes";
 import { clockForm } from "../../../src/sources/clock/form/form";
-import { discordForm } from "../sources/discord/form";
+import { discordForm } from "../../../src/sources/discord/form/form";
 import { galleryForm } from "../sources/gallery/form";
 import { lhmForm } from "../sources/lhm/form";
 import { openrouterForm } from "../../../src/sources/openrouter/form/form";
@@ -14,7 +14,7 @@ import { steamForm } from "../../../src/sources/steam/form/form";
 import { unraidForm } from "../../../src/sources/unraid/form/form";
 import { uptimekumaForm } from "../../../src/sources/uptimekuma/form/form";
 import { customapiForm } from "../sources/customapi/form";
-import { weatherForm } from "../sources/weather/form";
+import { weatherForm } from "../../../src/sources/weather/form/form";
 import { websiteForm } from "../sources/website/form";
 import type { BuildSourceForm } from "./formKit";
 

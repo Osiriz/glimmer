@@ -1,9 +1,8 @@
 import { expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
 import { checkWeather, placeLabel } from "./check";
 
 it("needs a location", () => {
-  expect(checkWeather({ ...DEFAULT_SETTINGS, weatherPlace: null })).toEqual({
+  expect(checkWeather(null)).toEqual({
     ok: false,
     errors: { place: "web.error.noPlace" },
   });
@@ -14,7 +13,7 @@ it("needs a location", () => {
     longitude: 13.4,
     timeZone: "Europe/Berlin",
   };
-  expect(checkWeather({ ...DEFAULT_SETTINGS, weatherPlace })).toEqual({
+  expect(checkWeather(weatherPlace)).toEqual({
     ok: true,
     patch: { weatherPlace },
     secrets: [],

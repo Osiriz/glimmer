@@ -1,17 +1,16 @@
-/** What the form of the calendar may send, and what it does with an address before the server gets it. */
+/** What the form of the calendar may save, and what it does with an address before the host gets it. */
 
-import type { AppSettings } from "../../../../src/shared/settings";
-import { calendarRejectText } from "../../../../src/sources/calendar/addCalendar";
-import { CALENDAR_MAX, normalizeCalendarUrl } from "../../../../src/sources/calendar/model";
-import { formCheck, type FormCheck, pick } from "../../../../src/sourcekit/form/check";
-import type { Say } from "../../view";
+import type { AppSettings } from "../../../shared/settings";
+import { calendarRejectText } from "../addCalendar";
+import { CALENDAR_MAX, normalizeCalendarUrl } from "../model";
+import { formCheck, type FormCheck, pick, type Say } from "../../../sourcekit/form/check";
 
 /**
- * Check the form. The list is not sent with it: it is saved whenever it changes, and a form that was open for a while
+ * Check the form. The list is not part of it: it is saved whenever it changes, and a form that was open for a while
  * must not bring back an older one.
  * @param draft the settings of the controls
- * @param listed how many calendars the server has now
- * @returns the settings to send
+ * @param listed how many calendars are in the saved list now
+ * @returns the settings to save
  */
 export function checkCalendar(draft: AppSettings, listed: number): FormCheck {
   return formCheck(
@@ -20,7 +19,7 @@ export function checkCalendar(draft: AppSettings, listed: number): FormCheck {
   );
 }
 
-/** An address that can go to the server, or the text that says why not. */
+/** An address that can go to the host, or the text that says why not. */
 export type AddressCheck =
   { readonly ok: true; readonly url: string } | { readonly ok: false; readonly say: Say };
 

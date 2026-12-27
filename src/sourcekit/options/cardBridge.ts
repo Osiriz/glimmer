@@ -36,7 +36,7 @@ export function storeSecret(call: SecretCall): Promise<unknown> {
  * @param args its arguments
  * @returns the answer; unvalidated IPC data (parse it)
  */
-export function askSource(channel: IpcChannel, args: readonly string[]): Promise<unknown> {
+export function askSource(channel: IpcChannel, args: readonly unknown[]): Promise<unknown> {
   return window.cardSources.invoke(channel, ...args);
 }
 

@@ -17,4 +17,11 @@ export const calendarSettings = {
   calendarUseAppColors: z.boolean().default(true),
 };
 
+/** The settings of the colours. */
+export const CALENDAR_COLORS = {
+  follow: "calendarUseAppColors",
+  primary: "calendarHue",
+  secondary: "calendarHue2",
+} as const;
+
 export type CalendarSettings = z.infer<z.ZodObject<typeof calendarSettings>>;

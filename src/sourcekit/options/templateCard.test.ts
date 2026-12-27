@@ -101,20 +101,6 @@ describe("startTemplateCard", () => {
     expect(t.loadButton.disabled).toBe(false);
   });
 
-  it("lets the source decide that the button stays disabled", async () => {
-    const t = setup({ keepLoadButtonDisabled: () => true });
-    await startTemplateCard(t.spec);
-    expect(t.loadButton.disabled).toBe(true);
-  });
-
-  it("runs onStarted before the settings are saved", async () => {
-    const order: string[] = [];
-    vi.mocked(saveSettings).mockImplementationOnce(() => void order.push("save"));
-    const t = setup({ onStarted: () => void order.push("started") });
-    await startTemplateCard(t.spec);
-    expect(order).toEqual(["started", "save"]);
-  });
-
   it("undoes the preparation and reports the reason when the start fails", async () => {
     const t = setup({
       start: vi.fn(() =>

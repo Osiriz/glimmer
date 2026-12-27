@@ -5,17 +5,8 @@ const { controls, saved, tray } = vi.hoisted(() => ({
     websiteUrlInput: { value: "" },
     ...Object.fromEntries(
       [
-        "discordForm",
         "mediaplayerForm",
         "customapiForm",
-        "calendarForm",
-        "weatherForm",
-        "calendarAppColorsCheckbox",
-        "calendarHueRange",
-        "calendarHue2Range",
-        "calendarThemeSelect",
-        "calendarSwatch",
-        "calendarSwatch2",
         "customapiAppColorsCheckbox",
         "customapiHueRange",
         "customapiHue2Range",
@@ -36,6 +27,9 @@ const { controls, saved, tray } = vi.hoisted(() => ({
     uptimekumaUrl: "",
     lhm: { lhmHost: "localhost", lhmPort: 8085, lhmConfigured: false },
     rssFeeds: [] as string[],
+    weatherPlace: null as WeatherPlace | null,
+    calendarList: [] as CalendarEntry[],
+    discordGuildId: "",
   },
   tray: { reportModes: vi.fn(), onSelectMode: vi.fn() },
 }));
@@ -43,7 +37,6 @@ const { controls, saved, tray } = vi.hoisted(() => ({
 vi.mock("./elements", () => ({ ...controls, trayBridge: tray }));
 vi.mock("./appThemeForm", () => ({ readAppStyle: vi.fn() }));
 vi.mock("../sources/clock/options/form", () => ({ clockCardForm: { read: () => ({}) } }));
-vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/form", () => ({
   lhmCardForm: { read: () => saved.lhm },
   isLhmOffered: () => saved.lhm.lhmConfigured,
@@ -61,23 +54,28 @@ vi.mock("../sources/adguardhome/options/form", () => ({
 vi.mock("../sources/rss/options/form", () => ({
   rssCardForm: { read: () => ({ rssFeeds: saved.rssFeeds }) },
 }));
-vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/uptimekuma/options/form", () => ({
   uptimekumaCardForm: { read: () => ({ uptimekumaUrl: saved.uptimekumaUrl }) },
 }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
+vi.mock("../sources/weather/options/form", () => ({
+  weatherCardForm: { read: () => ({ weatherPlace: saved.weatherPlace }) },
+}));
+vi.mock("../sources/calendar/options/form", () => ({
+  calendarCardForm: { read: () => ({ calendarList: saved.calendarList }) },
+}));
+vi.mock("../sources/discord/options/form", () => ({
+  discordCardForm: { read: () => ({ discordGuildId: saved.discordGuildId, discordChannelId: "" }) },
+}));
 vi.mock("../sources/steam/options/form", () => ({
   steamCardForm: { read: () => ({ steamId: saved.steamId }) },
 }));
 vi.mock("../sources/unraid/options/form", () => ({
   unraidCardForm: { read: () => ({ unraidUrl: saved.unraidUrl }) },
 }));
-vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
-vi.mock("../sources/calendar/options/calendarList", () => ({ showCalendarList: vi.fn() }));
-vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
-vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 
 import { ownCard } from "../sources/customapi/testData";
+import type { CalendarEntry } from "../sources/calendar/model";
 import type { WeatherPlace } from "../sources/weather/model";
 
 /**
@@ -88,17 +86,11 @@ async function load() {
   vi.resetModules();
   // The module's own copies of the shared state, not the ones of an earlier import.
   const { state } = await import("./state");
-  const { weatherState } = await import("../sources/weather/options/state");
-  const { calendarState } = await import("../sources/calendar/options/state");
   const { customapiState } = await import("../sources/customapi/options/state");
-  const { discordState } = await import("../sources/discord/options/state");
   return {
     ...(await import("./trayModes")),
     state,
-    weatherState,
-    calendarState,
     customapiState,
-    discordState,
   };
 }
 
@@ -114,6 +106,9 @@ beforeEach(() => {
   saved.uptimekumaUrl = "";
   saved.lhm = { lhmHost: "localhost", lhmPort: 8085, lhmConfigured: false };
   saved.rssFeeds = [];
+  saved.weatherPlace = null;
+  saved.calendarList = [];
+  saved.discordGuildId = "";
   controls.galleryFolderLabel.dataset = {};
 });
 
@@ -147,17 +142,17 @@ describe("getAvailableModes", () => {
   });
 
   it("offers the calendar once one is in the list", async () => {
-    const { getAvailableModes, calendarState } = await load();
+    const { getAvailableModes } = await load();
     expect(getAvailableModes()).not.toContain("calendar");
-    calendarState.list = [{ id: "a".repeat(32), kind: "file", name: "Waste" }];
+    saved.calendarList = [{ id: "a".repeat(32), kind: "file", name: "Waste" }];
     expect(getAvailableModes()).toContain("calendar");
   });
 
   it("offers Discord only with a stored token and a picked server", async () => {
-    const { getAvailableModes, setSecretStored, discordState } = await load();
+    const { getAvailableModes, setSecretStored } = await load();
     setSecretStored("discord", true);
     expect(getAvailableModes()).not.toContain("discord");
-    discordState.guildId = "123456789012345678";
+    saved.discordGuildId = "123456789012345678";
     expect(getAvailableModes()).toContain("discord");
     expect(tray.reportModes).toHaveBeenCalledTimes(1);
     setSecretStored("discord", false);
@@ -166,8 +161,8 @@ describe("getAvailableModes", () => {
   });
 
   it("offers a saved weather place", async () => {
-    const { getAvailableModes, weatherState } = await load();
-    weatherState.place = { name: "Berlin" } as WeatherPlace;
+    const { getAvailableModes } = await load();
+    saved.weatherPlace = { name: "Berlin" } as WeatherPlace;
     expect(getAvailableModes()).toContain("weather");
   });
 
@@ -325,11 +320,11 @@ describe("wireTrayModes", () => {
 
 describe("trayModes, details", () => {
   it("offers nothing that needs a stored key or token before one was reported", async () => {
-    const { getAvailableModes, discordState } = await load();
+    const { getAvailableModes } = await load();
     saved.steamId = STEAM_ID;
     saved.unraidUrl = "192.168.1.10";
     saved.piholeUrl = "192.168.1.53";
-    discordState.guildId = "123456789012345678";
+    saved.discordGuildId = "123456789012345678";
     const modes = getAvailableModes();
     for (const mode of ["steam", "openrouter", "unraid", "discord", "pihole"] as const) {
       expect(modes).not.toContain(mode);

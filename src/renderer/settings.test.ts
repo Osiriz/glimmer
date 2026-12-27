@@ -25,9 +25,6 @@ const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
     "refreshValue",
     "screenModeSelect",
     "telemetryRes",
-    "weatherForm",
-    "calendarForm",
-    "discordForm",
     "customapiForm",
     "mediaplayerForm",
     "websiteForm",
@@ -56,7 +53,17 @@ vi.mock("./gallery", () => ({
   showGalleryFolder: vi.fn(),
 }));
 vi.mock("./trayModes", () => ({ syncTrayModes: vi.fn() }));
-vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
+vi.mock("../sources/weather/options/form", () => ({
+  weatherCardForm: cardForm({
+    weatherPlace: {
+      name: "Berlin",
+      detail: "Germany",
+      latitude: 52.52,
+      longitude: 13.41,
+      timeZone: "Europe/Berlin",
+    },
+  }),
+}));
 vi.mock("../sources/rss/options/form", () => ({
   rssCardForm: cardForm({
     rssFeeds: ["https://a.example/feed"],
@@ -68,14 +75,13 @@ vi.mock("../sources/rss/options/form", () => ({
   }),
 }));
 vi.mock("../sources/calendar/options/form", () => ({
-  readCalendarSettings: vi.fn(() => ({
+  calendarCardForm: cardForm({
     calendarList: [{ id: "0123456789abcdef0123456789abcdef", kind: "url", name: "Family" }],
     calendarHue: 31,
     calendarHue2: 41,
     calendarTheme: "light",
     calendarUseAppColors: false,
-  })),
-  showCalendarSettings: vi.fn(),
+  }),
 }));
 vi.mock("../sources/uptimekuma/options/form", () => ({
   uptimekumaCardForm: cardForm({
@@ -91,14 +97,14 @@ vi.mock("../sources/customapi/options/form", () => ({
   showCustomapiSettings: vi.fn(),
   showOwnCard: vi.fn(),
 }));
-vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
+vi.mock("../sources/discord/options/form", () => ({
+  discordCardForm: cardForm({ discordGuildId: "123456789012345678", discordChannelId: "223456789012345678" }),
+}));
 vi.mock("../sources/pihole/options/form", () => ({ piholeCardForm: cardForm({ piholeUrl: "pi.hole" }) }));
 vi.mock("../sources/adguardhome/options/form", () => ({
   adguardhomeCardForm: cardForm({ adguardhomeUrl: "adguard.local" }),
 }));
-vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
-vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/form", () => ({
   steamCardForm: cardForm({ steamId: "76561198000000000" }),
@@ -109,7 +115,6 @@ vi.mock("../sources/openrouter/options/form", () => ({
 vi.mock("../sources/unraid/options/form", () => ({
   unraidCardForm: cardForm({ unraidUrl: "nas.local" }),
 }));
-vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
 vi.mock("./darkModeForm", () => ({ showDarkMode: vi.fn() }));
 vi.mock("./appThemeForm", () => ({
   // What the window shows (the colours of Windows) differs from the user's own colours that are saved.
@@ -160,13 +165,13 @@ import {
 } from "./settings";
 import { state } from "./state";
 import { syncTrayModes } from "./trayModes";
-import { showWeatherPlaces } from "../sources/weather/options/places";
+import { weatherCardForm } from "../sources/weather/options/form";
 import { lhmCardForm } from "../sources/lhm/options/form";
-import { showCalendarSettings } from "../sources/calendar/options/form";
+import { calendarCardForm } from "../sources/calendar/options/form";
 import { showCustomapiSettings, showOwnCard } from "../sources/customapi/options/form";
 import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
 import { rssCardForm } from "../sources/rss/options/form";
-import { showDiscordSelection } from "../sources/discord/options/selects";
+import { discordCardForm } from "../sources/discord/options/form";
 import { clockCardForm } from "../sources/clock/options/form";
 import { showAppTheme } from "./appThemeForm";
 import { showDarkMode } from "./darkModeForm";
@@ -175,8 +180,6 @@ import { openrouterCardForm } from "../sources/openrouter/options/form";
 import { unraidCardForm } from "../sources/unraid/options/form";
 import { adguardhomeCardForm } from "../sources/adguardhome/options/form";
 import { piholeCardForm } from "../sources/pihole/options/form";
-import { weatherState } from "../sources/weather/options/state";
-import { discordState } from "../sources/discord/options/state";
 import { mediaplayerState } from "../sources/mediaplayer/options/state";
 
 const OWN_CARDS = [ownCard("00000001", "Heating")];
@@ -246,7 +249,6 @@ beforeEach(() => {
     galleryFiles: [],
     galleryCover: false,
   });
-  Object.assign(weatherState, { place: null });
   Object.assign(mediaplayerState, { priority: false });
 });
 
@@ -353,7 +355,6 @@ describe("the log about damaged settings", () => {
 describe("saveSettings", () => {
   it("writes the controls and state as one validated payload and syncs the tray", () => {
     state.screenMode = "gallery";
-    weatherState.place = null;
     c["brightnessRange"]!.value = "40";
     state.displayModel = "turing-5";
     c["orientationSelect"]!.value = "landscape";
@@ -361,8 +362,6 @@ describe("saveSettings", () => {
     c["galleryFolderLabel"]!.dataset = { path: "C:\\pics" };
     c["galleryDurationSelect"]!.value = "60";
     c["galleryCoverCheckbox"]!.checked = true;
-    discordState.guildId = "123456789012345678";
-    discordState.channelId = "223456789012345678";
     state.websiteScroll = { url: "https://example.com/", x: 0, y: 640 };
     state.darkMode = { enabled: true, from: 1320, to: 390 };
     saveSettings();
@@ -394,6 +393,7 @@ describe("saveSettings", () => {
       calendarHue2: 41,
       calendarTheme: "light",
       calendarUseAppColors: false,
+      weatherPlace: { name: "Berlin" },
       discordGuildId: "123456789012345678",
       discordChannelId: "223456789012345678",
       piholeUrl: "pi.hole",
@@ -457,10 +457,10 @@ describe("applyScreenModeUi", () => {
     expect(openrouterCardForm.section.hidden).toBe(true);
     expect(openrouterCardForm.section.hidden).toBe(true);
     expect(unraidCardForm.section.hidden).toBe(true);
-    expect(c["weatherForm"]!.hidden).toBe(true);
+    expect(weatherCardForm.section.hidden).toBe(true);
     expect(lhmCardForm.section.hidden).toBe(true);
     expect(rssCardForm.section.hidden).toBe(true);
-    expect(c["discordForm"]!.hidden).toBe(true);
+    expect(discordCardForm.section.hidden).toBe(true);
     expect(piholeCardForm.section.hidden).toBe(true);
     expect(adguardhomeCardForm.section.hidden).toBe(true);
     expect(c["mediaplayerForm"]!.hidden).toBe(true);
@@ -494,6 +494,9 @@ describe("applyScreenModeUi", () => {
     const cardForms: Partial<Record<string, HTMLElement>> = {
       clock: clockCardForm.section,
       uptimekuma: uptimekumaCardForm.section,
+      weather: weatherCardForm.section,
+      calendar: calendarCardForm.section,
+      discord: discordCardForm.section,
       lhm: lhmCardForm.section,
       rss: rssCardForm.section,
       steam: steamCardForm.section,
@@ -583,7 +586,6 @@ describe("applySettings", () => {
     expect(c["displayModelSelect"]!.value).toBe("turing-2.1");
     expect(showDarkMode).toHaveBeenCalledWith({ enabled: true, from: 1320, to: 390 });
     expect(state.websiteScroll).toEqual({ url: "https://example.com", x: 0, y: 300 });
-    expect(showDiscordSelection).toHaveBeenCalledWith("123456789012345678", "");
     expect(c["brightnessRange"]!.value).toBe("30");
     expect(c["orientationSelect"]!.value).toBe("landscape");
     expect(c["screenModeSelect"]!.value).toBe("steam");
@@ -606,14 +608,15 @@ describe("applySettings", () => {
       screenMode: "steam",
     });
     expect(mediaplayerState.priority).toBe(true);
-    expect(showWeatherPlaces).toHaveBeenCalledWith([]);
     // The cards take over what the window shows (the colours of Windows here), not the user's own colours.
     const appStyle = { primary: 150, secondary: 60 };
     // Every form gets the saved settings; what it shows of them is tested with the form.
     for (const show of [
       lhmCardForm.show,
       rssCardForm.show,
-      showCalendarSettings,
+      calendarCardForm.show,
+      weatherCardForm.show,
+      discordCardForm.show,
       uptimekumaCardForm.show,
       showCustomapiSettings,
       clockCardForm.show,
@@ -649,20 +652,6 @@ describe("applySettings", () => {
     stored({ orientation: "reverse_landscape" });
     await applySettings();
     expect(c["orientationSelect"]!.value).toBe("portrait");
-  });
-
-  it("lists the saved weather place as the single result", async () => {
-    const place = {
-      name: "Berlin",
-      detail: "Germany",
-      latitude: 52.52,
-      longitude: 13.41,
-      timeZone: "Europe/Berlin",
-    };
-    stored({ weatherPlace: place });
-    await applySettings();
-    expect(weatherState.place).toEqual(place);
-    expect(showWeatherPlaces).toHaveBeenCalledWith([place]);
   });
 
   it("restores the gallery folder and prepares the gallery when it was the saved mode", async () => {

@@ -43,7 +43,7 @@ export interface FormHost {
   /** Delete the stored secret; answers with the text to show at its field, null when there is none. */
   readonly removeSecret: () => Promise<string | null>;
   /** Call a channel of the source that only answers (is this a feed?); the answer is not validated yet. */
-  readonly ask: (channel: IpcChannel, args: readonly string[]) => Promise<Asked<unknown>>;
+  readonly ask: (channel: IpcChannel, args: readonly unknown[]) => Promise<Asked<unknown>>;
   /** Whether everything runs and is kept on the PC the user sits at. */
   readonly onThisPc: boolean;
 }
@@ -178,7 +178,7 @@ export class FormParts {
    * @param schema what the answer looks like
    * @returns the answer, or the text to show when there is none
    */
-  async ask<T>(channel: IpcChannel, args: readonly string[], schema: z.ZodType<T>): Promise<Asked<T>> {
+  async ask<T>(channel: IpcChannel, args: readonly unknown[], schema: z.ZodType<T>): Promise<Asked<T>> {
     const answer = await this.#host.ask(channel, args);
     if (!answer.ok) return answer;
     const parsed = schema.safeParse(answer.value);
@@ -304,7 +304,7 @@ export class FormParts {
       ...(info === undefined ? {} : { info }),
     });
     this.#secretInputs.push(control.input);
-    this.#drawnWithSecret(() => {
+    this.drawnWithSecret(() => {
       const key = this.hasSecret ? "common.storedKeepEmpty" : placeholder;
       control.input.placeholder = key === undefined ? "" : t(key);
     });
@@ -330,7 +330,7 @@ export class FormParts {
     });
     const password = this.text("secret", "common.password", { value: "", maxLength: 256, secret: true });
     this.#secretInputs.push(user.input, password.input);
-    this.#drawnWithSecret(() => {
+    this.drawnWithSecret(() => {
       user.input.placeholder = t(this.hasSecret ? "common.stored" : options.userPlaceholder);
       password.input.placeholder = t(this.hasSecret ? "common.stored" : "common.password");
     });
@@ -352,7 +352,7 @@ export class FormParts {
       if (problem !== null) this.#controls.get("secret")?.setError(problem);
     };
     const remover = button(t(label), () => void remove(), { class: "btn-secondary" });
-    this.#drawnWithSecret(() => {
+    this.drawnWithSecret(() => {
       remover.hidden = !this.hasSecret;
     });
     this.removers.push(remover);
@@ -383,9 +383,10 @@ export class FormParts {
     return line;
   }
 
-  /** Forget what was typed as the secret. */
-  clearSecret(): void {
+  /** What was typed as the secret was stored: forget it, and draw what depends on the secret. */
+  secretStored(): void {
     for (const input of this.#secretInputs) input.value = "";
+    this.secretChanged();
   }
 
   /** The colours of the app changed: move the sliders that show them. */
@@ -402,7 +403,7 @@ export class FormParts {
    * Draw a part now and whenever a secret was stored or deleted.
    * @param draw draws it
    */
-  #drawnWithSecret(draw: () => void): void {
+  drawnWithSecret(draw: () => void): void {
     this.#secretParts.push(draw);
     draw();
   }

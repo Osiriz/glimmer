@@ -32,16 +32,11 @@ export default defineConfig({
         // The worker thread of the Media player source: it only connects the native Windows media
         // session library to wire.ts (covered), and a native module cannot run in the tests.
         "src/sources/mediaplayer/hostWindows/worker.ts",
-        // The list of calendars in the calendar form: element creation and event delegation; the decisions are in options.ts (covered).
-        "src/sources/calendar/options/calendarList.ts",
         // The editor of the Custom API: building the dialog, its lists and its focus. What a click does, what is
         // listed and what the cards would show is decided in the other files of editor/ (covered). The picture of the
         // display in it is a canvas copy. Checked by the page tests of the server and by hand.
         "src/sources/customapi/editor/{dom,displayControls,cardPane,cardTabs,connectionFields,listPane,sampleList,valueRow,editorFooter,dialog}.ts",
         "src/sources/customapi/options/picture.ts",
-        // The server and channel dropdowns of the Discord form: option elements only. Which entries
-        // and which choice are decided in options.ts (covered).
-        "src/sources/discord/options/selects.ts",
         // The info buttons: toggling a panel and handing a link to the main process, all DOM.
         "src/renderer/controls/infoHints.ts",
         // The transfer chart: building bar elements and placing a tooltip from element rectangles. What a bar,

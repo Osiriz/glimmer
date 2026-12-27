@@ -34,10 +34,6 @@ export interface TemplateCardSpec {
   readonly setStatus: (text: string) => void;
   /** Ask the main process to open the template view and start polling. */
   readonly start: () => Promise<unknown>;
-  /** Runs after a successful start, before the settings are saved. */
-  readonly onStarted?: () => void;
-  /** Whether the load button stays disabled afterwards (default: no). */
-  readonly keepLoadButtonDisabled?: () => boolean;
 }
 
 /**
@@ -69,7 +65,6 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
     await spec.start();
     // The mode was switched while starting; leave the other mode's state alone.
     if (state.screenMode !== mode) return null;
-    spec.onStarted?.();
     saveSettings();
     spec.setStatus("");
     logger.info(`${label} card started.`);
@@ -84,7 +79,7 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
     logger.error(`${label} card could not be started: ${problem}`);
     return problem;
   } finally {
-    spec.loadButton.disabled = spec.keepLoadButtonDisabled?.() ?? false;
+    spec.loadButton.disabled = false;
   }
 }
 
