@@ -165,7 +165,7 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "about.turzx": "Información sobre las pantallas con conexión puramente USB.",
   "about.servicesTitle": "Datos y servicios",
   "about.servicesIntro":
-    "Los servicios en línea de los que las tarjetas de contenido obtienen sus datos. Unraid, Pi-hole, AdGuard Home, LibreHardwareMonitor y los feeds RSS proceden de servidores y direcciones que configuras tú.",
+    "Los servicios en línea de los que las tarjetas de contenido obtienen sus datos. Los datos de otras tarjetas, por ejemplo «Unraid», «Pi-hole» o «Feeds RSS», proceden de servidores y direcciones que configuras tú.",
   "about.openMeteo":
     "Datos meteorológicos de Open-Meteo.com: el pronóstico de la tarjeta «Clima». Gratis para uso no comercial.",
   "about.geonames":
@@ -208,7 +208,7 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "settings.windowColors": "Usar los colores de Windows",
   "settings.appColorsInfoLabel": "Acerca de los colores de la aplicación",
   "settings.appColorsInfo":
-    "Los colores de esta ventana: botones, elementos resaltados y los dos destellos suaves del fondo. No cambian el contenido de la pantalla, salvo en las tarjetas «Reloj», «LibreHardwareMonitor» y «Feeds RSS», que los adoptan a menos que lo desactives en su configuración. «Usar los colores de Windows» adopta el color de énfasis de Windows (un color de énfasis gris no tiene tono, así que en ese caso se usan los colores predeterminados) y bloquea los controles deslizantes; tus propios colores se restauran en cuanto desactivas la opción.",
+    "Los colores de esta ventana: botones, elementos resaltados y los dos destellos suaves del fondo. No cambian el contenido de la pantalla, salvo en las tarjetas que tienen activada la opción «Usar los colores de la aplicación», por ejemplo «Reloj». «Usar los colores de Windows» adopta el color de énfasis de Windows (un color de énfasis gris no tiene tono, así que en ese caso se usan los colores predeterminados) y bloquea los controles deslizantes; tus propios colores se restauran en cuanto desactivas la opción.",
   "settings.colorCycle": "Ciclo de colores",
   "settings.colorCycleInfo":
     "El ciclo de colores mueve el color principal un paso por el control deslizante cada segundo, así que recorre todos los colores en 256 segundos. El color secundario es siempre el complementario. Los controles deslizantes quedan bloqueados mientras el ciclo está activo; tus propios colores vuelven cuando lo desactivas. Las tarjetas que usan los colores de la aplicación lo siguen, por lo que la pantalla se redibuja continuamente.",
@@ -219,9 +219,9 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "settings.darkMode": "Modo oscuro",
   "settings.darkModeInfoLabel": "Acerca del modo oscuro",
   "settings.darkModeInfo":
-    "Quita el color de la imagen de la pantalla y atenúa un poco las zonas claras. Ayuda contra la retención de imagen del panel (por ejemplo, tras semanas de blanco intenso) y hace que la pantalla llame menos la atención por la noche. El modo oscuro se aplica a todas las fuentes de contenido y no se puede cambiar en sus ajustes. Las horas son la hora local de este equipo. De 00:00 a 00:00 significa todo el día; si el final es anterior al inicio, el periodo pasa de medianoche (de 22:00 a 06:00). La vista previa de esta ventana solo muestra el modo oscuro de forma aproximada.",
+    "Quita el color de la imagen de la pantalla y atenúa un poco las zonas claras. Ayuda contra la retención de imagen del panel (por ejemplo, tras semanas de blanco intenso) y hace que la pantalla llame menos la atención por la noche. El modo oscuro se aplica a todas las fuentes de contenido y no se puede cambiar en la configuración de cada una. Las horas son la hora local de este equipo. De 00:00 a 00:00 significa todo el día; si el final es anterior al inicio, el periodo pasa de medianoche (de 22:00 a 06:00). La vista previa de esta ventana solo muestra el modo oscuro de forma aproximada.",
   "web.darkModeInfo":
-    "Quita el color de la imagen de la pantalla y atenúa un poco las zonas claras. Ayuda contra la retención de imagen del panel (por ejemplo, tras semanas de blanco intenso) y hace que la pantalla llame menos la atención por la noche. El modo oscuro se aplica a todas las fuentes de contenido y no se puede cambiar en sus ajustes. Las horas siguen la zona horaria del servidor (la variable TZ). De 00:00 a 00:00 significa todo el día; si el final es anterior al inicio, el periodo pasa de medianoche (de 22:00 a 06:00). La vista previa de esta página muestra la imagen tal como llega a la pantalla.",
+    "Quita el color de la imagen de la pantalla y atenúa un poco las zonas claras. Ayuda contra la retención de imagen del panel (por ejemplo, tras semanas de blanco intenso) y hace que la pantalla llame menos la atención por la noche. El modo oscuro se aplica a todas las fuentes de contenido y no se puede cambiar en la configuración de cada una. Las horas siguen la zona horaria del servidor (la variable TZ). De 00:00 a 00:00 significa todo el día; si el final es anterior al inicio, el periodo pasa de medianoche (de 22:00 a 06:00). La vista previa de esta página muestra la imagen tal como llega a la pantalla.",
   "settings.darkModeFrom": "Desde",
   "settings.darkModeTo": "Hasta",
   "settings.darkModeHint": "De 00:00 a 00:00 significa todo el día.",
@@ -272,15 +272,15 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "error.noKey": "No hay ninguna clave guardada.",
   "error.noBotToken": "No hay ningún token de bot guardado.",
   "error.otherAddress":
-    "Las credenciales guardadas pertenecen a otra dirección. Vuelve a introducirlas para esta dirección.",
+    "Las credenciales guardadas pertenecen a otra dirección. Vuelve a escribirlas para esta dirección.",
   "error.noPassword": "No hay ninguna contraseña guardada.",
   "error.invalidHostPort": "Host o puerto no válido.",
   "error.invalidPiholeUrl": "Dirección de Pi-hole no válida.",
   "error.invalidAdguardhomeUrl": "Dirección de AdGuard Home no válida.",
   "error.invalidServerUrl": "Dirección del servidor no válida.",
   "error.invalidFeedUrl": "Dirección del feed no válida.",
-  "web.login.enterPin": "Introduce tu PIN para configurar la pantalla.",
-  "web.login.sessionEnded": "Se cerró tu sesión. Introduce tu PIN para continuar.",
+  "web.login.enterPin": "Escribe tu PIN para configurar la pantalla.",
+  "web.login.sessionEnded": "Se cerró tu sesión. Escribe tu PIN para continuar.",
   "web.login.pinLabel": "PIN, {digits} dígitos",
   "web.login.digits": "{digits} dígitos",
   "web.login.logIn": "Iniciar sesión",
@@ -288,9 +288,9 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "web.login.locked": "Demasiados intentos. Vuelve a intentarlo en {time}.",
   "web.login.forgot": "¿Olvidaste tu PIN?",
   "web.login.forgotHelp":
-    "Elimina el archivo `page-pin.bin` de la carpeta de datos del contenedor (`/data`) y reinicia el contenedor. La página pedirá entonces un PIN nuevo. Tus ajustes y las claves guardadas se conservan.",
+    "Elimina el archivo `page-pin.bin` de la carpeta de datos del contenedor (`/data`) y reinicia el contenedor. La página pedirá entonces un PIN nuevo. Tu configuración y las claves guardadas se conservan.",
   "web.login.welcome": "Te damos la bienvenida",
-  "web.login.enterCode": "Introduce el código que muestra tu pantalla en este momento.",
+  "web.login.enterCode": "Escribe el código que muestra tu pantalla en este momento.",
   "web.login.codeLabel": "Código de configuración, {digits} dígitos",
   "web.login.codeValid": "Válido durante {time}",
   "web.login.wrongCode": "Código incorrecto. Inténtalo de nuevo.",
@@ -298,31 +298,32 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "web.login.showCode": "Mostrar un código nuevo",
   "web.login.noCode": "¿No hay ningún código en la pantalla? También está en el registro del contenedor.",
   "web.login.newPinTitle": "Tu PIN",
-  "web.login.newPinText": "Protege los ajustes de Glimmer.",
+  "web.login.newPinText": "Protege la configuración de Glimmer.",
   "web.login.length": "Número de dígitos",
   "web.login.newPin": "PIN nuevo",
   "web.login.repeatPin": "Repetir el PIN nuevo",
-  "web.login.repeatDiffers": "Los dos PIN son distintos.",
+  "web.login.repeatDiffers": "Los PIN no coinciden.",
   "web.login.avoid":
     "Evita las secuencias de números y los años de nacimiento: son lo primero que se prueba.",
   "web.login.savePin": "Guardar PIN",
   "web.login.pinExists": "Ya se configuró un PIN.",
   "web.login.noPin": "Todavía no se ha configurado ningún PIN.",
-  "web.login.pinNotSaved": "No se pudo guardar el PIN. El registro del contenedor dice más.",
+  "web.login.pinNotSaved":
+    "No se pudo guardar el PIN. Consulta el registro del contenedor para ver los detalles.",
   "web.login.logOut": "Cerrar sesión",
   "web.pin.section": "Acceso",
   "web.pin.current": "PIN actual",
   "web.pin.change": "Cambiar PIN",
-  "web.pin.changed": "El PIN se cambió.",
+  "web.pin.changed": "Se cambió el PIN.",
   "web.pin.invalid": "Un PIN tiene de 4 a 8 dígitos.",
   "web.pin.info":
     "Esta página pide el PIN. Si lo cambias, se cierra la sesión en todos los demás navegadores. Una sesión termina 12 horas después de abrir la página o cambiar algo por última vez, y al reiniciar el contenedor.",
   "web.pin.infoLabel": "Acerca del PIN",
-  "web.error.loginRequired": "Se cerró tu sesión. Introduce tu PIN e inténtalo de nuevo.",
+  "web.error.loginRequired": "Se cerró tu sesión. Escribe tu PIN e inténtalo de nuevo.",
   "web.offline": "Sin conexión con el servidor. Reintentando…",
   "web.display.connecting": "Conectando con la pantalla…",
   "web.display.connected": "Pantalla conectada",
-  "web.display.notResponding": "La pantalla no responde. Desenchúfala un momento.",
+  "web.display.notResponding": "La pantalla no responde. Desconéctala un momento.",
   "web.display.missing": "No se encuentra la pantalla. Revisa el cable y la asignación del dispositivo.",
   "web.display.locked": "Otro programa está usando el puerto de la pantalla.",
   "web.display.notASerialPort": "La ruta configurada no es un dispositivo serie.",
@@ -337,11 +338,12 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "web.error.refused": "El servidor rechazó la solicitud.",
   "web.error.refusedOrigin":
     "El servidor rechazó el cambio porque no conoce la dirección de esta página. Detrás de un proxy inverso, define PUBLIC_URL.",
-  "web.error.addressChanged": "La dirección cambió entretanto. Introduce los datos de nuevo.",
+  "web.error.addressChanged": "La dirección cambió entretanto. Vuelve a escribir los datos.",
   "web.error.module": "El servidor informa: {reason}",
-  "web.error.other": "El servidor respondió con un error. El registro del contenedor dice más.",
+  "web.error.other":
+    "El servidor devolvió un error. Consulta el registro del contenedor para ver los detalles.",
   "web.error.invalid": "Algunos datos no son válidos.",
-  "web.error.writeFailed": "No se pudieron guardar los ajustes en el servidor.",
+  "web.error.writeFailed": "No se pudo guardar la configuración en el servidor.",
   "web.error.sourcesNotRunning": "Las fuentes de contenido no se están ejecutando en el servidor.",
   "web.error.noPlace": "Busca primero una ubicación y elígela.",
   "web.steamId": "SteamID64",
@@ -352,18 +354,18 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "web.device.target": "Pantalla",
   "web.groupThisServer": "Este servidor",
   "web.setup.info":
-    "Para iniciar sesión o cerrar un aviso de cookies, haz clic en **Configurar página**: se carga la dirección y se abre una imagen en directo de la página que acepta tus clics y teclas. Ciérrala cuando termines y la pantalla mostrará la página tal como la dejaste, en la misma posición de desplazamiento. Las páginas que necesitan una ventana emergente (por ejemplo, para iniciar sesión) no son compatibles.",
+    "Para iniciar sesión o cerrar un aviso de cookies, haz clic en **Configurar página**: se carga la dirección y se abre una imagen en vivo de la página que acepta tus clics y teclas. Ciérrala cuando termines y la pantalla mostrará la página tal como la dejaste, en la misma posición de desplazamiento. Las páginas que necesitan una ventana emergente (por ejemplo, para iniciar sesión) no son compatibles.",
   "web.setup.warning":
     "Quien conozca el PIN puede abrir también esta vista y usar la página web en la que has iniciado sesión. Sin https, todo lo que escribas aquí, incluidas las contraseñas, viaja sin cifrar por tu red.",
   "web.setup.help":
     "Haz clic, desplázate y escribe en la imagen como en la propia página web. Esc o Cerrar termina la configuración.",
   "web.setup.screen": "Página web en la pantalla",
-  "web.setup.text": "Introducir texto (enviar un campo vacío pulsa Intro)",
+  "web.setup.text": "Escribir texto (enviar un campo vacío equivale a pulsar Intro)",
   "web.setup.send": "Enviar",
   "web.setup.busy":
     "Otra persona está configurando la página web en este momento. Inténtalo de nuevo más tarde.",
   "web.setup.ended":
-    "La configuración ha terminado: no se introdujo nada durante un rato o se cargó otro contenido. Ábrela de nuevo para continuar.",
+    "La configuración terminó: no se escribió nada durante un rato o se cargó otro contenido. Ábrela de nuevo para continuar.",
   "web.reportTitle": "Informar de un problema (copia un informe al portapapeles o lo guarda como archivo)",
   "web.reportSaved": "Informe guardado como archivo",
   "web.updateInfo":

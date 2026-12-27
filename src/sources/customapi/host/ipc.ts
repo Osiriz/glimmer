@@ -1,7 +1,7 @@
 /**
- * IPC handlers of the Custom API content source: the stored connection of each card (address and login in one record), the sample
- * for the editor, start/stop of the polling service together with the template view, and the card colours. What all
- * template sources share (stop, view position, capture, "painted" relay) is in templateSourceIpc.ts. Every handler
+ * IPC handlers of the Custom API content source: the stored connection of each card (address and login in one
+ * record), the sample for the editor, start/stop of the polling service together with the template view, and the
+ * card colours. What all template sources share (stop, view position, capture, "painted" relay) is in templateSourceIpc.ts. Every handler
  * authorizes its sender and validates its arguments; the address is checked here again each time it is used.
  *
  * The sample answers with values of the API: it is for the editor only and is never logged.

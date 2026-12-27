@@ -5,11 +5,13 @@ import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { BAR_MAX, BAR_MIN, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
 import type { NumberDisplay, ValueDisplay } from "../model";
-import { limitUnit, noteLimits } from "./checks";
-import { dropdown, labelled, textField } from "./dom";
+import { dropdown, labelled, labelledDropdown, labelledText, textField } from "./dom";
+import type { Choice } from "./dom";
 import {
   FORMATS,
   formatName,
+  limitUnit,
+  noteLimits,
   patternOf,
   PRESENTATION_GROUPS,
   presentationOf,
@@ -17,7 +19,7 @@ import {
   typedNumber,
   withPresentation,
 } from "./presentations";
-import type { FormatMemory, FormatName, Presentation } from "./presentations";
+import type { FormatMemory, FormatName } from "./presentations";
 
 /** A display and how it is changed. */
 export interface DisplayEditing {
@@ -86,7 +88,7 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     // A list in an entry can only be counted.
     display.kind === "count" ? [{ choices: [{ value: "count", text: t("customapi.look.count") }] }] : groups,
     presentationOf(editing.display),
-    (look) => editing.onChange(withPresentation(editing.latest(), look as Presentation, editing.value), true),
+    (look) => editing.onChange(withPresentation(editing.latest(), look, editing.value), true),
     `${editing.focusKey}look`,
   );
 }
@@ -108,10 +110,14 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     label: MessageKey,
     value: number | null,
     apply: (value: number | null) => boolean | void,
-    placeholder = "",
-    info: readonly MessageKey[] = [],
-    unit = "",
+    more: {
+      readonly placeholder?: string;
+      readonly info?: readonly MessageKey[];
+      /** The unit the number is typed in, when nothing else tells it. */
+      readonly unit?: string;
+    } = {},
   ): HTMLElement => {
+    const { placeholder = "", info = [], unit = "" } = more;
     const name = unit === "" ? t(label) : `${t(label)} (${unit})`;
     const input = textField({
       label: name,
@@ -133,16 +139,15 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     editing.formats.limits.delete(editing.formatKey);
     change(next);
   };
-  const pick = (
+  const pick = <T extends string>(
     label: MessageKey,
-    choices: readonly { value: string; text: string }[],
-    value: string,
-    apply: (value: string) => void,
-  ): HTMLElement =>
-    labelled(t(label), dropdown(t(label), [{ choices }], value, apply, `${editing.focusKey}${label}`));
+    choices: readonly Choice<T>[],
+    value: T,
+    apply: (value: T) => void,
+  ): HTMLElement => labelledDropdown(t(label), [{ choices }], value, apply, `${editing.focusKey}${label}`);
 
   const { format, alert } = display;
-  const limitsIn = limitUnit(format);
+  const unit = limitUnit(format);
   const controls = [
     pick(
       "customapi.format",
@@ -150,7 +155,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       formatName(format),
       (name) => {
         const { formats, formatKey } = editing;
-        const next = switchFormat(latest.format, name as FormatName, formats.plain, formatKey);
+        const next = switchFormat(latest.format, name, formats.plain, formatKey);
         noteLimits(latest, next, formats.limits, formatKey);
         change({ ...latest, format: next }, true);
       },
@@ -161,23 +166,19 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
       if (latest.format.type === "plain") change({ ...latest, format: { ...latest.format, ...changes } });
     };
     controls.push(
-      labelled(
-        t("customapi.unit"),
-        textField({
-          label: t("customapi.unit"),
-          value: format.unit,
-          maxLength: CUSTOMAPI_UNIT_MAX_LENGTH,
-          placeholder: "kWh",
-          focusKey: `${editing.focusKey}unit`,
-          onInput: (unit) => plain({ unit: unit.trim() }),
-        }),
-      ),
+      labelledText({
+        label: t("customapi.unit"),
+        value: format.unit,
+        maxLength: CUSTOMAPI_UNIT_MAX_LENGTH,
+        placeholder: "kWh",
+        focusKey: `${editing.focusKey}unit`,
+        onInput: (text) => plain({ unit: text.trim() }),
+      }),
       numberField(
         "customapi.factor",
         format.factor === 1 ? null : format.factor,
         (value) => plain({ factor: value ?? 1 }),
-        "1",
-        ["customapi.factorInfo"],
+        { placeholder: "1", info: ["customapi.factorInfo"] },
       ),
       pick(
         "customapi.decimals",
@@ -199,17 +200,17 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
         isBar ? "customapi.barEmpty" : "customapi.axisFrom",
         display.min,
         (min) => changeLimit({ ...latest, min }),
-        isBar && usual ? String(BAR_MIN) : auto,
-        isBar ? [BAR_INFOS[editing.role]] : [],
-        limitsIn,
+        {
+          placeholder: isBar && usual ? String(BAR_MIN) : auto,
+          info: isBar ? [BAR_INFOS[editing.role]] : [],
+          unit,
+        },
       ),
       numberField(
         isBar ? "customapi.barFull" : "customapi.axisTo",
         display.max,
         (max) => changeLimit({ ...latest, max }),
-        isBar && usual ? String(BAR_MAX) : auto,
-        [],
-        limitsIn,
+        { placeholder: isBar && usual ? String(BAR_MAX) : auto, unit },
       ),
     );
   }
@@ -221,27 +222,23 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
         { value: "below", text: t("customapi.alertBelow") },
       ],
       alert.when,
-      (when) => change({ ...latest, alert: { ...latest.alert, when: when === "below" ? "below" : "above" } }),
+      (when) => change({ ...latest, alert: { ...latest.alert, when } }),
     ),
     numberField(
       "customapi.warn",
       alert.warn,
       (warn) => changeLimit({ ...latest, alert: { ...latest.alert, warn } }),
-      "",
-      [],
-      limitsIn,
+      { unit },
     ),
     numberField(
       "customapi.critical",
       alert.critical,
       (critical) => changeLimit({ ...latest, alert: { ...latest.alert, critical } }),
-      "",
-      [],
-      limitsIn,
+      { unit },
     ),
-    numberField("customapi.unknown", display.unknown, (unknown) => change({ ...latest, unknown }), "", [
-      "customapi.unknownInfo",
-    ]),
+    numberField("customapi.unknown", display.unknown, (unknown) => change({ ...latest, unknown }), {
+      info: ["customapi.unknownInfo"],
+    }),
   );
   return controls;
 }
@@ -255,9 +252,8 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
   const { display } = editing;
   if (display.kind === "number") return numberControls(display, editing);
   if (display.kind !== "text" && display.kind !== "status") return [];
-  const pattern = labelled(
-    t("customapi.pattern"),
-    textField({
+  const pattern = labelledText(
+    {
       label: t("customapi.pattern"),
       value: patternOf(display).pattern ?? "",
       maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
@@ -267,22 +263,19 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
         if (latest.kind !== "text" && latest.kind !== "status") return;
         editing.onChange({ ...latest, pattern: typed === "" ? undefined : typed }, false);
       },
-    }),
+    },
     ["customapi.patternInfo"],
   );
   pattern.classList.add("capi-wide");
   if (display.kind === "text") return [pattern];
   return [
     pattern,
-    labelled(
-      t("customapi.goodText"),
-      textField({
-        label: t("customapi.goodText"),
-        value: display.good,
-        maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
-        focusKey: `${editing.focusKey}customapi.goodText`,
-        onInput: (good) => editing.onChange({ kind: "status", good, ...patternOf(editing.latest()) }, false),
-      }),
-    ),
+    labelledText({
+      label: t("customapi.goodText"),
+      value: display.good,
+      maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
+      focusKey: `${editing.focusKey}customapi.goodText`,
+      onInput: (good) => editing.onChange({ kind: "status", good, ...patternOf(editing.latest()) }, false),
+    }),
   ];
 }

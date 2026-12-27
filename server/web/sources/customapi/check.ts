@@ -2,6 +2,7 @@
 
 import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
 import type { OwnCard, OwnCardLook } from "../../../../src/sources/customapi/ownCards";
+import type { OwnCardChange } from "../../../src/http/ownCardChange";
 
 /**
  * The change that saves what the editor hands over, and shows the card.
@@ -16,7 +17,7 @@ export function savedCard(
   isNew: boolean,
   setup: CustomapiSetup,
   connection: string | null,
-): Readonly<Record<string, unknown>> {
+): OwnCardChange {
   return { action: "save", id, isNew, setup, connection };
 }
 
@@ -48,7 +49,7 @@ export function afterExists(
  * @param look its colours
  * @returns the change
  */
-export function cardLook(id: string, look: OwnCardLook): Readonly<Record<string, unknown>> {
+export function cardLook(id: string, look: OwnCardLook): OwnCardChange {
   const { hue, hue2, theme, useAppColors } = look;
   return { action: "look", id, hue, hue2, theme, useAppColors };
 }

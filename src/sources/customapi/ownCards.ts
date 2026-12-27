@@ -18,15 +18,27 @@ export const FIRST_CARD_ID = "main";
 /** The id of an own card. */
 export const OwnCardIdSchema = z.string().regex(/^(?:main|[0-9a-f]{8})$/);
 
+/** What the content mode of every own card starts with. */
+const MODE_PREFIX = "customapi:";
+
 /** The content mode of an own card. */
-export type OwnMode = `customapi:${string}`;
+export type OwnMode = `${typeof MODE_PREFIX}${string}`;
+
+/**
+ * Whether a content mode is that of an own card.
+ * @param mode the content mode
+ * @returns true for `customapi:<id>`
+ */
+export function isOwnMode(mode: string): mode is OwnMode {
+  return mode.startsWith(MODE_PREFIX);
+}
 
 /** The content mode of an own card, checked. */
 export const OwnModeSchema = z.custom<OwnMode>(
   (value) =>
     typeof value === "string" &&
-    value.startsWith("customapi:") &&
-    OwnCardIdSchema.safeParse(value.slice("customapi:".length)).success,
+    isOwnMode(value) &&
+    OwnCardIdSchema.safeParse(value.slice(MODE_PREFIX.length)).success,
 );
 
 /** One own card. The address and the login are a secret, not a setting. */
@@ -72,7 +84,26 @@ export type OwnName = z.infer<typeof OwnNameSchema>;
  * @returns the mode
  */
 export function ownMode(id: string): OwnMode {
-  return `customapi:${id}`;
+  return `${MODE_PREFIX}${id}`;
+}
+
+/**
+ * The content modes of the cards.
+ * @param cards the cards
+ * @returns the modes, in order
+ */
+export function ownModes(cards: readonly Pick<OwnCard, "id">[]): OwnMode[] {
+  return cards.map(({ id }) => ownMode(id));
+}
+
+/**
+ * The content modes of the cards that can be started: those with a stored address.
+ * @param cards the cards
+ * @param stored the ids an address is stored for
+ * @returns the modes, in order
+ */
+export function startableModes(cards: readonly Pick<OwnCard, "id">[], stored: readonly string[]): OwnMode[] {
+  return ownModes(cards.filter(({ id }) => stored.includes(id)));
 }
 
 /**
@@ -142,6 +173,17 @@ export function withCard(cards: readonly OwnCard[], card: OwnCard): OwnCard[] {
   return cards.some(({ id }) => id === card.id)
     ? cards.map((each) => (each.id === card.id ? card : each))
     : [...cards, card];
+}
+
+/**
+ * A card with what the editor hands over; its colours stay.
+ * @param cards the cards
+ * @param id the id of the card
+ * @param setup what it shows
+ * @returns the card, one that is not in the list with the look of a new one
+ */
+export function cardWithSetup(cards: readonly OwnCard[], id: string, setup: CustomapiSetup): OwnCard {
+  return { ...(cards.find((card) => card.id === id) ?? NEW_CARD_LOOK), id, setup };
 }
 
 /** The fields of a version with a single card. */

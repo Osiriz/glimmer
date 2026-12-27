@@ -2,7 +2,8 @@
 
 import type { DataValue } from "../answer";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../model";
-import type { NumberFormat, ValueDisplay } from "../model";
+import type { NumberDisplay, NumberFormat, ValueDisplay } from "../model";
+import { scaled } from "../numbers";
 import { scalarText } from "../paths";
 import { extracted, plainMatch } from "../pattern";
 import { numberOf } from "../values";
@@ -215,4 +216,45 @@ export function typedNumber(text: string): number | null | undefined {
   const typed = text.trim().replace(",", ".");
   if (typed === "") return null;
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d{1,2})?$/i.test(typed) ? Number(typed) : undefined;
+}
+
+/**
+ * The unit in which the limits of a number are typed, when the number itself does not tell it.
+ * @param format how the number is written
+ * @returns the unit; empty for a plain number, whose limits are in its own unit
+ */
+export function limitUnit(format: NumberFormat): string {
+  if (format.type === "plain") return "";
+  if (format.type === "duration") return "s";
+  return format.perSecond ? `${format.unit}/s` : format.unit;
+}
+
+/**
+ * Whether a number has limits that can be seen: those of a warning, and the ends of its bar or axis.
+ * @param display the display
+ * @returns true when at least one is typed
+ */
+function hasLimits(display: NumberDisplay): boolean {
+  const { show, min, max, alert } = display;
+  const ends = show === "figure" ? [] : [min, max];
+  return [alert.warn, alert.critical, ...ends].some((limit) => limit !== null);
+}
+
+/**
+ * Remember that the limits of a number were typed for another format: they keep their numbers when it is changed.
+ * @param display the display before the change
+ * @param next the new format
+ * @param typedFor the formats the limits were typed for, by value; only of those that count in another unit now
+ * @param key tells the values apart
+ */
+export function noteLimits(
+  display: NumberDisplay,
+  next: NumberFormat,
+  typedFor: Map<string, NumberFormat>,
+  key: string,
+): void {
+  const from = typedFor.get(key) ?? display.format;
+  const isSame = limitUnit(from) === limitUnit(next) && scaled(1, from) === scaled(1, next);
+  if (isSame || !hasLimits(display)) typedFor.delete(key);
+  else typedFor.set(key, from);
 }

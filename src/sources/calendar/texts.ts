@@ -13,7 +13,7 @@ export const calendarTexts = defineTexts({
     "calendar.info2":
       "An ICS file is imported as a copy (up to 2 MB). If the file changes later, import it again.",
     "calendar.info3":
-      "URLs and files are stored encrypted and not shown again. Each URL is checked every 15 minutes.",
+      "URLs and files are encrypted when saved and not shown again. Each URL is checked every 15 minutes.",
     "calendar.import": "Import file",
     "calendar.list": "Calendars",
     "calendar.kindUrl": "URL",

@@ -11,7 +11,7 @@ import { availableScreenModes, ScreenModeSchema } from "../shared/settings";
 import type { ScreenModeSetting, TemplateMode } from "../shared/settings";
 import { SOURCES } from "../sources/registry";
 import type { SecretMode } from "../sources/registry";
-import { ownNames } from "../sources/customapi/ownCards";
+import { ownNames, startableModes } from "../sources/customapi/ownCards";
 import { customapiState } from "../sources/customapi/options/state";
 import { galleryFolderLabel, trayBridge, websiteUrlInput } from "./elements";
 import { readSourceSettings, SOURCE_FORMS } from "./sourceForms";
@@ -35,7 +35,7 @@ export function getAvailableModes(): ScreenModeSetting[] {
       if (SOURCE_FORMS[mode].offered?.() === false) return false;
       return SOURCES[mode].ready(settings, storedSecrets.has(mode));
     },
-    ownCards: customapiState.cards.map(({ id }) => id).filter((id) => customapiState.stored.includes(id)),
+    ownModes: startableModes(customapiState.cards, customapiState.stored),
   });
 }
 

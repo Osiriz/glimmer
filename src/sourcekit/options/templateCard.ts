@@ -101,21 +101,17 @@ export interface RemoveSecretSpec {
 /**
  * Delete a stored secret and take the card off the display.
  * @param spec what differs for this source
- * @returns why the secret could not be deleted, null when it is
  */
-export async function removeStoredSecret(spec: RemoveSecretSpec): Promise<string | null> {
-  let problem: string | null = null;
+export async function removeStoredSecret(spec: RemoveSecretSpec): Promise<void> {
   try {
     await spec.clear();
     state.websiteLoaded = false;
     setCardConnected(false);
     spec.setStatus(spec.message);
   } catch (error) {
-    problem = ipcErrorMessage(error);
-    spec.setStatus(problem);
+    spec.setStatus(ipcErrorMessage(error));
   }
   await spec.refresh();
-  return problem;
 }
 
 /**

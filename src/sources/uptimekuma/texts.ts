@@ -35,7 +35,7 @@ export const uptimekumaTexts = defineTexts({
     "uptimekuma.urlInfo6":
       "5. Die Adresse der Seite aus dem Browser kopieren und hier einfügen, zum Beispiel `http://192.168.1.10:3001/status/home`.",
     "uptimekuma.urlInfo7":
-      "Ein Login ist nicht nötig: Wer Uptime Kuma erreicht, kann die Statusseite öffnen. Später hinzugefügte Monitore erscheinen nach etwa einer Minute. Selbstsignierte Zertifikate werden nicht unterstützt.",
+      "Eine Anmeldung ist nicht nötig: Wer Uptime Kuma erreicht, kann die Statusseite öffnen. Später hinzugefügte Monitore erscheinen nach etwa einer Minute. Selbstsignierte Zertifikate werden nicht unterstützt.",
     "uptimekuma.urlInvalid":
       "Die Adresse einer Statusseite eingeben, z. B. http://192.168.1.10:3001/status/home.",
   },
@@ -74,6 +74,6 @@ export const uptimekumaTexts = defineTexts({
     "uptimekuma.urlInfo7":
       "No hace falta iniciar sesión: cualquiera que pueda acceder a Uptime Kuma puede abrir la página de estado. Los monitores que agregues después aparecen al cabo de un minuto aproximadamente. No se admiten certificados autofirmados.",
     "uptimekuma.urlInvalid":
-      "Escribe la dirección de una página de estado, p.\u00A0ej. http://192.168.1.10:3001/status/home.",
+      "Escribe la dirección de una página de estado, p.\u00A0ej., http://192.168.1.10:3001/status/home.",
   },
 });

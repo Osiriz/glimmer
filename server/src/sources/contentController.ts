@@ -6,11 +6,10 @@
  */
 
 import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
-import { TEMPLATE_MODES } from "../../../src/shared/settings";
+import { sourceOf, TEMPLATE_MODES } from "../../../src/shared/settings";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
 import { SOURCES } from "../../../src/sources/registry";
 import type { SourceControl } from "./sourceManager";
-import { sourceOf } from "./sourceTable";
 import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 

@@ -6,14 +6,24 @@
 import type { CustomapiSetup, Field } from "../model";
 import { nameProblem } from "../ownCards";
 import type { NameProblem } from "../ownCards";
+import { valueAt } from "../paths";
+import { wholeEntries } from "../sample";
 import type { Sample } from "../sample";
 import { firstProblem } from "./checks";
-import { checkConnection, LOGIN_FIELDS } from "./connectionForm";
-import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
-import { addCard, isFilled, moved, NEW_DRAFT, removeCard, setupOf, toggleField, usedRows } from "./draft";
+import {
+  addCard,
+  fieldKey,
+  isFilled,
+  moved,
+  NEW_DRAFT,
+  removeCard,
+  setupOf,
+  toggleField,
+  usedRows,
+} from "./draft";
 import type { CardDraft, Draft, ToggleResult } from "./draft";
 import type { CardPreview } from "./preview";
-import { fieldKey, fieldOf } from "./listSetup";
+import { fieldOf } from "./listSetup";
 import type { TreeRow } from "./sampleTree";
 
 /** The intervals of the dropdown, in seconds. */
@@ -62,58 +72,6 @@ export function intervalChoices(current: number): readonly number[] {
 }
 
 /**
- * An interval as the dropdown says it.
- * @param seconds the interval
- * @returns for example "30 s" or "5 min"
- */
-export function intervalText(seconds: number): string {
-  return seconds < 60 || seconds % 60 !== 0 ? `${seconds} s` : `${seconds / 60} min`;
-}
-
-/**
- * What the controls of the login show. A login belongs to an address, so it needs a typed one.
- * @param address the typed address
- * @param login the picked kind of login
- * @param isStored whether an address is stored
- * @returns whether the kind can be picked, what its first entry means and the fields that are shown
- */
-export function loginView(
-  address: string,
-  login: LoginType,
-  isStored: boolean,
-): {
-  readonly enabled: boolean;
-  /** A stored login is not none. */
-  readonly first: "none" | "unchanged";
-  readonly fields: readonly ConnectionField[];
-} {
-  const enabled = address.trim() !== "";
-  return {
-    enabled,
-    first: isStored && !enabled ? "unchanged" : "none",
-    fields: enabled ? LOGIN_FIELDS[login] : [],
-  };
-}
-
-/**
- * The address and the login to send.
- * @param typed the fields
- * @param isStored whether an address is stored
- * @param allowLoopback whether the machine Glimmer runs on may be asked
- * @returns the text to store (null: keep the stored one), or the text per wrong field
- */
-export function connectionToSend(
-  typed: TypedConnection,
-  isStored: boolean,
-  allowLoopback: boolean,
-):
-  | { readonly ok: true; readonly text: string | null }
-  | Extract<ReturnType<typeof checkConnection>, { readonly ok: false }> {
-  if (typed.address.trim() === "" && isStored) return { ok: true, text: null };
-  return checkConnection(typed, allowLoopback);
-}
-
-/**
  * Whether everything fits on the display.
  * @param previews what the cards would show
  * @returns how many values have no place, and whether there is any value at all
@@ -126,6 +84,28 @@ export function fitOf(previews: readonly CardPreview[]): {
     hidden: previews.reduce((sum, each) => sum + each.hidden, 0),
     filled: previews.some(({ fields }) => fields.length > 0),
   };
+}
+
+/**
+ * Whether a list without room for all its entries is longer than the sample: more is left out then than was counted.
+ * @param previews what the cards would show
+ * @param draft the draft they are made of
+ * @param sample the sample, null without one
+ * @returns true when there is such a list
+ */
+export function hidesInSample(
+  previews: readonly CardPreview[],
+  draft: Draft,
+  sample: Sample | null,
+): boolean {
+  if (sample === null) return false;
+  return previews.some(({ missing }, card) =>
+    missing.some((each, at) => {
+      const field = draft.cards[card]?.fields[at];
+      if (!each?.entries || field?.display.kind !== "entries") return false;
+      return wholeEntries(sample, valueAt(sample.data, field.path), field.display.form) !== null;
+    }),
+  );
 }
 
 /** The state of one opened dialog. */

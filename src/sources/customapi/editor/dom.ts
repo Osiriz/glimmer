@@ -146,25 +146,31 @@ export function markInvalid(input: HTMLElement, wrong: boolean): void {
 }
 
 /** An entry of a dropdown. */
-export interface Choice {
-  readonly value: string;
+export interface Choice<T extends string = string> {
+  readonly value: T;
   readonly text: string;
 }
+
+/** The entries of a dropdown, in groups when they have a label. */
+export type ChoiceGroups<T extends string> = readonly {
+  readonly label?: string;
+  readonly choices: readonly Choice<T>[];
+}[];
 
 /**
  * A dropdown.
  * @param label its name for the screen reader
- * @param groups the entries, in groups when they have a label
+ * @param groups the entries
  * @param value the picked entry
  * @param onChange called with the new entry
  * @param focusKey finds it again after the pane was drawn anew
  * @returns the dropdown
  */
-export function dropdown(
+export function dropdown<T extends string>(
   label: string,
-  groups: readonly { readonly label?: string; readonly choices: readonly Choice[] }[],
-  value: string,
-  onChange: (value: string) => void,
+  groups: ChoiceGroups<T>,
+  value: T,
+  onChange: (value: T) => void,
   focusKey: string,
 ): HTMLSelectElement {
   const select = el("select", { attrs: { "aria-label": label, "data-focus": focusKey } });
@@ -176,7 +182,10 @@ export function dropdown(
     else select.append(el("optgroup", { attrs: { label: group.label } }, ...options));
   }
   select.value = value;
-  select.addEventListener("change", () => onChange(select.value));
+  select.addEventListener("change", () => {
+    const picked = groups.flatMap(({ choices }) => choices).find((choice) => choice.value === select.value);
+    if (picked) onChange(picked.value);
+  });
   return select;
 }
 
@@ -212,6 +221,35 @@ export function labelled(label: string, control: HTMLElement, info: readonly Mes
     open.setAttribute("aria-expanded", String((event as ToggleEvent).newState === "open"));
   });
   return el("div", { class: "field" }, el("div", { class: "label-row" }, text, open), panel, control);
+}
+
+/**
+ * A dropdown with its label above it.
+ * @param label the label, also for the screen reader
+ * @param groups the entries
+ * @param value the picked entry
+ * @param onChange called with the new entry
+ * @param focusKey finds it again after the pane was drawn anew
+ * @returns both
+ */
+export function labelledDropdown<T extends string>(
+  label: string,
+  groups: ChoiceGroups<T>,
+  value: T,
+  onChange: (value: T) => void,
+  focusKey: string,
+): HTMLElement {
+  return labelled(label, dropdown(label, groups, value, onChange, focusKey));
+}
+
+/**
+ * A text field with its label above it.
+ * @param options the field; its label is the visible one as well
+ * @param info the text behind the "i" button
+ * @returns both
+ */
+export function labelledText(options: TextOptions, info: readonly MessageKey[] = []): HTMLElement {
+  return labelled(options.label, textField(options), info);
 }
 
 /**

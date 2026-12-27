@@ -1,19 +1,17 @@
 /**
- * The route that saves and deletes one own card with its address. Only the card is sent, never the whole list: two open
+ * The route that saves, recolours and deletes one own card with its address. Only the card is sent, never the whole list: two open
  * pages do not overwrite each other's cards, and the request stays small. The changes run one after the other.
  */
 
-import * as z from "zod";
 import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
-import { ConnectionTextSchema, SetupToShowSchema } from "../../../src/sources/customapi/ipc";
 import {
-  NEW_CARD_LOOK,
+  cardWithSetup,
+  isOwnMode,
   nameProblem,
   OWN_CARDS_MAX,
-  OwnCardIdSchema,
-  OwnCardSchema,
   ownMode,
+  ownModes,
   withCard,
 } from "../../../src/sources/customapi/ownCards";
 import type { OwnCard } from "../../../src/sources/customapi/ownCards";
@@ -21,23 +19,8 @@ import type { ContentController } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import type { SettingsStore } from "../store/settingsStore";
 import type { ApiResult } from "./apiRegistrar";
-
-const BodySchema = z.discriminatedUnion("action", [
-  z.strictObject({
-    action: z.literal("save"),
-    id: OwnCardIdSchema,
-    /** Whether the card is not in the list yet: one that was deleted meanwhile does not come back. */
-    isNew: z.boolean(),
-    setup: SetupToShowSchema,
-    /** The typed address and login, null to keep the stored ones. */
-    connection: ConnectionTextSchema.nullable(),
-  }),
-  OwnCardSchema.omit({ setup: true })
-    .extend({ action: z.literal("look") })
-    .strict(),
-  z.strictObject({ action: z.literal("remove"), id: OwnCardIdSchema }),
-]);
-type Body = z.infer<typeof BodySchema>;
+import { OwnCardChangeSchema } from "./ownCardChange";
+import type { OwnCardChange } from "./ownCardChange";
 
 /** What the route needs. */
 export interface OwnCardDeps {
@@ -76,8 +59,8 @@ export function createOwnCardRoute(deps: OwnCardDeps): (body: unknown) => Promis
     });
     if (!result.ok) return { status: 500, body: { ok: false, error: "writeFailed" } };
     const current = deps.current();
-    const isGone = current !== null && !cards.some(({ id }) => ownMode(id) === current);
-    const showAgain = show !== null || (isGone && current.startsWith("customapi:"));
+    const isGone = current !== null && isOwnMode(current) && !ownModes(cards).includes(current);
+    const showAgain = show !== null || isGone;
     // Another card that is deleted leaves the display alone: the list is what every card is made of.
     const changed = showAgain ? result.changed : result.changed.filter((key) => key !== "customapiCards");
     const apply =
@@ -102,7 +85,7 @@ export function createOwnCardRoute(deps: OwnCardDeps): (body: unknown) => Promis
     }
   };
 
-  const save = async (body: Extract<Body, { action: "save" }>): Promise<ApiResult> => {
+  const save = async (body: Extract<OwnCardChange, { action: "save" }>): Promise<ApiResult> => {
     const { id, isNew, setup, connection } = body;
     const cards = deps.store.get().customapiCards;
     const known = cards.find((card) => card.id === id);
@@ -113,13 +96,13 @@ export function createOwnCardRoute(deps: OwnCardDeps): (body: unknown) => Promis
     // The address goes first, as in the app: a card is not saved for an address that could not be.
     const failed = connection === null ? null : await secret("customapi:saveSecret", id, connection);
     if (failed !== null) return failed;
-    const answer = await store(withCard(cards, { ...(known ?? NEW_CARD_LOOK), id, setup }), ownMode(id));
+    const answer = await store(withCard(cards, cardWithSetup(cards, id, setup)), ownMode(id));
     // Nothing would ever delete the address of a card that is not in the list.
     if (answer.status !== 200 && isNew && connection !== null) await secret("customapi:clearSecret", id);
     return answer;
   };
 
-  const run = async (body: Body): Promise<ApiResult> => {
+  const run = async (body: OwnCardChange): Promise<ApiResult> => {
     if (body.action === "save") return save(body);
     const cards = deps.store.get().customapiCards;
     const known = cards.find((card) => card.id === body.id);
@@ -140,7 +123,7 @@ export function createOwnCardRoute(deps: OwnCardDeps): (body: unknown) => Promis
 
   let queue: Promise<unknown> = Promise.resolve();
   return (raw) => {
-    const body = BodySchema.safeParse(raw);
+    const body = OwnCardChangeSchema.safeParse(raw);
     if (!body.success) {
       return Promise.resolve({ status: 400, body: { ok: false, error: "invalidArguments" } });
     }

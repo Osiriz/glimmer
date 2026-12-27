@@ -6,12 +6,13 @@
 
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import { t } from "../../../src/shared/i18n/translate";
+import { sourceOf } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { startColorCycle, withShownColors } from "./colorCycle";
 import type { RunningColorCycle } from "./colorCycle";
 import { SourceManager } from "./sourceManager";
 import type { ManagedSource, SourceControl } from "./sourceManager";
-import { availableSources, sourceOf } from "./sourceTable";
+import { availableSources } from "./sourceTable";
 import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import { startSwitcher } from "./switcher";
 import type { RunningSwitcher, SwitcherOptions } from "./switcher";

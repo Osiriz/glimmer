@@ -32,7 +32,7 @@ export const adguardhomeTexts = defineTexts({
     "adguardhome.loginInfo1":
       "Benutzername und Passwort der Weboberfläche von AdGuard Home. Öffnet sie sich ohne Anmeldung, beide Felder leer lassen. Die App liest nur die Statistik und ob der Schutz aktiv ist; sie ändert nie etwas.",
     "adguardhome.loginInfo2":
-      "Das Passwort wird verschlüsselt auf diesem PC gespeichert. Über http wird es unverschlüsselt gesendet, deshalb eine Anmeldung nur in einem vertrauenswürdigen Netzwerk verwenden.",
+      "Das Passwort wird verschlüsselt auf diesem PC gespeichert. Über HTTP wird es unverschlüsselt gesendet, deshalb eine Anmeldung nur in einem vertrauenswürdigen Netzwerk verwenden.",
     "adguardhome.urlInvalid":
       "Die AdGuard-Home-Adresse eingeben, z. B. 192.168.1.2 oder http://192.168.1.2:3000.",
     "adguardhome.userInvalid": "Den Benutzernamen der Weboberfläche eingeben (ohne Doppelpunkt).",

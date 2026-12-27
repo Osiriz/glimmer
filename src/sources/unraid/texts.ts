@@ -33,7 +33,7 @@ export const unraidTexts = defineTexts({
     "unraid.keyInfo2":
       "Die Unraid-API ist ab Unraid 7.2 integriert; ältere Versionen benötigen das Unraid-API-Plugin.",
     "unraid.keyInfo3":
-      "Der Schlüssel wird verschlüsselt auf diesem PC gespeichert. Über http wird er unverschlüsselt gesendet, deshalb nur in einem vertrauenswürdigen Netzwerk verwenden.",
+      "Der Schlüssel wird verschlüsselt auf diesem PC gespeichert. Über HTTP wird er unverschlüsselt gesendet, deshalb nur in einem vertrauenswürdigen Netzwerk verwenden.",
     "unraid.urlInvalid": "Die Serveradresse eingeben, z. B. http://tower.local oder 192.168.1.10.",
     "unraid.keyInvalid": "Ein API-Schlüssel besteht aus 8 bis 256 sichtbaren Zeichen ohne Leerzeichen.",
     "unraid.keyMissing":

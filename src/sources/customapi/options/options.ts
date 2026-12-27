@@ -1,6 +1,6 @@
 /**
- * The own cards (renderer side): opening the editor, saving and deleting cards, the colour controls, starting the template view, and
- * capturing its frames for the display.
+ * The own cards (renderer side): opening the editor, saving and deleting cards, the colour controls, starting the
+ * template view, and capturing its frames for the display.
  *
  * The address and the login are only ever sent to the main process (encrypted storage), never kept in the renderer,
  * localStorage or the logs. What a card shows is a setting and is passed on every start. The card itself is rendered by the
@@ -26,9 +26,10 @@ import {
 } from "../../../sourcekit/options/templateCard";
 import { openCustomapiEditor } from "../editor/dialog";
 import type { SaveResult } from "../editor/dialogLogic";
+import { editedCard } from "../editor/editedCard";
 import { CustomapiStatusSchema } from "../model";
 import type { CustomapiSetup } from "../model";
-import { cardOf, NEW_CARD_LOOK, newCardId, ownMode, withCard } from "../ownCards";
+import { cardOf, cardWithSetup, newCardId, ownMode, withCard } from "../ownCards";
 import type { OwnCard } from "../ownCards";
 import { SampleAnswerSchema } from "../sample";
 import type { SampleAnswer } from "../sample";
@@ -163,9 +164,7 @@ async function saveCard(id: string, setup: CustomapiSetup, connection: string | 
   }
   // The colours of the form belong to the card that is chosen now.
   const { customapiCards } = readCustomapiSettings();
-  const look = customapiCards.find((card) => card.id === id) ?? NEW_CARD_LOOK;
-  const { hue, hue2, theme, useAppColors } = look;
-  const card: OwnCard = { id, setup, hue, hue2, theme, useAppColors };
+  const card = cardWithSetup(customapiCards, id, setup);
   customapiState.cards = withCard(customapiCards, card);
   listCards();
   if (state.screenMode === ownMode(id)) {
@@ -208,13 +207,13 @@ async function removeCard(id: string): Promise<string | null> {
 function openEditor(card: OwnCard | undefined): void {
   const { cards, stored } = customapiState;
   const id = card?.id ?? newCardId(cards, stored);
-  const saved = (): OwnCard | undefined => customapiState.cards.find((each) => each.id === id);
   openCustomapiEditor({
     allowLoopback: true,
-    draftKey: () => (saved() === undefined ? "new" : id),
-    saved: () => saved()?.setup ?? null,
-    otherNames: () => customapiState.cards.filter((each) => each.id !== id).map(({ setup }) => setup.title),
-    hasConnection: () => customapiState.stored.includes(id),
+    ...editedCard(
+      () => id,
+      () => customapiState.cards,
+      () => customapiState.stored,
+    ),
     loadSample: (connection) => loadSample(id, connection),
     save: (setup, connection) => saveCard(id, setup, connection),
     remove: () => removeCard(id),

@@ -14,8 +14,8 @@ import { describeRefresh } from "../../../src/shared/content/refreshRate";
 import { screenModeTitle } from "../../../src/shared/settings";
 import { type FetchFn, type Result, createApi } from "../api";
 import { createLoginApi } from "../login";
-import { OWN_CARDS_MAX, ownMode, ownNames } from "../../../src/sources/customapi/ownCards";
-import { formOf, type PageMode, readPageMode, SOURCE_GROUPS } from "../formModes";
+import { OWN_CARDS_MAX, ownModes, ownNames } from "../../../src/sources/customapi/ownCards";
+import { type PageMode, readPageMode, SOURCE_GROUPS } from "../formModes";
 import { openOwnCard } from "../sources/customapi/form";
 import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
@@ -29,7 +29,6 @@ import { mountPreview } from "./preview";
 import { mountReport } from "./report";
 import { mountSettingsDialog } from "./settingsDialog";
 import { type FormView, sourceForm } from "./sourceForm";
-import { SOURCE_FORMS } from "./sourceForms";
 import { showAppColors } from "./theme";
 import { mountTransfers } from "./transfers";
 import { mountUpdateCheck } from "./updateCheck";
@@ -213,9 +212,7 @@ function build(
   );
 
   const modes = (): PageMode[] =>
-    state.modes
-      .map(({ mode }) => readPageMode(mode))
-      .filter((mode) => mode !== null && formOf(mode) in SOURCE_FORMS) as PageMode[];
+    state.modes.map(({ mode }) => readPageMode(mode)).filter((mode) => mode !== null);
 
   const transfers = mountTransfers(() => state);
   const preview = mountPreview(transfers.pictureShown);
@@ -250,7 +247,7 @@ function build(
           null);
     const { customapiCards } = state.settings;
     const names = ownNames(customapiCards);
-    const own = { label: "customapi.group", modes: customapiCards.map(({ id }) => ownMode(id)) } as const;
+    const own = { label: "customapi.group", modes: ownModes(customapiCards) } as const;
     sourceSelect.replaceChildren(
       ...[...SOURCE_GROUPS, own].flatMap((group) => {
         const present = group.modes.filter((mode) => offered.includes(mode));

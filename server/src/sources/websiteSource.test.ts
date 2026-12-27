@@ -128,9 +128,9 @@ describe("createWebsiteSource", () => {
   it("opens nothing until it is shown, and says whether the address is usable", async () => {
     const { source, launch } = setup();
     expect(launch).not.toHaveBeenCalled();
-    expect(await source.ready(SETTINGS)).toBe(true);
-    expect(await source.ready({ ...SETTINGS, websiteUrl: "" })).toBe(false);
-    expect(await source.ready({ ...SETTINGS, websiteUrl: "http://127.0.0.1:8080/" })).toBe(false);
+    expect(await source.usableModes(SETTINGS)).toEqual(["website"]);
+    expect(await source.usableModes({ ...SETTINGS, websiteUrl: "" })).toEqual([]);
+    expect(await source.usableModes({ ...SETTINGS, websiteUrl: "http://127.0.0.1:8080/" })).toEqual([]);
   });
 
   it("loads the page at the display's size and sends what changed, once a second", async () => {

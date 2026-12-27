@@ -149,8 +149,8 @@ describe("createGallerySource", () => {
 
   it("is set up when a folder is named", async () => {
     const { source } = setup();
-    expect(await source.ready(settings())).toBe(true);
-    expect(await source.ready(settings({ galleryFolder: "  " }))).toBe(false);
+    expect(await source.usableModes(settings())).toEqual(["gallery"]);
+    expect(await source.usableModes(settings({ galleryFolder: "  " }))).toEqual([]);
   });
 
   it("refuses a folder outside the allowed roots, without naming it", async () => {
@@ -455,7 +455,7 @@ describe("createGallerySource: order and timing", () => {
 
   it("takes a folder with spaces around it from the settings", async () => {
     const { source, pages } = setup();
-    expect(await source.ready(settings({ galleryFolder: `  ${gallery}  ` }))).toBe(true);
+    expect(await source.usableModes(settings({ galleryFolder: `  ${gallery}  ` }))).toEqual(["gallery"]);
     await source.show(settings({ galleryFolder: `  ${gallery}  ` }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     await source.hide();

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PLAIN_FIGURE } from "../model";
-import type { Alert, Display, EntriesDisplay, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
+import type { Alert, Display, EntriesDisplay, NumberDisplay, ValueDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
-import { findsNothing, firstProblem, limitUnit, noteLimits, problemsOf } from "./checks";
+import { findsNothing, firstProblem, hintOf, problemsOf } from "./checks";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft, Draft } from "./draft";
 import { formatOf } from "./presentations";
@@ -267,55 +267,81 @@ describe("firstProblem", () => {
   });
 });
 
-describe("limitUnit", () => {
-  it.each<[NumberFormat, string]>([
-    [PLAIN_FIGURE.format, ""],
-    [formatOf("bytes"), "B"],
-    [formatOf("bytesPerSecond"), "B/s"],
-    [formatOf("kilobytesPerSecond"), "KB/s"],
-    [formatOf("megabytes"), "MB"],
-    [formatOf("ms"), "s"],
-    [formatOf("h"), "s"],
-  ])("names the unit of the limits of %o", (format, unit) => {
-    expect(limitUnit(format)).toBe(unit);
-  });
-});
-
 /**
- * Change the format of a number once.
- * @param display the display before
- * @param next the new format
- * @returns whether its limits count in another unit then
+ * The hint about a value for which nothing else is to say.
+ * @param changes what it depends on
+ * @returns the hint
  */
-const isNoted = (display: NumberDisplay, next: NumberFormat): boolean => {
-  const typedFor = new Map<string, NumberFormat>();
-  noteLimits(display, next, typedFor, "a");
-  return typedFor.has("a");
-};
+function hint(changes: Partial<Parameters<typeof hintOf>[0]>): ReturnType<typeof hintOf> {
+  const read = changes.values ?? [50];
+  return hintOf({
+    display: PLAIN_FIGURE,
+    values: read,
+    inList: false,
+    entries: read,
+    hasOldLimits: false,
+    isUnusable: false,
+    typed: [],
+    ...changes,
+  });
+}
 
-describe("noteLimits", () => {
-  const alert: Alert = { when: "above", warn: 80, critical: null };
+describe("hintOf", () => {
+  const PATTERN: ValueDisplay = { kind: "text", pattern: "x(\\d)" };
 
-  it("notes limits that count in another unit", () => {
-    expect(isNoted(number({ alert }), formatOf("gigabytes"))).toBe(true);
-    expect(isNoted(number({ alert: { ...alert, warn: null, critical: 5 } }), formatOf("s"))).toBe(true);
-    expect(isNoted(number({ show: "bar", max: 5 }), formatOf("bytes"))).toBe(true);
-    expect(isNoted(number({ show: "graph", min: 5 }), formatOf("bytes"))).toBe(true);
-    // Both are typed in seconds, but the value is another one.
-    expect(isNoted(number({ alert, format: formatOf("ms") }), formatOf("h"))).toBe(true);
+  it("says nothing when all is well, and without a display", () => {
+    expect(hint({})).toBeNull();
+    expect(hint({ display: undefined })).toBeNull();
+    expect(hint({ display: { kind: "text" }, values: ["1 GB", "2 MB"] })).toBeNull();
   });
 
-  it("notes nothing without limits that can be seen", () => {
-    expect(isNoted(number({}), formatOf("bytes"))).toBe(false);
-    expect(isNoted(number({ min: 1, max: 5 }), formatOf("bytes"))).toBe(false);
+  it("tells the most important first", () => {
+    const wrong = number({ show: "bar", min: 80, max: 20 });
+    const units = ["900 MB", "2 GB"];
+    const all = { display: wrong, values: units, hasOldLimits: true, isUnusable: true, typed: ["1.000"] };
+    expect(hint(all)).toMatchObject({ text: "customapi.numberInvalid", isWrong: true });
+    expect(hint({ ...all, isUnusable: false })).toMatchObject({
+      text: "customapi.barRange",
+      values: { from: 80, to: 20 },
+      isWrong: true,
+    });
+    const right = { ...all, isUnusable: false, display: number({ show: "bar", max: 1 }) };
+    expect(hint(right)).toEqual({
+      text: "customapi.numberRead",
+      values: { read: 1, thousands: 1000 },
+      isWrong: false,
+    });
+    expect(hint({ ...right, typed: ["5"] })).toMatchObject({ text: "customapi.limitsKept" });
+    expect(hint({ ...right, typed: [], hasOldLimits: false })).toMatchObject({
+      text: "customapi.mixedUnits",
+      values: { units: "MB, GB" },
+      isWrong: false,
+    });
+    expect(hint({ display: PATTERN, values: ["y"], hasOldLimits: true })).toMatchObject({
+      text: "customapi.patternMissed",
+      isWrong: false,
+    });
   });
 
-  it("forgets it when the format is the one they were typed for again", () => {
-    const typedFor = new Map<string, NumberFormat>();
-    noteLimits(number({ alert }), formatOf("bytes"), typedFor, "a");
-    noteLimits(number({ alert, format: formatOf("bytes") }), formatOf("gigabytes"), typedFor, "a");
-    expect(typedFor.get("a")).toEqual(PLAIN_FIGURE.format);
-    noteLimits(number({ alert, format: formatOf("gigabytes") }), formatOf("plain"), typedFor, "a");
-    expect(typedFor.has("a")).toBe(false);
+  it("tells why a bar, the bars of a list or a graph do not move", () => {
+    const bar = number({ show: "bar", min: 10, max: 20 });
+    expect(hint({ display: bar, values: [5] })).toEqual({
+      text: "customapi.barStaysEmpty",
+      values: { limit: 10 },
+      isWrong: false,
+    });
+    expect(hint({ display: bar, values: [50] })).toMatchObject({
+      text: "customapi.barStaysFull",
+      values: { limit: 20 },
+    });
+    expect(hint({ display: bar, values: [50, 60], inList: true })?.text).toBe("customapi.barsStayFull");
+    expect(hint({ display: bar, values: [1, 2], inList: true })?.text).toBe("customapi.barsStayEmpty");
+    const graph = number({ show: "graph", min: 10, max: 20 });
+    expect(hint({ display: graph, values: [5] })?.text).toBe("customapi.graphStaysLow");
+    expect(hint({ display: graph, values: [50] })?.text).toBe("customapi.graphStaysHigh");
+  });
+
+  it("goes by the values a number is calculated from when it looks at the units", () => {
+    expect(hint({ values: [2], entries: ["900 MB", "2 GB"] })?.text).toBe("customapi.mixedUnits");
   });
 });

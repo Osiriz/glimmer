@@ -10,14 +10,13 @@
  * `<name>:status` answers with two booleans (and which own cards have an address), and the answer is cut down to those.
  */
 
-import * as z from "zod";
 import { tryParseIpcArgs } from "../../../src/shared/ipc";
 import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 import type { IpcChannel } from "../../../src/shared/ipc";
 import { SECRET_MODES } from "../../../src/sources/registry";
 import type { SecretMode } from "../../../src/sources/registry";
-import { OwnCardIdSchema } from "../../../src/sources/customapi/ownCards";
 import type { ApplyOutcome } from "../sources/contentController";
+import { StatusAnswerSchema } from "../sources/secretStatus";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
@@ -52,16 +51,6 @@ export const WEB_CHANNELS: readonly IpcChannel[] = [
   ...SECRET_CHANNELS.keys(),
   ...QUERY_CHANNELS,
 ] as IpcChannel[];
-
-/**
- * What a status answer may contain: two booleans and the ids of the own cards with an address, nothing else (a path or
- * a stray secret is cut off).
- */
-export const StatusAnswerSchema = z.object({
-  hasKey: z.boolean(),
-  encryptionAvailable: z.boolean(),
-  stored: z.array(OwnCardIdSchema).optional(),
-});
 
 /** An answer of the API. */
 export interface ApiResult {

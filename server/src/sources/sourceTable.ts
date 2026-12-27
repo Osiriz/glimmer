@@ -1,10 +1,8 @@
 /**
- * Which content sources the server offers. The table names
- * every screen mode of `BuiltInModeSchema` except the test pattern, and the source all own cards share: a source, or "unavailable" with a reason
- * code. A mode added to the schema without a row here does not compile, so the server cannot forget a source.
+ * Which content sources the server offers. The table names every screen mode of `BuiltInModeSchema` except the test
+ * pattern, and the source all own cards share: a source, or "unavailable" with a reason code. A mode added to the schema without a row here does not compile, so the server cannot forget a source.
  */
 
-import { isOwnMode } from "../../../src/shared/settings";
 import type { BuiltInMode, ScreenModeSetting, TemplateMode } from "../../../src/shared/settings";
 import { SOURCES } from "../../../src/sources/registry";
 
@@ -13,15 +11,6 @@ export type ServerScreenMode = Exclude<ScreenModeSetting, "test">;
 
 /** The sources of the server: a screen mode is one, except that all own cards belong to the same one. */
 export type ServerSource = Exclude<BuiltInMode, "test"> | "customapi";
-
-/**
- * The source of a screen mode.
- * @param mode the screen mode
- * @returns the source
- */
-export function sourceOf(mode: ServerScreenMode): ServerSource {
-  return isOwnMode(mode) ? "customapi" : mode;
-}
 
 /**
  * Why the server does not offer a source.

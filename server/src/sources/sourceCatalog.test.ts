@@ -80,7 +80,9 @@ function restyleCall(mode: ServerTemplateMode, settings: AppSettings): unknown[]
  * @returns the answer of the catalog
  */
 function ready(mode: ServerTemplateMode, settings: AppSettings, hasSecret: boolean): boolean {
-  return catalog[mode].ready(settings, hasSecret);
+  const modes = catalog[mode].usableModes(settings, { hasKey: hasSecret, encryptionAvailable: true });
+  if (modes.length > 0) expect(modes).toEqual([mode]);
+  return modes.length > 0;
 }
 
 describe("the source catalog", () => {
@@ -372,7 +374,7 @@ describe("the source catalog", () => {
     it("the sources with a secret only when it is stored and their settings fit", () => {
       expect(ready("openrouter", DEFAULT_SETTINGS, true)).toBe(true);
       expect(ready("openrouter", DEFAULT_SETTINGS, false)).toBe(false);
-      for (const mode of ["steam", "unraid", "discord", "pihole", "customapi"] as const) {
+      for (const mode of ["steam", "unraid", "discord", "pihole"] as const) {
         expect(catalog[mode].secret).toBe(true);
         expect(ready(mode, SET_UP, true)).toBe(true);
         expect(ready(mode, SET_UP, false)).toBe(false);
@@ -405,18 +407,21 @@ function managed(status: () => Promise<unknown>) {
 
 describe("the sources of the catalog as managed sources", () => {
   it("offer the own cards that have an address, in their order", async () => {
-    const some = managed(async () => ({ hasKey: true, stored: ["00000002", "00000001"] }));
-    expect(await some.get("customapi")?.ownModes?.(SET_UP)).toEqual(["customapi:00000001"]);
+    const some = managed(async () => ({
+      hasKey: true,
+      encryptionAvailable: true,
+      stored: ["00000002", "00000001"],
+    }));
+    expect(await some.get("customapi")?.usableModes(SET_UP)).toEqual(["customapi:00000001"]);
     const none = managed(() => Promise.reject(new Error("no handler")));
-    expect(await none.get("customapi")?.ownModes?.(SET_UP)).toEqual([]);
-    expect(some.get("openrouter")?.ownModes).toBeUndefined();
+    expect(await none.get("customapi")?.usableModes(SET_UP)).toEqual([]);
   });
 
   it("ask the module whether it holds a secret", async () => {
-    const stored = managed(async () => ({ hasKey: true }));
-    expect(await stored.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(true);
-    const empty = managed(async () => ({ hasKey: false }));
-    expect(await empty.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(false);
+    const stored = managed(async () => ({ hasKey: true, encryptionAvailable: true }));
+    expect(await stored.get("openrouter")?.usableModes(DEFAULT_SETTINGS)).toEqual(["openrouter"]);
+    const empty = managed(async () => ({ hasKey: false, encryptionAvailable: true }));
+    expect(await empty.get("openrouter")?.usableModes(DEFAULT_SETTINGS)).toEqual([]);
   });
 
   it("count a module that cannot answer as without a secret, and ask no module that has none", async () => {
@@ -424,9 +429,9 @@ describe("the sources of the catalog as managed sources", () => {
       throw new Error("no");
     });
     const sources = managed(status);
-    expect(await sources.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(false);
+    expect(await sources.get("openrouter")?.usableModes(DEFAULT_SETTINGS)).toEqual([]);
     status.mockClear();
-    expect(await sources.get("clock")?.ready(DEFAULT_SETTINGS)).toBe(true);
+    expect(await sources.get("clock")?.usableModes(DEFAULT_SETTINGS)).toEqual(["clock"]);
     expect(status).not.toHaveBeenCalled();
   });
 });

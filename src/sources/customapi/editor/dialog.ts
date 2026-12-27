@@ -5,20 +5,20 @@
  * Thin DOM code: what the dialog remembers and decides is in dialogLogic.ts, which builds on draft.ts, sampleTree.ts,
  * listSetup.ts, preview.ts and connectionForm.ts (all tested). Its parts are in connectionFields.ts, sampleList.ts,
  * cardTabs.ts, editorFooter.ts and cardPane.ts, which draws its rows with valueRow.ts and listPane.ts; what it asks the
- * host for is in editorRequests.ts. Values of the API are only ever written as text. Nothing is stored before "Save & show".
+ * host for is in editorRequests.ts. Values of the API are only ever written as text. Nothing is stored before "Save and show".
  */
 
+import { formatInterval } from "../../../shared/content/refreshRate";
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
 import type { CustomapiSetup, EntriesDisplay } from "../model";
 import type { DataValue } from "../answer";
-import { valueAt } from "../paths";
 import { wholeEntries } from "../sample";
 import { cardPane } from "./cardPane";
 import { drawCardTabs } from "./cardTabs";
 import { connectionFields } from "./connectionFields";
-import { EditorSession, fitOf, intervalChoices, intervalText } from "./dialogLogic";
-import { announce, button, dropdown, el, labelled, newId, redraw, textField } from "./dom";
+import { EditorSession, fitOf, hidesInSample, intervalChoices } from "./dialogLogic";
+import { announce, button, el, labelled, labelledDropdown, newId, redraw, textField } from "./dom";
 import type { Draft } from "./draft";
 import { editorFooter } from "./editorFooter";
 import { editorRequests } from "./editorRequests";
@@ -159,9 +159,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     },
   });
   const intervals = intervalChoices(session.draft.intervalS);
-  const interval = dropdown(
+  const interval = labelledDropdown(
     t("customapi.interval"),
-    [{ choices: intervals.map((each) => ({ value: String(each), text: intervalText(each) })) }],
+    [{ choices: intervals.map((each) => ({ value: String(each), text: formatInterval(each * 1000) })) }],
     String(session.draft.intervalS),
     (value) => change({ ...session.draft, intervalS: Number(value) }, false),
     "",
@@ -211,17 +211,6 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   const wholeOf = (value: DataValue | undefined, form: EntriesDisplay["form"]): number | null =>
     session.sample === null ? null : wholeEntries(session.sample, value, form);
-  // Whether a list without room for all is longer than the sample: what is left out is then more than counted.
-  const hidesInSample = (previews: readonly CardPreview[]): boolean => {
-    const { sample, draft } = session;
-    return previews.some(({ missing }, card) =>
-      missing.some((each, at) => {
-        const field = draft.cards[card]?.fields[at];
-        if (!each?.entries || field?.display.kind !== "entries" || sample === null) return false;
-        return wholeOf(valueAt(sample.data, field.path), field.display.form) !== null;
-      }),
-    );
-  };
 
   /** Draw the tabs and the open card. */
   const drawCard = (): void => {
@@ -294,7 +283,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     if (open) openPane?.show(open);
     openPane?.check();
     const { hidden, filled } = fitOf(previews);
-    const tooMany = hidesInSample(previews) ? "customapi.fitsNotSample" : "customapi.fitsNot";
+    const tooMany = hidesInSample(previews, draft, sample) ? "customapi.fitsNotSample" : "customapi.fitsNot";
     const text = hidden === 0 ? t("customapi.fits") : t(tooMany, { count: hidden });
     announce(fits, filled ? text : "");
     fits.classList.toggle("capi-fits-not", hidden > 0);
@@ -415,7 +404,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     { class: "capi-source", attrs: { novalidate: "" } },
     labelled(t("customapi.name"), nameField),
     ...connection.boxes,
-    labelled(t("customapi.interval"), interval),
+    interval,
     load,
     connection.note,
   );

@@ -2,20 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import { SourceManager } from "./sourceManager";
 import type { ManagedSource } from "./sourceManager";
-import type { ServerSource } from "./sourceTable";
+import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import type { WebsiteRemote } from "./websiteSetup";
 
 /**
  * A source that records what happens to it.
  * @param events the shared list of "<name> <event>" lines
  * @param name its name
- * @param options whether it is set up, and whether its start fails
+ * @param options which of its modes are set up, and whether its start fails
  * @returns the source
  */
 function fakeSource(
   events: string[],
   name: string,
-  options: { ready?: boolean; failStart?: boolean; failRestart?: boolean } = {},
+  options: { modes?: ServerScreenMode[]; failStart?: boolean; failRestart?: boolean } = {},
 ): ManagedSource {
   let starts = 0;
   return {
@@ -30,7 +30,7 @@ function fakeSource(
     shutdown: async () => {
       events.push(`${name} shutdown`);
     },
-    ready: async () => options.ready ?? true,
+    usableModes: async () => options.modes ?? [],
   };
 }
 
@@ -203,26 +203,23 @@ describe("SourceManager", () => {
 
   it("lists the sources that are set up, in order", async () => {
     const { value } = manager({
-      clock: fakeSource([], "clock"),
-      steam: fakeSource([], "steam", { ready: false }),
-      lhm: fakeSource([], "lhm"),
+      clock: fakeSource([], "clock", { modes: ["clock"] }),
+      steam: fakeSource([], "steam"),
+      lhm: fakeSource([], "lhm", { modes: ["lhm"] }),
     });
     expect(await value.usableModes()).toEqual(["clock", "lhm"]);
-    // The own cards have modes of their own; there is none for the source itself.
-    expect(await manager({ customapi: fakeSource([], "own") }).value.usableModes()).toEqual([]);
   });
 
   it("shows each own card through their one source, which says which of them are set up", async () => {
     const show = vi.fn(async () => undefined);
     const events: string[] = [];
     const { value } = manager({
-      clock: fakeSource(events, "clock"),
+      clock: fakeSource(events, "clock", { modes: ["clock"] }),
       customapi: {
-        ...fakeSource(events, "own"),
+        ...fakeSource(events, "own", { modes: ["customapi:main", "customapi:00000001"] }),
         show,
-        ownModes: async () => ["customapi:main", "customapi:00000001"],
       },
-      lhm: fakeSource(events, "lhm"),
+      lhm: fakeSource(events, "lhm", { modes: ["lhm"] }),
     });
     expect(await value.usableModes()).toEqual(["clock", "customapi:main", "customapi:00000001", "lhm"]);
     await value.show("customapi:main");

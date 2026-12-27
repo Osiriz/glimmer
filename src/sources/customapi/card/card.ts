@@ -4,7 +4,7 @@
  * The page receives a validated card from the main process and writes every value with textContent / style properties,
  * never as HTML: names and values are third-party data. An address among them stays a text; nothing is loaded from it.
  * The colours come with every card (accent sliders and theme) and are set as CSS custom properties. What it says is in
- * view.ts, where it stands in board.ts.
+ * view.ts, where it stands in board.ts and boardCard.ts.
  */
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
@@ -12,7 +12,7 @@ import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 import type { MessageCard } from "../../../sourcekit/messageCard";
 import { boardOf, planBoard } from "../board";
-import type { CardPlan } from "../board";
+import type { CardPlan } from "../boardCard";
 import { hasOwnBars } from "../boardLists";
 import type { BlockPlan } from "../boardPlan";
 import type { CustomapiCard } from "../model";
@@ -131,16 +131,13 @@ function rowElement(entry: EntryView, block: TableBlock, ownBars: boolean): HTML
   const row = copyOf("row");
   part(row, ".row-name").textContent = entry.name;
   const cells = part(row, ".cells");
-  entry.cells.forEach((view, index) => {
-    if (index < block.widths.length) {
-      const cell = copyOf("cell");
-      cell.dataset["level"] = view.level;
-      writeValue(part(cell, ".value"), view);
-      if (ownBars && view.fill !== null) cell.append(barElement(view));
-      cells.append(cell);
-    }
-    if (!ownBars && index < block.widths.length && view.fill !== null) row.append(barElement(view));
-  });
+  for (const view of entry.cells.slice(0, block.widths.length)) {
+    const cell = copyOf("cell");
+    cell.dataset["level"] = view.level;
+    writeValue(part(cell, ".value"), view);
+    cells.append(cell);
+    if (view.fill !== null) (ownBars ? cell : row).append(barElement(view));
+  }
   return row;
 }
 

@@ -6,11 +6,10 @@
 import { HUE_STEPS } from "../../../src/shared/appearance/hue";
 import type { MessageKey } from "../../../src/shared/i18n/messages";
 import { t } from "../../../src/shared/i18n/translate";
+import { sourceOf } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { Problem, Result, SaveOutcome } from "../api";
 import type { FormCheck } from "../formCheck";
-import type { OwnCardLook } from "../../../src/sources/customapi/ownCards";
-import { formOf } from "../formModes";
 import type { FormMode, PageMode } from "../formModes";
 import { problemText } from "../view";
 import type { Context } from "./context";
@@ -39,14 +38,14 @@ export interface SourceForm {
 export type BuildSourceForm = (kit: FormKit) => SourceForm;
 
 /** The two colours of a card, and whether it follows those of the app. */
-interface Colors {
+export interface Colors {
   follow: boolean;
   primary: number;
   secondary: number;
 }
 
 /** @returns the entries of the theme dropdown */
-const themes = () =>
+export const themes = () =>
   [
     { value: "dark", text: t("common.themeDark") },
     { value: "light", text: t("common.themeLight") },
@@ -72,7 +71,7 @@ export class FormKit {
    */
   constructor(mode: PageMode, ctx: Context) {
     this.mode = mode;
-    this.#mode = formOf(mode);
+    this.#mode = sourceOf(mode);
     this.ctx = ctx;
     this.draft = structuredClone(ctx.state().settings);
   }
@@ -210,26 +209,6 @@ export class FormKit {
   }
 
   /**
-   * The theme and the colours of an own card.
-   * @param look its look; it is changed
-   * @returns the nodes
-   */
-  cardLook(look: { -readonly [K in keyof OwnCardLook]: OwnCardLook[K] }): HTMLElement[] {
-    const theme = dropdown(t("common.theme"), themes(), look.theme, (value) => {
-      look.theme = value;
-      this.touched();
-    });
-    const colors = { follow: look.useAppColors, primary: look.hue, secondary: look.hue2 };
-    return [
-      theme.root,
-      ...this.#colorNodes(colors, ({ follow, primary, secondary }) => {
-        Object.assign(look, { useAppColors: follow, hue: primary, hue2: secondary });
-        this.touched();
-      }),
-    ];
-  }
-
-  /**
    * The two colours of a card and the switch that lets it follow the colours of the app. While it follows, the sliders
    * are locked and show the colours of the app.
    * @param keys the settings: the switch and the two sliders
@@ -251,17 +230,17 @@ export class FormKit {
       this.set(keys.primary, next.primary);
       this.set(keys.secondary, next.secondary);
     };
-    return this.#colorNodes(colors, save, info);
+    return this.colorControls(colors, save, info);
   }
 
   /**
-   * The controls of {@link colors}.
+   * The controls of {@link colors} for colours that are no settings of their own.
    * @param colors the colours; they are changed
    * @param save called after every change
    * @param info the text behind the "i" button of the first slider
    * @returns the nodes
    */
-  #colorNodes(colors: Colors, save: (colors: Colors) => void, info?: InfoSpec): HTMLElement[] {
+  colorControls(colors: Colors, save: (colors: Colors) => void, info?: InfoSpec): HTMLElement[] {
     const change = (part: Partial<Colors>): void => {
       Object.assign(colors, part);
       save(colors);

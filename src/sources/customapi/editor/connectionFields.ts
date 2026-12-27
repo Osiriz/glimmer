@@ -3,9 +3,8 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH } from "../connection";
-import { LOGIN_FIELDS, LOGIN_TYPES, sendsLoginOpenly } from "./connectionForm";
+import { connectionToSend, LOGIN_FIELDS, LOGIN_TYPES, loginView, sendsLoginOpenly } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
-import { connectionToSend, loginView } from "./dialogLogic";
 import { announce, dropdown, el, labelled, markInvalid, textField } from "./dom";
 
 /** The fields of all kinds of login. */
@@ -30,7 +29,6 @@ export interface ConnectionFields {
   readonly stamp: () => string;
   /** Empty the fields. */
   readonly clear: () => void;
-  readonly focus: () => void;
 }
 
 /** What the controls tell the dialog. */
@@ -101,9 +99,10 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     token: labelled(t("customapi.token"), controls.token),
   };
   boxes.address.classList.add("capi-address");
+  const loginType = (): LoginType => login.value as LoginType;
   const typed = (): TypedConnection => ({
     address: controls.address.value,
-    login: login.value as LoginType,
+    login: loginType(),
     user: controls.user.value,
     password: controls.password.value,
     header: controls.header.value,
@@ -118,12 +117,12 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     address: () => address.value,
     stamp: () => JSON.stringify(typed()),
     show: (isStored, storedHost) => {
-      const view = loginView(address.value, login.value as LoginType, isStored);
+      const view = loginView(address.value, loginType(), isStored);
       login.disabled = !view.enabled;
       const [first] = login.options;
       if (first) first.textContent = t(`customapi.login.${view.first}`);
       for (const name of ALL_LOGIN_FIELDS) boxes[name].hidden = !view.fields.includes(name);
-      const isOpen = sendsLoginOpenly(address.value, login.value as LoginType);
+      const isOpen = sendsLoginOpenly(address.value, loginType());
       announce(note, isOpen ? t("customapi.loginOpen") : "");
       note.hidden = !isOpen;
       if (isStored) {
@@ -153,6 +152,5 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       for (const name of ALL_LOGIN_FIELDS) controls[name].value = "";
       login.value = "none";
     },
-    focus: () => address.focus(),
   };
 }

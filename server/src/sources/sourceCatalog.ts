@@ -18,12 +18,14 @@ import { registerSteamIpc } from "../../../src/sources/steam/host/ipc";
 import { registerUnraidIpc } from "../../../src/sources/unraid/host/ipc";
 import { registerUptimekumaIpc } from "../../../src/sources/uptimekuma/host/ipc";
 import { registerCustomapiIpc } from "../../../src/sources/customapi/host/ipc";
-import { cardOf } from "../../../src/sources/customapi/ownCards";
+import { cardOf, startableModes } from "../../../src/sources/customapi/ownCards";
 import { registerWeatherIpc } from "../../../src/sources/weather/host/ipc";
 import { parseBudget } from "../../../src/sources/openrouter/model";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
 import { SOURCES } from "../../../src/sources/registry";
 import { hostFetch } from "../sensors/hostFetch";
+import type { SecretStatus } from "./secretStatus";
+import type { ServerScreenMode } from "./sourceTable";
 import type { TemplateSourceSpec } from "./templateSource";
 
 /** The template modes the server offers: all but the Media Player. */
@@ -35,16 +37,20 @@ export interface CatalogEntry {
   /** Whether the source needs a secret (its `<name>:status` says whether one is stored). */
   readonly secret: boolean;
   /**
-   * Whether the source is set up, so that the switcher may show it.
+   * The screen modes of the source that are set up, so that the switcher may show them.
    * @param settings the settings
-   * @param hasSecret whether the module holds its secret (false for a source without one)
-   * @returns true when it can be started
+   * @param secret what the module says about its secret
+   * @returns the modes that can be started, in order
    */
-  readonly ready: (settings: AppSettings, hasSecret: boolean) => boolean;
+  readonly usableModes: (settings: AppSettings, secret: SecretStatus) => readonly ServerScreenMode[];
 }
 
-/** What the source table does not say about a source: its module and how the server starts it. */
-type SourceStart = Omit<TemplateSourceSpec, "prefix" | "templateDir" | "cardSchema">;
+/**
+ * What the source table does not say about a source: its module and how the server starts it. A source with one screen
+ * mode has the name of that mode; one with several says which of them can be started.
+ */
+type SourceStart = Omit<TemplateSourceSpec, "prefix" | "templateDir" | "cardSchema"> &
+  Partial<Pick<CatalogEntry, "usableModes">>;
 
 /** What the sources need from the server beyond the common parts. */
 export interface CatalogParts {
@@ -230,6 +236,7 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
         if (!card?.useAppColors) return;
         ipc.send("customapi:setStyle", settings.appHuePrimary, settings.appHueSecondary, card.theme);
       },
+      usableModes: ({ customapiCards }, { stored = [] }) => startableModes(customapiCards, stored),
     },
   };
 }
@@ -242,14 +249,16 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
 export function sourceCatalog(parts: CatalogParts): Record<ServerTemplateMode, CatalogEntry> {
   const entries = Object.entries(sourceStarts(parts)) as [ServerTemplateMode, SourceStart][];
   return Object.fromEntries(
-    entries.map(([mode, start]): [ServerTemplateMode, CatalogEntry] => {
+    entries.map(([mode, { usableModes, ...start }]): [ServerTemplateMode, CatalogEntry] => {
       const { templateDir, cardSchema, secret, ready } = SOURCES[mode];
       return [
         mode,
         {
           spec: { ...start, prefix: mode, templateDir, cardSchema },
           secret: secret !== null && !secret.optional,
-          ready,
+          usableModes:
+            usableModes ??
+            ((settings, { hasKey }) => (ready(settings, hasKey) ? [mode as ServerScreenMode] : [])),
         },
       ];
     }),

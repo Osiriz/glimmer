@@ -54,7 +54,7 @@ export const lhmTexts = defineTexts({
     "lhm.loginInfo1":
       "Nur nötig, wenn der Webserver mit einer Anmeldung geschützt ist: In LibreHardwareMonitor **Options > Remote Web Server > Authentication** öffnen. Andernfalls beide Felder leer lassen.",
     "lhm.loginInfo2":
-      "Das Passwort wird verschlüsselt auf diesem PC gespeichert. Über http wird es unverschlüsselt gesendet, deshalb eine Anmeldung nur in einem vertrauenswürdigen Netzwerk verwenden.",
+      "Das Passwort wird verschlüsselt auf diesem PC gespeichert. Über HTTP wird es unverschlüsselt gesendet, deshalb eine Anmeldung nur in einem vertrauenswürdigen Netzwerk verwenden.",
     "lhm.userPlaceholder": "nur bei aktiver Anmeldung",
     "lhm.cards": "Karten",
     "lhm.cardsInfoLabel": "Info zu den Karten",
@@ -63,7 +63,7 @@ export const lhmTexts = defineTexts({
     "lhm.cardsInfo2": "Je weniger Karten, desto höher ist jede und desto mehr zeigt sie.",
     "lhm.cardsPool": "Verfügbare Karten",
     "lhm.cardsEmpty": "Karten hierher ziehen",
-    "lhm.cardRemove": "{name} vom Bildschirm entfernen",
+    "lhm.cardRemove": "{name} vom Display entfernen",
     "lhm.history": "Verlaufsdiagramme anzeigen",
     "lhm.portInvalid": "Einen Port von 1 bis 65535 eingeben (Standard 8085).",
     "lhm.hostInvalid": "Einen Hostnamen oder eine IP-Adresse eingeben, z. B. localhost oder 192.168.1.20.",

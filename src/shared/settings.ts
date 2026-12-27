@@ -34,11 +34,11 @@ import type { CustomapiSettings } from "../sources/customapi/settings";
 import {
   cardOf,
   OwnModeSchema,
-  ownMode,
+  isOwnMode,
   SavedOwnCardsSchema,
   withOwnCards,
 } from "../sources/customapi/ownCards";
-import type { OwnMode, OwnName } from "../sources/customapi/ownCards";
+import type { OwnCard, OwnMode, OwnName } from "../sources/customapi/ownCards";
 import { piholeSettings } from "../sources/pihole/settings";
 import type { PiholeSettings } from "../sources/pihole/settings";
 import { calendarSettings } from "../sources/calendar/settings";
@@ -75,30 +75,31 @@ export const ScreenModeSchema = z.union([BuiltInModeSchema, OwnModeSchema]);
 export type ScreenModeSetting = z.infer<typeof ScreenModeSchema>;
 
 /**
- * Whether a content mode is that of an own card.
+ * The source a content mode belongs to: a mode is one, except that all own cards belong to the same one.
  * @param mode the content mode
- * @returns true for `customapi:<id>`
+ * @returns the source
  */
-export function isOwnMode(mode: ScreenModeSetting): mode is OwnMode {
-  return mode.startsWith("customapi:");
+export function sourceOf<M extends ScreenModeSetting>(mode: M): Exclude<M, OwnMode> | "customapi" {
+  return isOwnMode(mode) ? "customapi" : (mode as Exclude<M, OwnMode>);
 }
 
 /**
- * The card source a content mode belongs to; all own cards belong to the same one.
+ * The card source a content mode belongs to.
  * @param mode the content mode
  * @returns the source, null for the modes without a card (test pattern, website, gallery)
  */
 export function cardSource(mode: ScreenModeSetting): TemplateMode | null {
-  if (isOwnMode(mode)) return "customapi";
-  return TEMPLATE_MODES.find((name) => name === mode) ?? null;
+  const source = sourceOf(mode);
+  return TEMPLATE_MODES.find((name) => name === source) ?? null;
 }
 
-/**
- * The content sources the Content Source Switcher can rotate through: every mode except the
- * test pattern. Derived from BuiltInModeSchema, so a new mode automatically becomes a
- * switcher source (its title is the badge label).
- */
+/** The built-in modes the user is offered: every one except the test pattern. */
 export const BuiltInSourceSchema = BuiltInModeSchema.exclude(["test"]);
+
+/**
+ * The content sources the Content Source Switcher can rotate through: the built-in ones and the own cards. Derived
+ * from BuiltInModeSchema, so a new mode automatically becomes a switcher source (its title is the badge label).
+ */
 export const SwitcherSourceSchema = z.union([BuiltInSourceSchema, OwnModeSchema]);
 export type SwitcherSource = z.infer<typeof SwitcherSourceSchema>;
 
@@ -269,11 +270,11 @@ export function parseSettings(raw: unknown): AppSettings | null {
 /**
  * Whether a content mode can be chosen: an own card has to be there.
  * @param mode the content mode
- * @param settings the settings with the cards
+ * @param cards the own cards
  * @returns false for an own card that is gone
  */
-export function modeExists(mode: ScreenModeSetting, settings: Pick<AppSettings, "customapiCards">): boolean {
-  return !isOwnMode(mode) || cardOf(settings.customapiCards, mode) !== undefined;
+export function modeExists(mode: ScreenModeSetting, cards: readonly OwnCard[]): boolean {
+  return !isOwnMode(mode) || cardOf(cards, mode) !== undefined;
 }
 
 /**
@@ -282,10 +283,11 @@ export function modeExists(mode: ScreenModeSetting, settings: Pick<AppSettings, 
  * @returns the settings
  */
 export function withoutGoneCards(settings: AppSettings): AppSettings {
+  const { customapiCards: cards } = settings;
   return {
     ...settings,
-    screenMode: modeExists(settings.screenMode, settings) ? settings.screenMode : DEFAULT_SETTINGS.screenMode,
-    switcherOrder: settings.switcherOrder.filter((mode) => modeExists(mode, settings)),
+    screenMode: modeExists(settings.screenMode, cards) ? settings.screenMode : DEFAULT_SETTINGS.screenMode,
+    switcherOrder: settings.switcherOrder.filter((mode) => modeExists(mode, cards)),
   };
 }
 
@@ -353,8 +355,8 @@ export interface ScreenModeSources {
    * @returns true when it can be started
    */
   readonly cardReady: (mode: Exclude<TemplateMode, "customapi">) => boolean;
-  /** The ids of the own cards that can be started. */
-  readonly ownCards: readonly string[];
+  /** The own cards that can be started. */
+  readonly ownModes: readonly OwnMode[];
 }
 
 /**
@@ -369,7 +371,7 @@ export function availableScreenModes(sources: ScreenModeSources): SwitcherSource
     if (mode === "gallery") return sources.galleryFolder.trim() !== "";
     return sources.cardReady(mode);
   });
-  return [...builtIn, ...sources.ownCards.map(ownMode)];
+  return [...builtIn, ...sources.ownModes];
 }
 
 /**

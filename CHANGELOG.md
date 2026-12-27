@@ -9,13 +9,14 @@ version is the one in `package.json`. An entry is written together with the chan
 ### Added
 
 - **Your own content sources.** **Set up your own content source…** above the list of content sources makes one from any JSON or XML API. With its name it stands under **Your APIs** in the list, in the Content Source Switcher and in the tray menu, and **Edit content source…** changes or deletes it. Up to 8 of them, each with an address, a login, an interval and colours of its own, in the app and the Docker variant ([docs/sources.md](docs/sources.md#custom-api-card)).
-- Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its section with others. It is shown as a table, as boxes or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
+- Custom API: **lists can do much more.** A list is now added with **+** like any value and shares its section with others. It is shown as a table, as tiles or as one number (count, largest, smallest, average, sum), with any attributes of its entries, conditions for which entries are shown, and an order. Objects with entries built alike and lists side by side count as lists too ([docs/sources.md](docs/sources.md#custom-api-card)).
 - Custom API: a **regular expression** can take a part out of a text, also in lists and for the name of an entry.
 - Custom API: a number that stands for "not known", such as `-1`, can be shown as "—".
 - Custom API: intervals of 2 and 5 seconds, and numbers that the API gives in kilobytes, megabytes or gigabytes, also per second; their limits are typed in the same unit.
 
 ### Changed
 
+- The texts of the app and of the configuration page were revised in all four languages: more natural wording, and the same terms everywhere.
 - The entry **Custom API** is gone from the list: what you had set up is now one content source under **Your APIs**, with its colours, address and place in the rotation. Its heading is its name. The up to four cards inside it are now called sections. In the Docker variant `CUSTOMAPI_CONNECTION` belongs to this first content source.
 - Custom API: saved list cards and counts are converted to the new lists and look as before. **Going back to 0.19.0 afterwards loses your own content sources.**
 - Custom API: an API that answers, also with an error, is asked no more often than the chosen interval, and the `Retry-After` of "too many requests" is kept. A redirect, a missing login (401/403 without one) and the status of an error now have texts of their own, and 401/403 without a login no longer ends the requests.

@@ -5,10 +5,9 @@
 
 import type { MessageKey } from "../../../src/shared/i18n/messages";
 import { t } from "../../../src/shared/i18n/translate";
-import { screenModeTitle } from "../../../src/shared/settings";
+import { screenModeTitle, sourceOf } from "../../../src/shared/settings";
 import { sendForm } from "../formCheck";
 import { ownNames } from "../../../src/sources/customapi/ownCards";
-import { formOf } from "../formModes";
 import type { PageMode } from "../formModes";
 import { problemText, savedText } from "../view";
 import type { Context } from "./context";
@@ -36,7 +35,7 @@ export function sourceForm(
   notice: { readonly text: string; readonly failed: boolean } | null = null,
 ): FormView {
   const kit = new FormKit(mode, ctx);
-  const { nodes, check, send, afterLoad } = SOURCE_FORMS[formOf(mode)](kit);
+  const { nodes, check, send, afterLoad } = SOURCE_FORMS[sourceOf(mode)](kit);
   const feedback = el("p", {
     class: notice?.failed === true ? "form-status form-status-error" : "form-status",
     text: notice?.text ?? "",

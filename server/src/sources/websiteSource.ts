@@ -339,12 +339,12 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
     },
     hide,
     shutdown: hide,
-    ready: async (settings) => {
+    usableModes: async (settings) => {
       try {
         checkWebsiteAddress(settings.websiteUrl);
-        return true;
+        return ["website"];
       } catch {
-        return false;
+        return [];
       }
     },
   };
