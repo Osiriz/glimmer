@@ -1,6 +1,8 @@
 /** Invented setups for the tests of the Custom API source. */
 
 import { PLAIN_ENTRIES } from "./model";
+import { NEW_CARD_LOOK } from "./ownCards";
+import type { OwnCard } from "./ownCards";
 import type {
   Alert,
   CustomapiSetup,
@@ -62,4 +64,16 @@ export function valuesSetup(fields: Field[], intervalS = 30): CustomapiSetup {
 export function entriesDisplay(changes: Partial<EntriesDisplay> = {}): EntriesDisplay {
   const name: EntriesDisplay["name"] = { path: pathOf("name"), display: { kind: "text" } };
   return { ...PLAIN_ENTRIES, show: "table", name, ...changes };
+}
+
+/**
+ * An own card with one value.
+ * @param id its id
+ * @param title its name
+ * @param changes what differs from the look of a new card
+ * @returns the card
+ */
+export function ownCard(id: string, title = "Home", changes: Partial<OwnCard> = {}): OwnCard {
+  const setup = valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]);
+  return { id, setup: { ...setup, title }, ...NEW_CARD_LOOK, ...changes };
 }

@@ -11,8 +11,8 @@ import { startColorCycle, withShownColors } from "./colorCycle";
 import type { RunningColorCycle } from "./colorCycle";
 import { SourceManager } from "./sourceManager";
 import type { ManagedSource, SourceControl } from "./sourceManager";
-import { availableModes } from "./sourceTable";
-import type { ServerScreenMode } from "./sourceTable";
+import { availableSources, sourceOf } from "./sourceTable";
+import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import { startSwitcher } from "./switcher";
 import type { RunningSwitcher, SwitcherOptions } from "./switcher";
 import { WebsiteRetry } from "./websiteRetry";
@@ -121,7 +121,7 @@ export class ContentRuntime implements SourceControl {
    * @param sources the sources in menu order
    * @throws Error when not even the clock can be shown
    */
-  async start(sources: ReadonlyMap<ServerScreenMode, ManagedSource>): Promise<void> {
+  async start(sources: ReadonlyMap<ServerSource, ManagedSource>): Promise<void> {
     if (this.stopped) return;
     const { settings, wallClock, log, onSwitched } = this.options;
     // The sources read the app colours of the moment: with the colour cycle on, not the ones the user picked.
@@ -207,7 +207,7 @@ export class ContentRuntime implements SourceControl {
   private async showFirst(manager: SourceManager): Promise<void> {
     const { settings, log } = this.options;
     const mode = settings().screenMode as ServerScreenMode;
-    if (!availableModes().includes(mode)) {
+    if (!availableSources().includes(sourceOf(mode))) {
       log.info(`"${mode}" is not offered; the clock is shown instead.`);
     } else {
       try {

@@ -28,13 +28,15 @@ import type { TreeRow } from "./sampleTree";
 
 /** What the two variants do differently. */
 export interface EditorHost extends RequestHost {
+  /** What the dialog is about: changes that were closed unsaved are there again for the same one. */
+  readonly draftKey: string;
   /** Whether the machine Glimmer runs on may be asked. */
   readonly allowLoopback: boolean;
   /** @returns the saved setup, null when there is none */
   readonly saved: () => CustomapiSetup | null;
   /** @returns whether an address is stored */
   readonly hasConnection: () => boolean;
-  /** @returns what went wrong, null when the address, the login and the cards are deleted */
+  /** @returns what went wrong, null when the card, its address and its login are deleted */
   readonly remove: () => Promise<string | null>;
   /** @returns the size of the display */
   readonly displaySize: () => DisplaySize;
@@ -61,7 +63,7 @@ const TICK_MS = 20_000;
  */
 export function openCustomapiEditor(host: EditorHost): void {
   if (document.querySelector(".capi-dialog") !== null) return;
-  const session = new EditorSession(host.saved());
+  const session = new EditorSession(host.draftKey, host.saved());
   const expanded = new Set<string>();
   // By the places of the cards: forgotten when these change.
   const formats: FormatMemory = { plain: new Map(), limits: new Map() };
@@ -71,7 +73,10 @@ export function openCustomapiEditor(host: EditorHost): void {
   };
 
   // ---- the parts ----
-  const title = el("h2", { text: t("customapi.title"), attrs: { tabindex: "-1" } });
+  const title = el("h2", {
+    text: t(host.saved() === null ? "customapi.title" : "customapi.titleEdit"),
+    attrs: { tabindex: "-1" },
+  });
   title.id = newId();
   const dialog = el("dialog", {
     class: "capi-dialog",
@@ -294,17 +299,14 @@ export function openCustomapiEditor(host: EditorHost): void {
     footer.offerUndo();
   };
 
-  // ---- the picture of the display ----
-  const heading = labelled(
-    t("customapi.heading"),
-    textField({
-      label: t("customapi.heading"),
-      value: session.draft.title,
-      maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
-      focusKey: "",
-      onInput: (text) => change({ ...session.draft, title: text.trim() }, false),
-    }),
-  );
+  // ---- the name and the picture of the display ----
+  const nameField = textField({
+    label: t("customapi.name"),
+    value: session.draft.title,
+    maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
+    focusKey: "",
+    onInput: (text) => change({ ...session.draft, title: text.trim() }, false),
+  });
   const unsaved = el("p", { class: "capi-fits", text: t("customapi.unsaved") });
   const showDirty = (): void => {
     unsaved.hidden = !isDirty();
@@ -321,6 +323,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     say,
     tell,
     tellSample,
+    focusName: () => nameField.focus(),
     showContradiction: ({ card, open, problem }) => {
       for (const key of open) expanded.add(key);
       openCard(card);
@@ -357,7 +360,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     });
   };
 
-  /** Delete the address, the login and the cards. */
+  /** Delete the card. */
   const remove = async (): Promise<void> => {
     footer.showButtons();
     const problem = await host.remove();
@@ -374,6 +377,7 @@ export function openCustomapiEditor(host: EditorHost): void {
   const top = el(
     "form",
     { class: "capi-source", attrs: { novalidate: "" } },
+    labelled(t("customapi.name"), nameField),
     ...connection.boxes,
     labelled(t("customapi.interval"), interval),
     load,
@@ -401,7 +405,6 @@ export function openCustomapiEditor(host: EditorHost): void {
       el(
         "section",
         { class: "capi-pane capi-pane-display", attrs: { "aria-label": t("customapi.onDisplay") } },
-        heading,
         el("p", { class: "field-label", text: t("customapi.onDisplay") }),
         picture,
         fits,
@@ -440,5 +443,5 @@ export function openCustomapiEditor(host: EditorHost): void {
   dialog.showModal();
   host.onOpen(() => dialog.close());
   if (host.hasConnection()) void requests.loadSample();
-  else connection.focus();
+  else nameField.focus();
 }

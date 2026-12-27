@@ -65,6 +65,7 @@ function routes(): HttpRoutes {
     update,
     websiteSetup,
     setEditor,
+    ownCard: vi.fn(),
     call,
     events,
   };

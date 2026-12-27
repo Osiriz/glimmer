@@ -11,7 +11,8 @@ import { prepareWebsiteScene, resetPixelDiff } from "../../renderer/scene";
 import { saveSettings } from "../../renderer/settings";
 import { state } from "../../renderer/state";
 import { cardPainted, holdForCard } from "../../renderer/website";
-import type { TemplateMode } from "../../shared/settings";
+import { cardSource } from "../../shared/settings";
+import type { ScreenModeSetting, TemplateMode } from "../../shared/settings";
 
 /** The part of a source's preload bridge the shared flows use. */
 export interface TemplateCardBridge {
@@ -22,7 +23,7 @@ export interface TemplateCardBridge {
 
 /** What differs between the sources when a card is started. */
 export interface TemplateCardSpec {
-  readonly mode: TemplateMode;
+  readonly mode: ScreenModeSetting;
   /** Name of the source in log lines, e.g. "Steam". */
   readonly label: string;
   readonly bridge: TemplateCardBridge;
@@ -119,14 +120,14 @@ export async function removeStoredSecret(spec: RemoveSecretSpec): Promise<string
 
 /**
  * Connect the template's "card painted" and "connected" signals.
- * @param mode the source's mode
+ * @param source the source
  * @param bridge the source's preload bridge
  */
-export function wireCardSignals(mode: TemplateMode, bridge: TemplateCardBridge): void {
+export function wireCardSignals(source: TemplateMode, bridge: TemplateCardBridge): void {
   // The template painted a new card: capture it (the main process drops
   // unchanged frames, so this costs nothing when nothing changed).
   bridge.onRendered(() => {
-    if (state.screenMode === mode && state.websiteLoaded) void cardPainted();
+    if (cardSource(state.screenMode) === source && state.websiteLoaded) void cardPainted();
   });
-  bridge.onConnected((connected) => setCardConnected(connected && state.screenMode === mode));
+  bridge.onConnected((connected) => setCardConnected(connected && cardSource(state.screenMode) === source));
 }

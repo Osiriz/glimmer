@@ -145,9 +145,11 @@ describe("setupOf", () => {
   it("leaves out the empty cards", () => {
     const { cards } = withField(NEW_DRAFT, field("power"));
     const rooms = withField(NEW_DRAFT, ROOMS).cards;
-    expect(setupOf({ ...NEW_DRAFT, cards: [...cards, ...NEW_DRAFT.cards, ...rooms] })).toEqual({
+    expect(
+      setupOf({ ...NEW_DRAFT, title: "Solar", cards: [...cards, ...NEW_DRAFT.cards, ...rooms] }),
+    ).toEqual({
       setup: {
-        title: "Custom API",
+        title: "Solar",
         intervalS: 30,
         cards: [...cards, ...rooms],
       },

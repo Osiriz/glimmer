@@ -122,7 +122,7 @@ const sources = (cards: { src: string }[]): string[] => cards.map((card) => card
 describe("createGallerySource", () => {
   it("shows the images of the folder one after the other in natural order, and wraps around", async () => {
     const { source, pages } = setup();
-    await source.show(settings());
+    await source.show(settings(), "gallery");
     expect(pages[0]!.url).toMatch(/\/templates\/gallery\/index\.html$/);
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     const first = pages[0]!.cards[0]!;
@@ -139,7 +139,7 @@ describe("createGallerySource", () => {
 
   it("fills the display when the setting says so, and hands the picture it paints on", async () => {
     const { source, pages, submit } = setup();
-    await source.show(settings({ galleryCover: true }));
+    await source.show(settings({ galleryCover: true }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     expect(pages[0]!.cards[0]!.cover).toBe(true);
     pages[0]!.events.onRendered();
@@ -155,7 +155,9 @@ describe("createGallerySource", () => {
 
   it("refuses a folder outside the allowed roots, without naming it", async () => {
     const { source, pages } = setup();
-    const error = await source.show(settings({ galleryFolder: outside })).catch((caught: unknown) => caught);
+    const error = await source
+      .show(settings({ galleryFolder: outside }), "gallery")
+      .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).not.toContain(outside);
     expect(pages).toHaveLength(0);
@@ -165,16 +167,16 @@ describe("createGallerySource", () => {
     const { source } = setup();
     const sibling = `${root}-more`;
     await fs.mkdir(sibling, { recursive: true });
-    await expect(source.show(settings({ galleryFolder: sibling }))).rejects.toThrow();
+    await expect(source.show(settings({ galleryFolder: sibling }), "gallery")).rejects.toThrow();
     await expect(
-      source.show(settings({ galleryFolder: path.join(gallery, "..", "..", "other") })),
+      source.show(settings({ galleryFolder: path.join(gallery, "..", "..", "other") }), "gallery"),
     ).rejects.toThrow();
   });
 
   it("allows the root itself", async () => {
     await fs.writeFile(path.join(root, "top.png"), PIXEL);
     const { source, pages } = setup();
-    await source.show(settings({ galleryFolder: root }));
+    await source.show(settings({ galleryFolder: root }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     await source.hide();
     await fs.rm(path.join(root, "top.png"));
@@ -182,12 +184,14 @@ describe("createGallerySource", () => {
 
   it("refuses an empty setting, a missing folder, a folder without images and a relative path", async () => {
     const { source } = setup();
-    await expect(source.show(settings({ galleryFolder: "" }))).rejects.toThrow();
-    await expect(source.show(settings({ galleryFolder: path.join(root, "missing") }))).rejects.toThrow();
+    await expect(source.show(settings({ galleryFolder: "" }), "gallery")).rejects.toThrow();
+    await expect(
+      source.show(settings({ galleryFolder: path.join(root, "missing") }), "gallery"),
+    ).rejects.toThrow();
     const empty = path.join(root, "empty");
     await fs.mkdir(empty, { recursive: true });
-    await expect(source.show(settings({ galleryFolder: empty }))).rejects.toThrow();
-    await expect(source.show(settings({ galleryFolder: "holiday" }))).rejects.toThrow();
+    await expect(source.show(settings({ galleryFolder: empty }), "gallery")).rejects.toThrow();
+    await expect(source.show(settings({ galleryFolder: "holiday" }), "gallery")).rejects.toThrow();
   });
 
   it("says that a folder cannot be read when it vanishes after the check", async () => {
@@ -207,7 +211,7 @@ describe("createGallerySource", () => {
       fs: flaky,
       roots: [root],
     });
-    await source.show(settings()).catch((error: Error) => errors.push(error.message));
+    await source.show(settings(), "gallery").catch((error: Error) => errors.push(error.message));
     expect(errors).toHaveLength(1);
     expect(errors[0]).not.toContain(gallery);
   });
@@ -219,7 +223,7 @@ describe("createGallerySource", () => {
     await fs.mkdir(path.join(dir, "a.png"));
     await fs.writeFile(path.join(dir, "b.png"), PIXEL);
     const { source, pages, log } = setup();
-    await source.show(settings({ galleryFolder: dir }));
+    await source.show(settings({ galleryFolder: dir }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(10_000);
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(2));
@@ -233,7 +237,7 @@ describe("createGallerySource", () => {
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, "a.png"), PIXEL);
     const { source, pages, log } = setup();
-    await source.show(settings({ galleryFolder: dir }));
+    await source.show(settings({ galleryFolder: dir }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     await fs.rm(path.join(dir, "a.png"));
     await vi.advanceTimersByTimeAsync(10_000);
@@ -248,7 +252,7 @@ describe("createGallerySource", () => {
 
   it("closes the page when it is taken off and stops its timer, also when an image was being read", async () => {
     const { source, pages } = setup();
-    await source.show(settings());
+    await source.show(settings(), "gallery");
     await source.hide();
     expect(pages[0]!.closed).toBe(true);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -257,7 +261,7 @@ describe("createGallerySource", () => {
     await source.shutdown();
 
     const second = setup();
-    await second.source.show(settings());
+    await second.source.show(settings(), "gallery");
     await vi.advanceTimersByTimeAsync(10_000);
     // The timer's read is under way when it is taken off.
     await second.source.hide();
@@ -284,7 +288,7 @@ describe("createGallerySource", () => {
       fs: gated,
       roots: [root],
     });
-    await source.show(settings());
+    await source.show(settings(), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     held = new Promise<void>((resolve) => (release = resolve));
     await vi.advanceTimersByTimeAsync(10_000);
@@ -297,7 +301,7 @@ describe("createGallerySource", () => {
 
     // The same while the first image is read.
     held = new Promise<void>((resolve) => (release = resolve));
-    const starting = source.show(settings());
+    const starting = source.show(settings(), "gallery");
     await vi.waitFor(() => expect(pages).toHaveLength(2));
     await settle(() => false, 30);
     await source.hide();
@@ -323,7 +327,7 @@ describe("createGallerySource", () => {
       fs,
       roots: [root],
     });
-    await expect(source.show(settings())).rejects.toThrow("no page");
+    await expect(source.show(settings(), "gallery")).rejects.toThrow("no page");
     expect(closed).toEqual(["tried"]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -349,7 +353,7 @@ describe("createGallerySource: order and timing", () => {
   it("shows the images in order, each for the whole time per image, and wraps around", async () => {
     const dir = await distinctFolder("ordered", [10, 20, 30]);
     const { source, pages } = setup();
-    await source.show(settings({ galleryFolder: dir, galleryDurationSec: 10 }));
+    await source.show(settings({ galleryFolder: dir, galleryDurationSec: 10 }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     // Not early: the time per image is in seconds (waitFor moves the fake clock a little itself).
     await vi.advanceTimersByTimeAsync(5_000);
@@ -371,7 +375,7 @@ describe("createGallerySource: order and timing", () => {
     await fs.rm(path.join(dir, "a.png"));
     await fs.mkdir(path.join(dir, "a.png"));
     const { source, pages } = setup();
-    await source.show(settings({ galleryFolder: dir }));
+    await source.show(settings({ galleryFolder: dir }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(10_000);
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(2));
@@ -402,7 +406,7 @@ describe("createGallerySource: order and timing", () => {
       roots: [root],
     });
     // A gallery without a readable image does not start, so that the page can say so.
-    await expect(source.show(settings({ galleryFolder: dir }))).rejects.toThrow();
+    await expect(source.show(settings({ galleryFolder: dir }), "gallery")).rejects.toThrow();
     expect(vi.getTimerCount()).toBe(0);
     expect(asked.filter((target) => target.endsWith(".png"))).toHaveLength(2);
     await source.hide();
@@ -430,10 +434,10 @@ describe("createGallerySource: order and timing", () => {
     const messages: string[] = [];
     for (const attempt of [
       // Called one after the other: a rejection nobody awaits yet would fail the whole run.
-      () => source.show(settings({ galleryFolder: "" })),
-      () => source.show(settings({ galleryFolder: outside })),
-      () => unreadable.show(settings()),
-      () => source.show(settings({ galleryFolder: dir })),
+      () => source.show(settings({ galleryFolder: "" }), "gallery"),
+      () => source.show(settings({ galleryFolder: outside }), "gallery"),
+      () => unreadable.show(settings(), "gallery"),
+      () => source.show(settings({ galleryFolder: dir }), "gallery"),
     ]) {
       messages.push(((await attempt().catch((caught: unknown) => caught)) as Error).message);
     }
@@ -443,7 +447,7 @@ describe("createGallerySource: order and timing", () => {
 
   it("has no timer left once it is taken off", async () => {
     const { source } = setup();
-    await source.show(settings());
+    await source.show(settings(), "gallery");
     expect(vi.getTimerCount()).toBe(1);
     await source.hide();
     expect(vi.getTimerCount()).toBe(0);
@@ -452,7 +456,7 @@ describe("createGallerySource: order and timing", () => {
   it("takes a folder with spaces around it from the settings", async () => {
     const { source, pages } = setup();
     expect(await source.ready(settings({ galleryFolder: `  ${gallery}  ` }))).toBe(true);
-    await source.show(settings({ galleryFolder: `  ${gallery}  ` }));
+    await source.show(settings({ galleryFolder: `  ${gallery}  ` }), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     await source.hide();
   });
@@ -473,7 +477,7 @@ describe("createGallerySource: order and timing", () => {
       fs: flaky,
       roots: [root],
     });
-    const error = (await source.show(settings()).catch((caught: unknown) => caught)) as Error;
+    const error = (await source.show(settings(), "gallery").catch((caught: unknown) => caught)) as Error;
     expect((error.cause as Error).message).toBe("EIO");
   });
 
@@ -496,13 +500,13 @@ describe("createGallerySource: order and timing", () => {
       fs: gated,
       roots: [root],
     });
-    await source.show(settings());
+    await source.show(settings(), "gallery");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     held = new Promise<void>((resolve) => (release = resolve));
     await vi.advanceTimersByTimeAsync(10_000);
     await source.hide();
     held = null;
-    await source.show(settings());
+    await source.show(settings(), "gallery");
     await vi.waitFor(() => expect(pages[1]!.cards).toHaveLength(1));
     release();
     await settle(() => false, 30);

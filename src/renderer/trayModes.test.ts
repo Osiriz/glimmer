@@ -62,7 +62,7 @@ const { controls, tray } = vi.hoisted(() => ({
         "customapiThemeSelect",
         "customapiSwatch",
         "customapiSwatch2",
-        "customapiSummary",
+        "ownCardNewBtn",
       ].map((name) => [name, { value: "", checked: false }]),
     ),
     galleryFolderLabel: { dataset: {} as Record<string, string> },
@@ -71,6 +71,7 @@ const { controls, tray } = vi.hoisted(() => ({
 }));
 
 vi.mock("./elements", () => ({ ...controls, trayBridge: tray }));
+vi.mock("./appThemeForm", () => ({ readAppStyle: vi.fn() }));
 vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
@@ -90,7 +91,7 @@ vi.mock("../sources/calendar/options/calendarList", () => ({ showCalendarList: v
 vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 
-import { valuesSetup } from "../sources/customapi/testData";
+import { ownCard } from "../sources/customapi/testData";
 import type { WeatherPlace } from "../sources/weather/model";
 
 /**
@@ -251,15 +252,13 @@ describe("getAvailableModes (Uptime Kuma)", () => {
   });
 });
 
-describe("getAvailableModes (Custom API)", () => {
-  it("offers it once an address is stored and a card is set up", async () => {
-    const { getAvailableModes, setSecretStored, customapiState } = await load();
-    setSecretStored("customapi", true);
-    expect(getAvailableModes()).not.toContain("customapi");
-    customapiState.setup = valuesSetup([]);
-    expect(getAvailableModes()).toContain("customapi");
-    setSecretStored("customapi", false);
-    expect(getAvailableModes()).not.toContain("customapi");
+describe("getAvailableModes (own cards)", () => {
+  it("offers each card whose address is stored", async () => {
+    const { getAvailableModes, customapiState } = await load();
+    customapiState.cards = [ownCard("main"), ownCard("00000001")];
+    expect(getAvailableModes()).toEqual(["clock", "mediaplayer"]);
+    customapiState.stored = ["00000001", "00000002"];
+    expect(getAvailableModes()).toEqual(["clock", "mediaplayer", "customapi:00000001"]);
   });
 });
 
@@ -268,7 +267,7 @@ describe("syncTrayModes", () => {
     const { syncTrayModes, state } = await load();
     state.screenMode = "clock";
     syncTrayModes();
-    expect(tray.reportModes).toHaveBeenCalledWith(["clock", "mediaplayer"], "clock");
+    expect(tray.reportModes).toHaveBeenCalledWith(["clock", "mediaplayer"], "clock", []);
   });
 
   it("drops a report that equals the last one", async () => {
@@ -287,6 +286,18 @@ describe("syncTrayModes", () => {
     expect(tray.reportModes).toHaveBeenCalledTimes(3);
   });
 
+  it("reports the names of the own cards, also a new one", async () => {
+    const { syncTrayModes, customapiState } = await load();
+    customapiState.cards = [ownCard("main", "Solar")];
+    syncTrayModes();
+    customapiState.cards = [ownCard("main", "Roof")];
+    syncTrayModes();
+    expect(tray.reportModes.mock.calls.map(([, , names]) => names)).toEqual([
+      [{ mode: "customapi:main", name: "Solar" }],
+      [{ mode: "customapi:main", name: "Roof" }],
+    ]);
+  });
+
   it("refreshes the menu when a key or token is stored or removed", async () => {
     const { setSecretStored } = await load();
     controls.steamIdInput.value = STEAM_ID;
@@ -297,11 +308,13 @@ describe("syncTrayModes", () => {
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       ["clock", "steam", "openrouter", "unraid", "mediaplayer"],
       "clock",
+      [],
     );
     setSecretStored("steam", false);
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       ["clock", "openrouter", "unraid", "mediaplayer"],
       "clock",
+      [],
     );
   });
 });
@@ -353,10 +366,12 @@ describe("trayModes, details", () => {
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       expect.arrayContaining(["openrouter"]),
       expect.anything(),
+      expect.anything(),
     );
     setSecretStored("openrouter", false);
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       expect.not.arrayContaining(["openrouter"]),
+      expect.anything(),
       expect.anything(),
     );
   });
@@ -365,10 +380,15 @@ describe("trayModes, details", () => {
     const { setSecretStored } = await load();
     controls.piholeUrlInput.value = "192.168.1.53";
     setSecretStored("pihole", true);
-    expect(tray.reportModes).toHaveBeenLastCalledWith(expect.arrayContaining(["pihole"]), expect.anything());
+    expect(tray.reportModes).toHaveBeenLastCalledWith(
+      expect.arrayContaining(["pihole"]),
+      expect.anything(),
+      expect.anything(),
+    );
     setSecretStored("pihole", false);
     expect(tray.reportModes).toHaveBeenLastCalledWith(
       expect.not.arrayContaining(["pihole"]),
+      expect.anything(),
       expect.anything(),
     );
   });

@@ -14,8 +14,9 @@ import type { TransferRecord } from "../../../src/shared/display/transferHistory
 import { BAUD_RATE } from "../display/nodeSerialLink";
 import type { DisplayState } from "../engine/connectionLifecycle";
 import type { DisplayEngine } from "../engine/displayEngine";
-import { availableModes } from "../sources/sourceTable";
-import type { ServerScreenMode } from "../sources/sourceTable";
+import { ownMode } from "../../../src/sources/customapi/ownCards";
+import { availableSources } from "../sources/sourceTable";
+import type { ServerScreenMode, ServerSource } from "../sources/sourceTable";
 import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
 import { StatusAnswerSchema } from "./apiRegistrar";
 
@@ -23,6 +24,8 @@ import { StatusAnswerSchema } from "./apiRegistrar";
 export interface SecretState {
   readonly hasKey: boolean;
   readonly encryptionAvailable: boolean;
+  /** The own cards with a stored address. */
+  readonly stored?: readonly string[] | undefined;
 }
 
 /** One source of the page. */
@@ -60,7 +63,7 @@ export interface StateReport {
   readonly modes: readonly ModeState[];
   /** Whether the webpage could not be loaded and is tried again; something else is on the display meanwhile. */
   readonly websiteRetrying: boolean;
-  readonly secrets: Readonly<Partial<Record<ServerScreenMode, SecretState>>>;
+  readonly secrets: Readonly<Partial<Record<ServerSource, SecretState>>>;
   readonly settings: AppSettings;
   /** The options of the exe the server does not offer, with the reason code. */
   readonly unavailable: Readonly<Record<string, string>>;
@@ -103,7 +106,7 @@ export interface StateDeps {
  * @param mode the source
  * @returns the two booleans
  */
-async function secretState(deps: StateDeps, mode: ServerScreenMode): Promise<SecretState> {
+async function secretState(deps: StateDeps, mode: ServerSource): Promise<SecretState> {
   try {
     return StatusAnswerSchema.parse(await deps.invoke(`${mode}:status`));
   } catch {
@@ -118,8 +121,13 @@ async function secretState(deps: StateDeps, mode: ServerScreenMode): Promise<Sec
  */
 export async function buildState(deps: StateDeps): Promise<StateReport> {
   const usable = new Set(await deps.usableModes());
-  const secrets: Partial<Record<ServerScreenMode, SecretState>> = {};
+  const secrets: Partial<Record<ServerSource, SecretState>> = {};
   for (const mode of SECRET_MODES) secrets[mode] = await secretState(deps, mode);
+  const settings = deps.settings();
+  const modes: ServerScreenMode[] = [
+    ...availableSources().filter((source) => source !== "customapi"),
+    ...settings.customapiCards.map(({ id }) => ownMode(id)),
+  ];
   const size = deps.display.frameSize();
   const { capabilities } = deps.display;
   return {
@@ -136,10 +144,10 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
       baud: deps.display.usb ? null : BAUD_RATE,
     },
     mode: deps.current(),
-    modes: availableModes().map((mode) => ({ mode, usable: usable.has(mode) })),
+    modes: modes.map((mode) => ({ mode, usable: usable.has(mode) })),
     websiteRetrying: deps.websiteRetrying(),
     secrets,
-    settings: deps.settings(),
+    settings,
     unavailable: Object.fromEntries(
       Object.entries(UNAVAILABLE_OPTIONS).map(([name, { reason }]) => [name, reason]),
     ),

@@ -790,6 +790,8 @@ describe("the setup of the webpage", () => {
       [false, "editor"],
     ]);
     holdRotation.mockRestore();
+    const gone = await api(server, "POST", "/api/own-card", { action: "remove", id: "main" });
+    expect(gone.json).toMatchObject({ ok: true });
     expect(load).toHaveBeenCalledTimes(2);
     expect(scrolls).toEqual([[0, 250]]);
     expect((await api(server, "GET", "/api/state")).json).toMatchObject({

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import { SourceManager } from "./sourceManager";
 import type { ManagedSource } from "./sourceManager";
-import type { ServerScreenMode } from "./sourceTable";
+import type { ServerSource } from "./sourceTable";
 import type { WebsiteRemote } from "./websiteSetup";
 
 /**
@@ -42,7 +42,7 @@ function fakeSource(
 function manager(sources: Record<string, ManagedSource>) {
   const log = { warn: vi.fn() };
   const value = new SourceManager({
-    sources: new Map(Object.entries(sources)) as Map<ServerScreenMode, ManagedSource>,
+    sources: new Map(Object.entries(sources)) as Map<ServerSource, ManagedSource>,
     settings: () => DEFAULT_SETTINGS,
     log,
   });
@@ -208,6 +208,30 @@ describe("SourceManager", () => {
       lhm: fakeSource([], "lhm"),
     });
     expect(await value.usableModes()).toEqual(["clock", "lhm"]);
+  });
+
+  it("shows each own card through their one source, which says which of them are set up", async () => {
+    const show = vi.fn(async () => undefined);
+    const events: string[] = [];
+    const { value } = manager({
+      clock: fakeSource(events, "clock"),
+      customapi: {
+        ...fakeSource(events, "own"),
+        show,
+        ownModes: async () => ["customapi:main", "customapi:00000001"],
+      },
+      lhm: fakeSource(events, "lhm"),
+    });
+    expect(await value.usableModes()).toEqual(["clock", "customapi:main", "customapi:00000001", "lhm"]);
+    await value.show("customapi:main");
+    await value.show("customapi:00000001");
+    expect(show.mock.calls).toEqual([
+      [DEFAULT_SETTINGS, "customapi:main"],
+      [DEFAULT_SETTINGS, "customapi:00000001"],
+    ]);
+    // The first one was taken off before the second.
+    expect(events).toEqual(["own hide"]);
+    expect(value.current).toBe("customapi:00000001");
   });
 
   it("ends every source on stop, also when one cannot clean up", async () => {

@@ -96,7 +96,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const start = (changes: Partial<Connection> = {}, shown = SETUP) =>
-  s.service.start({ ...CONNECTION, ...changes }, shown, STYLE);
+  s.service.start("main", { ...CONNECTION, ...changes }, shown, STYLE);
 
 describe("polling", () => {
   it("shows the first answer at once and asks again after the interval", async () => {
@@ -259,7 +259,7 @@ describe("the change between content sources", () => {
     await pass(0);
     expect(s.requests).toHaveLength(4);
     s.service.stop();
-    s.service.forget();
+    s.service.forget("main");
     start({ login: { type: "none" } }, { ...SETUP, intervalS: 60 });
     await pass(0);
     expect(s.requests).toHaveLength(5);
@@ -272,6 +272,59 @@ describe("the change between content sources", () => {
     await pass(0);
     expect(s.requests).toHaveLength(1);
     expect(s.cards).toHaveLength(2);
+  });
+});
+
+describe("two cards", () => {
+  const OTHER: Connection = { address: "http://192.0.2.9/other", login: { type: "none" } };
+
+  it("keep their last answer and graph apart, so a change between them asks no more often", async () => {
+    start();
+    await pass(0);
+    s.world.power = 7;
+    s.service.start("00000001", OTHER, SETUP, STYLE);
+    await pass(0);
+    expect(powerOf(s.cards.at(-1))).toBe("7");
+    start();
+    await pass(0);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
+    expect(s.requests.map(({ url }) => url)).toEqual([CONNECTION.address, OTHER.address]);
+    // The login goes only to the address it was saved with.
+    expect(JSON.stringify(s.requests[1])).not.toContain("token");
+  });
+
+  it("have a refused login each", async () => {
+    s.world.answer = () => answerOf(401);
+    start();
+    await pass(0);
+    s.world.answer = null;
+    s.service.start("00000001", { ...CONNECTION, address: OTHER.address }, SETUP, STYLE);
+    await pass(0);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
+    // An answer for the other card says nothing about this one, and does not disturb the one that runs.
+    s.service.sampleAnswered("00000001");
+    s.service.forget("00000001");
+    start();
+    await pass(INTERVAL);
+    expect(reasonOf(s.cards.at(-1))).toBe("unauthorized");
+    expect(s.requests).toHaveLength(2);
+  });
+
+  it("go on when a sample ends the wait of the one that is not on the display", async () => {
+    s.world.answer = () => answerOf(401);
+    start();
+    await pass(0);
+    s.world.answer = null;
+    s.service.start("00000001", OTHER, SETUP, STYLE);
+    await pass(0);
+    const shown = s.cards.length;
+    s.service.sampleAnswered("main");
+    await pass(0);
+    expect(s.cards).toHaveLength(shown);
+    expect(s.requests).toHaveLength(2);
+    start();
+    await pass(0);
+    expect(powerOf(s.cards.at(-1))).toBe("100");
   });
 });
 
@@ -290,7 +343,7 @@ describe("failures", () => {
     expect(s.cards.map(reasonOf)).toEqual(["unauthorized", "unauthorized"]);
     s.world.answer = null;
     s.service.stop();
-    s.service.forget();
+    s.service.forget("main");
     start();
     await pass(0);
     expect(s.requests).toHaveLength(2);
@@ -298,13 +351,13 @@ describe("failures", () => {
   });
 
   it("asks again when a sample of the same address and login was answered", async () => {
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     s.world.answer = () => answerOf(403);
     start();
     await pass(0);
     s.service.stop();
     s.world.answer = null;
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     start();
     await pass(0);
     expect(s.requests).toHaveLength(2);
@@ -316,11 +369,11 @@ describe("failures", () => {
     start();
     await pass(0);
     s.world.answer = null;
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     await pass(0);
     expect(powerOf(s.cards.at(-1))).toBe("100");
     // Without a refusal there is nothing to do.
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     await pass(0);
     expect(s.requests).toHaveLength(2);
   });
@@ -332,7 +385,7 @@ describe("failures", () => {
     await pass(INTERVAL);
     s.world.answer = null;
     s.world.power = 300;
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     await pass(0);
     expect(s.requests).toHaveLength(3);
     const [card] = data(s.cards.at(-1)).cards;
@@ -346,9 +399,9 @@ describe("failures", () => {
     await pass(0);
     s.service.stop();
     s.world.answer = null;
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     // A second sample changes nothing.
-    s.service.sampleAnswered();
+    s.service.sampleAnswered("main");
     await pass(INTERVAL);
     expect(s.requests).toHaveLength(1);
     start();
@@ -577,7 +630,7 @@ describe("a refusal without a login", () => {
     await pass(0);
     expect(s.lines[0]).toContain("stopped");
     s.service.stop();
-    s.service.forget();
+    s.service.forget("main");
     s.lines.length = 0;
     start({ login: { type: "none" } });
     await pass(0);

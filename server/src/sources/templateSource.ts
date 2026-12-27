@@ -26,6 +26,7 @@ import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { CardBrowser, ChromiumCardHostOptions } from "../render/chromiumCardHost";
 import { createCardView } from "./cardView";
+import type { ServerScreenMode } from "./sourceTable";
 import { isServerCall } from "./inProcessIpc";
 import type { InProcessIpc } from "./inProcessIpc";
 
@@ -52,14 +53,14 @@ export interface TemplateSourceSpec {
   readonly cardSchema: ChromiumCardHostOptions["cardSchema"];
   /** The exe's register function of the module (`registerClockIpc`, `registerLhmIpc`). */
   readonly register: (options: TemplateSourceOptions, env: SourceEnvironment) => TemplateSourceHandle;
-  /** Start it over its IPC, as the exe's renderer does. */
-  readonly start: (ipc: InProcessIpc, settings: AppSettings) => Promise<unknown>;
+  /** Start it over its IPC, as the exe's renderer does; the mode says which of the own cards it is. */
+  readonly start: (ipc: InProcessIpc, settings: AppSettings, mode: ServerScreenMode) => Promise<unknown>;
   /**
    * Give the shown card new colours over its IPC (`<name>:setStyle`), as the exe's renderer does when a slider is
    * released. Only a source whose colours can change while it runs has one; it sends nothing when the card does not
    * follow the colours of the app.
    */
-  readonly restyle?: (ipc: InProcessIpc, settings: AppSettings) => void;
+  readonly restyle?: (ipc: InProcessIpc, settings: AppSettings, mode: ServerScreenMode) => void;
   /** The environment the module gets (default: the server's), for a source that answers some requests itself. */
   readonly environment?: (env: SourceEnvironment) => SourceEnvironment;
 }
@@ -69,10 +70,11 @@ export interface TemplateSource {
   /**
    * Show the source: open its page and start its service.
    * @param settings the settings the start call takes its values from
+   * @param mode the screen mode
    * @throws Error when the start is refused (no key, an invalid address) or its page cannot be loaded; the source is
    *   taken off again
    */
-  show(settings: AppSettings): Promise<void>;
+  show(settings: AppSettings, mode: ServerScreenMode): Promise<void>;
   /**
    * Give the card on the display new colours without starting the source again (a step of the colour cycle).
    * Nothing happens when the source is not shown or its colours do not change while it runs.
@@ -97,7 +99,7 @@ const NO_WINDOW: SourceWindow = { isDestroyed: () => false, webContents: { send:
 export function createTemplateSource(options: SourceOptions, spec: TemplateSourceSpec): TemplateSource {
   const indexPath = path.join(options.templatesDir, spec.templateDir, "index.html");
   const env = spec.environment ? spec.environment(options.env) : options.env;
-  let shown = false;
+  let shown: ServerScreenMode | null = null;
   const { host, feed } = createCardView({
     browser: options.browser,
     indexPath,
@@ -117,18 +119,18 @@ export function createTemplateSource(options: SourceOptions, spec: TemplateSourc
   );
 
   const hide = async (): Promise<void> => {
-    if (!shown) return;
-    shown = false;
+    if (shown === null) return;
+    shown = null;
     // The module's own stop: pending starts end, the service stops, the page closes.
     options.ipc.send(`${spec.prefix}:stop`);
     await feed.idle();
   };
 
   return {
-    show: async (settings) => {
-      shown = true;
+    show: async (settings, mode) => {
+      shown = mode;
       try {
-        await spec.start(options.ipc, settings);
+        await spec.start(options.ipc, settings, mode);
       } catch (error) {
         await hide();
         throw error;
@@ -136,7 +138,7 @@ export function createTemplateSource(options: SourceOptions, spec: TemplateSourc
       options.log.info(`${spec.name} started.`);
     },
     restyle: (settings) => {
-      if (shown) spec.restyle?.(options.ipc, settings);
+      if (shown !== null) spec.restyle?.(options.ipc, settings, shown);
     },
     hide,
     shutdown: async () => {

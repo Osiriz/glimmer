@@ -8,13 +8,15 @@ vi.mock("./elements", () => ({
 }));
 
 import * as elements from "./elements";
-import { TEMPLATE_MODES } from "../shared/settings";
+import { BuiltInModeSchema } from "../shared/settings";
 import { announceLayoutSize, announceWindowFit, viewBridgeFor } from "./viewBridge";
 
 const { viewLayout, websiteCapture } = elements as unknown as {
   viewLayout: { setLayoutSize: ReturnType<typeof vi.fn>; fitWindow: ReturnType<typeof vi.fn> };
   websiteCapture: { capture: ReturnType<typeof vi.fn> };
 };
+
+const BUILT_IN_CARDS = BuiltInModeSchema.exclude(["test", "website", "gallery"]).options;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -26,9 +28,14 @@ afterEach(() => {
 });
 
 describe("viewBridgeFor", () => {
-  it.each(TEMPLATE_MODES)("captures the %s card over its own channel", (mode) => {
+  it.each(BUILT_IN_CARDS)("captures the %s card over its own channel", (mode) => {
     void viewBridgeFor(mode).capture();
     expect(cardSources.invoke.mock.calls).toEqual([[`${mode}:capture`]]);
+  });
+
+  it("captures every own card over the same channel", () => {
+    void viewBridgeFor("customapi:main").capture();
+    expect(cardSources.invoke.mock.calls).toEqual([["customapi:capture"]]);
   });
 
   it.each(["website", "test", "gallery"] as const)("%s uses the website bridge", (mode) => {

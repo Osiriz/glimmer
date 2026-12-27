@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { ScreenModeSchema, screenModeTitle } from "../shared/settings";
+import { BuiltInModeSchema, screenModeTitle } from "../shared/settings";
 import { buildModeMenuItems } from "./trayMenu";
 
 describe("buildModeMenuItems", () => {
   it("returns nothing before the renderer reported", () => {
-    expect(buildModeMenuItems([], "test", vi.fn())).toEqual([]);
+    expect(buildModeMenuItems([], "test", [], vi.fn())).toEqual([]);
   });
 
   it("builds one radio entry per usable mode and checks the active one", () => {
     const onSelect = vi.fn();
-    const items = buildModeMenuItems(["test", "website", "openrouter"], "website", onSelect);
+    const items = buildModeMenuItems(["test", "website", "openrouter"], "website", [], onSelect);
     expect(items.map((i) => [i.type, i.checked])).toEqual([
       ["radio", false],
       ["radio", true],
@@ -25,13 +25,22 @@ describe("buildModeMenuItems", () => {
   });
 
   it("labels every content mode distinctly", () => {
-    const labels = ScreenModeSchema.options.map((mode) => screenModeTitle(mode));
+    const labels = BuiltInModeSchema.options.map((mode) => screenModeTitle(mode, []));
     expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it("lists an own card under its name, whose & does not mark a key", () => {
+    const onSelect = vi.fn();
+    const names = [{ mode: "customapi:main" as const, name: "Heat & Power" }];
+    const [, own] = buildModeMenuItems(["clock", "customapi:main"], "customapi:main", names, onSelect);
+    expect(own).toMatchObject({ label: "Heat && Power", checked: true });
+    (own!.click as () => void)();
+    expect(onSelect).toHaveBeenCalledWith("customapi:main");
   });
 
   it("passes the picked mode to the callback", () => {
     const onSelect = vi.fn();
-    const [, gallery] = buildModeMenuItems(["test", "gallery"], "test", onSelect);
+    const [, gallery] = buildModeMenuItems(["test", "gallery"], "test", [], onSelect);
     (gallery!.click as () => void)();
     expect(onSelect).toHaveBeenCalledWith("gallery");
   });

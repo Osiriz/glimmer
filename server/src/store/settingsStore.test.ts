@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../../../src/shared/settings";
+import { ownCard } from "../../../src/sources/customapi/testData";
 import { loadSettings } from "./settingsFile";
 import { SETTINGS_SCHEMA_VERSION, SettingsStore } from "./settingsStore";
 import type { SettingsWriteFs } from "./settingsStore";
@@ -73,6 +74,36 @@ function setup(failOn?: string) {
 
 /** The time on the server's clock in these tests. */
 const SERVER_NOW = 1_800_000_000_000;
+
+describe("the own cards", () => {
+  const solar = ownCard("main", "Solar");
+  const heating = ownCard("00000001", "Heating");
+
+  it("can be chosen only while they are there", async () => {
+    const { store } = setup();
+    const refused = { ok: false, reason: "invalid", invalid: ["screenMode"] };
+    expect(await store.update({ screenMode: "customapi:main" })).toEqual(refused);
+    expect(await store.update({ customapiCards: [solar], screenMode: "customapi:main" })).toMatchObject({
+      ok: true,
+      changed: expect.arrayContaining(["customapiCards", "screenMode"]),
+    });
+  });
+
+  it("leave the selection and the rotation when they are deleted", async () => {
+    const { store } = setup();
+    await store.update({
+      customapiCards: [solar, heating],
+      screenMode: "customapi:main",
+      switcherOrder: ["customapi:main", "rss", "customapi:00000001"],
+    });
+    const result = await store.update({ customapiCards: [heating] });
+    expect(result.ok && result.changed.toSorted()).toEqual(["customapiCards", "screenMode", "switcherOrder"]);
+    expect(store.get()).toMatchObject({
+      screenMode: "clock",
+      switcherOrder: ["rss", "customapi:00000001"],
+    });
+  });
+});
 
 describe("SettingsStore", () => {
   it("writes a change atomically: flushed temporary file, backup of the old one, then the rename", async () => {

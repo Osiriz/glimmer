@@ -263,7 +263,7 @@ export type CardSetup = z.infer<typeof CardSetupSchema>;
 
 /** What the source shows and how often it asks. */
 export const CustomapiSetupSchema = z.object({
-  /** The name in the header of the card. */
+  /** The name of the card: in the menus and in its header on the display. */
   title: Name,
   intervalS: z
     .number()
@@ -275,8 +275,12 @@ export const CustomapiSetupSchema = z.object({
 });
 export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;
 
-/** Whether an address is stored (never the address itself). */
-export const CustomapiStatusSchema = z.object({ hasKey: z.boolean(), encryptionAvailable: z.boolean() });
+/** Which cards have a stored address (never the address itself). */
+export const CustomapiStatusSchema = z.object({
+  hasKey: z.boolean(),
+  encryptionAvailable: z.boolean(),
+  stored: z.array(z.string()),
+});
 export type CustomapiStatus = z.infer<typeof CustomapiStatusSchema>;
 
 /** The largest setup in bytes: with the other settings it has to fit into one request of the configuration page. */

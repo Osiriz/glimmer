@@ -341,7 +341,7 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     if (state.screenMode !== "website") return;
     await captureWebsiteFrame();
     saveSettings();
-    previewTitle.textContent = screenModeTitle("website");
+    previewTitle.textContent = screenModeTitle("website", []);
     previewUrlLabel.textContent = url.host;
     // Only the host: the path and query may carry a token (no URLs in logs, AGENTS.md).
     logger.info(`Webpage loaded: ${url.host}`);

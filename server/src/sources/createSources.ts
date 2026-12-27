@@ -22,7 +22,8 @@ import { nodeSourceEnvironment } from "./nodeEnvironment";
 import { sourceCatalog } from "./sourceCatalog";
 import { templateSources } from "./sourceManager";
 import type { ManagedSource } from "./sourceManager";
-import type { ServerScreenMode } from "./sourceTable";
+import { cardOfFile } from "../../../src/sources/customapi/host/connections";
+import type { ServerSource } from "./sourceTable";
 import type { SourceOptions } from "./templateSource";
 import { createWebsiteSource } from "./websiteSource";
 
@@ -45,7 +46,7 @@ export interface CreateSourcesOptions {
 }
 
 /**
- * Whether the data folder holds something encrypted: a secret of a source, a stored calendar or the PIN of the page.
+ * Whether the data folder holds something encrypted: a secret of a source or an own card, a stored calendar or the PIN of the page.
  * @param dataDir the data folder
  * @param fs the file system
  * @returns true when there is at least one
@@ -56,7 +57,9 @@ export async function hasStoredSecrets(
 ): Promise<boolean> {
   const secrets = new Set<string>([PIN_FILE_NAME, ...SECRET_MODES.map((mode) => SOURCES[mode].secret.file)]);
   const names = await fs.readdir(dataDir).catch(() => []);
-  return names.some((name) => secrets.has(name) || CALENDAR_FILE_NAME.test(name));
+  return names.some(
+    (name) => secrets.has(name) || CALENDAR_FILE_NAME.test(name) || cardOfFile(name) !== null,
+  );
 }
 
 /**
@@ -66,7 +69,7 @@ export async function hasStoredSecrets(
  */
 export async function createSources(
   options: CreateSourcesOptions,
-): Promise<Map<ServerScreenMode, ManagedSource>> {
+): Promise<Map<ServerSource, ManagedSource>> {
   const { deps, layout, safeStorage, browser, ipc, display, sensors, log } = options;
   await deleteRemovedSourceFiles(layout.root, deps.fs, log);
   // The secrets the environment gives replace what is stored (D67).

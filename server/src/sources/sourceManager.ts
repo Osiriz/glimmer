@@ -9,7 +9,9 @@
 
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import type { AppSettings } from "../../../src/shared/settings";
-import type { ServerScreenMode } from "./sourceTable";
+import { ownMode } from "../../../src/sources/customapi/ownCards";
+import { sourceOf } from "./sourceTable";
+import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import type { CatalogEntry, ServerTemplateMode } from "./sourceCatalog";
 import { createTemplateSource } from "./templateSource";
 import type { SourceOptions, TemplateSource } from "./templateSource";
@@ -17,8 +19,12 @@ import type { WebsiteRemote } from "./websiteSetup";
 
 /** A source the manager can put on the display. */
 export interface ManagedSource {
-  /** Show the source (start its service, open its page); throws when it cannot start. */
-  show(settings: AppSettings): Promise<void>;
+  /**
+   * Show the source (start its service, open its page); throws when it cannot start.
+   * @param settings the settings
+   * @param mode the screen mode: which of the own cards it is
+   */
+  show(settings: AppSettings, mode: ServerScreenMode): Promise<void>;
   /** Take it off the display; nothing happens when it is not shown. */
   hide(): Promise<void>;
   /**
@@ -37,6 +43,12 @@ export interface ManagedSource {
    * @returns true when it can be started
    */
   ready(settings: AppSettings): Promise<boolean>;
+  /**
+   * The screen modes of the own cards that can be started; only their source has some, and then `ready` is not asked.
+   * @param settings the settings
+   * @returns the modes, in order
+   */
+  ownModes?(settings: AppSettings): Promise<ServerScreenMode[]>;
 }
 
 /** What the switcher uses. */
@@ -52,7 +64,7 @@ export interface SourceControl {
 /** What the manager needs. */
 export interface SourceManagerOptions {
   /** The sources in menu order. */
-  readonly sources: ReadonlyMap<ServerScreenMode, ManagedSource>;
+  readonly sources: ReadonlyMap<ServerSource, ManagedSource>;
   /** The settings now (read at every change, so a later phase can change them while the server runs). */
   readonly settings: () => AppSettings;
   readonly log: { warn(message: string): void };
@@ -67,30 +79,45 @@ export interface SourceManagerOptions {
 export function templateSources(
   source: SourceOptions,
   catalog: Readonly<Record<ServerTemplateMode, CatalogEntry>>,
-): Map<ServerScreenMode, ManagedSource> {
-  const sources = new Map<ServerScreenMode, ManagedSource>();
+): Map<ServerSource, ManagedSource> {
+  const sources = new Map<ServerSource, ManagedSource>();
   for (const [mode, entry] of Object.entries(catalog) as [ServerTemplateMode, CatalogEntry][]) {
     const registered: TemplateSource = createTemplateSource(source, entry.spec);
     sources.set(mode, {
       ...registered,
-      ready: async (settings) => entry.ready(settings, entry.secret && (await hasSecret(source, entry))),
+      ready: async (settings) =>
+        entry.ready(settings, entry.secret && (await secretStatus(source, entry)).hasKey),
+      ...(mode === "customapi"
+        ? {
+            ownModes: async ({ customapiCards }: AppSettings) => {
+              const { stored = [] } = await secretStatus(source, entry);
+              return customapiCards.filter(({ id }) => stored.includes(id)).map(({ id }) => ownMode(id));
+            },
+          }
+        : {}),
     });
   }
   return sources;
+}
+
+/** What a module says about its secrets. */
+interface SecretStatus {
+  readonly hasKey: boolean;
+  /** The own cards with a stored address. */
+  readonly stored?: readonly string[];
 }
 
 /**
  * Whether a module holds its secret (its `<name>:status`).
  * @param source the parts, for the module's channels
  * @param entry the module's catalog entry
- * @returns true when one is stored; false when the module cannot say
+ * @returns the status, that of no secret when the module cannot say
  */
-async function hasSecret(source: SourceOptions, entry: CatalogEntry): Promise<boolean> {
+async function secretStatus(source: SourceOptions, entry: CatalogEntry): Promise<SecretStatus> {
   try {
-    const status = (await source.ipc.invoke(`${entry.spec.prefix}:status`)) as { readonly hasKey: boolean };
-    return status.hasKey;
+    return (await source.ipc.invoke(`${entry.spec.prefix}:status`)) as SecretStatus;
   } catch {
-    return false;
+    return { hasKey: false };
   }
 }
 
@@ -122,8 +149,9 @@ export class SourceManager implements SourceControl {
   async usableModes(): Promise<ServerScreenMode[]> {
     const settings = this.options.settings();
     const usable: ServerScreenMode[] = [];
-    for (const [mode, source] of this.options.sources) {
-      if (await source.ready(settings)) usable.push(mode);
+    for (const [name, source] of this.options.sources) {
+      if (source.ownModes) usable.push(...(await source.ownModes(settings)));
+      else if (name !== "customapi" && (await source.ready(settings))) usable.push(name);
     }
     return usable;
   }
@@ -140,7 +168,7 @@ export class SourceManager implements SourceControl {
       const previous = this.shown;
       await this.hide();
       try {
-        await this.get(mode).show(this.options.settings());
+        await this.get(mode).show(this.options.settings(), mode);
         this.shown = mode;
       } catch (error) {
         if (previous !== null && previous !== mode) await this.restore(previous);
@@ -217,7 +245,7 @@ export class SourceManager implements SourceControl {
    */
   private async restore(mode: ServerScreenMode): Promise<void> {
     try {
-      await this.get(mode).show(this.options.settings());
+      await this.get(mode).show(this.options.settings(), mode);
       this.shown = mode;
     } catch (error) {
       this.options.log.warn(
@@ -233,7 +261,7 @@ export class SourceManager implements SourceControl {
    * @throws Error when the server does not offer the mode
    */
   private get(mode: ServerScreenMode): ManagedSource {
-    const source = this.options.sources.get(mode);
+    const source = this.options.sources.get(sourceOf(mode));
     if (!source) throw new Error(`The source "${mode}" is not offered.`);
     return source;
   }

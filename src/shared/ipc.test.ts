@@ -56,16 +56,22 @@ describe("tryParseIpcArgs", () => {
       expect(tryParseIpcArgs("view:setLayoutSize", size)).toEqual(size);
     }
     expect(tryParseIpcArgs("app:settings-ready", [false])).toEqual([false]);
-    expect(tryParseIpcArgs("tray:modes", [["test", "steam"], "steam"])).toEqual([["test", "steam"], "steam"]);
+    const report = [
+      ["test", "customapi:main"],
+      "customapi:main",
+      [{ mode: "customapi:main", name: "Solar" }],
+    ];
+    expect(tryParseIpcArgs("tray:modes", report)).toEqual(report);
   });
 
   it("returns null for invalid messages instead of throwing", () => {
     expect(tryParseIpcArgs("log:append", ["fatal", "hello"])).toBeNull();
     expect(tryParseIpcArgs("log:append", ["info", "x".repeat(4097)])).toBeNull();
     expect(tryParseIpcArgs("app:settings-ready", ["yes"])).toBeNull();
-    expect(tryParseIpcArgs("tray:modes", [["hologram"], "test"])).toBeNull();
-    expect(tryParseIpcArgs("tray:modes", [["test"], "hologram"])).toBeNull();
-    expect(tryParseIpcArgs("tray:modes", ["test", "test"])).toBeNull();
+    expect(tryParseIpcArgs("tray:modes", [["hologram"], "test", []])).toBeNull();
+    expect(tryParseIpcArgs("tray:modes", [["test"], "hologram", []])).toBeNull();
+    expect(tryParseIpcArgs("tray:modes", ["test", "test", []])).toBeNull();
+    expect(tryParseIpcArgs("tray:modes", [["test"], "test", [{ mode: "test", name: "x" }]])).toBeNull();
   });
 });
 
@@ -463,20 +469,24 @@ describe("customapi channels", () => {
   const text = JSON.stringify({ address: "http://api.example/", login: { type: "none" } });
 
   it("accept a setup, a stored connection and a typed one", () => {
-    const start = [setup, 0, 255, "dark"];
+    const start = ["main", setup, 0, 255, "dark"];
     expect(parseIpcArgs("customapi:start", start)).toEqual(start);
-    expect(parseIpcArgs("customapi:sample", [null])).toEqual([null]);
-    expect(parseIpcArgs("customapi:sample", [text])).toEqual([text]);
-    expect(parseIpcArgs("customapi:saveSecret", [text])).toEqual([text]);
+    expect(parseIpcArgs("customapi:sample", ["main", null])).toEqual(["main", null]);
+    expect(parseIpcArgs("customapi:sample", ["main", text])).toEqual(["main", text]);
+    expect(parseIpcArgs("customapi:saveSecret", ["main", text])).toEqual(["main", text]);
     expect(tryParseIpcArgs("customapi:setStyle", [255, 3, "light"])).toEqual([255, 3, "light"]);
   });
 
   it("refuse anything else", () => {
-    expect(() => parseIpcArgs("customapi:start", [{ ...setup, cards: [] }, 1, 2, "dark"])).toThrow();
-    expect(() => parseIpcArgs("customapi:start", [setup, 256, 2, "dark"])).toThrow();
-    expect(() => parseIpcArgs("customapi:sample", ["http://api.example/"])).toThrow();
-    expect(() => parseIpcArgs("customapi:sample", [])).toThrow();
-    expect(() => parseIpcArgs("customapi:saveSecret", [""])).toThrow();
+    expect(() => parseIpcArgs("customapi:start", ["main", { ...setup, cards: [] }, 1, 2, "dark"])).toThrow();
+    expect(() => parseIpcArgs("customapi:start", ["main", setup, 256, 2, "dark"])).toThrow();
+    for (const id of ["../x", "MAIN", "0000000g", ""]) {
+      expect(() => parseIpcArgs("customapi:start", [id, setup, 1, 2, "dark"])).toThrow();
+      expect(() => parseIpcArgs("customapi:clearSecret", [id])).toThrow();
+    }
+    expect(() => parseIpcArgs("customapi:sample", ["main", "http://api.example/"])).toThrow();
+    expect(() => parseIpcArgs("customapi:sample", ["main"])).toThrow();
+    expect(() => parseIpcArgs("customapi:saveSecret", ["main", ""])).toThrow();
     expect(tryParseIpcArgs("customapi:setStyle", [1, -1, "dark"])).toBeNull();
   });
 });

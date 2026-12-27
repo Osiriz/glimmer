@@ -8,10 +8,11 @@ import { CustomapiCardSchema } from "./model";
 export const customapiSource = {
   templateDir: "customapi",
   cardSchema: CustomapiCardSchema,
-  settingKeys: ["customapiSetup", "customapiHue", "customapiHue2", "customapiTheme", "customapiUseAppColors"],
+  settingKeys: ["customapiCards"],
   // The user sets the interval.
   refresh: { everyMs: [CUSTOMAPI_MIN_INTERVAL_S * 1000, CUSTOMAPI_MAX_INTERVAL_S * 1000], live: false },
   followsAppColors: true,
+  // The one of the first card; the other cards have files of their own (host/connections.ts).
   secret: {
     file: "customapi-connection.bin",
     pattern: CONNECTION_PATTERN,
@@ -21,5 +22,5 @@ export const customapiSource = {
     // The address is a part of the secret, so the login cannot go to another one.
     address: null,
   },
-  ready: (settings, hasSecret) => hasSecret && settings.customapiSetup !== null,
+  ready: (settings, hasSecret) => hasSecret && settings.customapiCards.length > 0,
 } as const satisfies SourceDescriptor;

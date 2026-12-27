@@ -6,7 +6,8 @@
 
 import { t } from "../../../src/shared/i18n/translate";
 import { screenModeTitle } from "../../../src/shared/settings";
-import type { FormMode } from "../formModes";
+import { ownNames } from "../../../src/sources/customapi/ownCards";
+import type { PageMode } from "../formModes";
 import { previewScaleDivisor } from "../previewScale";
 import type { PageState } from "../state";
 import { byId } from "./dom";
@@ -98,7 +99,10 @@ export function mountPreview(onPicture: () => void): PreviewCard {
       byId("telemetry-res").textContent = `${size.width}×${size.height}`;
       const { baud } = state.display;
       byId("telemetry-link").textContent = baud === null ? t("telemetry.usb") : t("telemetry.baud", { baud });
-      byId("preview-title").textContent = state.mode === null ? "" : screenModeTitle(state.mode as FormMode);
+      byId("preview-title").textContent =
+        state.mode === null
+          ? ""
+          : screenModeTitle(state.mode as PageMode, ownNames(state.settings.customapiCards));
       byId("preview-url-label").textContent = state.display.target;
       image.alt = t("web.preview");
     },

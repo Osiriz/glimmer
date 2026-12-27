@@ -7,7 +7,7 @@
 
 import { viewLayout, websiteCapture } from "./elements";
 import { cardBridge } from "../sourcekit/options/cardBridge";
-import { isTemplateMode } from "../shared/settings";
+import { cardSource } from "../shared/settings";
 import type { ScreenModeSetting } from "../shared/settings";
 
 /** The call every view bridge offers. */
@@ -21,7 +21,8 @@ interface ViewBridge {
  * @returns the template bridge of a template mode, otherwise the website bridge
  */
 export function viewBridgeFor(mode: ScreenModeSetting): ViewBridge {
-  return isTemplateMode(mode) ? cardBridge(mode) : websiteCapture;
+  const source = cardSource(mode);
+  return source === null ? websiteCapture : cardBridge(source);
 }
 
 /**

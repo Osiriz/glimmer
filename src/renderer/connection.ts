@@ -24,7 +24,7 @@ import { awakePort, grantedPanels, panelOf, requestPanel, UsbPort, type DisplayP
 import { BAUDRATE } from "./constants";
 import { presentConnection, type ConnectionView } from "./connectionView";
 import { runInitSequence } from "../shared/display/initSequence";
-import { BRIGHTNESS_MAX, isTemplateMode, screenModeTitle } from "../shared/settings";
+import { BRIGHTNESS_MAX, cardSource, screenModeTitle } from "../shared/settings";
 import {
   brightnessFixedNote,
   brightnessRange,
@@ -394,7 +394,9 @@ function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
   resetPixelDiff();
   renderDiff();
   outage.connected();
-  logger.info(`Connected (${portDesc}), display initialized. Starting ${screenModeTitle(state.screenMode)}.`);
+  logger.info(
+    `Connected (${portDesc}), display initialized. Starting ${screenModeTitle(state.screenMode, [])}.`,
+  );
   void startAnimation();
 }
 
@@ -412,9 +414,10 @@ async function startSavedContent(): Promise<void> {
     }
     return;
   }
-  if (isTemplateMode(mode) && !state.websiteLoaded) {
-    logger.info(`Starting the ${screenModeTitle(mode)} card from the settings automatically.`);
-    await TEMPLATE_SOURCES[mode].autoLoad();
+  const source = cardSource(mode);
+  if (source !== null && !state.websiteLoaded) {
+    logger.info(`Starting the ${screenModeTitle(mode, [])} card from the settings automatically.`);
+    await TEMPLATE_SOURCES[source].autoLoad();
   }
 }
 

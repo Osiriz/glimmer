@@ -12,8 +12,14 @@ import type { DarkModeSetting } from "../../../src/shared/display/darkMode";
 import { buildLanguageChoices } from "../../../src/shared/i18n/languageChoices";
 import { type Language, LanguagePreferenceSchema } from "../../../src/shared/i18n/languages";
 import { t } from "../../../src/shared/i18n/translate";
-import { BRIGHTNESS_MAX, screenModeTitle, SwitcherIntervalSchema } from "../../../src/shared/settings";
-import type { FormMode } from "../formModes";
+import {
+  BRIGHTNESS_MAX,
+  screenModeTitle,
+  SWITCHER_ORDER_MAX,
+  SwitcherIntervalSchema,
+} from "../../../src/shared/settings";
+import { ownNames } from "../../../src/sources/customapi/ownCards";
+import type { PageMode } from "../formModes";
 import { LANGUAGE_STORAGE_KEY, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
 import { swatchColor } from "./controls";
@@ -26,8 +32,8 @@ export interface SettingsDialogOptions {
   readonly save: (patch: Record<string, unknown>) => void;
   /** Start or end a run against image retention. */
   readonly setRetention: (running: boolean) => void;
-  /** The sources the rotation may show. */
-  readonly rotatable: readonly FormMode[];
+  /** @returns the sources and own cards the rotation may show */
+  readonly rotatable: () => readonly PageMode[];
   /** The language "system" stands for in this browser. */
   readonly systemLanguage: Language;
   /** Called after the language was changed (the page reloads to draw every text again). */
@@ -54,7 +60,9 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
     byId<HTMLButtonElement>("settings-open"),
     byId<HTMLButtonElement>("settings-close"),
   );
-  let order: FormMode[] = [];
+  let order: PageMode[] = [];
+  let cards: PageState["settings"]["customapiCards"] = [];
+  const titleOf = (mode: PageMode): string => screenModeTitle(mode, ownNames(cards));
 
   // Language: a choice of this browser.
   const language = byId<HTMLSelectElement>("language-select");
@@ -80,16 +88,16 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
   interval.addEventListener("change", () => {
     options.save({ switcherIntervalMin: SwitcherIntervalSchema.catch(1).parse(Number(interval.value)) });
   });
-  const badges = mountBadgeList<FormMode>({
+  const badges = mountBadgeList<PageMode>({
     orderZone: byId("switcher-order"),
     pool: byId("switcher-pool"),
     items: options.rotatable,
-    parse: (value) => options.rotatable.find((mode) => mode === value) ?? null,
-    label: (mode) => screenModeTitle(mode),
-    removeLabel: (mode) => t("switcher.remove", { name: screenModeTitle(mode) }),
+    parse: (value) => options.rotatable().find((mode) => mode === value) ?? null,
+    label: titleOf,
+    removeLabel: (mode) => t("switcher.remove", { name: titleOf(mode) }),
     emptyText: t("switcher.empty"),
     min: 0,
-    max: 32,
+    max: SWITCHER_ORDER_MAX,
     getOrder: () => order,
     onChange: (next) => {
       order = next;
@@ -200,8 +208,9 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
   return {
     show: (state) => {
       const { settings } = state;
-      order = settings.switcherOrder.filter((source): source is FormMode =>
-        options.rotatable.some((mode) => mode === source),
+      cards = settings.customapiCards;
+      order = settings.switcherOrder.filter((source): source is PageMode =>
+        options.rotatable().some((mode) => mode === source),
       );
       enabled.checked = settings.switcherEnabled;
       group.disabled = !settings.switcherEnabled;

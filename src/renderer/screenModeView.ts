@@ -1,7 +1,8 @@
 /** Pure view model for the content-mode dependent parts of the UI. */
 
-import { isTemplateMode, screenModeTitle } from "../shared/settings";
+import { cardSource, screenModeTitle } from "../shared/settings";
 import type { ScreenModeSetting } from "../shared/settings";
+import type { OwnName } from "../sources/customapi/ownCards";
 
 /** The texts that change with the content mode. */
 export interface ScreenModeView {
@@ -29,7 +30,7 @@ export function tryHost(value: string): string | null {
  * @returns true for "website" and every template mode
  */
 export function isViewMode(mode: ScreenModeSetting): boolean {
-  return mode === "website" || isTemplateMode(mode);
+  return mode === "website" || cardSource(mode) !== null;
 }
 
 /**
@@ -37,35 +38,28 @@ export function isViewMode(mode: ScreenModeSetting): boolean {
  * @param mode the active content mode
  * @param websiteUrl the current text of the URL input
  * @param galleryPath the selected gallery folder ("" when none)
- * @returns the host of the website, the folder of the gallery, the title of a card, else a dash
+ * @returns the host of the website, the folder of the gallery, null for a card, else a dash
  */
-function footerLabel(mode: ScreenModeSetting, websiteUrl: string, galleryPath: string): string {
-  if (isTemplateMode(mode)) return screenModeTitle(mode);
-  switch (mode) {
-    case "website":
-      return tryHost(websiteUrl) ?? "—";
-    case "gallery":
-      return galleryPath || "—";
-    case "test":
-      return "—";
-    default: {
-      const unreachable: never = mode;
-      throw new Error(`Unknown mode: ${String(unreachable)}`);
-    }
-  }
+function footerLabel(mode: ScreenModeSetting, websiteUrl: string, galleryPath: string): string | null {
+  if (cardSource(mode) !== null) return null;
+  if (mode === "website") return tryHost(websiteUrl) ?? "—";
+  return (mode === "gallery" && galleryPath) || "—";
 }
 
 /**
  * Derive the mode-dependent texts.
  * @param mode the active content mode
+ * @param names the names of the own cards
  * @param websiteUrl the current text of the URL input
  * @param galleryPath the selected gallery folder ("" when none)
  * @returns the preview title and the footer label
  */
 export function presentScreenMode(
   mode: ScreenModeSetting,
+  names: readonly OwnName[],
   websiteUrl: string,
   galleryPath: string,
 ): ScreenModeView {
-  return { title: screenModeTitle(mode), footerLabel: footerLabel(mode, websiteUrl, galleryPath) };
+  const title = screenModeTitle(mode, names);
+  return { title, footerLabel: footerLabel(mode, websiteUrl, galleryPath) ?? title };
 }

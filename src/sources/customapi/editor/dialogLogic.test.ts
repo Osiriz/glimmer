@@ -37,8 +37,8 @@ const renamed = (draft: Draft, title: string): Draft => ({ ...draft, title });
 
 // What an earlier test kept is gone: a new session takes it, and closing it unchanged keeps nothing.
 beforeEach(() => {
-  new EditorSession(null).close();
-  new EditorSession(SETUP).close();
+  new EditorSession("main", null).close();
+  new EditorSession("main", SETUP).close();
 });
 
 /**
@@ -46,15 +46,15 @@ beforeEach(() => {
  * @returns the session
  */
 function loadedSession(): EditorSession {
-  const session = new EditorSession(SETUP);
+  const session = new EditorSession("main", SETUP);
   session.loaded(sampleOf("api.example"), null);
   return session;
 }
 
 describe("a new session", () => {
   it("starts with the saved setup, or with a new draft", () => {
-    expect(new EditorSession(SETUP).draft).toEqual(SETUP);
-    const fresh = new EditorSession(null);
+    expect(new EditorSession("main", SETUP).draft).toEqual(SETUP);
+    const fresh = new EditorSession("main", null);
     expect(fresh.draft).toBe(NEW_DRAFT);
     expect([fresh.active, fresh.sample, fresh.storedHost]).toEqual([0, null, null]);
     expect(fresh.isDirty("", false)).toBe(false);
@@ -63,7 +63,7 @@ describe("a new session", () => {
 
 describe("unsaved changes", () => {
   it("are a changed draft, a typed address or a number that cannot be used", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     expect(session.isDirty("  ", false)).toBe(false);
     expect(session.isDirty("x", false)).toBe(true);
     expect(session.isDirty("", true)).toBe(true);
@@ -72,32 +72,39 @@ describe("unsaved changes", () => {
   });
 
   it("are kept for the next session of the same setup, once", () => {
-    const first = new EditorSession(SETUP);
+    const first = new EditorSession("main", SETUP);
     first.change(renamed(first.draft, "Other"));
     first.close();
-    const second = new EditorSession(SETUP);
+    const second = new EditorSession("main", SETUP);
     expect(second.draft.title).toBe("Other");
     expect(second.isDirty("", false)).toBe(true);
-    expect(new EditorSession(SETUP).draft).toEqual(SETUP);
+    expect(new EditorSession("main", SETUP).draft).toEqual(SETUP);
+  });
+
+  it("are not kept for another card, also one with the same content", () => {
+    const first = new EditorSession("new", null);
+    first.change(renamed(first.draft, "Other"));
+    first.close();
+    expect(new EditorSession("00000001", null).draft).toBe(NEW_DRAFT);
   });
 
   it("are not kept for another setup, after giving them up or without any", () => {
-    const first = new EditorSession(SETUP);
+    const first = new EditorSession("main", SETUP);
     first.change(renamed(first.draft, "Other"));
     first.close();
-    expect(new EditorSession(null).draft).toBe(NEW_DRAFT);
+    expect(new EditorSession("main", null).draft).toBe(NEW_DRAFT);
 
-    const second = new EditorSession(SETUP);
+    const second = new EditorSession("main", SETUP);
     second.change(renamed(second.draft, "Other"));
     second.discard();
     second.close();
-    expect(new EditorSession(SETUP).draft).toEqual(SETUP);
+    expect(new EditorSession("main", SETUP).draft).toEqual(SETUP);
   });
 });
 
 describe("cards", () => {
   it("adds, moves and removes them, and says which one is open then", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     const added = session.addedCard();
     expect([added.draft.cards.length, added.active]).toEqual([2, 1]);
     session.change(added.draft, added.active);
@@ -112,7 +119,7 @@ describe("cards", () => {
   });
 
   it("goes back to what was there before a removal, until something else happens", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     expect(session.undo()).toBeNull();
     const before = session.snapshot();
     session.change(renamed(session.draft, "Less"), 0);
@@ -127,7 +134,7 @@ describe("cards", () => {
 
 describe("values of the sample", () => {
   it("does nothing without a sample", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     expect(session.toggled(rowOf("power"))).toBeNull();
     expect(session.usedRows().size).toBe(1);
   });
@@ -170,12 +177,18 @@ describe("values of the sample", () => {
 
 describe("what may be sent", () => {
   it("is the setup of the draft, else the problem or the contradiction", () => {
-    expect(new EditorSession(SETUP).check()).toEqual({ setup: SETUP });
-    expect(new EditorSession(null).check()).toEqual({ problem: "empty" });
-    const session = new EditorSession(SETUP);
+    expect(new EditorSession("main", SETUP).check([])).toEqual({ setup: SETUP });
+    expect(new EditorSession("main", null).check([])).toEqual({ problem: "nameMissing" });
+    expect(new EditorSession("main", SETUP).check([SETUP.title])).toEqual({ problem: "nameTaken" });
+    const empty = new EditorSession("main", null);
+    empty.change(renamed(empty.draft, "Solar"));
+    expect(empty.check([])).toEqual({ problem: "empty" });
+    const session = new EditorSession("main", SETUP);
     const fields = [{ ...FIELD, display: numberDisplay("bar", { min: 5, max: 1 }) }];
     session.change({ ...session.draft, cards: [{ type: "values", title: "", fields }] });
-    expect(session.check()).toMatchObject({ contradiction: { card: 0, open: [JSON.stringify(FIELD.path)] } });
+    expect(session.check([])).toMatchObject({
+      contradiction: { card: 0, open: [JSON.stringify(FIELD.path)] },
+    });
   });
 
   const typed: TypedConnection = {
@@ -215,9 +228,9 @@ function card(title: string, isEmpty = false): Draft["cards"][number] {
  * @returns the name of the card that is open afterwards
  */
 function openAfter(cards: Draft["cards"], active: number): string | undefined {
-  const session = new EditorSession(SETUP);
+  const session = new EditorSession("main", SETUP);
   session.change({ ...session.draft, cards }, active);
-  const checked = session.check();
+  const checked = session.check([]);
   if (!("setup" in checked)) throw new Error("expected a setup");
   session.saved(checked.setup, session.draft, null);
   return session.draft.cards[session.active]?.title;
@@ -225,7 +238,7 @@ function openAfter(cards: Draft["cards"], active: number): string | undefined {
 
 describe("after saving", () => {
   it("takes the saved setup, and keeps what was changed while it was saved", () => {
-    const session = new EditorSession(null);
+    const session = new EditorSession("main", null);
     session.change(session.addedCard().draft, 1);
     const sent = session.draft;
     expect(session.saved(SETUP, sent, null)).toBe(false);
@@ -240,7 +253,7 @@ describe("after saving", () => {
   });
 
   it("keeps the sample of the connection that was saved, and its host", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     session.loaded(sampleOf("new.example"), "typed");
     expect(session.storedHost).toBeNull();
     expect(session.saved(SETUP, session.draft, "typed")).toBe(false);
@@ -265,7 +278,7 @@ describe("after saving", () => {
   });
 
   it("knows no host without a sample", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     expect(session.saved(SETUP, session.draft, "another")).toBe(true);
     expect(session.storedHost).toBeNull();
   });
@@ -273,7 +286,7 @@ describe("after saving", () => {
 
 describe("a sample on its way", () => {
   it("is waited for until it is there", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     expect(session.isLoading).toBe(false);
     const request = session.ask(null);
     expect(session.isLoading).toBe(true);
@@ -283,14 +296,14 @@ describe("a sample on its way", () => {
   });
 
   it("stays welcome when the address stays", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     const request = session.ask(null);
     expect(session.saved(SETUP, session.draft, null)).toBe(false);
     expect(session.arrived(request)).toBe(true);
   });
 
   it("is of no use when another address was saved meanwhile", () => {
-    const session = new EditorSession(SETUP);
+    const session = new EditorSession("main", SETUP);
     const request = session.ask(null);
     expect(session.saved(SETUP, session.draft, "typed")).toBe(true);
     expect(session.isLoading).toBe(false);

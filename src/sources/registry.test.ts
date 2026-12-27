@@ -4,7 +4,7 @@ import { IpcArgsSchemas } from "../shared/ipc";
 import { DEFAULT_SETTINGS, TEMPLATE_MODES } from "../shared/settings";
 import type { AppSettings, TemplateMode } from "../shared/settings";
 import { SECRET_MODES, SOURCES } from "./registry";
-import { pathOf, valuesSetup } from "./customapi/testData";
+import { ownCard } from "./customapi/testData";
 import type { SourceDescriptor } from "../sourcekit/sourceDescriptor";
 import { cardPages } from "../../scripts/source-pages.mjs";
 
@@ -28,7 +28,7 @@ const SET_UP: AppSettings = {
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
-  customapiSetup: valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]),
+  customapiCards: [ownCard("main")],
 };
 
 /**
@@ -67,7 +67,9 @@ describe("the source table", () => {
   });
 
   it("knows the cards that can follow the app colours: the ones with a setting for it", () => {
-    for (const mode of TEMPLATE_MODES) {
+    // Each own card has a setting of its own.
+    expect(TABLE.customapi.followsAppColors).toBe(true);
+    for (const mode of TEMPLATE_MODES.filter((name) => name !== "customapi")) {
       expect(TABLE[mode].followsAppColors).toBe(`${mode}UseAppColors` in DEFAULT_SETTINGS);
     }
   });

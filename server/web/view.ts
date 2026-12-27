@@ -72,6 +72,12 @@ export function problemText(problem: Problem): Say {
       return { key: "web.error.addressChanged" };
     case "invalid":
       return { key: "web.error.invalid" };
+    case "ownCardGone":
+      return { key: "customapi.gone" };
+    case "ownCardName":
+      return { key: "customapi.nameTaken" };
+    case "ownCardsFull":
+      return { key: "customapi.tooMany" };
     case "writeFailed":
       return { key: "web.error.writeFailed" };
     case "sourcesNotRunning":

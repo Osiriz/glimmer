@@ -1,10 +1,12 @@
-/** What the Custom API form remembers besides its controls. */
+/** What the app remembers about the own cards besides the controls. */
 
-import type { CustomapiSetup } from "../model";
+import type { OwnCard } from "../ownCards";
 
 export const customapiState: {
-  /** The cards (saved); null while nothing is set up. */
-  setup: CustomapiSetup | null;
-  /** Whether the main process holds an address. */
-  hasConnection: boolean;
-} = { setup: null, hasConnection: false };
+  /** The cards (saved). */
+  cards: readonly OwnCard[];
+  /** The ids of the cards whose address the main process holds. */
+  stored: readonly string[];
+  /** The id of the card whose colours the form shows, null while another source is chosen. */
+  inForm: string | null;
+} = { cards: [], stored: [], inForm: null };

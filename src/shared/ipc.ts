@@ -13,7 +13,7 @@ import { LanguagePreferenceSchema } from "./i18n/languages";
 import { InfoLinkUrlSchema } from "./app/infoLinks";
 import type { LogLevel } from "./diagnostics/logger";
 import { ReportContextSchema } from "./diagnostics/report";
-import { ScreenModeSchema, ScrollOffsetSchema } from "./settings";
+import { BuiltInModeSchema, ScreenModeSchema, ScrollOffsetSchema } from "./settings";
 import type { TemplateMode } from "../sources/names";
 import { calendarIpc } from "../sources/calendar/ipc";
 import { clockIpc } from "../sources/clock/ipc";
@@ -24,6 +24,7 @@ import { openrouterIpc } from "../sources/openrouter/ipc";
 import { adguardhomeIpc } from "../sources/adguardhome/ipc";
 import { uptimekumaIpc } from "../sources/uptimekuma/ipc";
 import { customapiIpc } from "../sources/customapi/ipc";
+import { OWN_CARDS_MAX, OwnNameSchema } from "../sources/customapi/ownCards";
 import { piholeIpc } from "../sources/pihole/ipc";
 import { rssIpc } from "../sources/rss/ipc";
 import { steamIpc } from "../sources/steam/ipc";
@@ -79,8 +80,12 @@ export const IpcArgsSchemas = {
   // The language of the app: read once at the start of a page (synchronously), and the user's choice.
   "app:getLanguage": z.tuple([]),
   "app:setLanguage": z.tuple([LanguagePreferenceSchema]),
-  // Usable content modes + the active one, for the tray menu shortcuts.
-  "tray:modes": z.tuple([z.array(ScreenModeSchema).max(ScreenModeSchema.options.length), ScreenModeSchema]),
+  // Usable content modes, the active one and the names of the own cards, for the tray menu shortcuts.
+  "tray:modes": z.tuple([
+    z.array(ScreenModeSchema).max(BuiltInModeSchema.options.length + OWN_CARDS_MAX),
+    ScreenModeSchema,
+    z.array(OwnNameSchema).max(OWN_CARDS_MAX),
+  ]),
   // The address and where to scroll the page to (x, y in CSS pixels; 0, 0 = top).
   "website:load": z.tuple([z.string().max(2048), ScrollOffsetSchema, ScrollOffsetSchema]),
   "website:setup": z.tuple([z.string().max(2048), ScrollOffsetSchema, ScrollOffsetSchema]),

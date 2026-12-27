@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { numberDisplay, pathOf, valuesSetup } from "../sources/customapi/testData";
+import { numberDisplay, ownCard, pathOf } from "../sources/customapi/testData";
 import { LHM_ADDRESS_MAX_LENGTH } from "../sources/lhm/model";
 import { OPENROUTER_BUDGET_INPUT_MAX_LENGTH } from "../sources/openrouter/model";
 import {
@@ -9,7 +9,11 @@ import {
   DEFAULT_SETTINGS,
   hasCompleteSettings,
   invalidSettings,
-  isTemplateMode,
+  BuiltInModeSchema,
+  BuiltInSourceSchema,
+  cardSource,
+  modeExists,
+  withoutGoneCards,
   OrientationSchema,
   SETTINGS_KEY,
   SwitcherIntervalSchema,
@@ -158,7 +162,6 @@ describe("settings schema", () => {
       "rssUseAppColors",
       "calendarUseAppColors",
       "uptimekumaUseAppColors",
-      "customapiUseAppColors",
     ] as const) {
       expect(DEFAULT_SETTINGS[key]).toBe(true);
     }
@@ -286,25 +289,58 @@ describe("select value parsers", () => {
   });
 
   it("has a title for every screen mode", () => {
-    for (const mode of ScreenModeSchema.options) {
-      expect(screenModeTitle(mode)).not.toBe(`mode.${mode}`);
+    for (const mode of BuiltInModeSchema.options) {
+      expect(screenModeTitle(mode, [])).not.toBe(`mode.${mode}`);
     }
   });
 });
 
-describe("isTemplateMode", () => {
-  it("is true for every template mode, and each one is a valid screen mode", () => {
-    for (const mode of TEMPLATE_MODES) {
-      expect(isTemplateMode(mode)).toBe(true);
-      expect(ScreenModeSchema.safeParse(mode).success).toBe(true);
+describe("cardSource", () => {
+  it("is the source of every card mode; all own cards share one", () => {
+    for (const mode of TEMPLATE_MODES.filter((name) => name !== "customapi")) {
+      expect(cardSource(mode)).toBe(mode);
+    }
+    expect(cardSource("customapi:main")).toBe("customapi");
+    expect(cardSource("customapi:00000001")).toBe("customapi");
+  });
+
+  it("is null for the modes without a card", () => {
+    for (const mode of ["test", "website", "gallery"] as const) expect(cardSource(mode)).toBeNull();
+  });
+});
+
+describe("the modes of the own cards", () => {
+  const settings = { ...DEFAULT_SETTINGS, customapiCards: [ownCard("main", "Solar")] };
+
+  it("are taken only with an id that can be one", () => {
+    for (const mode of ["customapi", "customapi:", "customapi:MAIN", "customapi:../x", "lhm:main"]) {
+      expect(ScreenModeSchema.safeParse(mode).success).toBe(false);
     }
   });
 
-  it("is false for the other modes and before the renderer reported one", () => {
-    expect(isTemplateMode("test")).toBe(false);
-    expect(isTemplateMode("website")).toBe(false);
-    expect(isTemplateMode("gallery")).toBe(false);
-    expect(isTemplateMode(null)).toBe(false);
+  it("have the name of their card as title, and a general one once it is gone", () => {
+    const names = [{ mode: "customapi:main" as const, name: "Solar" }];
+    expect(screenModeTitle("customapi:main", names)).toBe("Solar");
+    expect(screenModeTitle("customapi:00000001", names)).not.toBe("Solar");
+    expect(screenModeTitle("customapi:00000001", names)).not.toBe("");
+  });
+
+  it("exist as long as their card does", () => {
+    expect(modeExists("customapi:main", settings)).toBe(true);
+    expect(modeExists("customapi:00000001", settings)).toBe(false);
+    expect(modeExists("clock", settings)).toBe(true);
+  });
+
+  it("leave the selection and the rotation with their card", () => {
+    const chosen = {
+      ...settings,
+      screenMode: "customapi:00000001" as const,
+      switcherOrder: ["customapi:00000001" as const, "rss" as const, "customapi:main" as const],
+    };
+    const kept = { ...settings, screenMode: "clock", switcherOrder: ["rss", "customapi:main"] };
+    expect(withoutGoneCards(chosen)).toEqual(kept);
+    expect(parseSettings(chosen)).toEqual(kept);
+    expect(withoutGoneCards({ ...chosen, screenMode: "customapi:main" }).screenMode).toBe("customapi:main");
   });
 });
 
@@ -566,34 +602,53 @@ describe("hasCompleteSettings", () => {
     expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("keeps valid Custom API fields and falls back per field for invalid ones", () => {
-    const field = { label: "Power", path: pathOf("power"), display: numberDisplay("graph") };
-    const setup = valuesSetup([field]);
-    const valid = {
+  it("keeps the own cards and drops only a damaged one", () => {
+    const good = ownCard("main", "Solar", { hue: 0, hue2: 255, theme: "light", useAppColors: false });
+    const other = ownCard("00000001", "Heating");
+    // Each path is allowed on its own, but together they are more than the settings may hold.
+    const path = pathOf(...Array.from({ length: 12 }, () => "k".repeat(200)));
+    const fields = Array.from({ length: 8 }, () => ({ label: "", path, display: numberDisplay("graph") }));
+    const tooLarge = Array.from({ length: 4 }, () => ({ type: "values", title: "", fields }));
+    const damaged = [
+      { ...other, setup: { ...other.setup, cards: [] } },
+      { ...other, setup: { ...other.setup, cards: tooLarge } },
+      { ...other, setup: { ...other.setup, title: " " } },
+      { ...other, id: "../x" },
+      { ...other, hue: 256 },
+      good,
+      5,
+    ];
+    for (const card of damaged) {
+      const raw = { ...DEFAULT_SETTINGS, brightness: 20, customapiCards: [good, card] };
+      expect(parseSettings(raw)).toEqual({ ...DEFAULT_SETTINGS, brightness: 20, customapiCards: [good] });
+      expect(invalidSettings(raw)).toEqual(["customapiCards"]);
+    }
+    expect(parseSettings({ ...DEFAULT_SETTINGS, customapiCards: 5 })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ customapiCards: [good, other] })?.customapiCards).toEqual([good, other]);
+  });
+
+  it("takes over the only card of 0.19.0", () => {
+    const before: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete before["customapiCards"];
+    const { setup } = ownCard("main", "Solar");
+    const raw = {
+      ...before,
+      screenMode: "customapi",
+      switcherOrder: ["rss", "customapi"],
       customapiSetup: setup,
-      customapiHue: 0,
-      customapiHue2: 255,
+      customapiHue: 1,
+      customapiHue2: 2,
       customapiTheme: "light",
       customapiUseAppColors: false,
     };
-    expect(parseSettings({ ...DEFAULT_SETTINGS, ...valid })).toMatchObject(valid);
-    // Each path is allowed on its own, but together they are more than the settings may hold.
-    const long = pathOf(...Array.from({ length: 12 }, () => "k".repeat(200)));
-    const card = {
-      type: "values",
-      title: "",
-      fields: Array.from({ length: 8 }, () => ({ ...field, path: long })),
-    };
-    for (const customapiSetup of [
-      { ...setup, cards: [] },
-      { ...setup, cards: [card, card, card, card] },
-      5,
-    ]) {
-      expect(parseSettings({ ...DEFAULT_SETTINGS, brightness: 20, customapiSetup })).toEqual({
-        ...DEFAULT_SETTINGS,
-        brightness: 20,
-      });
-    }
+    expect(hasCompleteSettings(raw)).toBe(true);
+    expect(invalidSettings(raw)).toEqual([]);
+    expect(parseSettings(raw)).toEqual({
+      ...before,
+      screenMode: "customapi:main",
+      switcherOrder: ["rss", "customapi:main"],
+      customapiCards: [{ id: "main", setup, hue: 1, hue2: 2, theme: "light", useAppColors: false }],
+    });
   });
 
   it("settings saved before the OpenRouter source existed are still complete", () => {
@@ -645,7 +700,7 @@ describe("hasCompleteSettings", () => {
   });
 
   it("hasCompleteSettings is false for partial or invalid payloads", () => {
-    expect(hasCompleteSettings({})).toBe(false);
+    for (const raw of [{}, null, "text"]) expect(hasCompleteSettings(raw)).toBe(false);
     expect(hasCompleteSettings({ brightness: 25 })).toBe(false);
     expect(hasCompleteSettings({ ...DEFAULT_SETTINGS, brightness: 999 })).toBe(false);
     expect(hasCompleteSettings(DEFAULT_SETTINGS)).toBe(true);
@@ -653,7 +708,12 @@ describe("hasCompleteSettings", () => {
 });
 
 describe("availableScreenModes", () => {
-  const none = { websiteUrl: "", galleryFolder: "", cardReady: (mode: string) => mode === "clock" };
+  const none = {
+    websiteUrl: "",
+    galleryFolder: "",
+    cardReady: (mode: string) => mode === "clock",
+    ownCards: [],
+  };
 
   it("offers only the ready cards when no website and no gallery is configured (never the test pattern)", () => {
     expect(availableScreenModes(none)).toEqual(["clock"]);
@@ -665,6 +725,7 @@ describe("availableScreenModes", () => {
         websiteUrl: " https://example.com/ ",
         galleryFolder: "C:/Bilder",
         cardReady: () => true,
+        ownCards: ["main", "00000001"],
       }),
     ).toEqual([
       "clock",
@@ -681,8 +742,9 @@ describe("availableScreenModes", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
-      "customapi",
       "mediaplayer",
+      "customapi:main",
+      "customapi:00000001",
     ]);
     expect(
       availableScreenModes({ ...none, cardReady: (mode) => mode === "rss" || mode === "steam" }),
@@ -713,7 +775,7 @@ describe("what the saved settings accept", () => {
       "reverse_portrait",
       "reverse_landscape",
     ]);
-    expect(ScreenModeSchema.options).toEqual([
+    expect(BuiltInModeSchema.options).toEqual([
       "test",
       "clock",
       "website",
@@ -729,17 +791,17 @@ describe("what the saved settings accept", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
-      "customapi",
       "mediaplayer",
     ]);
-    expect(TEMPLATE_MODES).toEqual(
-      ScreenModeSchema.options.filter((m) => !["test", "website", "gallery"].includes(m)),
+    expect(TEMPLATE_MODES.filter((name) => name !== "customapi")).toEqual(
+      BuiltInModeSchema.options.filter((m) => !["test", "website", "gallery"].includes(m)),
     );
   });
 
   it("offers every content mode except the test pattern to the switcher", () => {
-    expect(SwitcherSourceSchema.options).toEqual(ScreenModeSchema.options.filter((m) => m !== "test"));
+    expect(BuiltInSourceSchema.options).toEqual(BuiltInModeSchema.options.filter((m) => m !== "test"));
     expect(SwitcherSourceSchema.safeParse("test").success).toBe(false);
+    expect(SwitcherSourceSchema.safeParse("customapi:main").success).toBe(true);
   });
 
   it("accepts the four rotation intervals and nothing else", () => {
@@ -869,6 +931,7 @@ describe("what the saved settings accept", () => {
       websiteUrl: "",
       galleryFolder: "",
       cardReady: () => false,
+      ownCards: [],
     };
     expect(availableScreenModes({ ...none, websiteUrl: "http://example.com/" })).toContain("website");
     expect(availableScreenModes({ ...none, websiteUrl: "https://example.com/" })).toContain("website");
@@ -880,6 +943,7 @@ describe("what the saved settings accept", () => {
       websiteUrl: "",
       galleryFolder: "  \t ",
       cardReady: () => false,
+      ownCards: [],
     };
     expect(availableScreenModes(none)).not.toContain("gallery");
     expect(availableScreenModes({ ...none, galleryFolder: " C:\\pictures " })).toContain("gallery");

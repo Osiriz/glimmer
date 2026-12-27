@@ -88,6 +88,13 @@ describe("callChannel", () => {
     expect(d.secretChanged).not.toHaveBeenCalled();
   });
 
+  it("does not store or delete the address of an own card by itself: it belongs to the card", async () => {
+    const d = deps();
+    expect((await callChannel(d, "customapi:saveSecret", ["main", "{}"])).status).toBe(404);
+    expect((await callChannel(d, "customapi:clearSecret", ["main"])).status).toBe(404);
+    expect(d.invoke).not.toHaveBeenCalled();
+  });
+
   it("passes valid arguments on and answers with the result", async () => {
     const d = deps({ "weather:search": [{ name: "Berlin" }] });
     expect(await callChannel(d, "weather:search", ["Berlin"])).toEqual({

@@ -4,15 +4,23 @@
  * (the badges the user drags) is the generic list logic in badgeList.ts.
  *
  * Adding a content source: the new mode becomes a switcher source automatically (the
- * rotation sources are derived from ScreenModeSchema) and needs a title (`mode.<name>`),
+ * rotation sources are derived from BuiltInModeSchema) and needs a title (`mode.<name>`),
  * which is its badge label. See docs/onboarding.md, "Add a content source".
  */
 
-import { screenModeTitle, SwitcherSourceSchema } from "../settings";
+import { BuiltInSourceSchema } from "../settings";
 import type { ScreenModeSetting, SwitcherIntervalMin, SwitcherSource } from "../settings";
+import { ownMode } from "../../sources/customapi/ownCards";
+import type { OwnCard } from "../../sources/customapi/ownCards";
 
-/** Every source that has a badge, in the order of the badge pool. */
-export const SWITCHER_SOURCES: readonly SwitcherSource[] = SwitcherSourceSchema.options;
+/**
+ * Every source that has a badge.
+ * @param cards the own cards
+ * @returns the sources, in the order of the badge pool
+ */
+export function switcherSources(cards: readonly OwnCard[]): SwitcherSource[] {
+  return [...BuiltInSourceSchema.options, ...cards.map(({ id }) => ownMode(id))];
+}
 
 /** How often the switcher re-checks while a switch has to wait (no display, dialog open, transfer running). */
 export const SWITCHER_WAIT_RECHECK_MS = 5000;
@@ -27,15 +35,6 @@ export const SWITCHER_SETTLE_MAX_MS = 120_000;
  */
 export function switcherIntervalMs(minutes: SwitcherIntervalMin): number {
   return minutes * 60_000;
-}
-
-/**
- * Badge label of a source.
- * @param source the content source
- * @returns the label shown on its badge
- */
-export function sourceLabel(source: SwitcherSource): string {
-  return screenModeTitle(source);
 }
 
 /**

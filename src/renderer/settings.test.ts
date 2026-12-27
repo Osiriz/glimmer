@@ -101,14 +101,9 @@ vi.mock("../sources/uptimekuma/options/form", () => ({
   showUptimekumaSettings: vi.fn(),
 }));
 vi.mock("../sources/customapi/options/form", () => ({
-  readCustomapiSettings: vi.fn(() => ({
-    customapiSetup: null,
-    customapiHue: 33,
-    customapiHue2: 43,
-    customapiTheme: "light",
-    customapiUseAppColors: false,
-  })),
+  readCustomapiSettings: vi.fn(() => ({ customapiCards: OWN_CARDS })),
   showCustomapiSettings: vi.fn(),
+  showOwnCard: vi.fn(),
 }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
 vi.mock("../sources/unraid/options/loginHint", () => ({ updateUnraidLoginHint: vi.fn() }));
@@ -163,8 +158,10 @@ vi.mock("../sources/lhm/options/form", () => ({
 }));
 vi.mock("./windowAccent", () => ({ loadWindowAccent: vi.fn(() => Promise.resolve("0078D4FF")) }));
 
-import { DEFAULT_SETTINGS, SETTINGS_KEY, SwitcherSourceSchema } from "../shared/settings";
+import { BuiltInSourceSchema, DEFAULT_SETTINGS, SETTINGS_KEY } from "../shared/settings";
 import type { AppSettings } from "../shared/settings";
+import { customapiState } from "../sources/customapi/options/state";
+import { ownCard } from "../sources/customapi/testData";
 import { logger } from "./elements";
 import { drawGalleryImage, prepareGallery, showGalleryError, showGalleryFolder } from "./gallery";
 import {
@@ -181,7 +178,7 @@ import { syncTrayModes } from "./trayModes";
 import { showWeatherPlaces } from "../sources/weather/options/places";
 import { showLhmSettings } from "../sources/lhm/options/form";
 import { showCalendarSettings } from "../sources/calendar/options/form";
-import { showCustomapiSettings } from "../sources/customapi/options/form";
+import { showCustomapiSettings, showOwnCard } from "../sources/customapi/options/form";
 import { showUptimekumaSettings } from "../sources/uptimekuma/options/form";
 import { showRssSettings } from "../sources/rss/options/form";
 import { showDiscordSelection } from "../sources/discord/options/selects";
@@ -194,6 +191,8 @@ import { updateAdguardhomeLoginHint } from "../sources/adguardhome/options/login
 import { weatherState } from "../sources/weather/options/state";
 import { discordState } from "../sources/discord/options/state";
 import { mediaplayerState } from "../sources/mediaplayer/options/state";
+
+const OWN_CARDS = [ownCard("00000001", "Heating")];
 
 const c = controls as Record<string, (typeof controls)[string]>;
 
@@ -422,11 +421,7 @@ describe("saveSettings", () => {
       uptimekumaHue2: 42,
       uptimekumaTheme: "light",
       uptimekumaUseAppColors: false,
-      customapiSetup: null,
-      customapiHue: 33,
-      customapiHue2: 43,
-      customapiTheme: "light",
-      customapiUseAppColors: false,
+      customapiCards: OWN_CARDS,
       openrouterBudget: "25",
       clockHuePrimary: 40,
       clockHueSecondary: 200,
@@ -511,7 +506,7 @@ describe("applyScreenModeUi", () => {
   });
 
   it("shows exactly the section of the selected mode, for every mode", () => {
-    const sections = SwitcherSourceSchema.options.map(
+    const sections = BuiltInSourceSchema.options.map(
       (mode) => [mode, mode === "gallery" ? "galleryRow" : `${mode}Form`] as const,
     );
     for (const [mode] of sections) {
@@ -520,6 +515,16 @@ describe("applyScreenModeUi", () => {
       const shown = sections.filter(([, name]) => !c[name]!.hidden).map(([other]) => other);
       expect(shown).toEqual([mode]);
     }
+  });
+
+  it("shows the one form of the own cards, with the name and the colours of the chosen one", () => {
+    customapiState.cards = OWN_CARDS;
+    c["screenModeSelect"]!.value = "customapi:00000001";
+    applyScreenModeUi();
+    expect(c["customapiForm"]!.hidden).toBe(false);
+    expect(c["rssForm"]!.hidden).toBe(true);
+    expect(c["previewTitle"]!.textContent).toBe("Heating");
+    expect(showOwnCard).toHaveBeenCalledWith("customapi:00000001");
   });
 
   it("falls back to the clock for an unknown value", () => {

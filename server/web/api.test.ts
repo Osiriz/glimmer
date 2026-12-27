@@ -156,6 +156,31 @@ describe("saveSettings", () => {
   });
 });
 
+describe("ownCard", () => {
+  it("sends the change and reads what happened", async () => {
+    const { send, sent } = answer(200, {
+      ok: true,
+      changed: ["customapiCards"],
+      outcome: { shown: "customapi:main" },
+    });
+    const change = { action: "remove", id: "main" };
+    expect(await createApi(send).ownCard(change)).toEqual({
+      ok: true,
+      value: { changed: ["customapiCards"], shown: "customapi:main", startError: null },
+    });
+    expect(sent[0]?.url).toBe("api/own-card");
+    expect(JSON.parse(String(sent[0]?.init?.body))).toEqual(change);
+  });
+
+  it("tells apart why a card is refused", async () => {
+    for (const kind of ["ownCardGone", "ownCardName", "ownCardsFull"]) {
+      const { send } = answer(409, { ok: false, error: kind });
+      expect(await createApi(send).ownCard({})).toEqual({ ok: false, problem: { kind } });
+    }
+    expect(await createApi(OFFLINE).ownCard({})).toEqual({ ok: false, problem: { kind: "network" } });
+  });
+});
+
 describe("setRetention", () => {
   it("sends whether a run is wanted", async () => {
     const { send, sent } = answer(200, { ok: true });

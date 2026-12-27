@@ -28,7 +28,7 @@ export function wireLhmCards(): void {
   badges = mountBadgeList<LhmCardId>({
     orderZone: lhmCardsOrderZone,
     pool: lhmCardsPool,
-    items: LHM_CARD_IDS,
+    items: () => LHM_CARD_IDS,
     parse: (value) => {
       const parsed = LhmCardIdSchema.safeParse(value);
       return parsed.success ? parsed.data : null;

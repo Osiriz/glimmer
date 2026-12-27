@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,7 @@ const CONNECTION: Connection = {
 const TEXT = connectionText(CONNECTION);
 const OWN = connectionText({ address: "http://127.0.0.1/", login: { type: "none" } });
 const SETUP = valuesSetup([{ label: "Power", path: pathOf("power"), display: numberDisplay("figure") }]);
-const START = [SETUP, 1, 2, "dark"] as const;
+const START = ["main", SETUP, 1, 2, "dark"] as const;
 
 const handlers = new Map<string, Handler>();
 const listeners = new Map<string, Handler>();
@@ -93,18 +93,31 @@ afterEach(() => {
 describe("the stored connection", () => {
   it("is saved encrypted, reported without its content and deleted", async () => {
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
-    await call("customapi:saveSecret", TEXT);
-    expect(await call("customapi:status")).toEqual({ hasKey: true, encryptionAvailable: true });
+    await call("customapi:saveSecret", "main", TEXT);
+    expect(await call("customapi:status")).toEqual({
+      hasKey: true,
+      encryptionAvailable: true,
+      stored: ["main"],
+    });
     expect(readdirSync(dataDir)).toEqual(["customapi-connection.bin"]);
-    await call("customapi:clearSecret");
+    await call("customapi:clearSecret", "main");
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
   });
 
+  it("says so when it cannot be deleted, without the path", async () => {
+    // A folder in place of the file cannot be deleted like one.
+    mkdirSync(join(dataDir, "customapi-connection.bin", "x"), { recursive: true });
+    const error = await call("customapi:clearSecret", "main").catch((reason: unknown) => String(reason));
+    expect(error).toEqual(expect.any(String));
+    expect(error).not.toContain(dataDir);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+  });
+
   it("is not saved for an address that may not be asked", async () => {
-    await expect(call("customapi:saveSecret", OWN)).rejects.toThrow();
+    await expect(call("customapi:saveSecret", "main", OWN)).rejects.toThrow();
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
     register(true);
-    await call("customapi:saveSecret", OWN);
+    await call("customapi:saveSecret", "main", OWN);
     expect(await call("customapi:status")).toMatchObject({ hasKey: true });
   });
 });
@@ -113,7 +126,7 @@ describe("a sample", () => {
   const sample = { ok: true, host: "192.0.2.1:8080", format: "json", data: { power: 42 }, cut: false };
 
   it("comes from the typed connection, which is not stored", async () => {
-    expect(await call("customapi:sample", TEXT)).toEqual(sample);
+    expect(await call("customapi:sample", "main", TEXT)).toEqual(sample);
     expect(fetchFn.mock.calls[0]?.[0]).toBe(CONNECTION.address);
     expect(fetchFn.mock.calls[0]?.[1]).toMatchObject({
       headers: { "X-API-Key": "token" },
@@ -123,37 +136,45 @@ describe("a sample", () => {
   });
 
   it("comes from the stored connection when none was typed", async () => {
-    expect(await call("customapi:sample", null)).toEqual({ ok: false, problem: "missing", status: 0 });
-    await call("customapi:saveSecret", TEXT);
-    expect(await call("customapi:sample", null)).toEqual(sample);
+    expect(await call("customapi:sample", "main", null)).toEqual({
+      ok: false,
+      problem: "missing",
+      status: 0,
+    });
+    await call("customapi:saveSecret", "main", TEXT);
+    expect(await call("customapi:sample", "main", null)).toEqual(sample);
   });
 
   it("asks no address that may not be asked, neither typed nor stored", async () => {
     const refused = { ok: false, problem: "address", status: 0 };
-    expect(await call("customapi:sample", OWN)).toEqual(refused);
+    expect(await call("customapi:sample", "main", OWN)).toEqual(refused);
     register(true);
-    await call("customapi:saveSecret", OWN);
+    await call("customapi:saveSecret", "main", OWN);
     register(false);
-    expect(await call("customapi:sample", null)).toEqual(refused);
+    expect(await call("customapi:sample", "main", null)).toEqual(refused);
     await expect(call("customapi:start", ...START)).rejects.toThrow();
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it("tells a damaged record from a refused address", async () => {
     const damaged = '{"address":"http://192.0.2.1/","login":{"type":"other"}}';
-    expect(await call("customapi:sample", damaged)).toEqual({ ok: false, problem: "damaged", status: 0 });
+    expect(await call("customapi:sample", "main", damaged)).toEqual({
+      ok: false,
+      problem: "damaged",
+      status: 0,
+    });
     const messageOf = (text: string) =>
-      call("customapi:saveSecret", text).then(
+      call("customapi:saveSecret", "main", text).then(
         () => "",
         (error: unknown) => String(error),
       );
     expect(await messageOf(damaged)).not.toBe(await messageOf(OWN));
-    await expect(call("customapi:saveSecret", damaged)).rejects.toThrow();
+    await expect(call("customapi:saveSecret", "main", damaged)).rejects.toThrow();
   });
 
   it("is warned about in the log without the address or a value", async () => {
     fetchFn.mockResolvedValueOnce(answerOf(503, "secret"));
-    await call("customapi:sample", TEXT);
+    await call("customapi:sample", "main", TEXT);
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn.mock.calls[0]?.[0]).toContain("server 503");
     expect(JSON.stringify(log.warn.mock.calls)).not.toMatch(/192\.0|private|token|secret/);
@@ -161,9 +182,13 @@ describe("a sample", () => {
 
   it("says why there is none", async () => {
     fetchFn.mockResolvedValueOnce(answerOf(404, ""));
-    expect(await call("customapi:sample", TEXT)).toEqual({ ok: false, problem: "notFound", status: 404 });
+    expect(await call("customapi:sample", "main", TEXT)).toEqual({
+      ok: false,
+      problem: "notFound",
+      status: 404,
+    });
     fetchFn.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }));
-    expect(await call("customapi:sample", TEXT)).toMatchObject({ ok: false, problem: "certificate" });
+    expect(await call("customapi:sample", "main", TEXT)).toMatchObject({ ok: false, problem: "certificate" });
   });
 
   it("does not hide an error of its own", async () => {
@@ -176,7 +201,7 @@ describe("a sample", () => {
         },
       },
     });
-    await expect(call("customapi:sample", TEXT)).rejects.toThrow();
+    await expect(call("customapi:sample", "main", TEXT)).rejects.toThrow();
   });
 
   it("asks one after the other: another page does not end the request, nor does a failure stop the next", async () => {
@@ -187,8 +212,8 @@ describe("a sample", () => {
           answered.signal.addEventListener("abort", () => reject(new Error("gone")));
         }),
     );
-    const first = call("customapi:sample", TEXT);
-    const second = call("customapi:sample", TEXT);
+    const first = call("customapi:sample", "main", TEXT);
+    const second = call("customapi:sample", "main", TEXT);
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
     await new Promise((resolve) => setImmediate(resolve));
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -199,8 +224,8 @@ describe("a sample", () => {
 
   it("goes on after an error of its own", async () => {
     fetchFn.mockResolvedValueOnce(null);
-    const first = call("customapi:sample", TEXT);
-    const second = call("customapi:sample", TEXT);
+    const first = call("customapi:sample", "main", TEXT);
+    const second = call("customapi:sample", "main", TEXT);
     await expect(first).rejects.toThrow();
     expect(await second).toEqual(sample);
   });
@@ -208,7 +233,7 @@ describe("a sample", () => {
 
 describe("the card", () => {
   it("starts with the stored connection, is recoloured and lights the badge", async () => {
-    await call("customapi:saveSecret", TEXT);
+    await call("customapi:saveSecret", "main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
     expect(cards[0]).toMatchObject({ style: { hue: 1, hue2: 2, theme: "dark" }, body: { kind: "data" } });
@@ -223,51 +248,72 @@ describe("the card", () => {
   });
 
   it("asks again after a refused login once a sample of the stored connection was answered", async () => {
-    await call("customapi:saveSecret", TEXT);
+    await call("customapi:saveSecret", "main", TEXT);
     fetchFn.mockResolvedValueOnce(answerOf(401, ""));
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("message"));
     // Nothing real is on the card.
     expect(sent).not.toContainEqual(["customapi:connected", true]);
     // A sample with other data says nothing about the stored one.
-    await call("customapi:sample", TEXT);
+    await call("customapi:sample", "main", TEXT);
     await call("customapi:start", ...START);
     expect(cards.at(-1)?.body.kind).toBe("message");
     expect(fetchFn).toHaveBeenCalledTimes(2);
-    await call("customapi:sample", null);
+    await call("customapi:sample", "main", null);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("data"));
   });
 
   it("asks again after a refused login once the connection was saved again", async () => {
-    await call("customapi:saveSecret", TEXT);
+    await call("customapi:saveSecret", "main", TEXT);
     fetchFn.mockResolvedValueOnce(answerOf(401, ""));
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("message"));
-    await call("customapi:saveSecret", TEXT);
+    await call("customapi:saveSecret", "main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("data"));
   });
 
   it("ends when the connection is deleted", async () => {
-    await call("customapi:saveSecret", TEXT);
+    await call("customapi:saveSecret", "main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
-    await call("customapi:clearSecret");
+    await call("customapi:clearSecret", "main");
     listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
     expect(cards).toHaveLength(1);
   });
 });
 
+describe("two cards", () => {
+  const OTHER = connectionText({ address: "http://192.0.2.2/", login: { type: "none" } });
+
+  it("ask their own address, and only the deleted one ends", async () => {
+    await call("customapi:saveSecret", "main", TEXT);
+    await call("customapi:saveSecret", "00000001", OTHER);
+    expect(await call("customapi:status")).toMatchObject({
+      stored: expect.arrayContaining(["main", "00000001"]),
+    });
+    await call("customapi:start", "00000001", SETUP, 1, 2, "dark");
+    await vi.waitFor(() => expect(cards).toHaveLength(1));
+    expect(fetchFn.mock.calls.map(([url]) => url)).toEqual(["http://192.0.2.2/"]);
+    await call("customapi:clearSecret", "main");
+    // The card on the display goes on.
+    listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
+    expect(cards).toHaveLength(2);
+    expect(await call("customapi:status")).toMatchObject({ stored: ["00000001"] });
+    await expect(call("customapi:start", ...START)).rejects.toThrow();
+  });
+});
+
 it("every channel authorizes its sender and refuses malformed arguments", async () => {
-  await expect(call("customapi:sample", "http://plain.example/")).rejects.toThrow();
-  await expect(call("customapi:start", { ...SETUP, cards: [] }, 1, 2, "dark")).rejects.toThrow();
+  await expect(call("customapi:sample", "main", "http://plain.example/")).rejects.toThrow();
+  await expect(call("customapi:start", "main", { ...SETUP, cards: [] }, 1, 2, "dark")).rejects.toThrow();
   isMainRenderer.mockReturnValue(false);
   const calls: [string, ...unknown[]][] = [
     ["customapi:status"],
-    ["customapi:saveSecret", TEXT],
-    ["customapi:clearSecret"],
-    ["customapi:sample", TEXT],
+    ["customapi:saveSecret", "main", TEXT],
+    ["customapi:clearSecret", "main"],
+    ["customapi:sample", "main", TEXT],
     ["customapi:start", ...START],
   ];
   for (const [channel, ...args] of calls) await expect(call(channel, ...args)).rejects.toThrow();
@@ -275,11 +321,11 @@ it("every channel authorizes its sender and refuses malformed arguments", async 
 });
 
 it("logs no address, login, name or value", async () => {
-  await call("customapi:saveSecret", TEXT);
-  await call("customapi:sample", null);
+  await call("customapi:saveSecret", "main", TEXT);
+  await call("customapi:sample", "main", null);
   await call("customapi:start", ...START);
   await vi.waitFor(() => expect(cards).toHaveLength(1));
-  await call("customapi:clearSecret");
+  await call("customapi:clearSecret", "main");
   const lines = JSON.stringify([log.info, log.notice, log.warn].map(({ mock }) => mock.calls));
   expect(lines).not.toMatch(/192\.0|private|token|X-API|power|42/i);
 });
@@ -290,7 +336,7 @@ describe("the badge", () => {
   afterEach(() => vi.useRealTimers());
 
   it("goes out when the values on the card are outdated", async () => {
-    await call("customapi:saveSecret", TEXT);
+    await call("customapi:saveSecret", "main", TEXT);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     await call("customapi:start", ...START);
     await vi.advanceTimersByTimeAsync(0);

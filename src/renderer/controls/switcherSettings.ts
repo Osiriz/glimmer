@@ -13,8 +13,15 @@ import {
   switcherOrderZone,
   switcherPool,
 } from "../elements";
-import { SwitcherIntervalSchema, SwitcherSourceSchema } from "../../shared/settings";
-import { sourceLabel, SWITCHER_SOURCES } from "../../shared/content/sourceSwitcher";
+import {
+  screenModeTitle,
+  SWITCHER_ORDER_MAX,
+  SwitcherIntervalSchema,
+  SwitcherSourceSchema,
+} from "../../shared/settings";
+import { switcherSources } from "../../shared/content/sourceSwitcher";
+import { ownNames } from "../../sources/customapi/ownCards";
+import { customapiState } from "../../sources/customapi/options/state";
 import { saveSettings } from "../settings";
 import { restartSourceSwitcher } from "../sourceSwitcher";
 import { state } from "../state";
@@ -24,7 +31,16 @@ import type { SwitcherSource } from "../../shared/settings";
 
 let badges: BadgeList<SwitcherSource> | null = null;
 
-/** Show the saved switcher settings in the dialog (call after the settings were restored). */
+/**
+ * The text of a badge.
+ * @param source the content source
+ * @returns its title
+ */
+function sourceLabel(source: SwitcherSource): string {
+  return screenModeTitle(source, ownNames(customapiState.cards));
+}
+
+/** Show the saved switcher settings in the dialog (after they were restored, and when the own cards changed). */
 export function showSwitcherSettings(): void {
   switcherEnabledCheckbox.checked = state.switcherEnabled;
   switcherOptions.disabled = !state.switcherEnabled;
@@ -52,7 +68,7 @@ export function wireSwitcherSettings(): void {
   badges = mountBadgeList<SwitcherSource>({
     orderZone: switcherOrderZone,
     pool: switcherPool,
-    items: SWITCHER_SOURCES,
+    items: () => switcherSources(customapiState.cards),
     parse: (value) => {
       const parsed = SwitcherSourceSchema.safeParse(value);
       return parsed.success ? parsed.data : null;
@@ -61,7 +77,7 @@ export function wireSwitcherSettings(): void {
     removeLabel: (source) => t("switcher.remove", { name: sourceLabel(source) }),
     emptyText: t("switcher.empty"),
     min: 0,
-    max: SWITCHER_SOURCES.length,
+    max: SWITCHER_ORDER_MAX,
     getOrder: () => state.switcherOrder,
     onChange: (order) => {
       state.switcherOrder = order;

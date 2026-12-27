@@ -7,9 +7,11 @@ import { HUE_STEPS } from "../../../src/shared/appearance/hue";
 import type { MessageKey } from "../../../src/shared/i18n/messages";
 import { t } from "../../../src/shared/i18n/translate";
 import type { AppSettings } from "../../../src/shared/settings";
-import type { Problem } from "../api";
+import type { Problem, Result, SaveOutcome } from "../api";
 import type { FormCheck } from "../formCheck";
-import type { FormMode } from "../formModes";
+import type { OwnCardLook } from "../../../src/sources/customapi/ownCards";
+import { formOf } from "../formModes";
+import type { FormMode, PageMode } from "../formModes";
 import { problemText } from "../view";
 import type { Context } from "./context";
 import { checkbox, type Control, dropdown, type HueControl, hueSlider, textInput } from "./controls";
@@ -27,12 +29,28 @@ export interface SourceForm {
   readonly nodes: readonly HTMLElement[];
   /** Check what was entered and work out what to send. */
   readonly check: () => FormCheck;
+  /** Sends a checked form in its own way; without it, its settings and secrets are saved. */
+  readonly send?: () => Promise<Result<SaveOutcome>>;
   /** A button that loads the form like the first one, and then does something with what is on the display. */
   readonly afterLoad?: { readonly label: MessageKey; readonly run: () => Promise<void> };
 }
 
 /** Builds the form of a source. */
 export type BuildSourceForm = (kit: FormKit) => SourceForm;
+
+/** The two colours of a card, and whether it follows those of the app. */
+interface Colors {
+  follow: boolean;
+  primary: number;
+  secondary: number;
+}
+
+/** @returns the entries of the theme dropdown */
+const themes = () =>
+  [
+    { value: "dark", text: t("common.themeDark") },
+    { value: "light", text: t("common.themeLight") },
+  ] as const;
 
 /** The parts of one form on the screen. */
 export class FormKit {
@@ -43,15 +61,18 @@ export class FormKit {
   /** Whether the user entered something. */
   changed = false;
   readonly ctx: Context;
+  /** The entry of the dropdown the form belongs to. */
+  readonly mode: PageMode;
   readonly #mode: FormMode;
   readonly #errors = new Map<string, Control["setError"]>();
 
   /**
-   * @param mode the source
+   * @param mode the entry of the dropdown
    * @param ctx the shared parts of the page
    */
-  constructor(mode: FormMode, ctx: Context) {
-    this.#mode = mode;
+  constructor(mode: PageMode, ctx: Context) {
+    this.mode = mode;
+    this.#mode = formOf(mode);
     this.ctx = ctx;
     this.draft = structuredClone(ctx.state().settings);
   }
@@ -144,7 +165,7 @@ export class FormKit {
       const answer = await this.ctx.api.call(`${this.#mode}:clearSecret`, []);
       if (!answer.ok) return this.#errors.get("secret")?.(failure(answer.problem));
       // What the last save said is no longer true.
-      this.ctx.notify(this.#mode, "", false);
+      this.ctx.notify(this.mode, "", false);
       await this.ctx.refresh();
     };
     this.removers.push(button(t(label), () => void remove(), { class: "btn-secondary" }));
@@ -184,11 +205,28 @@ export class FormKit {
    * @param key the setting
    * @returns the node
    */
-  theme(key: "lhmTheme" | "rssTheme" | "calendarTheme" | "uptimekumaTheme" | "customapiTheme"): HTMLElement {
-    return this.choice(key, "common.theme", [
-      { value: "dark", text: t("common.themeDark") },
-      { value: "light", text: t("common.themeLight") },
-    ]);
+  theme(key: "lhmTheme" | "rssTheme" | "calendarTheme" | "uptimekumaTheme"): HTMLElement {
+    return this.choice(key, "common.theme", themes());
+  }
+
+  /**
+   * The theme and the colours of an own card.
+   * @param look its look; it is changed
+   * @returns the nodes
+   */
+  cardLook(look: { -readonly [K in keyof OwnCardLook]: OwnCardLook[K] }): HTMLElement[] {
+    const theme = dropdown(t("common.theme"), themes(), look.theme, (value) => {
+      look.theme = value;
+      this.touched();
+    });
+    const colors = { follow: look.useAppColors, primary: look.hue, secondary: look.hue2 };
+    return [
+      theme.root,
+      ...this.#colorNodes(colors, ({ follow, primary, secondary }) => {
+        Object.assign(look, { useAppColors: follow, hue: primary, hue2: secondary });
+        this.touched();
+      }),
+    ];
   }
 
   /**
@@ -203,31 +241,60 @@ export class FormKit {
     info?: InfoSpec,
   ): HTMLElement[] {
     const { draft } = this;
+    const colors = {
+      follow: draft[keys.follow],
+      primary: draft[keys.primary],
+      secondary: draft[keys.secondary],
+    };
+    const save = (next: Colors): void => {
+      this.set(keys.follow, next.follow);
+      this.set(keys.primary, next.primary);
+      this.set(keys.secondary, next.secondary);
+    };
+    return this.#colorNodes(colors, save, info);
+  }
+
+  /**
+   * The controls of {@link colors}.
+   * @param colors the colours; they are changed
+   * @param save called after every change
+   * @param info the text behind the "i" button of the first slider
+   * @returns the nodes
+   */
+  #colorNodes(colors: Colors, save: (colors: Colors) => void, info?: InfoSpec): HTMLElement[] {
+    const change = (part: Partial<Colors>): void => {
+      Object.assign(colors, part);
+      save(colors);
+    };
     const primary = hueSlider(
       t("common.primaryColor"),
-      draft[keys.primary] % HUE_STEPS,
+      colors.primary % HUE_STEPS,
       false,
-      (step) => this.set(keys.primary, step),
+      (step) => change({ primary: step }),
       info,
     );
-    const secondary = hueSlider(t("common.secondaryColor"), draft[keys.secondary] % HUE_STEPS, true, (step) =>
-      this.set(keys.secondary, step),
+    const secondary = hueSlider(t("common.secondaryColor"), colors.secondary % HUE_STEPS, true, (step) =>
+      change({ secondary: step }),
     );
     const show = (follows: boolean): void => {
       const { appHuePrimary, appHueSecondary } = this.ctx.state().settings;
       const app = appColorsNow({ primary: appHuePrimary, secondary: appHueSecondary });
       const place = (slider: HueControl, own: number, followed: number): void =>
         slider.setLocked(follows, follows ? followed : own % HUE_STEPS);
-      place(primary, draft[keys.primary], app.primary);
-      place(secondary, draft[keys.secondary], app.secondary);
+      place(primary, colors.primary, app.primary);
+      place(secondary, colors.secondary, app.secondary);
     };
-    show(draft[keys.follow]);
+    show(colors.follow);
     // The colour cycle moves the colours the card follows: the locked sliders move with them, until the form is gone.
     const stopAsking = onAppColorStep(() => {
       if (!primary.root.isConnected) stopAsking();
-      else if (draft[keys.follow]) show(true);
+      else if (colors.follow) show(true);
     });
-    return [this.flag(keys.follow, "common.useAppColors", show), primary.root, secondary.root];
+    const follow = checkbox(t("common.useAppColors"), colors.follow, (value) => {
+      show(value);
+      change({ follow: value });
+    });
+    return [follow, primary.root, secondary.root];
   }
 }
 

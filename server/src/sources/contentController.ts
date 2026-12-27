@@ -10,7 +10,8 @@ import { TEMPLATE_MODES } from "../../../src/shared/settings";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
 import { SOURCES } from "../../../src/sources/registry";
 import type { SourceControl } from "./sourceManager";
-import type { ServerScreenMode } from "./sourceTable";
+import { sourceOf } from "./sourceTable";
+import type { ServerScreenMode, ServerSource } from "./sourceTable";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
 /** The names of the settings. */
@@ -23,7 +24,7 @@ type SettingKey = keyof AppSettings;
 const APP_COLOURS: readonly SettingKey[] = ["appHuePrimary", "appHueSecondary", "appColorCycleSince"];
 
 /** The settings each source is made of: a change of one of them starts that source again. */
-export const MODE_SETTING_KEYS: Readonly<Record<ServerScreenMode, readonly SettingKey[]>> = {
+export const MODE_SETTING_KEYS: Readonly<Record<ServerSource, readonly SettingKey[]>> = {
   website: ["websiteUrl", "websiteScroll"],
   gallery: ["galleryFolder", "galleryDurationSec", "galleryCover"],
   ...(Object.fromEntries(
@@ -112,7 +113,7 @@ export class ContentController {
       if (changed.includes("screenMode")) target = this.options.settings().screenMode as ServerScreenMode;
       else if (
         current !== null &&
-        (orientation || MODE_SETTING_KEYS[current].some((key) => changed.includes(key)))
+        (orientation || MODE_SETTING_KEYS[sourceOf(current)].some((key) => changed.includes(key)))
       ) {
         target = current;
       }
