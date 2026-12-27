@@ -5,10 +5,11 @@
  */
 
 import { APP_DEFAULT_STYLE, type AppStyle } from "../../shared/appearance/appTheme";
+import type { IpcChannel } from "../../shared/ipc";
 import type { AppSettings, SourceSettings } from "../../shared/settings";
 import { type FormCheck, pick } from "../form/check";
 import { type FormFrame, formFrame } from "../form/formFrame";
-import { FormParts, type SourceForm } from "../form/formParts";
+import { type Asked, FormParts, type SourceForm } from "../form/formParts";
 
 /** What differs between the sources. */
 export interface CardFormSpec<K extends keyof SourceSettings> {
@@ -30,10 +31,12 @@ interface Built {
 /** The form of one source in the app window. */
 export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
   readonly section: HTMLElement;
-  // They are set by cardFormActions.ts: the form was sent, a control changed a setting, the button that removes the
-  // secret was pressed.
+  // They are set by cardFormActions.ts: the form was sent, a control changed settings, a field asks the source something,
+  // the button that removes the secret was pressed.
   onSubmit: () => void = () => undefined;
-  onChange: () => void = () => undefined;
+  onChange: (patch: Readonly<Partial<AppSettings>>) => void = () => undefined;
+  onAsk: (channel: IpcChannel, args: readonly string[]) => Promise<Asked<unknown>> = () =>
+    Promise.resolve({ ok: false, text: "" });
   onRemoveSecret: () => Promise<void> = () => Promise.resolve();
   readonly #spec: CardFormSpec<K>;
   readonly #keys: readonly K[];
@@ -78,7 +81,8 @@ export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
     const parts = new FormParts({
       hasSecret: () => this.#stored,
       settings: structuredClone(settings),
-      settingChanged: () => this.onChange(),
+      settingChanged: (patch) => this.onChange(patch),
+      ask: (channel, args) => this.onAsk(channel, args),
       appColors: () => this.#appColors,
       onThisPc: true,
       removeSecret: async () => {

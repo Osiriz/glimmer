@@ -133,6 +133,18 @@ describe("what the window does for the fields", () => {
   });
 });
 
+describe("a question of a field", () => {
+  it("is passed on, and has no answer before somebody listens", async () => {
+    const { form } = setup();
+    form.show(SAVED, APP);
+    const host = vi.mocked(FormParts).mock.calls[0]![0];
+    expect(await host.ask("rss:check", ["a"])).toMatchObject({ ok: false });
+    form.onAsk = vi.fn(() => Promise.resolve({ ok: true as const, value: 1 }));
+    expect(await host.ask("rss:check", ["a"])).toEqual({ ok: true, value: 1 });
+    expect(form.onAsk).toHaveBeenCalledWith("rss:check", ["a"]);
+  });
+});
+
 describe("settings changed with a control", () => {
   it("are told at once, and saved from then on", () => {
     const { form, built } = setup();
@@ -140,7 +152,7 @@ describe("settings changed with a control", () => {
     built.parts!.set("piholeUrl", "a.hole");
     form.onChange = vi.fn();
     built.parts!.set("piholeUrl", "b.hole");
-    expect(form.onChange).toHaveBeenCalledTimes(1);
+    expect(form.onChange).toHaveBeenCalledExactlyOnceWith({ piholeUrl: "b.hole" });
     expect(form.read()).toEqual({ piholeUrl: "b.hole" });
   });
 });

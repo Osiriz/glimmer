@@ -24,19 +24,15 @@ export default defineConfig({
         "src/sourcekit/form/{dom,info,controls,formParts,formFrame}.ts",
         "src/sources/*/form/form.ts",
         // The renderer files that are built on real DOM traversal (closest, dataset, classList,
-        // drag events, focus) and the thin wiring of the two badge lists around it. Their list logic is
+        // drag events, focus) and the thin wiring of the badge list of the switcher. Their list logic is
         // in shared/content/badgeList.ts (covered); a test would need a DOM implementation, which the project
         // does not use (no jsdom). Checked by hand.
         "src/renderer/controls/badgeList.ts",
         "src/renderer/controls/switcherSettings.ts",
-        "src/sources/lhm/options/cards.ts",
         // The worker thread of the Media player source: it only connects the native Windows media
         // session library to wire.ts (covered), and a native module cannot run in the tests.
         "src/sources/mediaplayer/hostWindows/worker.ts",
-        // The feed list of the RSS form: element creation and event delegation. The text of a row
-        // is `feedLabel` (rss/model.ts, covered); the decisions are in options.ts (covered).
-        "src/sources/rss/options/feedList.ts",
-        // The list of calendars in the calendar form, likewise; the decisions are in options.ts (covered).
+        // The list of calendars in the calendar form: element creation and event delegation; the decisions are in options.ts (covered).
         "src/sources/calendar/options/calendarList.ts",
         // The editor of the Custom API: building the dialog, its lists and its focus. What a click does, what is
         // listed and what the cards would show is decided in the other files of editor/ (covered). The picture of the

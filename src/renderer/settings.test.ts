@@ -26,8 +26,6 @@ const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
     "screenModeSelect",
     "telemetryRes",
     "weatherForm",
-    "lhmForm",
-    "rssForm",
     "calendarForm",
     "discordForm",
     "customapiForm",
@@ -60,15 +58,14 @@ vi.mock("./gallery", () => ({
 vi.mock("./trayModes", () => ({ syncTrayModes: vi.fn() }));
 vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
 vi.mock("../sources/rss/options/form", () => ({
-  readRssSettings: vi.fn(() => ({
+  rssCardForm: cardForm({
     rssFeeds: ["https://a.example/feed"],
     rssHue: 30,
     rssHue2: 40,
     rssTheme: "light",
     rssPageSeconds: 60,
     rssUseAppColors: false,
-  })),
-  showRssSettings: vi.fn(),
+  }),
 }));
 vi.mock("../sources/calendar/options/form", () => ({
   readCalendarSettings: vi.fn(() => ({
@@ -100,9 +97,7 @@ vi.mock("../sources/adguardhome/options/form", () => ({
   adguardhomeCardForm: cardForm({ adguardhomeUrl: "adguard.local" }),
 }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
-vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
-vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/form", () => ({
@@ -133,7 +128,7 @@ vi.mock("../sources/clock/options/form", () => ({
   }),
 }));
 vi.mock("../sources/lhm/options/form", () => ({
-  readLhmSettings: vi.fn(() => ({
+  lhmCardForm: cardForm({
     lhmHost: "pc.local",
     lhmPort: 9000,
     lhmHue: 10,
@@ -143,8 +138,7 @@ vi.mock("../sources/lhm/options/form", () => ({
     lhmLayout: ["ram", "cpu"],
     lhmHistory: true,
     lhmUseAppColors: true,
-  })),
-  showLhmSettings: vi.fn(),
+  }),
   isLhmOffered: vi.fn(),
 }));
 vi.mock("./windowAccent", () => ({ loadWindowAccent: vi.fn(() => Promise.resolve("0078D4FF")) }));
@@ -167,11 +161,11 @@ import {
 import { state } from "./state";
 import { syncTrayModes } from "./trayModes";
 import { showWeatherPlaces } from "../sources/weather/options/places";
-import { showLhmSettings } from "../sources/lhm/options/form";
+import { lhmCardForm } from "../sources/lhm/options/form";
 import { showCalendarSettings } from "../sources/calendar/options/form";
 import { showCustomapiSettings, showOwnCard } from "../sources/customapi/options/form";
 import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
-import { showRssSettings } from "../sources/rss/options/form";
+import { rssCardForm } from "../sources/rss/options/form";
 import { showDiscordSelection } from "../sources/discord/options/selects";
 import { clockCardForm } from "../sources/clock/options/form";
 import { showAppTheme } from "./appThemeForm";
@@ -464,8 +458,8 @@ describe("applyScreenModeUi", () => {
     expect(openrouterCardForm.section.hidden).toBe(true);
     expect(unraidCardForm.section.hidden).toBe(true);
     expect(c["weatherForm"]!.hidden).toBe(true);
-    expect(c["lhmForm"]!.hidden).toBe(true);
-    expect(c["rssForm"]!.hidden).toBe(true);
+    expect(lhmCardForm.section.hidden).toBe(true);
+    expect(rssCardForm.section.hidden).toBe(true);
     expect(c["discordForm"]!.hidden).toBe(true);
     expect(piholeCardForm.section.hidden).toBe(true);
     expect(adguardhomeCardForm.section.hidden).toBe(true);
@@ -500,6 +494,8 @@ describe("applyScreenModeUi", () => {
     const cardForms: Partial<Record<string, HTMLElement>> = {
       clock: clockCardForm.section,
       uptimekuma: uptimekumaCardForm.section,
+      lhm: lhmCardForm.section,
+      rss: rssCardForm.section,
       steam: steamCardForm.section,
       openrouter: openrouterCardForm.section,
       unraid: unraidCardForm.section,
@@ -521,7 +517,7 @@ describe("applyScreenModeUi", () => {
     c["screenModeSelect"]!.value = "customapi:00000001";
     applyScreenModeUi();
     expect(c["customapiForm"]!.hidden).toBe(false);
-    expect(c["rssForm"]!.hidden).toBe(true);
+    expect(rssCardForm.section.hidden).toBe(true);
     expect(c["previewTitle"]!.textContent).toBe("Heating");
     expect(showOwnCard).toHaveBeenCalledWith("customapi:00000001");
   });
@@ -615,8 +611,8 @@ describe("applySettings", () => {
     const appStyle = { primary: 150, secondary: 60 };
     // Every form gets the saved settings; what it shows of them is tested with the form.
     for (const show of [
-      showLhmSettings,
-      showRssSettings,
+      lhmCardForm.show,
+      rssCardForm.show,
       showCalendarSettings,
       uptimekumaCardForm.show,
       showCustomapiSettings,
@@ -636,8 +632,8 @@ describe("applySettings", () => {
 
   it("shows the colours of the app before the cards that take them over", async () => {
     await applySettings();
-    expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(showLhmSettings)));
-    expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(showRssSettings)));
+    expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(lhmCardForm.show)));
+    expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(rssCardForm.show)));
     expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(clockCardForm.show)));
   });
 

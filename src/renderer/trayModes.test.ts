@@ -3,30 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { controls, saved, tray } = vi.hoisted(() => ({
   controls: {
     websiteUrlInput: { value: "" },
-    lhmHostInput: { value: "localhost" },
-    lhmPortInput: { value: "8085" },
     ...Object.fromEntries(
       [
         "discordForm",
-        "lhmForm",
         "mediaplayerForm",
         "customapiForm",
-        "rssForm",
         "calendarForm",
         "weatherForm",
-        "lhmAppColorsCheckbox",
-        "lhmHueRange",
-        "lhmHue2Range",
-        "lhmThemeSelect",
-        "lhmSwatch",
-        "lhmSwatch2",
-        "rssAppColorsCheckbox",
-        "rssHueRange",
-        "rssHue2Range",
-        "rssPageSecondsSelect",
-        "rssThemeSelect",
-        "rssSwatch",
-        "rssSwatch2",
         "calendarAppColorsCheckbox",
         "calendarHueRange",
         "calendarHue2Range",
@@ -51,6 +34,8 @@ const { controls, saved, tray } = vi.hoisted(() => ({
     piholeUrl: "",
     adguardhomeUrl: "",
     uptimekumaUrl: "",
+    lhm: { lhmHost: "localhost", lhmPort: 8085, lhmConfigured: false },
+    rssFeeds: [] as string[],
   },
   tray: { reportModes: vi.fn(), onSelectMode: vi.fn() },
 }));
@@ -59,7 +44,10 @@ vi.mock("./elements", () => ({ ...controls, trayBridge: tray }));
 vi.mock("./appThemeForm", () => ({ readAppStyle: vi.fn() }));
 vi.mock("../sources/clock/options/form", () => ({ clockCardForm: { read: () => ({}) } }));
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
-vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
+vi.mock("../sources/lhm/options/form", () => ({
+  lhmCardForm: { read: () => saved.lhm },
+  isLhmOffered: () => saved.lhm.lhmConfigured,
+}));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
 vi.mock("../sources/openrouter/options/form", () => ({
   openrouterCardForm: { read: () => ({ openrouterBudget: saved.openrouterBudget }) },
@@ -70,7 +58,9 @@ vi.mock("../sources/pihole/options/form", () => ({
 vi.mock("../sources/adguardhome/options/form", () => ({
   adguardhomeCardForm: { read: () => ({ adguardhomeUrl: saved.adguardhomeUrl }) },
 }));
-vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
+vi.mock("../sources/rss/options/form", () => ({
+  rssCardForm: { read: () => ({ rssFeeds: saved.rssFeeds }) },
+}));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
 vi.mock("../sources/uptimekuma/options/form", () => ({
   uptimekumaCardForm: { read: () => ({ uptimekumaUrl: saved.uptimekumaUrl }) },
@@ -83,7 +73,6 @@ vi.mock("../sources/unraid/options/form", () => ({
   unraidCardForm: { read: () => ({ unraidUrl: saved.unraidUrl }) },
 }));
 vi.mock("../sources/weather/options/elements", () => ({ ...controls }));
-vi.mock("../sources/rss/options/feedList", () => ({ showRssFeeds: vi.fn() }));
 vi.mock("../sources/calendar/options/calendarList", () => ({ showCalendarList: vi.fn() }));
 vi.mock("../sources/weather/options/places", () => ({ showWeatherPlaces: vi.fn() }));
 vi.mock("../sources/discord/options/selects", () => ({ showDiscordSelection: vi.fn() }));
@@ -100,8 +89,6 @@ async function load() {
   // The module's own copies of the shared state, not the ones of an earlier import.
   const { state } = await import("./state");
   const { weatherState } = await import("../sources/weather/options/state");
-  const { lhmState } = await import("../sources/lhm/options/state");
-  const { rssState } = await import("../sources/rss/options/state");
   const { calendarState } = await import("../sources/calendar/options/state");
   const { customapiState } = await import("../sources/customapi/options/state");
   const { discordState } = await import("../sources/discord/options/state");
@@ -109,8 +96,6 @@ async function load() {
     ...(await import("./trayModes")),
     state,
     weatherState,
-    lhmState,
-    rssState,
     calendarState,
     customapiState,
     discordState,
@@ -127,7 +112,8 @@ beforeEach(() => {
   saved.piholeUrl = "";
   saved.adguardhomeUrl = "";
   saved.uptimekumaUrl = "";
-  controls.lhmPortInput.value = "8085";
+  saved.lhm = { lhmHost: "localhost", lhmPort: 8085, lhmConfigured: false };
+  saved.rssFeeds = [];
   controls.galleryFolderLabel.dataset = {};
 });
 
@@ -144,19 +130,19 @@ describe("getAvailableModes", () => {
     expect(getAvailableModes()).toEqual(["clock", "website", "gallery", "mediaplayer"]);
   });
 
-  it("offers LibreHardwareMonitor once it was loaded and while its host and port are usable", async () => {
-    const { getAvailableModes, lhmState } = await load();
+  it("offers LibreHardwareMonitor once it was loaded and while its address is usable", async () => {
+    const { getAvailableModes } = await load();
     expect(getAvailableModes()).not.toContain("lhm");
-    lhmState.configured = true;
+    saved.lhm.lhmConfigured = true;
     expect(getAvailableModes()).toContain("lhm");
-    controls.lhmPortInput.value = "0x50";
+    saved.lhm.lhmHost = "a b";
     expect(getAvailableModes()).not.toContain("lhm");
   });
 
   it("offers RSS once a feed is saved", async () => {
-    const { getAvailableModes, rssState } = await load();
+    const { getAvailableModes } = await load();
     expect(getAvailableModes()).not.toContain("rss");
-    rssState.feeds = ["https://a.example/feed"];
+    saved.rssFeeds = ["https://a.example/feed"];
     expect(getAvailableModes()).toContain("rss");
   });
 

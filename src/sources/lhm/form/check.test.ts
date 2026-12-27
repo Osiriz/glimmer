@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
-import { LHM_ADDRESS_MAX_LENGTH, LHM_HOST_MAX_LENGTH } from "../../../../src/sources/lhm/model";
+import { DEFAULT_SETTINGS } from "../../../shared/settings";
+import { LHM_ADDRESS_MAX_LENGTH, LHM_HOST_MAX_LENGTH } from "../model";
 import { checkLhm, type LhmTyped, parsePort } from "./check";
 
 /**
@@ -34,6 +34,7 @@ describe("the form of LibreHardwareMonitor", () => {
       patch: {
         lhmHost: "192.168.1.20",
         lhmPort: 8086,
+        lhmConfigured: true,
         lhmTheme,
         lhmUseAppColors,
         lhmHue,

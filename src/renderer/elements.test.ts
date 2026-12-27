@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOG_MESSAGE_MAX_CHARS, tryParseIpcArgs } from "../shared/ipc";
 import type { LogLevel } from "../shared/diagnostics/logger";
-import { RSS_DEFAULT_PAGE_SECONDS, RSS_PAGE_SECONDS } from "../sources/rss/model";
 import { BuiltInModeSchema } from "../shared/settings";
 import { appPage, appStyles } from "../../scripts/source-pages.mjs";
 
@@ -130,14 +129,6 @@ describe("the DOM references", () => {
     expect(options[0]).toEqual({ value: "clock", hidden: false });
     // The test pattern stays selectable from code (hardware test) but is not listed.
     expect(options.filter((option) => option.hidden)).toEqual([{ value: "test", hidden: true }]);
-  });
-
-  it("offers the allowed page times in the RSS form, the default first", () => {
-    const markup = appPage(ROOT);
-    const select = /<select id="rss-page-seconds"[^>]*>([\s\S]*?)<\/select>/.exec(markup)?.[1] ?? "";
-    const values = [...select.matchAll(/<option value="([^"]+)"/g)].map((match) => Number(match[1]));
-    expect(values).toEqual([...RSS_PAGE_SECONDS]);
-    expect(values[0]).toBe(RSS_DEFAULT_PAGE_SECONDS);
   });
 
   it("asks for every id once", async () => {

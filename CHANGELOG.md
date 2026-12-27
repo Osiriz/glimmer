@@ -8,7 +8,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Changed
 
-- Clock, Steam, OpenRouter, Unraid, Pi-hole, AdGuard Home and Uptime Kuma: the app and the configuration page now show the same form. The configuration page also warns when a password or key would be sent unencrypted and ignores spaces around a pasted key; the app shows errors below the fields and saves what you typed when you press **Load**.
+- Clock, Steam, OpenRouter, Unraid, LibreHardwareMonitor, RSS, Pi-hole, AdGuard Home and Uptime Kuma: the app and the configuration page now show the same form. The configuration page also warns when a password or key would be sent unencrypted and ignores spaces around a pasted key; the app shows errors below the fields and saves what you typed when you press **Load**.
 
 ### Fixed
 

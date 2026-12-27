@@ -3,9 +3,11 @@ import {
   buildRssBody,
   feedLabel,
   normalizeFeedUrl,
+  RSS_DEFAULT_PAGE_SECONDS,
   RSS_DEFAULT_STYLE,
   RSS_MAX_ENTRIES,
   RSS_MAX_FEEDS,
+  RSS_PAGE_SECONDS,
   RSS_PER_FEED_ENTRIES,
   RSS_URL_MAX_LENGTH,
   RssCardSchema,
@@ -40,6 +42,10 @@ const many = (name: string): RssFeedSnapshot =>
     name,
     Array.from({ length: 30 }, (_, i) => entry(`${name}${i}`, i)),
   );
+
+it("offers the default time per page first", () => {
+  expect(RSS_PAGE_SECONDS[0]).toBe(RSS_DEFAULT_PAGE_SECONDS);
+});
 
 describe("normalizeFeedUrl", () => {
   it("accepts http and https addresses and drops the fragment", () => {

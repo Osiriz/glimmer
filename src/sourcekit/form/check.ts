@@ -4,9 +4,16 @@
  */
 
 import type { MessageKey } from "../../shared/i18n/messages";
+import type { MessageParams } from "../../shared/i18n/translate";
 import type { IpcChannel } from "../../shared/ipc";
 import type { AppSettings } from "../../shared/settings";
 import { BasicPasswordSchema, BasicUserSchema } from "../basicLogin";
+
+/** A text of the catalogue with its values. */
+export interface Say {
+  readonly key: MessageKey;
+  readonly params?: MessageParams;
+}
 
 /** A call of a secret channel that saves what was typed. */
 export interface SecretCall {

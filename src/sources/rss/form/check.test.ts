@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isMessageKey } from "../../../../src/shared/i18n/messages";
-import { DEFAULT_SETTINGS } from "../../../../src/shared/settings";
-import { RSS_MAX_FEEDS, RSS_REJECT_REASONS } from "../../../../src/sources/rss/model";
+import { isMessageKey } from "../../../shared/i18n/messages";
+import { DEFAULT_SETTINGS } from "../../../shared/settings";
+import { RSS_MAX_FEEDS, RSS_REJECT_REASONS } from "../model";
 import { checkFeedAddress, checkRss, rssRejectText } from "./check";
 
 it("sends its own settings and nothing else", () => {

@@ -19,4 +19,11 @@ export const rssSettings = {
   rssUseAppColors: z.boolean().default(true),
 };
 
+/** The settings of the colours. */
+export const RSS_COLORS = {
+  follow: "rssUseAppColors",
+  primary: "rssHue",
+  secondary: "rssHue2",
+} as const;
+
 export type RssSettings = z.infer<z.ZodObject<typeof rssSettings>>;

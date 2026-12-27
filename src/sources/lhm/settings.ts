@@ -32,4 +32,11 @@ export const lhmSettings = {
   lhmUseAppColors: z.boolean().default(true),
 };
 
+/** The settings of the colours. */
+export const LHM_COLORS = {
+  follow: "lhmUseAppColors",
+  primary: "lhmHue",
+  secondary: "lhmHue2",
+} as const;
+
 export type LhmSettings = z.infer<z.ZodObject<typeof lhmSettings>>;

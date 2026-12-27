@@ -9,7 +9,7 @@ import { openrouterForm } from "../../../src/sources/openrouter/form/form";
 import { adguardhomeForm } from "../../../src/sources/adguardhome/form/form";
 import { piholeForm } from "../../../src/sources/pihole/form/form";
 import { calendarForm } from "../sources/calendar/form";
-import { rssForm } from "../sources/rss/form";
+import { rssForm } from "../../../src/sources/rss/form/form";
 import { steamForm } from "../../../src/sources/steam/form/form";
 import { unraidForm } from "../../../src/sources/unraid/form/form";
 import { uptimekumaForm } from "../../../src/sources/uptimekuma/form/form";

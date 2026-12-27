@@ -4,15 +4,11 @@
  */
 
 import type { MessageKey } from "../../src/shared/i18n/messages";
-import type { MessageParams } from "../../src/shared/i18n/translate";
+import type { Say } from "../../src/sourcekit/form/check";
 import type { Problem } from "./api";
 import type { DisplayStateName, PageState } from "./state";
 
-/** A text of the catalogue with its values. */
-export interface Say {
-  readonly key: MessageKey;
-  readonly params?: MessageParams;
-}
+export type { Say };
 
 /**
  * The part of the state a form shows.

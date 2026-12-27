@@ -3,9 +3,15 @@
 import { t } from "../../../../src/shared/i18n/translate";
 import { type WeatherPlace, WeatherSearchSchema } from "../../../../src/sources/weather/model";
 import { weatherSearchText } from "../../../../src/sources/weather/searchText";
-import { type Control, dropdown, textInput } from "../../../../src/sourcekit/form/controls";
+import {
+  type Control,
+  dropdown,
+  onEnter,
+  statusLine,
+  textInput,
+} from "../../../../src/sourcekit/form/controls";
 import { button, el } from "../../../../src/sourcekit/form/dom";
-import { failure, type FormKit, onEnter, type SourceForm, statusLine } from "../../ui/formKit";
+import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
 import { checkWeather, placeLabel } from "./check";
 
 /**

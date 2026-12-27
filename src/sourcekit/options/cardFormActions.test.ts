@@ -4,12 +4,13 @@ import * as z from "zod";
 vi.mock("../../renderer/appThemeForm", () => ({ onAppStyleChange: vi.fn() }));
 vi.mock("../../renderer/elements", () => ({ logger: { warn: vi.fn() } }));
 vi.mock("../../renderer/activeView", () => ({ isViewOpen: vi.fn() }));
-vi.mock("../../renderer/state", () => ({ state: { screenMode: "pihole" } }));
+vi.mock("../../renderer/state", () => ({ state: { screenMode: "pihole", activeView: null } }));
 vi.mock("../../renderer/settings", () => ({ saveSettings: vi.fn() }));
 vi.mock("../../renderer/trayModes", () => ({ setSecretStored: vi.fn() }));
-vi.mock("./cardBridge", () => ({ storeSecret: vi.fn() }));
+vi.mock("./cardBridge", () => ({ askSource: vi.fn(), storeSecret: vi.fn() }));
 vi.mock("./templateCard", () => ({
   removeStoredSecret: vi.fn(() => Promise.resolve()),
+  setCardConnected: vi.fn(),
   startTemplateCard: vi.fn(),
   wireCardSignals: vi.fn(),
 }));
@@ -21,11 +22,13 @@ import { saveSettings } from "../../renderer/settings";
 import { state } from "../../renderer/state";
 import { setSecretStored } from "../../renderer/trayModes";
 import { type AppSettings, DEFAULT_SETTINGS } from "../../shared/settings";
+import type { IpcChannel } from "../../shared/ipc";
 import type { FormCheck } from "../form/check";
-import { storeSecret } from "./cardBridge";
+import type { Asked } from "../form/formParts";
+import { askSource, storeSecret } from "./cardBridge";
 import type { CardForm } from "./cardForm";
 import { cardFormActions } from "./cardFormActions";
-import { removeStoredSecret, startTemplateCard, wireCardSignals } from "./templateCard";
+import { removeStoredSecret, setCardConnected, startTemplateCard, wireCardSignals } from "./templateCard";
 
 const SECRET = { channel: "pihole:saveSecret", args: ["secret"] } as const;
 
@@ -51,7 +54,9 @@ function setup(options: Options = {}) {
   const form = {
     loadButton: { disabled: false },
     onSubmit: (): void => undefined,
-    onChange: (): void => undefined,
+    onChange: (_patch: Partial<AppSettings>): void => undefined,
+    onAsk: (_channel: IpcChannel, _args: readonly string[]): Promise<Asked<unknown>> =>
+      Promise.resolve({ ok: false, text: "" }),
     onRemoveSecret: () => Promise.resolve(),
     draft,
     settings: draft,
@@ -80,10 +85,14 @@ function setup(options: Options = {}) {
     start: vi.fn(({ piholeUrl }: { piholeUrl: string }) => (piholeUrl === "" ? null : open)),
   } as const;
   const restyle = vi.fn();
+  const apply = vi.fn();
   const actions = cardFormActions(
     options.secret === "none"
       ? {
           ...spec,
+          apply,
+          // The address stands in for a list: the card has something to show while it is not empty.
+          list: { key: "piholeUrl", empty: "rss.noFeeds" },
           look: {
             colors: {
               follow: "clockUseAppColors",
@@ -109,7 +118,7 @@ function setup(options: Options = {}) {
     form.onSubmit();
     await settle();
   };
-  return { form, bridge, open, start: spec.start, restyle, actions, submit };
+  return { form, bridge, open, start: spec.start, restyle, apply, actions, submit };
 }
 
 beforeEach(() => {
@@ -317,9 +326,10 @@ describe("a source without a secret", () => {
 
 describe("the look of the card", () => {
   it("changes at once with a control, and is saved", () => {
-    const { form, restyle } = setup({ secret: "none" });
+    const { form, restyle, apply } = setup({ secret: "none" });
     form.draft.clockUseAppColors = false;
-    form.onChange();
+    form.onChange({ clockUseAppColors: false });
+    expect(apply).toHaveBeenCalledWith({ clockUseAppColors: false });
     expect(restyle).toHaveBeenCalledWith({ primary: 11, secondary: 22 }, form.settings);
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(startTemplateCard).not.toHaveBeenCalled();
@@ -341,7 +351,85 @@ describe("the look of the card", () => {
   it("is only saved for a card without colours", () => {
     const { form } = setup();
     expect(onAppStyleChange).not.toHaveBeenCalled();
-    form.onChange();
+    form.onChange({ piholeUrl: "pi.hole" });
     expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Change the list as a control of the form does.
+const change = async ({ form }: ReturnType<typeof setup>, piholeUrl: string): Promise<void> => {
+  form.draft.piholeUrl = piholeUrl;
+  form.onChange({ piholeUrl });
+  await settle();
+};
+
+describe("the list a card is made of", () => {
+  beforeEach(() => {
+    Object.assign(state, { screenMode: "pihole", activeView: "pihole" });
+    vi.mocked(isViewOpen).mockReturnValue(true);
+  });
+
+  it("is saved, and the card on the display starts again with it", async () => {
+    const t = setup({ url: "a", secret: "none" });
+    await change(t, "b");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+    expect(t.bridge.stop).not.toHaveBeenCalled();
+    // The new start has the colours and settings already.
+    expect(t.restyle).not.toHaveBeenCalled();
+    expect(t.apply).not.toHaveBeenCalled();
+  });
+
+  it("takes the card off the display when nothing is left, and says so", async () => {
+    const t = setup({ url: "a", secret: "none" });
+    await change(t, "");
+    expect(t.bridge.stop).toHaveBeenCalledTimes(1);
+    expect(state.activeView).toBeNull();
+    expect(setCardConnected).toHaveBeenCalledWith(false);
+    expect(startTemplateCard).not.toHaveBeenCalled();
+    expect(t.form.say).toHaveBeenLastCalledWith(expect.stringMatching(/\S/));
+  });
+
+  it("is only saved while the card is not on the display", async () => {
+    vi.mocked(isViewOpen).mockReturnValue(false);
+    const t = setup({ url: "a", secret: "none" });
+    await change(t, "");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(t.bridge.stop).not.toHaveBeenCalled();
+    expect(startTemplateCard).not.toHaveBeenCalled();
+    expect(t.form.say.mock.calls).toEqual([[""]]);
+  });
+
+  it("is asked for when the form is sent without it, but not when the source is only chosen", async () => {
+    const { form, actions, submit } = setup({ secret: "none" });
+    await actions.autoLoad();
+    expect(form.say).not.toHaveBeenCalled();
+    await submit();
+    expect(form.say).toHaveBeenLastCalledWith(expect.stringMatching(/\S/));
+    expect(startTemplateCard).not.toHaveBeenCalled();
+    // The line goes away with the first entry, also before the card is on the display.
+    vi.mocked(isViewOpen).mockReturnValue(false);
+    form.onChange({ piholeUrl: "a" });
+    expect(form.say).toHaveBeenLastCalledWith("");
+  });
+});
+
+describe("a question of the form", () => {
+  it("goes to the source", async () => {
+    vi.mocked(askSource).mockResolvedValue("a feed");
+    const { form } = setup();
+    expect(await form.onAsk("rss:check", ["https://a.example"])).toEqual({ ok: true, value: "a feed" });
+    expect(askSource).toHaveBeenCalledWith("rss:check", ["https://a.example"]);
+  });
+
+  it("is answered with the reason when it fails, and the log does not name what was asked", async () => {
+    vi.mocked(askSource).mockRejectedValue(new Error("no answer"));
+    const { form } = setup();
+    expect(await form.onAsk("rss:check", ["https://a.example/token"])).toEqual({
+      ok: false,
+      text: "no answer",
+    });
+    expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain("rss:check");
+    expect(vi.mocked(logger.warn).mock.calls.flat().join()).not.toContain("token");
   });
 });
