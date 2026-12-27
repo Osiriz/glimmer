@@ -10,8 +10,6 @@ export const steamActions = cardFormActions({
   label: "Steam",
   form: steamCardForm,
   bridge: steam,
-  status: SteamStatusSchema,
-  secret: "required",
-  secretRemoved: "common.keyDeleted",
-  start: ({ steamId = "" }) => (STEAM_ID_PATTERN.test(steamId) ? () => steam.start(steamId) : null),
+  secret: { store: steam, status: SteamStatusSchema, required: true, removed: "common.keyDeleted" },
+  start: ({ steamId }) => (STEAM_ID_PATTERN.test(steamId) ? () => steam.start(steamId) : null),
 });

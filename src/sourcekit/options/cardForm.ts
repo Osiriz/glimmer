@@ -4,8 +4,9 @@
  * buttons do is in cardFormActions.ts, which saves the settings: the two are apart to avoid an import cycle.
  */
 
-import type { SourceSettings } from "../../shared/settings";
-import type { FormCheck } from "../form/check";
+import { APP_DEFAULT_STYLE, type AppStyle } from "../../shared/appearance/appTheme";
+import type { AppSettings, SourceSettings } from "../../shared/settings";
+import { type FormCheck, pick } from "../form/check";
 import { type FormFrame, formFrame } from "../form/formFrame";
 import { FormParts, type SourceForm } from "../form/formParts";
 
@@ -13,10 +14,10 @@ import { FormParts, type SourceForm } from "../form/formParts";
 export interface CardFormSpec<K extends keyof SourceSettings> {
   /** The block of the Content Source card the form goes into. */
   readonly section: HTMLElement;
-  /** The settings of the source. */
-  readonly keys: readonly K[];
+  /** The settings of the source, from its settings.ts. */
+  readonly settings: Readonly<Record<K, unknown>>;
   /** Builds the fields. */
-  readonly build: (parts: FormParts, saved: Pick<SourceSettings, K>) => SourceForm;
+  readonly build: (parts: FormParts) => SourceForm;
 }
 
 /** The form on the screen. */
@@ -29,11 +30,14 @@ interface Built {
 /** The form of one source in the app window. */
 export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
   readonly section: HTMLElement;
-  // Both are set by cardFormActions.ts: the form was sent, the button that removes the secret was pressed.
+  // They are set by cardFormActions.ts: the form was sent, a control changed a setting, the button that removes the
+  // secret was pressed.
   onSubmit: () => void = () => undefined;
+  onChange: () => void = () => undefined;
   onRemoveSecret: () => Promise<void> = () => Promise.resolve();
   readonly #spec: CardFormSpec<K>;
-  #saved: Partial<Pick<SourceSettings, K>> = {};
+  readonly #keys: readonly K[];
+  #appColors: AppStyle = APP_DEFAULT_STYLE;
   #stored = false;
   #built: Built | null = null;
 
@@ -41,33 +45,49 @@ export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
   constructor(spec: CardFormSpec<K>) {
     this.#spec = spec;
     this.section = spec.section;
+    this.#keys = Object.keys(spec.settings) as K[];
   }
 
-  /** @returns the settings to save: those last shown or kept, never what is only typed */
+  /** @returns the settings to save, none before the saved ones were shown; never what is only typed */
   read(): Partial<Pick<SourceSettings, K>> {
-    return this.#saved;
+    return this.#built === null ? {} : this.settings;
+  }
+
+  /** @returns the settings of the source as they are saved */
+  get settings(): Pick<SourceSettings, K> {
+    return pick(this.#shown().parts.draft, this.#keys);
+  }
+
+  /** @returns all settings the form works on, with those of the source as they are saved */
+  get draft(): AppSettings {
+    return this.#shown().parts.draft;
+  }
+
+  /** @returns the colours of the app */
+  get appColors(): AppStyle {
+    return this.#appColors;
   }
 
   /**
    * Build the form with the saved settings.
    * @param settings the saved settings
+   * @param appColors the colours of the app
    */
-  show(settings: Pick<SourceSettings, K>): void {
-    const saved = Object.fromEntries(this.#spec.keys.map((key) => [key, settings[key]])) as Pick<
-      SourceSettings,
-      K
-    >;
-    this.#saved = saved;
+  show(settings: AppSettings, appColors: AppStyle): void {
+    this.#appColors = appColors;
     const parts = new FormParts({
       hasSecret: () => this.#stored,
-      storesOnThisPc: true,
+      settings: structuredClone(settings),
+      settingChanged: () => this.onChange(),
+      appColors: () => this.#appColors,
+      onThisPc: true,
       removeSecret: async () => {
         // It shows how it went below the buttons.
         await this.onRemoveSecret();
         return null;
       },
     });
-    const { nodes, check } = this.#spec.build(parts, saved);
+    const { nodes, check } = this.#spec.build(parts);
     const frame = formFrame(nodes, parts.removers, () => this.onSubmit());
     this.#built = { parts, frame, check };
     this.section.replaceChildren(frame.root);
@@ -78,7 +98,16 @@ export class CardForm<K extends keyof SourceSettings = keyof SourceSettings> {
    * @param patch the settings of the form
    */
   keep(patch: Partial<SourceSettings>): void {
-    this.#saved = { ...this.#saved, ...patch };
+    Object.assign(this.#shown().parts.draft, patch);
+  }
+
+  /**
+   * The colours of the app changed: move the sliders that show them.
+   * @param appColors the colours of the app
+   */
+  showAppColors(appColors: AppStyle): void {
+    this.#appColors = appColors;
+    this.#built?.parts.appColorsChanged();
   }
 
   /**

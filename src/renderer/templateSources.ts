@@ -7,7 +7,7 @@
 
 import { adguardhomeActions } from "../sources/adguardhome/options/options";
 import { autoLoadCalendar, wireCalendarControls } from "../sources/calendar/options/options";
-import { autoLoadClock, wireClockControls } from "../sources/clock/options/options";
+import { clockActions } from "../sources/clock/options/options";
 import {
   autoLoadDiscord,
   refreshDiscordStatus,
@@ -22,7 +22,7 @@ import { piholeActions } from "../sources/pihole/options/options";
 import { autoLoadRss, wireRssControls } from "../sources/rss/options/options";
 import { steamActions } from "../sources/steam/options/options";
 import { unraidActions } from "../sources/unraid/options/options";
-import { autoLoadUptimekuma, wireUptimekumaControls } from "../sources/uptimekuma/options/options";
+import { uptimekumaActions } from "../sources/uptimekuma/options/options";
 import {
   autoLoadCustomapi,
   refreshCustomapiStatus,
@@ -44,10 +44,7 @@ export interface TemplateSource {
 }
 
 export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = {
-  clock: {
-    autoLoad: autoLoadClock,
-    wire: wireClockControls,
-  },
+  clock: clockActions,
   steam: steamActions,
   openrouter: openrouterActions,
   unraid: unraidActions,
@@ -76,10 +73,7 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
   },
   pihole: piholeActions,
   adguardhome: adguardhomeActions,
-  uptimekuma: {
-    autoLoad: autoLoadUptimekuma,
-    wire: wireUptimekumaControls,
-  },
+  uptimekuma: uptimekumaActions,
   customapi: {
     autoLoad: autoLoadCustomapi,
     wire: wireCustomapiControls,

@@ -10,10 +10,13 @@ export const adguardhomeActions = cardFormActions({
   label: "AdGuard Home",
   form: adguardhomeCardForm,
   bridge: adguardhome,
-  status: AdguardhomeStatusSchema,
-  secret: "optional",
-  secretRemoved: "common.loginDeleted",
-  start: ({ adguardhomeUrl = "" }) => {
+  secret: {
+    store: adguardhome,
+    status: AdguardhomeStatusSchema,
+    required: false,
+    removed: "common.loginDeleted",
+  },
+  start: ({ adguardhomeUrl }) => {
     const origin = normalizeAdguardhomeUrl(adguardhomeUrl);
     return origin === null ? null : () => adguardhome.start(origin);
   },

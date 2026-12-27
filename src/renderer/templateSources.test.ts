@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../sources/lhm/options/cards", () => ({ showLhmCards: vi.fn() }));
 vi.mock("../sources/mediaplayer/options/priority", () => ({ showMediaplayerPriority: vi.fn() }));
-vi.mock("../sources/clock/options/options", () => ({ autoLoadClock: vi.fn(), wireClockControls: vi.fn() }));
+vi.mock("../sources/clock/options/options", () => ({ clockActions: { autoLoad: vi.fn(), wire: vi.fn() } }));
 vi.mock("../sources/steam/options/options", () => ({
   steamActions: { autoLoad: vi.fn(), wire: vi.fn(), refreshStatus: vi.fn() },
 }));
@@ -27,8 +27,7 @@ vi.mock("../sources/calendar/options/options", () => ({
   wireCalendarControls: vi.fn(),
 }));
 vi.mock("../sources/uptimekuma/options/options", () => ({
-  autoLoadUptimekuma: vi.fn(),
-  wireUptimekumaControls: vi.fn(),
+  uptimekumaActions: { autoLoad: vi.fn(), wire: vi.fn() },
 }));
 vi.mock("../sources/customapi/options/options", () => ({
   autoLoadCustomapi: vi.fn(),
@@ -57,7 +56,7 @@ import { showLhmCards } from "../sources/lhm/options/cards";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { adguardhomeActions } from "../sources/adguardhome/options/options";
 import * as calendar from "../sources/calendar/options/options";
-import * as clock from "../sources/clock/options/options";
+import { clockActions } from "../sources/clock/options/options";
 import * as customapi from "../sources/customapi/options/options";
 import * as discord from "../sources/discord/options/options";
 import * as lhm from "../sources/lhm/options/options";
@@ -67,19 +66,19 @@ import { piholeActions } from "../sources/pihole/options/options";
 import * as rss from "../sources/rss/options/options";
 import { steamActions } from "../sources/steam/options/options";
 import { unraidActions } from "../sources/unraid/options/options";
-import * as uptimekuma from "../sources/uptimekuma/options/options";
+import { uptimekumaActions } from "../sources/uptimekuma/options/options";
 import * as weather from "../sources/weather/options/options";
-import { TEMPLATE_SOURCES } from "./templateSources";
+import { TEMPLATE_SOURCES, type TemplateSource } from "./templateSources";
 
 // The actions of a form of the shared kind, under the names the other sources export theirs.
-const byName = (name: string, actions: Readonly<Record<"autoLoad" | "wire" | "refreshStatus", unknown>>) => ({
+const byName = (name: string, actions: TemplateSource) => ({
   [`autoLoad${name}`]: actions.autoLoad,
   [`wire${name}Controls`]: actions.wire,
   [`refresh${name}Status`]: actions.refreshStatus,
 });
 
 const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-  clock,
+  clock: byName("Clock", clockActions),
   steam: byName("Steam", steamActions),
   openrouter: byName("Openrouter", openrouterActions),
   unraid: byName("Unraid", unraidActions),
@@ -90,7 +89,7 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   discord,
   pihole: byName("Pihole", piholeActions),
   adguardhome: byName("Adguardhome", adguardhomeActions),
-  uptimekuma,
+  uptimekuma: byName("Uptimekuma", uptimekumaActions),
   customapi,
   mediaplayer,
 };

@@ -11,10 +11,8 @@ export const unraidActions = cardFormActions({
   label: "Unraid",
   form: unraidCardForm,
   bridge: unraid,
-  status: UnraidStatusSchema,
-  secret: "required",
-  secretRemoved: "common.keyDeleted",
-  start: ({ unraidUrl = "" }) => {
+  secret: { store: unraid, status: UnraidStatusSchema, required: true, removed: "common.keyDeleted" },
+  start: ({ unraidUrl }) => {
     const origin = normalizeServerUrl(unraidUrl);
     return origin === null ? null : () => unraid.start(origin);
   },

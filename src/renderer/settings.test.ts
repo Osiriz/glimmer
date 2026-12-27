@@ -30,10 +30,8 @@ const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
     "rssForm",
     "calendarForm",
     "discordForm",
-    "uptimekumaForm",
     "customapiForm",
     "mediaplayerForm",
-    "clockForm",
     "websiteForm",
     "websiteUrlInput",
   ];
@@ -83,14 +81,13 @@ vi.mock("../sources/calendar/options/form", () => ({
   showCalendarSettings: vi.fn(),
 }));
 vi.mock("../sources/uptimekuma/options/form", () => ({
-  readUptimekumaSettings: vi.fn(() => ({
+  uptimekumaCardForm: cardForm({
     uptimekumaUrl: "http://kuma.example/status/home",
     uptimekumaHue: 32,
     uptimekumaHue2: 42,
     uptimekumaTheme: "light",
     uptimekumaUseAppColors: false,
-  })),
-  showUptimekumaSettings: vi.fn(),
+  }),
 }));
 vi.mock("../sources/customapi/options/form", () => ({
   readCustomapiSettings: vi.fn(() => ({ customapiCards: OWN_CARDS })),
@@ -105,10 +102,8 @@ vi.mock("../sources/adguardhome/options/form", () => ({
 vi.mock("../sources/discord/options/elements", () => ({ ...controls }));
 vi.mock("../sources/lhm/options/elements", () => ({ ...controls }));
 vi.mock("../sources/mediaplayer/options/elements", () => ({ ...controls }));
-vi.mock("../sources/clock/options/elements", () => ({ ...controls }));
 vi.mock("../sources/rss/options/elements", () => ({ ...controls }));
 vi.mock("../sources/calendar/options/elements", () => ({ ...controls }));
-vi.mock("../sources/uptimekuma/options/elements", () => ({ ...controls }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/steam/options/form", () => ({
   steamCardForm: cardForm({ steamId: "76561198000000000" }),
@@ -130,13 +125,12 @@ vi.mock("./appThemeForm", () => ({
   showAppTheme: vi.fn(),
 }));
 vi.mock("../sources/clock/options/form", () => ({
-  readClockSettings: vi.fn(() => ({
+  clockCardForm: cardForm({
     clockHuePrimary: 40,
     clockHueSecondary: 200,
     clockMinimal: true,
     clockUseAppColors: false,
-  })),
-  showClockSettings: vi.fn(),
+  }),
 }));
 vi.mock("../sources/lhm/options/form", () => ({
   readLhmSettings: vi.fn(() => ({
@@ -176,10 +170,10 @@ import { showWeatherPlaces } from "../sources/weather/options/places";
 import { showLhmSettings } from "../sources/lhm/options/form";
 import { showCalendarSettings } from "../sources/calendar/options/form";
 import { showCustomapiSettings, showOwnCard } from "../sources/customapi/options/form";
-import { showUptimekumaSettings } from "../sources/uptimekuma/options/form";
+import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
 import { showRssSettings } from "../sources/rss/options/form";
 import { showDiscordSelection } from "../sources/discord/options/selects";
-import { showClockSettings } from "../sources/clock/options/form";
+import { clockCardForm } from "../sources/clock/options/form";
 import { showAppTheme } from "./appThemeForm";
 import { showDarkMode } from "./darkModeForm";
 import { steamCardForm } from "../sources/steam/options/form";
@@ -476,7 +470,7 @@ describe("applyScreenModeUi", () => {
     expect(piholeCardForm.section.hidden).toBe(true);
     expect(adguardhomeCardForm.section.hidden).toBe(true);
     expect(c["mediaplayerForm"]!.hidden).toBe(true);
-    expect(c["clockForm"]!.hidden).toBe(true);
+    expect(clockCardForm.section.hidden).toBe(true);
     expect(c["galleryRow"]!.hidden).toBe(true);
     expect(c["previewTitle"]!.textContent).not.toBe("");
     expect(c["previewUrlLabel"]!.textContent).toContain("example.com");
@@ -504,6 +498,8 @@ describe("applyScreenModeUi", () => {
       (mode) => [mode, mode === "gallery" ? "galleryRow" : `${mode}Form`] as const,
     );
     const cardForms: Partial<Record<string, HTMLElement>> = {
+      clock: clockCardForm.section,
+      uptimekuma: uptimekumaCardForm.section,
       steam: steamCardForm.section,
       openrouter: openrouterCardForm.section,
       unraid: unraidCardForm.section,
@@ -622,9 +618,9 @@ describe("applySettings", () => {
       showLhmSettings,
       showRssSettings,
       showCalendarSettings,
-      showUptimekumaSettings,
+      uptimekumaCardForm.show,
       showCustomapiSettings,
-      showClockSettings,
+      clockCardForm.show,
     ]) {
       expect(show).toHaveBeenCalledWith(loadSettings(), appStyle);
     }
@@ -642,7 +638,7 @@ describe("applySettings", () => {
     await applySettings();
     expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(showLhmSettings)));
     expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(showRssSettings)));
-    expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(showClockSettings)));
+    expect(first(vi.mocked(showAppTheme))).toBeLessThan(first(vi.mocked(clockCardForm.show)));
   });
 
   it("starts the clock when the removed test pattern was saved", async () => {

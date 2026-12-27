@@ -2,10 +2,11 @@
 
 import { CardForm } from "../../../sourcekit/options/cardForm";
 import { piholeForm } from "../form/form";
+import { piholeSettings } from "../settings";
 import { piholeSection } from "./elements";
 
 export const piholeCardForm = new CardForm({
   section: piholeSection,
-  keys: ["piholeUrl"],
+  settings: piholeSettings,
   build: piholeForm,
 });

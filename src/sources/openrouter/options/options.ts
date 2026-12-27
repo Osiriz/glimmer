@@ -10,11 +10,9 @@ export const openrouterActions = cardFormActions({
   label: "OpenRouter",
   form: openrouterCardForm,
   bridge: openrouter,
-  status: OpenrouterStatusSchema,
-  secret: "required",
-  secretRemoved: "common.keyDeleted",
+  secret: { store: openrouter, status: OpenrouterStatusSchema, required: true, removed: "common.keyDeleted" },
   // A saved budget that is no amount does not stop the card: it shows none.
-  start: ({ openrouterBudget = "" }) => {
+  start: ({ openrouterBudget }) => {
     const budget = parseBudget(openrouterBudget);
     return () => openrouter.start(budget.ok ? budget.value : null);
   },

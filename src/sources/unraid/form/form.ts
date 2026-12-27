@@ -2,18 +2,16 @@
 
 import type { FormParts, SourceForm } from "../../../sourcekit/form/formParts";
 import { normalizeServerUrl, SERVER_URL_MAX_LENGTH } from "../../../sourcekit/serverUrl";
-import type { UnraidSettings } from "../settings";
 import { checkUnraid } from "./check";
 
 /**
  * Build the form.
  * @param parts what it is built with
- * @param saved the saved settings
  * @returns the fields and their check
  */
-export function unraidForm(parts: FormParts, saved: UnraidSettings): SourceForm {
+export function unraidForm(parts: FormParts): SourceForm {
   const url = parts.text("unraidUrl", "unraid.urlLabel", {
-    value: saved.unraidUrl,
+    value: parts.draft.unraidUrl,
     maxLength: SERVER_URL_MAX_LENGTH,
     placeholder: "http://tower.local",
     info: { label: "unraid.urlInfoLabel", texts: ["unraid.urlInfo"] },
@@ -21,8 +19,10 @@ export function unraidForm(parts: FormParts, saved: UnraidSettings): SourceForm 
   const key = parts.secret("common.apiKey", {
     placeholder: "common.apiKey",
     removeLabel: "common.removeStoredKey",
-    info: { label: "unraid.keyInfoLabel", texts: ["unraid.keyInfo1", "unraid.keyInfo2"] },
-    thisPcInfo: "unraid.keyInfo3",
+    info: {
+      label: "unraid.keyInfoLabel",
+      texts: ["unraid.keyInfo1", "unraid.keyInfo2", ...parts.thisPc("unraid.keyInfo3")],
+    },
   });
   return {
     nodes: [url.root, key.root, parts.plainHttpHint(url, key, normalizeServerUrl, "plainHttp.apiKey")],

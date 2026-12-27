@@ -1,18 +1,16 @@
 /** The form of Steam, for the app window and the page of the server. Thin DOM code: the rules are in `check.ts`. */
 
 import type { FormParts, SourceForm } from "../../../sourcekit/form/formParts";
-import type { SteamSettings } from "../settings";
 import { checkSteam } from "./check";
 
 /**
  * Build the form.
  * @param parts what it is built with
- * @param saved the saved settings
  * @returns the fields and their check
  */
-export function steamForm(parts: FormParts, saved: SteamSettings): SourceForm {
+export function steamForm(parts: FormParts): SourceForm {
   const id = parts.text("steamId", "web.steamId", {
-    value: saved.steamId,
+    value: parts.draft.steamId,
     maxLength: 17,
     placeholder: "76561198…",
     inputMode: "numeric",

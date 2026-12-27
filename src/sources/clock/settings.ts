@@ -18,3 +18,10 @@ export const clockSettings = {
 };
 
 export type ClockSettings = z.infer<z.ZodObject<typeof clockSettings>>;
+
+/** The settings of its colours, for the form. */
+export const CLOCK_COLORS = {
+  follow: "clockUseAppColors",
+  primary: "clockHuePrimary",
+  secondary: "clockHueSecondary",
+} as const;

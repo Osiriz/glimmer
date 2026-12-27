@@ -2,10 +2,11 @@
 
 import { CardForm } from "../../../sourcekit/options/cardForm";
 import { adguardhomeForm } from "../form/form";
+import { adguardhomeSettings } from "../settings";
 import { adguardhomeSection } from "./elements";
 
 export const adguardhomeCardForm = new CardForm({
   section: adguardhomeSection,
-  keys: ["adguardhomeUrl"],
+  settings: adguardhomeSettings,
   build: adguardhomeForm,
 });
