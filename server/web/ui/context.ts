@@ -3,7 +3,7 @@
  */
 
 import type { Api } from "../api";
-import type { FormMode } from "../formModes";
+import type { PageMode } from "../formModes";
 import type { PageState } from "../state";
 
 /** The shared parts of the page. */
@@ -17,7 +17,12 @@ export interface Context {
    * @param text the message
    * @param failed whether it tells about a failure
    */
-  readonly notify: (mode: FormMode, text: string, failed: boolean) => void;
+  readonly notify: (mode: PageMode, text: string, failed: boolean) => void;
+  /**
+   * Choose an entry of the dropdown at the next refresh, also while the form has unsaved changes.
+   * @param mode the entry, null for what is on the display
+   */
+  readonly choose: (mode: PageMode | null) => void;
   /** Set up the webpage on the display (a cookie banner, a login). */
   readonly setUpWebsite: () => Promise<void>;
   /** Read the state again and redraw what depends on it. */

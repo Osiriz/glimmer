@@ -1,31 +1,30 @@
 import { describe, expect, it } from "vitest";
-import {
-  decideSwitcherTick,
-  nextSource,
-  sourceLabel,
-  SWITCHER_SOURCES,
-  switcherIntervalMs,
-} from "./sourceSwitcher";
+import { decideSwitcherTick, nextSource, switcherIntervalMs, switcherSources } from "./sourceSwitcher";
 import {
   AppSettingsSchema,
   DEFAULT_SETTINGS,
   hasCompleteSettings,
   parseSettings,
-  screenModeTitle,
-  ScreenModeSchema,
+  BuiltInModeSchema,
   SWITCHER_INTERVALS_MIN,
   SwitcherIntervalSchema,
   SwitcherOrderSchema,
 } from "../settings";
+import { ownCard } from "../../sources/customapi/testData";
 import type { ScreenModeSetting, SwitcherSource } from "../settings";
 
-const ALL: ScreenModeSetting[] = [...ScreenModeSchema.options];
+const ALL: ScreenModeSetting[] = [...BuiltInModeSchema.options];
 
 describe("switcher sources", () => {
-  it("offers every mode except the test pattern, each with a badge label", () => {
-    expect(SWITCHER_SOURCES).not.toContain("test");
-    expect([...SWITCHER_SOURCES, "test"].toSorted()).toEqual(ScreenModeSchema.options.toSorted());
-    for (const source of SWITCHER_SOURCES) expect(sourceLabel(source)).toBe(screenModeTitle(source));
+  it("offers every mode except the test pattern, then the own cards in their order", () => {
+    const builtIn = switcherSources([]);
+    expect(builtIn).not.toContain("test");
+    expect([...builtIn, "test"].toSorted()).toEqual(BuiltInModeSchema.options.toSorted());
+    expect(switcherSources([ownCard("00000001"), ownCard("main")])).toEqual([
+      ...builtIn,
+      "customapi:00000001",
+      "customapi:main",
+    ]);
   });
 
   it("converts the interval to milliseconds", () => {

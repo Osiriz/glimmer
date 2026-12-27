@@ -1,21 +1,24 @@
 /**
- * The saved settings in the Custom API form (cards, colours): reading them as validated values and showing them. Kept
+ * The own cards in the dropdown and the colours of the chosen one in the form: reading and showing them. Kept
  * apart from options.ts so the settings module can use it without an import cycle (options.ts saves the settings).
  */
 
-import type { AppStyle } from "../../../shared/appearance/appTheme";
+import { readAppStyle } from "../../../renderer/appThemeForm";
+import { screenModeSelect } from "../../../renderer/elements";
 import { createCardColors } from "../../../sourcekit/options/cardColors";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../model";
 import type { CustomapiSettings } from "../settings";
-import { setupSummary } from "../summary";
+import { cardOf, OWN_CARDS_MAX, ownNames } from "../ownCards";
 import {
   customapiAppColorsCheckbox,
   customapiHue2Range,
   customapiHueRange,
-  customapiSummary,
+  customapiStatus,
   customapiSwatch,
   customapiSwatch2,
   customapiThemeSelect,
+  ownCardNewBtn,
+  ownCardsGroup,
 } from "./elements";
 import { customapiState } from "./state";
 
@@ -32,9 +35,42 @@ export const customapiColors = createCardColors(
   CUSTOMAPI_DEFAULT_STYLE,
 );
 
-/** Say in the form what is set up. */
-export function showCustomapiSummary(): void {
-  customapiSummary.textContent = setupSummary(customapiState.hasConnection ? customapiState.setup : null);
+/** Take the colours of the form into the card they belong to. */
+function keepColors(): void {
+  const { hue, hue2, theme } = customapiColors.saved();
+  const useAppColors = customapiColors.followsApp();
+  customapiState.cards = customapiState.cards.map((card) =>
+    card.id === customapiState.inForm ? { ...card, hue, hue2, theme, useAppColors } : card,
+  );
+}
+
+/** List the cards in the dropdown; the chosen source stays chosen. */
+export function listOwnCards(): void {
+  const chosen = screenModeSelect.value;
+  ownCardsGroup.replaceChildren(
+    ...ownNames(customapiState.cards).map(({ mode, name }) => {
+      const option = document.createElement("option");
+      option.value = mode;
+      option.textContent = name;
+      return option;
+    }),
+  );
+  ownCardsGroup.hidden = customapiState.cards.length === 0;
+  ownCardNewBtn.disabled = customapiState.cards.length >= OWN_CARDS_MAX;
+  screenModeSelect.value = chosen;
+}
+
+/**
+ * Show the colours of the chosen card in the form.
+ * @param mode the content mode
+ */
+export function showOwnCard(mode: string): void {
+  const card = cardOf(customapiState.cards, mode);
+  if (card?.id === customapiState.inForm) return;
+  keepColors();
+  customapiState.inForm = card?.id ?? null;
+  customapiStatus.textContent = "";
+  if (card) customapiColors.show(card, card.useAppColors, readAppStyle());
 }
 
 /**
@@ -42,27 +78,16 @@ export function showCustomapiSummary(): void {
  * @returns the settings to save: the user's own colours, also while the ones of the app are shown
  */
 export function readCustomapiSettings(): CustomapiSettings {
-  const { hue, hue2, theme } = customapiColors.saved();
-  return {
-    customapiSetup: customapiState.setup,
-    customapiHue: hue,
-    customapiHue2: hue2,
-    customapiTheme: theme,
-    customapiUseAppColors: customapiColors.followsApp(),
-  };
+  keepColors();
+  return { customapiCards: [...customapiState.cards] };
 }
 
 /**
- * Show saved settings in the form.
+ * Show saved settings: the cards are listed, and the form waits for one to be chosen.
  * @param saved the saved settings
- * @param appStyle the colours of the app (shown while the card follows them)
  */
-export function showCustomapiSettings(saved: CustomapiSettings, appStyle: AppStyle): void {
-  customapiState.setup = saved.customapiSetup;
-  showCustomapiSummary();
-  customapiColors.show(
-    { hue: saved.customapiHue, hue2: saved.customapiHue2, theme: saved.customapiTheme },
-    saved.customapiUseAppColors,
-    appStyle,
-  );
+export function showCustomapiSettings(saved: CustomapiSettings): void {
+  customapiState.cards = saved.customapiCards;
+  customapiState.inForm = null;
+  listOwnCards();
 }

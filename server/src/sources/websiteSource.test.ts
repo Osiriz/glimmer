@@ -135,7 +135,7 @@ describe("createWebsiteSource", () => {
 
   it("loads the page at the display's size and sends what changed, once a second", async () => {
     const { source, pages, submit } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     expect(pages[0]).toMatchObject({
       url: "https://example.com/dashboard",
       size: { width: 320, height: 480 },
@@ -156,7 +156,7 @@ describe("createWebsiteSource", () => {
 
   it("sends the same picture only once, also when its PNG has other bytes", async () => {
     const { source, pages, submit, log } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     pages[0]!.commented = true;
     await vi.advanceTimersByTimeAsync(1000);
@@ -164,7 +164,7 @@ describe("createWebsiteSource", () => {
     expect(submit).toHaveBeenCalledTimes(1);
     await source.hide();
     // A page that is opened again is sent again.
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     expect(submit).toHaveBeenCalledTimes(2);
     await source.hide();
@@ -172,7 +172,7 @@ describe("createWebsiteSource", () => {
 
   it("decodes an unchanged picture only once", async () => {
     const { source } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(3000);
     expect(decodePng).toHaveBeenCalledTimes(1);
     await source.hide();
@@ -180,7 +180,7 @@ describe("createWebsiteSource", () => {
 
   it("warns again when a capture fails after an unchanged picture in between", async () => {
     const { source, pages, log, submit } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     pages[0]!.captureFails = true;
     await vi.advanceTimersByTimeAsync(2000);
@@ -196,7 +196,7 @@ describe("createWebsiteSource", () => {
 
   it("stops capturing a page that reached an address of the server itself, and says so once", async () => {
     const { source, pages, submit, log } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     expect(submit).toHaveBeenCalledTimes(1);
 
@@ -211,7 +211,7 @@ describe("createWebsiteSource", () => {
 
     // A new page (shown again) is captured again.
     await source.hide();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     expect(submit).toHaveBeenCalledTimes(2);
     await source.hide();
@@ -220,30 +220,35 @@ describe("createWebsiteSource", () => {
   it("scrolls to the position saved for this address, and only for it", async () => {
     const saved = { url: "https://example.com/dashboard", x: 0, y: 120 };
     const first = setup();
-    await first.source.show({ ...SETTINGS, websiteScroll: saved });
+    await first.source.show({ ...SETTINGS, websiteScroll: saved }, "website");
     expect(first.pages[0]!.scrolls).toEqual([[0, 120]]);
     await first.source.hide();
 
     const other = setup();
-    await other.source.show({ ...SETTINGS, websiteScroll: { ...saved, url: "https://example.com/other" } });
+    await other.source.show(
+      { ...SETTINGS, websiteScroll: { ...saved, url: "https://example.com/other" } },
+      "website",
+    );
     expect(other.pages[0]!.scrolls).toEqual([]);
     await other.source.hide();
 
     const top = setup();
-    await top.source.show({ ...SETTINGS, websiteScroll: { ...saved, y: 0 } });
+    await top.source.show({ ...SETTINGS, websiteScroll: { ...saved, y: 0 } }, "website");
     expect(top.pages[0]!.scrolls).toEqual([]);
     await top.source.hide();
   });
 
   it("refuses an address that points to the server itself, before it starts a browser", async () => {
     const { source, launch } = setup();
-    await expect(source.show({ ...SETTINGS, websiteUrl: "http://localhost:8080/" })).rejects.toThrow();
+    await expect(
+      source.show({ ...SETTINGS, websiteUrl: "http://localhost:8080/" }, "website"),
+    ).rejects.toThrow();
     expect(launch).not.toHaveBeenCalled();
   });
 
   it("closes the page and the browser when it is taken off, and stops capturing", async () => {
     const { source, pages, browser, submit } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await source.hide();
     expect(pages[0]!.closed).toBe(true);
     expect(browser.closed).toBe(true);
@@ -255,9 +260,9 @@ describe("createWebsiteSource", () => {
 
   it("starts a new browser and page every time it is shown", async () => {
     const { source, pages, launch } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await source.hide();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     expect(launch).toHaveBeenCalledTimes(2);
     expect(pages).toHaveLength(2);
     await source.shutdown();
@@ -265,7 +270,7 @@ describe("createWebsiteSource", () => {
 
   it("fails without the address when the page cannot be loaded, and cleans up", async () => {
     const { source, pages, browser } = setup({ loadFails: true });
-    const error = await source.show(SETTINGS).catch((caught: unknown) => caught);
+    const error = await source.show(SETTINGS, "website").catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
     expect(String((error as Error).message)).not.toContain("secret.example");
     expect(pages[0]!.closed).toBe(true);
@@ -281,7 +286,7 @@ describe("createWebsiteSource", () => {
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
       log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
-    await expect(failing.show(SETTINGS)).rejects.toThrow("no sandbox");
+    await expect(failing.show(SETTINGS, "website")).rejects.toThrow("no sandbox");
     expect(source).toBeDefined();
   });
 
@@ -289,7 +294,7 @@ describe("createWebsiteSource", () => {
     const { source, launch, value, pages, browser } = setup();
     let started!: () => void;
     launch.mockImplementationOnce(() => new Promise((resolve) => (started = () => resolve(value))));
-    const showing = source.show(SETTINGS);
+    const showing = source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(0);
     const hidden = source.hide();
     started();
@@ -301,7 +306,7 @@ describe("createWebsiteSource", () => {
 
   it("shows a page that is slow to load as far as it got, after the load timeout", async () => {
     const { source, pages, submit, log } = setup({ loadHangs: true });
-    const shown = source.show(SETTINGS);
+    const shown = source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(30_000);
     await shown;
     expect(pages[0]!.url).toBe("https://example.com/dashboard");
@@ -313,7 +318,7 @@ describe("createWebsiteSource", () => {
 
   it("keeps going when a capture fails, and warns once for the series", async () => {
     const { source, pages, submit, log } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     const page = pages[0]!;
     page.shade = 0;
     // A page that returns bytes that are no PNG.
@@ -333,7 +338,7 @@ describe("createWebsiteSource", () => {
       display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
       log,
     });
-    await broken.show(SETTINGS);
+    await broken.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(2000);
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.debug).toHaveBeenCalled();
@@ -359,7 +364,7 @@ describe("createWebsiteSource", () => {
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
       log,
     });
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     expect(String(log.warn.mock.calls[0]?.[0])).toContain("odd");
     await source.hide();
@@ -395,7 +400,7 @@ describe("createWebsiteSource", () => {
       log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       now: () => 100_000,
     });
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     // The first page is being captured when it crashes and a new one replaces it.
     pagesMade[0]!.crash();
@@ -428,7 +433,7 @@ describe("createWebsiteSource", () => {
       display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
       log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     await source.hide();
     release();
@@ -440,7 +445,10 @@ describe("createWebsiteSource", () => {
   describe("after a crash of the page", () => {
     it("opens a new page, scrolled to the same place", async () => {
       const { source, pages } = setup();
-      await source.show({ ...SETTINGS, websiteScroll: { url: "https://example.com/dashboard", x: 5, y: 7 } });
+      await source.show(
+        { ...SETTINGS, websiteScroll: { url: "https://example.com/dashboard", x: 5, y: 7 } },
+        "website",
+      );
       pages[0]!.onCrash();
       await vi.advanceTimersByTimeAsync(0);
       expect(pages).toHaveLength(2);
@@ -453,7 +461,7 @@ describe("createWebsiteSource", () => {
     it("does not reload again within five seconds", async () => {
       let clock = 100_000;
       const { source, pages, log, submit } = setup({ closeFails: true }, { now: () => clock });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       pages[0]!.onCrash();
       await vi.advanceTimersByTimeAsync(0);
       clock += 1000;
@@ -469,7 +477,7 @@ describe("createWebsiteSource", () => {
 
     it("ignores the crash of a page that was replaced already", async () => {
       const { source, pages } = setup();
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       const old = pages[0]!.onCrash;
       old();
       await vi.advanceTimersByTimeAsync(0);
@@ -505,7 +513,7 @@ describe("createWebsiteSource", () => {
         display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
         log,
       });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       fail = true;
       crashes[0]!();
       await vi.advanceTimersByTimeAsync(0);
@@ -518,7 +526,7 @@ describe("createWebsiteSource", () => {
   it("waits the whole load timeout, 30 s by default, and not a moment less", async () => {
     const { source, pages } = setup({ loadHangs: true });
     let done = false;
-    const shown = source.show(SETTINGS).then(() => {
+    const shown = source.show(SETTINGS, "website").then(() => {
       done = true;
     });
     await vi.advanceTimersByTimeAsync(29_999);
@@ -539,7 +547,7 @@ describe("createWebsiteSource", () => {
       loadTimeoutMs: 2000,
     });
     let done = false;
-    const shown = source.show(SETTINGS).then(() => {
+    const shown = source.show(SETTINGS, "website").then(() => {
       done = true;
     });
     await vi.advanceTimersByTimeAsync(1999);
@@ -552,7 +560,7 @@ describe("createWebsiteSource", () => {
 
   it("keeps the system's error as the cause of a page that cannot be loaded", async () => {
     const { source } = setup({ loadFails: true });
-    const error = (await source.show(SETTINGS).catch((caught: unknown) => caught)) as Error;
+    const error = (await source.show(SETTINGS, "website").catch((caught: unknown) => caught)) as Error;
     expect((error.cause as Error).message).toContain("ERR_NAME_NOT_RESOLVED");
     expect(error.message).toContain("net::ERR_NAME_NOT_RESOLVED");
     expect(error.message).toMatch(/\S/);
@@ -560,17 +568,20 @@ describe("createWebsiteSource", () => {
 
   it("scrolls to a position that is only to the side, too", async () => {
     const { source, pages } = setup();
-    await source.show({
-      ...SETTINGS,
-      websiteScroll: { url: "https://example.com/dashboard", x: 30, y: 0 },
-    });
+    await source.show(
+      {
+        ...SETTINGS,
+        websiteScroll: { url: "https://example.com/dashboard", x: 30, y: 0 },
+      },
+      "website",
+    );
     expect(pages[0]!.scrolls).toEqual([[30, 0]]);
     await source.hide();
   });
 
   it("has no timer left once it is taken off", async () => {
     const { source } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     expect(vi.getTimerCount()).toBe(1);
     await source.hide();
     expect(vi.getTimerCount()).toBe(0);
@@ -602,10 +613,10 @@ describe("createWebsiteSource", () => {
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
       log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     await vi.advanceTimersByTimeAsync(1000);
     await source.hide();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     expect(vi.getTimerCount()).toBe(1);
     release();
     await vi.advanceTimersByTimeAsync(0);
@@ -616,7 +627,7 @@ describe("createWebsiteSource", () => {
   describe("crashes of pages that were replaced", () => {
     it("ignores a second call of the crash signal of a page that was replaced, and leaves the new page alone", async () => {
       const { source, pages, log } = setup({}, { now: () => 100_000 });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       const old = pages[0]!.onCrash;
       old();
       await vi.advanceTimersByTimeAsync(0);
@@ -631,10 +642,10 @@ describe("createWebsiteSource", () => {
 
     it("ignores the crash signal of a page of an earlier show", async () => {
       const { source, pages } = setup();
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       const old = pages[0]!.onCrash;
       await source.hide();
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       old();
       await vi.advanceTimersByTimeAsync(0);
       expect(pages).toHaveLength(2);
@@ -645,7 +656,7 @@ describe("createWebsiteSource", () => {
     it("reloads after exactly the shortest time between two crashes, not before", async () => {
       let clock = 100_000;
       const { source, pages, log } = setup({}, { now: () => clock });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       pages[0]!.onCrash();
       await vi.advanceTimersByTimeAsync(0);
       expect(pages).toHaveLength(2);
@@ -658,7 +669,7 @@ describe("createWebsiteSource", () => {
       await source.hide();
 
       const again = setup({}, { now: () => clock });
-      await again.source.show(SETTINGS);
+      await again.source.show(SETTINGS, "website");
       again.pages[0]!.onCrash();
       await vi.advanceTimersByTimeAsync(0);
       clock += 5000;
@@ -692,7 +703,7 @@ describe("createWebsiteSource", () => {
         display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       await vi.advanceTimersByTimeAsync(0);
       expect(opened).toBe(2);
       await source.hide();
@@ -727,7 +738,7 @@ describe("createWebsiteSource", () => {
         display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       await vi.advanceTimersByTimeAsync(1000);
       expect(made.map((page) => page.closed)).toStrictEqual([true, false]);
       expect(submit).toHaveBeenCalledTimes(1);
@@ -766,7 +777,7 @@ describe("createWebsiteSource", () => {
         display: { submit, frameSize: () => ({ width: 320, height: 480 }) },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
       });
-      const showing = source.show(SETTINGS);
+      const showing = source.show(SETTINGS, "website");
       await vi.advanceTimersByTimeAsync(0);
       await source.hide();
       gate.open();
@@ -778,7 +789,7 @@ describe("createWebsiteSource", () => {
 
     it("keeps its loop going without a page, also after a page was found on a refused address", async () => {
       const { source, pages, submit } = setup({}, { now: () => 100_000 });
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       pages[0]!.blocked = true;
       await vi.advanceTimersByTimeAsync(1000);
       // It crashes, is replaced, and the new one crashes within five seconds: no page is left.
@@ -809,7 +820,10 @@ describe("createWebsiteSource", () => {
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
       log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
     });
-    await source.show({ ...SETTINGS, websiteScroll: { url: "https://example.com/dashboard", x: 1, y: 2 } });
+    await source.show(
+      { ...SETTINGS, websiteScroll: { url: "https://example.com/dashboard", x: 1, y: 2 } },
+      "website",
+    );
     await source.hide();
   });
 });
@@ -859,7 +873,7 @@ function endable() {
 describe("a browser that ends on its own", () => {
   it("is started again at once, and later when the page cannot be loaded then", async () => {
     const { answer, lost, launch, log, submit, source } = endable();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     lost[0]!();
     await vi.advanceTimersByTimeAsync(1000);
     expect(launch).toHaveBeenCalledTimes(2);
@@ -886,7 +900,7 @@ describe("a browser that ends on its own", () => {
 
   it("is left alone when the source is taken off while it waits or starts", async () => {
     const waiting = endable();
-    await waiting.source.show(SETTINGS);
+    await waiting.source.show(SETTINGS, "website");
     waiting.lost[0]!();
     await vi.advanceTimersByTimeAsync(0);
     waiting.lost[1]!();
@@ -894,7 +908,7 @@ describe("a browser that ends on its own", () => {
     expect(vi.getTimerCount()).toBe(0);
 
     const starting = endable();
-    await starting.source.show(SETTINGS);
+    await starting.source.show(SETTINGS, "website");
     starting.lost[0]!();
     await starting.source.hide();
     await vi.advanceTimersByTimeAsync(0);
@@ -904,7 +918,7 @@ describe("a browser that ends on its own", () => {
 
   it("does not try again when a reload fails after the source was taken off", async () => {
     const { lost, launch, log, source } = endable();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     launch.mockRejectedValueOnce(new Error("no Chromium"));
     lost[0]!();
     const hidden = source.hide();
@@ -916,7 +930,7 @@ describe("a browser that ends on its own", () => {
 
   it("is loaded once when the browser ends while a reload of a crashed page is planned", async () => {
     const { crash, lost, launch, source } = endable();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     crash[0]!();
     await vi.advanceTimersByTimeAsync(0);
     crash[1]!();
@@ -934,7 +948,7 @@ describe("a page that answers with an error", () => {
     const { answer, log, source } = endable();
     const load = async (status: number | undefined): Promise<void> => {
       answer.status = status;
-      await source.show(SETTINGS);
+      await source.show(SETTINGS, "website");
       await source.hide();
     };
     await load(404);
@@ -952,7 +966,7 @@ describe("a page that answers with an error", () => {
 describe("the remote of the website source", () => {
   it("shows, scrolls and enters into the page on the display", async () => {
     const { source, pages } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     expect(decodePng((await source.remote!.picture())!).data[0]).toBe(10);
     await source.remote!.input({ type: "key", key: "Enter" });
     expect(pages[0]!.inputs).toEqual([{ type: "key", key: "Enter" }]);
@@ -971,7 +985,7 @@ describe("the remote of the website source", () => {
 
   it("neither shows nor enters into a page that reached a refused address", async () => {
     const { source, pages } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "website");
     pages[0]!.blocked = true;
     expect(await source.remote!.picture()).toBeNull();
     await source.remote!.input({ type: "click", x: 1, y: 1 });

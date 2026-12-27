@@ -253,7 +253,7 @@ export function badgeBoxes<T extends string>(options: BadgeBoxes<T>): HTMLElemen
   mountBadgeList<T>({
     orderZone: zone,
     pool,
-    items: options.items,
+    items: () => options.items,
     parse: (value) => options.items.find((item) => item === value) ?? null,
     label: options.itemLabel,
     removeLabel: options.removeLabel,

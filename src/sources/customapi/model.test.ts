@@ -12,6 +12,7 @@ import {
   PathSchema,
   PLAIN_ENTRIES,
 } from "./model";
+import { NEW_CARD_LOOK } from "./ownCards";
 import type {
   Column,
   CustomapiSetup,
@@ -182,7 +183,8 @@ describe("PathSchema", () => {
 const fullCards = (path: Path, display: unknown): unknown[] =>
   many({ type: "values", title: "", fields: many({ label: "", path, display }, 8) }, 4);
 const loads = (cards: unknown): boolean =>
-  customapiSettings.customapiSetup.safeParse({ title: "t", cards }).success;
+  customapiSettings.customapiCards.safeParse([{ id: "main", setup: { title: "t", cards }, ...NEW_CARD_LOOK }])
+    .success;
 
 describe("a large setup", () => {
   it("of 0.19.0 is still read when it grows by its conversion", () => {

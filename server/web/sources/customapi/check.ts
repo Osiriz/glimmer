@@ -1,40 +1,32 @@
-/** What the form of the Custom API may send. The cards and the address are set up in the editor. */
+/** What the form of an own card sends. What the card shows and its address are set up in the editor. */
 
-import type { AppSettings } from "../../../../src/shared/settings";
 import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
-import type { Api, Result, SaveOutcome } from "../../api";
-import { formCheck, type FormCheck, pick } from "../../formCheck";
+import type { OwnCardLook } from "../../../../src/sources/customapi/ownCards";
 
 /**
- * Check the form.
- * @param draft the settings of the controls
- * @param setup the cards the server holds, null without any or without an address
- * @returns the settings to send, or the text that nothing is set up
+ * The change that saves what the editor hands over, and shows the card.
+ * @param id the card
+ * @param isNew whether it is not in the list yet
+ * @param setup what it shows
+ * @param connection the typed address and login, null to keep the stored ones
+ * @returns the change
  */
-export function checkCustomapi(draft: AppSettings, setup: CustomapiSetup | null): FormCheck {
-  return formCheck(
-    { setup: setup === null ? "customapi.notSetUp" : null },
-    pick(draft, ["customapiTheme", "customapiUseAppColors", "customapiHue", "customapiHue2"]),
-  );
+export function savedCard(
+  id: string,
+  isNew: boolean,
+  setup: CustomapiSetup,
+  connection: string | null,
+): Readonly<Record<string, unknown>> {
+  return { action: "save", id, isNew, setup, connection };
 }
 
 /**
- * Save what the editor hands over.
- * The address goes first, as in the app: cards are not stored for an address that could not be.
- * The save of the cards starts the source, once.
- * @param api the calls
- * @param setup the cards
- * @param connection the typed address and login, null to keep the stored ones
- * @returns what the save did, or the first problem
+ * The change that gives a card its colours, and shows it.
+ * @param id the card
+ * @param look its colours
+ * @returns the change
  */
-export async function saveEditor(
-  api: Pick<Api, "call" | "saveSettings">,
-  setup: CustomapiSetup,
-  connection: string | null,
-): Promise<Result<SaveOutcome>> {
-  if (connection !== null) {
-    const stored = await api.call("customapi:saveSecret", [connection], {});
-    if (!stored.ok) return stored;
-  }
-  return api.saveSettings({ customapiSetup: setup, screenMode: "customapi" });
+export function cardLook(id: string, look: OwnCardLook): Readonly<Record<string, unknown>> {
+  const { hue, hue2, theme, useAppColors } = look;
+  return { action: "look", id, hue, hue2, theme, useAppColors };
 }

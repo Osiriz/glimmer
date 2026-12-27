@@ -22,9 +22,9 @@ export interface Draft {
 
 const EMPTY_CARD: CardDraft = { type: "values", title: "", fields: [] };
 
-/** What a new source starts with. The name stands on the display, whose texts are English. */
+/** What a new card starts with; the user gives it its name. */
 export const NEW_DRAFT: Draft = {
-  title: "Custom API",
+  title: "",
   intervalS: CUSTOMAPI_DEFAULT_INTERVAL_S,
   cards: [EMPTY_CARD],
 };

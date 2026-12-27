@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CAPABILITIES } from "../../../src/shared/display/panelDriver";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import { SECRET_MODES } from "../../../src/sources/registry";
-import { availableModes } from "../sources/sourceTable";
+import { availableSources } from "../sources/sourceTable";
+import { ownCard } from "../../../src/sources/customapi/testData";
 import { buildState } from "./stateReport";
 import type { StateDeps } from "./stateReport";
 
@@ -66,12 +67,33 @@ describe("buildState", () => {
       transfers: [],
       now: 42,
     });
-    expect(state.modes.map((entry) => entry.mode)).toEqual(availableModes());
+    expect(state.modes.map((entry) => entry.mode)).toEqual(
+      availableSources().filter((source) => source !== "customapi"),
+    );
     expect(state.modes.filter((entry) => entry.usable).map((entry) => entry.mode)).toEqual([
       "clock",
       "weather",
     ]);
     expect(state.modes.some((entry) => entry.mode === "mediaplayer")).toBe(false);
+  });
+
+  it("lists every own card, and says which ones have an address", async () => {
+    const customapiCards = [ownCard("main"), ownCard("00000001")];
+    const status = { hasKey: true, encryptionAvailable: true, stored: ["00000001"], path: "/data" };
+    const state = await buildState({
+      ...deps({ "customapi:status": status }),
+      settings: () => ({ ...DEFAULT_SETTINGS, customapiCards }),
+      usableModes: async () => ["customapi:00000001"],
+    });
+    expect(state.modes.slice(-2)).toEqual([
+      { mode: "customapi:main", usable: false },
+      { mode: "customapi:00000001", usable: true },
+    ]);
+    expect(state.secrets.customapi).toEqual({
+      hasKey: true,
+      encryptionAvailable: true,
+      stored: ["00000001"],
+    });
   });
 
   it("names no speed for a display without a serial port", async () => {

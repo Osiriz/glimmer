@@ -87,7 +87,7 @@ describe("createTemplateSource", () => {
 
   it("shows the module's card on a page of the display's size and feeds what it paints to the display", async () => {
     const { source, pages, submit } = setup();
-    await source.show({ ...SETTINGS, clockMinimal: true });
+    await source.show({ ...SETTINGS, clockMinimal: true }, "clock");
     const page = pages[0]!;
     expect(page.url).toMatch(/\/templates\/clock\/index\.html$/);
     expect(page.size).toEqual({ width: 480, height: 320 });
@@ -101,14 +101,14 @@ describe("createTemplateSource", () => {
 
   it("can be recoloured over the module's own channel, as the exe's renderer does", async () => {
     const { source, pages, ipc } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     ipc.send("clock:setStyle", 30, 60, false);
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(2));
   });
 
   it("recolours the card that is shown when the colours of the app move on, without starting it again", async () => {
     const { source, pages } = setup();
-    await source.show({ ...SETTINGS, clockUseAppColors: true });
+    await source.show({ ...SETTINGS, clockUseAppColors: true }, "clock");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     source.restyle({ ...SETTINGS, clockUseAppColors: true, appHuePrimary: 30, appHueSecondary: 60 });
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(2));
@@ -118,7 +118,7 @@ describe("createTemplateSource", () => {
 
   it("leaves a card alone that has colours of its own", async () => {
     const { source, pages } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
     source.restyle({ ...SETTINGS, appHuePrimary: 30, appHueSecondary: 60 });
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -130,7 +130,7 @@ describe("createTemplateSource", () => {
     const send = vi.spyOn(ipc, "send");
     source.restyle({ ...SETTINGS, clockUseAppColors: true });
     expect(send).not.toHaveBeenCalled();
-    await source.show({ ...SETTINGS, clockUseAppColors: true });
+    await source.show({ ...SETTINGS, clockUseAppColors: true }, "clock");
     await source.hide();
     send.mockClear();
     source.restyle({ ...SETTINGS, clockUseAppColors: true });
@@ -152,7 +152,7 @@ describe("createTemplateSource", () => {
       start: (ipc) => ipc.invoke("clock:start", 1, 2, false),
     };
     const { source, ipc } = setup(fixed);
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     const send = vi.spyOn(ipc, "send");
     source.restyle({ ...SETTINGS, clockUseAppColors: true });
     expect(send).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe("createTemplateSource", () => {
 
   it("closes the page when it is taken off, and drops a picture that was still being captured", async () => {
     const { source, pages, submit, gate } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     let release!: () => void;
     gate.wait = new Promise<void>((resolve) => {
       release = resolve;
@@ -175,9 +175,9 @@ describe("createTemplateSource", () => {
 
   it("can be shown again after it was taken off, on a new page", async () => {
     const { source, pages } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     await source.hide();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     expect(pages).toHaveLength(2);
     expect(pages[1]!.closed).toBe(false);
   });
@@ -192,7 +192,7 @@ describe("createTemplateSource", () => {
 
   it("stops the module once when it is taken off, however often it is asked to", async () => {
     const { source, ipc } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     const send = vi.spyOn(ipc, "send");
     await source.hide();
     await source.hide();
@@ -201,7 +201,7 @@ describe("createTemplateSource", () => {
 
   it("says that it started, with its name", async () => {
     const { source, log } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     expect(log.info).toHaveBeenCalledTimes(1);
     expect(String(log.info.mock.calls[0]![0])).toContain("Clock");
   });
@@ -214,14 +214,14 @@ describe("createTemplateSource", () => {
       },
     };
     const { source, submit, pages } = setup(spec);
-    await expect(source.show(SETTINGS)).rejects.toThrow("no key");
+    await expect(source.show(SETTINGS, "clock")).rejects.toThrow("no key");
     expect(pages).toHaveLength(0);
     expect(submit).not.toHaveBeenCalled();
   });
 
   it("closes the page for good on shutdown", async () => {
     const { source, pages } = setup();
-    await source.show(SETTINGS);
+    await source.show(SETTINGS, "clock");
     await source.shutdown();
     expect(pages[0]!.closed).toBe(true);
   });

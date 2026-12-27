@@ -12,9 +12,13 @@ import {
   parseOrientationSetting,
   parseScreenMode,
   parseSettings,
+  cardSource,
   SETTINGS_KEY,
 } from "../shared/settings";
-import type { AppSettings, SwitcherSource, TemplateMode } from "../shared/settings";
+import type { AppSettings, BuiltInMode, TemplateMode } from "../shared/settings";
+import { ownNames } from "../sources/customapi/ownCards";
+import { showOwnCard } from "../sources/customapi/options/form";
+import { customapiState } from "../sources/customapi/options/state";
 import { GalleryFolderSchema } from "../shared/ipc";
 import { describeRefresh } from "../shared/content/refreshRate";
 import {
@@ -55,7 +59,7 @@ import { readSourceSettings, showSourceSettings, SOURCE_FORMS } from "./sourceFo
 import { loadWindowAccent } from "./windowAccent";
 
 /** The parts of the Content Source card that belong to the app's own modes; those of the card sources are in SOURCE_FORMS. */
-const APP_SECTIONS: Readonly<Record<Exclude<SwitcherSource, TemplateMode>, HTMLElement>> = {
+const APP_SECTIONS: Readonly<Record<Exclude<BuiltInMode, TemplateMode | "test">, HTMLElement>> = {
   website: websiteForm,
   gallery: galleryRow,
 };
@@ -146,7 +150,7 @@ export function updateMeta(): void {
 
 /** Show how often the active content source refreshes (the Refresh Rate box of the Content Source card). */
 export function showRefreshRate(): void {
-  const info = describeRefresh(state.screenMode, state.galleryDurationMs / 1000);
+  const info = describeRefresh(state.screenMode, customapiState.cards, state.galleryDurationMs / 1000);
   refreshLabel.textContent = info.label;
   refreshValue.textContent = info.value;
 }
@@ -155,13 +159,16 @@ export function showRefreshRate(): void {
  *  dependent UI (form/row visibility, preview title, footer label and refresh rate). */
 export function applyScreenModeUi(): void {
   state.screenMode = parseScreenMode(screenModeSelect.value);
+  showOwnCard(state.screenMode);
   const view = presentScreenMode(
     state.screenMode,
+    ownNames(customapiState.cards),
     websiteUrlInput.value,
     galleryFolderLabel.dataset.path ?? "",
   );
   for (const [name, section] of Object.entries(APP_SECTIONS)) section.hidden = name !== state.screenMode;
-  for (const [name, { section }] of Object.entries(SOURCE_FORMS)) section.hidden = name !== state.screenMode;
+  const source = cardSource(state.screenMode);
+  for (const [name, { section }] of Object.entries(SOURCE_FORMS)) section.hidden = name !== source;
   previewTitle.textContent = view.title;
   previewUrlLabel.textContent = view.footerLabel;
   showRefreshRate();
@@ -193,9 +200,10 @@ export async function applySettings(): Promise<void> {
   state.displayModel = saved.displayModel;
   displayModelSelect.value = saved.displayModel;
 
-  screenModeSelect.value = saved.screenMode;
   websiteUrlInput.value = saved.websiteUrl;
   showSourceSettings(saved, appStyle);
+  // After the own cards are in the dropdown.
+  screenModeSelect.value = saved.screenMode;
 
   state.switcherEnabled = saved.switcherEnabled;
   state.switcherIntervalMin = saved.switcherIntervalMin;

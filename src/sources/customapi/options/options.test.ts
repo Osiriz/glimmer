@@ -12,62 +12,75 @@ const { controls, bridge, order } = vi.hoisted(() => {
       customapiEditBtn: new FakeControl(),
       customapiLoadBtn: new FakeControl(),
       customapiStatus: new FakeControl(),
+      ownCardNewBtn: new FakeControl(),
     },
-    bridge: { status: vi.fn(), saveSecret: vi.fn(), clearSecret: vi.fn(), sample: vi.fn(), start: vi.fn() },
+    bridge: {
+      status: vi.fn(),
+      saveSecret: vi.fn(),
+      clearSecret: vi.fn(),
+      sample: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+    },
   };
 });
 
 vi.mock("./elements", () => controls);
 vi.mock("./bridge", () => ({ customapi: bridge }));
-vi.mock("./form", () => ({
-  customapiColors: { shown: () => ({ hue: 1, hue2: 2, theme: "dark" }) },
-  showCustomapiSummary: vi.fn(),
-}));
+vi.mock("./form", async () => {
+  const { customapiState: state } = await import("./state");
+  return {
+    customapiColors: { shown: () => ({ hue: 1, hue2: 2, theme: "dark" }) },
+    listOwnCards: vi.fn(),
+    readCustomapiSettings: () => ({ customapiCards: [...state.cards] }),
+  };
+});
 vi.mock("./picture", () => ({ mountDisplayPicture: vi.fn() }));
 vi.mock("../editor/dialog", () => ({ openCustomapiEditor: vi.fn() }));
 vi.mock("../../../renderer/contentHold", () => ({ holdContent: vi.fn(), releaseContent: vi.fn() }));
+vi.mock("../../../renderer/controls/switcherSettings", () => ({ showSwitcherSettings: vi.fn() }));
 vi.mock("../../../renderer/elements", () => ({
-  connectedBadge: { hidden: false },
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../../../renderer/sceneCore", () => ({ frameSize: vi.fn(() => ({ w: 480, h: 320 })) }));
-vi.mock("../../../renderer/settings", () => ({ saveSettings: vi.fn(() => void order.push("settings")) }));
-vi.mock("../../../renderer/trayModes", () => ({ setSecretStored: vi.fn() }));
+vi.mock("../../../renderer/settings", () => ({
+  applyScreenModeUi: vi.fn(),
+  saveSettings: vi.fn(() => void order.push("settings")),
+}));
+vi.mock("../../../renderer/trayModes", () => ({ syncTrayModes: vi.fn() }));
 vi.mock("../../../sourcekit/options/cardColorsWiring", () => ({ wireCardColors: vi.fn() }));
-vi.mock("../../../sourcekit/options/templateCard", async (original) => ({
-  removeStoredSecret: (await original<typeof TemplateCard>()).removeStoredSecret,
+vi.mock("../../../sourcekit/options/templateCard", () => ({
+  setCardConnected: vi.fn(),
   startTemplateCard: vi.fn(() => {
     order.push("start");
     return Promise.resolve(null);
   }),
   wireCardSignals: vi.fn(),
 }));
-// What the real removeStoredSecret pulls in.
-vi.mock("../../../renderer/scene", () => ({}));
-vi.mock("../../../renderer/website", () => ({}));
 
 import { holdContent, releaseContent } from "../../../renderer/contentHold";
+import { showSwitcherSettings } from "../../../renderer/controls/switcherSettings";
 import { logger } from "../../../renderer/elements";
-import { saveSettings } from "../../../renderer/settings";
-import { setSecretStored } from "../../../renderer/trayModes";
-import type * as TemplateCard from "../../../sourcekit/options/templateCard";
-import { startTemplateCard, wireCardSignals } from "../../../sourcekit/options/templateCard";
-import { openCustomapiEditor } from "../editor/dialog";
-import { pathOf, valuesSetup } from "../testData";
+import { applyScreenModeUi, saveSettings } from "../../../renderer/settings";
+import { state } from "../../../renderer/state";
+import { syncTrayModes } from "../../../renderer/trayModes";
+import type { ScreenModeSetting } from "../../../shared/settings";
 import {
-  autoLoadCustomapi,
-  loadCustomapiSample,
-  refreshCustomapiStatus,
-  removeCustomapi,
-  saveCustomapi,
-  wireCustomapiControls,
-} from "./options";
+  setCardConnected,
+  startTemplateCard,
+  wireCardSignals,
+} from "../../../sourcekit/options/templateCard";
+import { openCustomapiEditor } from "../editor/dialog";
+import { NEW_CARD_LOOK } from "../ownCards";
+import { ownCard } from "../testData";
+import { listOwnCards } from "./form";
+import { autoLoadCustomapi, onOwnCardShown, refreshCustomapiStatus, wireCustomapiControls } from "./options";
 import { mountDisplayPicture } from "./picture";
 import { customapiState } from "./state";
 
-const SETUP = valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]);
-const STORED = { hasKey: true, encryptionAvailable: true };
-const NOTHING = { hasKey: false, encryptionAvailable: true };
+const SOLAR = ownCard("main", "Solar", { hue: 9 });
+const HEATING = ownCard("00000001", "Heating");
+const statusOf = (...stored: string[]) => ({ hasKey: stored.length > 0, encryptionAvailable: true, stored });
 
 /** Let pending promises finish. */
 async function settle(): Promise<void> {
@@ -85,159 +98,243 @@ function lastSpec() {
 }
 
 /**
- * Submit the form.
- * @returns the submit event
+ * Open the editor.
+ * @param button the button that is pressed
+ * @returns what the editor was given
  */
-async function submit(): Promise<Event> {
-  const event = new Event("submit", { cancelable: true });
-  controls.customapiForm.dispatchEvent(event);
-  await settle();
-  return event;
+function opened(button: EventTarget) {
+  button.dispatchEvent(new Event("click"));
+  const host = vi.mocked(openCustomapiEditor).mock.calls.at(-1)?.[0];
+  if (host === undefined) throw new Error("no editor");
+  return host;
 }
+const edit = () => opened(controls.customapiEditBtn);
+const create = () => opened(controls.ownCardNewBtn);
+
+/** Like the dropdown: the mode is chosen, then its content is loaded. */
+const showMode = vi.fn(async (mode: ScreenModeSetting) => {
+  state.screenMode = mode;
+  await autoLoadCustomapi();
+});
 
 wireCustomapiControls();
+onOwnCardShown(showMode);
 const signals = [...vi.mocked(wireCardSignals).mock.calls];
 
-beforeEach(() => {
+beforeEach(async () => {
+  Object.assign(customapiState, { cards: [], stored: [], inForm: null });
+  state.screenMode = "clock";
+  state.switcherOrder = [];
+  bridge.status.mockResolvedValue(statusOf("main", "00000001"));
   vi.clearAllMocks();
   order.length = 0;
   controls.customapiStatus.textContent = "";
-  Object.assign(customapiState, { setup: null, hasConnection: false });
-  bridge.status.mockResolvedValue(STORED);
   bridge.saveSecret.mockImplementation(() => {
     order.push("secret");
     return Promise.resolve();
   });
   bridge.clearSecret.mockResolvedValue(undefined);
+  await settle();
 });
 
 describe("refreshCustomapiStatus", () => {
-  it("remembers whether an address is stored", async () => {
-    expect(await refreshCustomapiStatus()).toEqual(STORED);
-    expect(customapiState.hasConnection).toBe(true);
-    expect(setSecretStored).toHaveBeenCalledWith("customapi", true);
+  it("remembers the cards with a stored address and tells the tray menu", async () => {
+    await refreshCustomapiStatus();
+    expect(customapiState.stored).toEqual(["main", "00000001"]);
+    expect(syncTrayModes).toHaveBeenCalledTimes(1);
   });
 
-  it("returns null and warns when the status cannot be read", async () => {
+  it("warns and keeps what is known when the status cannot be read", async () => {
+    customapiState.stored = ["main"];
     bridge.status.mockRejectedValueOnce(new Error("no ipc"));
-    expect(await refreshCustomapiStatus()).toBeNull();
+    await refreshCustomapiStatus();
     bridge.status.mockResolvedValueOnce({ nonsense: 1 });
-    expect(await refreshCustomapiStatus()).toBeNull();
+    await refreshCustomapiStatus();
     expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(customapiState.stored).toEqual(["main"]);
   });
 });
 
-describe("starting the card", () => {
-  it("happens by itself only with an address and cards", async () => {
+describe("starting the chosen card", () => {
+  beforeEach(() => {
+    customapiState.cards = [SOLAR, HEATING];
+  });
+
+  it("needs a card and its address", async () => {
     await autoLoadCustomapi();
-    customapiState.setup = SETUP;
-    bridge.status.mockResolvedValueOnce(NOTHING);
+    expect(bridge.status).not.toHaveBeenCalled();
+    state.screenMode = "customapi:main";
+    bridge.status.mockResolvedValueOnce(statusOf("00000001"));
     await autoLoadCustomapi();
     expect(startTemplateCard).not.toHaveBeenCalled();
+    expect(controls.customapiStatus.textContent).not.toBe("");
     await autoLoadCustomapi();
-    expect(lastSpec()).toMatchObject({ mode: "customapi", bridge, loadButton: controls.customapiLoadBtn });
+    expect(lastSpec()).toMatchObject({
+      mode: "customapi:main",
+      bridge,
+      loadButton: controls.customapiLoadBtn,
+    });
     await lastSpec().start();
-    expect(bridge.start).toHaveBeenCalledWith(SETUP, 1, 2, "dark");
+    expect(bridge.start).toHaveBeenCalledWith("main", SOLAR.setup, 1, 2, "dark");
+    lastSpec().setStatus("");
+    expect(controls.customapiStatus.textContent).toBe("");
     expect(signals).toEqual([["customapi", bridge]]);
   });
-});
 
-describe("the form", () => {
-  it("starts the card on submit, and opens the editor when nothing is set up", async () => {
-    expect((await submit()).defaultPrevented).toBe(true);
-    customapiState.hasConnection = true;
-    await submit();
-    expect(openCustomapiEditor).toHaveBeenCalledTimes(2);
-    expect(startTemplateCard).not.toHaveBeenCalled();
-    customapiState.setup = SETUP;
-    await submit();
-    expect(startTemplateCard).toHaveBeenCalledTimes(1);
-    expect(openCustomapiEditor).toHaveBeenCalledTimes(2);
+  it("closes the page of another own card first, not its own", async () => {
+    await showMode("customapi:main");
+    vi.clearAllMocks();
+    await showMode("customapi:main");
+    expect(bridge.stop).not.toHaveBeenCalled();
+    await showMode("customapi:00000001");
+    expect(bridge.stop).toHaveBeenCalledTimes(1);
+    expect(setCardConnected).toHaveBeenCalledWith(false);
   });
 
-  it("hands the editor what is saved now, and the size and picture of the display", () => {
-    controls.customapiEditBtn.dispatchEvent(new Event("click"));
-    const host = vi.mocked(openCustomapiEditor).mock.calls[0]?.[0];
+  it("is given up when another source was chosen meanwhile", async () => {
+    state.screenMode = "customapi:main";
+    const loading = autoLoadCustomapi();
+    state.screenMode = "customapi:00000001";
+    await loading;
+    expect(startTemplateCard).not.toHaveBeenCalled();
+  });
+
+  it("happens on submit", async () => {
+    state.screenMode = "customapi:main";
+    const event = new Event("submit", { cancelable: true });
+    controls.customapiForm.dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(true);
+    expect(startTemplateCard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the editor", () => {
+  it("opens for the chosen card with the names of the others, and the size and picture of the display", () => {
+    Object.assign(customapiState, { cards: [SOLAR, HEATING], stored: ["main"] });
+    state.screenMode = "customapi:main";
+    const host = edit();
     expect(host).toMatchObject({
       allowLoopback: true,
-      loadSample: loadCustomapiSample,
-      save: saveCustomapi,
-      remove: removeCustomapi,
+      draftKey: "main",
       mountPicture: mountDisplayPicture,
       onOpen: holdContent,
       onClose: releaseContent,
     });
-    expect(host?.displaySize()).toEqual({ width: 480, height: 320 });
-    Object.assign(customapiState, { setup: SETUP, hasConnection: true });
-    expect([host?.saved(), host?.hasConnection()]).toEqual([SETUP, true]);
+    expect(host.displaySize()).toEqual({ width: 480, height: 320 });
+    expect([host.saved(), host.hasConnection(), host.otherNames()]).toEqual([SOLAR.setup, true, ["Heating"]]);
   });
-});
 
-describe("a sample", () => {
-  it("comes from the typed address or the stored one", async () => {
+  it("starts empty for a new card, whatever is chosen", () => {
+    Object.assign(customapiState, { cards: [SOLAR], stored: ["main"] });
+    state.screenMode = "customapi:main";
+    const host = create();
+    expect([host.draftKey, host.saved(), host.hasConnection(), host.otherNames()]).toEqual([
+      "new",
+      null,
+      false,
+      ["Solar"],
+    ]);
+  });
+
+  it("gets a sample from the typed address or the stored one of its card", async () => {
     const answer = { ok: true, host: "api.example", format: "json", data: { a: 1 }, cut: false };
     bridge.sample.mockResolvedValue(answer);
-    expect(await loadCustomapiSample("text")).toEqual(answer);
-    expect(await loadCustomapiSample(null)).toEqual(answer);
-    expect(bridge.sample.mock.calls).toEqual([["text"], [null]]);
-  });
-
-  it("says why it could not be loaded", async () => {
+    customapiState.cards = [SOLAR];
+    state.screenMode = "customapi:main";
+    const host = edit();
+    expect(await host.loadSample("text")).toEqual(answer);
+    expect(await host.loadSample(null)).toEqual(answer);
+    expect(bridge.sample.mock.calls).toEqual([
+      ["main", "text"],
+      ["main", null],
+    ]);
     bridge.sample.mockRejectedValue(new Error("no ipc"));
-    expect(await loadCustomapiSample(null)).toContain("no ipc");
+    expect(await host.loadSample(null)).toContain("no ipc");
   });
 });
 
 describe("saving", () => {
-  it("stores a typed address first, then the cards, then starts", async () => {
-    expect(await saveCustomapi(SETUP, "text")).toEqual({ saved: true, problem: null });
-    expect(bridge.saveSecret).toHaveBeenCalledWith("text");
-    expect(order).toEqual(["secret", "settings", "start"]);
-    expect(customapiState).toEqual({ setup: SETUP, hasConnection: true });
+  it("adds a new card with its address, lists it and shows it", async () => {
+    customapiState.cards = [SOLAR];
+    const host = create();
+    bridge.status.mockImplementation(() =>
+      Promise.resolve(statusOf(...bridge.saveSecret.mock.calls.map(([id]) => String(id)))),
+    );
+    expect(await host.save(HEATING.setup, "text")).toEqual({ saved: true, problem: null });
+    const [first, added] = customapiState.cards;
+    expect(first).toBe(SOLAR);
+    expect(added).toMatchObject({ setup: HEATING.setup, ...NEW_CARD_LOOK });
+    expect(bridge.saveSecret).toHaveBeenCalledWith(added?.id, "text");
+    expect(showMode).toHaveBeenCalledWith(`customapi:${added?.id}`);
+    expect(order).toEqual(["secret", "start"]);
+    expect(listOwnCards).toHaveBeenCalledTimes(1);
+    expect(showSwitcherSettings).toHaveBeenCalledTimes(1);
+    // The same dialog saves the same card again.
+    await host.save(SOLAR.setup, null);
+    expect(customapiState.cards).toHaveLength(2);
   });
 
-  it("keeps the stored address when none was typed", async () => {
-    await saveCustomapi(SETUP, null);
+  it("changes the chosen card in its place and keeps its colours and stored address", async () => {
+    customapiState.cards = [SOLAR, HEATING];
+    state.screenMode = "customapi:main";
+    expect(await edit().save(HEATING.setup, null)).toEqual({ saved: true, problem: null });
     expect(bridge.saveSecret).not.toHaveBeenCalled();
+    expect(customapiState.cards).toEqual([{ ...SOLAR, setup: HEATING.setup }, HEATING]);
+    expect(applyScreenModeUi).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["settings", "start"]);
+    expect(showMode).not.toHaveBeenCalled();
   });
 
   it("changes nothing when the address cannot be stored", async () => {
     bridge.saveSecret.mockRejectedValue(new Error("no encryption"));
-    expect(await saveCustomapi(SETUP, "text")).toEqual({
+    expect(await create().save(SOLAR.setup, "text")).toEqual({
       saved: false,
       problem: expect.stringContaining("no encryption"),
     });
-    expect(customapiState.setup).toBeNull();
+    expect(customapiState.cards).toEqual([]);
     expect(order).toEqual([]);
   });
 
   it("is done also when the card does not start, and says why", async () => {
-    vi.mocked(startTemplateCard).mockImplementationOnce((spec) => {
-      spec.setStatus("no view");
-      return Promise.resolve("no view");
-    });
-    expect(await saveCustomapi(SETUP, null)).toEqual({ saved: true, problem: "no view" });
-    expect(customapiState.setup).toBe(SETUP);
+    vi.mocked(startTemplateCard).mockResolvedValueOnce("no view").mockResolvedValueOnce("no view");
+    customapiState.cards = [HEATING];
+    state.screenMode = "customapi:00000001";
+    expect(await edit().save(SOLAR.setup, null)).toEqual({ saved: true, problem: "no view" });
+    customapiState.stored = ["main"];
+    expect(await create().save(SOLAR.setup, null)).toEqual({ saved: true, problem: "no view" });
+    expect(customapiState.cards).toHaveLength(2);
   });
 });
 
 describe("deleting", () => {
   beforeEach(() => {
-    customapiState.setup = SETUP;
+    Object.assign(customapiState, { cards: [SOLAR, HEATING], stored: ["main", "00000001"] });
+    state.switcherOrder = ["customapi:main", "rss", "customapi:00000001"];
+    state.screenMode = "customapi:main";
   });
 
-  it("removes the address and the cards", async () => {
-    bridge.status.mockResolvedValue(NOTHING);
-    expect(await removeCustomapi()).toBeNull();
-    expect(bridge.clearSecret).toHaveBeenCalledTimes(1);
-    expect(customapiState).toEqual({ setup: null, hasConnection: false });
+  it("removes the card with its address and place in the rotation; the clock is shown instead", async () => {
+    expect(await edit().remove()).toBeNull();
+    expect(bridge.clearSecret).toHaveBeenCalledWith("main");
+    expect(customapiState).toMatchObject({ cards: [HEATING], stored: ["00000001"] });
+    expect(state.switcherOrder).toEqual(["rss", "customapi:00000001"]);
+    expect(showMode).toHaveBeenCalledWith("clock");
+    expect(showSwitcherSettings).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the cards when the address could not be deleted", async () => {
+  it("leaves another source on the display alone", async () => {
+    const host = edit();
+    state.screenMode = "rss";
+    expect(await host.remove()).toBeNull();
+    expect(showMode).not.toHaveBeenCalled();
+  });
+
+  it("keeps the card when its address could not be deleted", async () => {
     bridge.clearSecret.mockRejectedValue(new Error("disk"));
-    expect(await removeCustomapi()).toContain("disk");
-    expect(customapiState.setup).toBe(SETUP);
+    expect(await edit().remove()).toContain("disk");
+    expect(customapiState.cards).toEqual([SOLAR, HEATING]);
     expect(saveSettings).not.toHaveBeenCalled();
   });
 });

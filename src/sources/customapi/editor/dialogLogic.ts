@@ -4,6 +4,8 @@
  */
 
 import type { CustomapiSetup, Field } from "../model";
+import { nameProblem } from "../ownCards";
+import type { NameProblem } from "../ownCards";
 import type { Sample } from "../sample";
 import { firstProblem } from "./checks";
 import { checkConnection, LOGIN_FIELDS } from "./connectionForm";
@@ -18,7 +20,7 @@ import type { TreeRow } from "./sampleTree";
 const INTERVALS = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
 
 /** The changes of a dialog that was closed without a decision (the browser can force that): they are not lost. */
-let kept: { readonly draft: Draft; readonly saved: string } | null = null;
+let kept: { readonly key: string; readonly draft: Draft; readonly saved: string } | null = null;
 
 /** A draft and its open card. */
 export interface Snapshot {
@@ -48,7 +50,7 @@ export interface SampleRequest {
 export type SaveCheck =
   | { readonly setup: CustomapiSetup }
   | { readonly contradiction: NonNullable<ReturnType<typeof firstProblem>> }
-  | { readonly problem: "empty" | "tooLarge" };
+  | { readonly problem: "empty" | "tooLarge" | NameProblem };
 
 /**
  * The intervals the dropdown offers; a saved one that is none of them is among them.
@@ -142,10 +144,16 @@ export class EditorSession {
   private savedConnection: string | null = null;
   private discarded = false;
 
-  /** @param stored the saved setup, null when there is none; changes that were kept for it are taken up again */
-  constructor(stored: CustomapiSetup | null) {
+  private readonly key: string;
+
+  /**
+   * @param key what the dialog is about: changes that were kept for it are taken up again
+   * @param stored the saved setup, null when there is none
+   */
+  constructor(key: string, stored: CustomapiSetup | null) {
+    this.key = key;
     this.savedText = JSON.stringify(stored ?? NEW_DRAFT);
-    this.current = kept?.saved === this.savedText ? kept.draft : (stored ?? NEW_DRAFT);
+    this.current = kept?.key === key && kept.saved === this.savedText ? kept.draft : (stored ?? NEW_DRAFT);
     kept = null;
   }
 
@@ -313,8 +321,14 @@ export class EditorSession {
     return JSON.stringify(this.current) !== this.savedText || address.trim() !== "" || hasWrongNumber;
   }
 
-  /** @returns the setup to send, or why the draft may not be sent */
-  check(): SaveCheck {
+  /**
+   * Check the draft.
+   * @param otherNames the names of the other cards
+   * @returns the setup to send, or why the draft may not be sent
+   */
+  check(otherNames: readonly string[]): SaveCheck {
+    const problem = nameProblem(this.current.title, otherNames);
+    if (problem !== null) return { problem };
     const contradiction = firstProblem(this.current);
     return contradiction === null ? setupOf(this.current) : { contradiction };
   }
@@ -353,7 +367,7 @@ export class EditorSession {
   /** The dialog is closed: unsaved changes that were not given up are kept for the next one. */
   close(): void {
     if (!this.discarded && JSON.stringify(this.current) !== this.savedText) {
-      kept = { draft: this.current, saved: this.savedText };
+      kept = { key: this.key, draft: this.current, saved: this.savedText };
     }
   }
 }

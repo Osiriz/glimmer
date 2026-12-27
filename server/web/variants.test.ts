@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
  * makes no sense there, never to build the second half later.
  */
 const APP_ONLY: Readonly<Record<string, string>> = {
+  "own-cards": "the page builds the dropdown in web/ui/sourceForm.ts",
   "port-select": "the container gets its display from DISPLAY_PATH",
   "btn-connect": "the server connects by itself and stays connected",
   "connect-btn-label": "belongs to btn-connect",

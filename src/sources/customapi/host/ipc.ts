@@ -1,5 +1,5 @@
 /**
- * IPC handlers of the Custom API content source: the stored connection (address and login in one record), the sample
+ * IPC handlers of the Custom API content source: the stored connection of each card (address and login in one record), the sample
  * for the editor, start/stop of the polling service together with the template view, and the card colours. What all
  * template sources share (stop, view position, capture, "painted" relay) is in templateSourceIpc.ts. Every handler
  * authorizes its sender and validates its arguments; the address is checked here again each time it is used.
@@ -12,17 +12,20 @@
 
 import { t } from "../../../shared/i18n/translate";
 import { failureReport, isCertificateFailure } from "../../../sourcekit/host/polling/failureReport";
-import { openKeyStore } from "../../../sourcekit/host/secretStores";
 import type { SourceEnvironment } from "../../../sourcekit/host/sourceEnvironment";
 import { TemplateSourceIpc } from "../../../sourcekit/host/templateSourceIpc";
 import type { TemplateSourceHandle, TemplateSourceOptions } from "../../../sourcekit/host/templateSourceIpc";
 import { readConnection } from "../connection";
 import type { Connection, ConnectionProblem } from "../connection";
+import type { CustomapiStatus } from "../model";
 import { shortened } from "../sample";
 import type { SampleAnswer, SampleProblem } from "../sample";
-import { customapiSource } from "../source";
 import { CustomapiError, requestAnswer } from "./api";
+import { ConnectionStores } from "./connections";
 import { CustomapiService } from "./service";
+
+/** The name of a stored address in the log, which never says which card it belongs to. */
+const SECRET_NAME = "Custom API: address and login";
 
 /**
  * A sample that could not be loaded.
@@ -54,44 +57,58 @@ export function registerCustomapiIpc(
   env: SourceEnvironment,
 ): TemplateSourceHandle {
   const shared = new TemplateSourceIpc(options, env.ipc, "customapi");
-  const store = openKeyStore(env, customapiSource.secret, options.log);
+  const connections = new ConnectionStores(env, options.log);
   const service = new CustomapiService({
     fetchFn: env.fetchFn,
     // The badge in the main window shows whether real, fresh data is on the card.
     onCard: (card) => shared.publishCard(card, card.body.kind === "data" && !card.body.stale),
     log: options.log,
   });
-  const stored = async (): Promise<Connection | ConnectionProblem | "missing"> => {
-    const text = await store.load();
+  /** The card on the display, or the one that is just being started. */
+  let shown: string | null = null;
+  const stored = async (id: string): Promise<Connection | ConnectionProblem | "missing"> => {
+    const text = await connections.of(id).load();
     return text === null ? "missing" : readConnection(text, env.allowLoopback);
   };
 
-  shared.handleSecret({
-    store: {
-      status: () => store.status(),
-      clear: () => store.clear(),
-      save: async (text) => {
-        const connection = readConnection(text, env.allowLoopback);
-        if (typeof connection === "string") throw new Error(connectionProblemText(connection));
-        await store.save(text);
-      },
-    },
-    name: "Custom API: address and login",
-    afterSave: () => service.forget(),
-    beforeClear: () => {
-      shared.halt(service);
-      service.forget();
-    },
+  shared.handle("customapi:status", async (): Promise<CustomapiStatus> => {
+    const ids = await connections.stored();
+    return {
+      hasKey: ids.length > 0,
+      encryptionAvailable: await env.safeStorage.isAsyncEncryptionAvailable(),
+      stored: ids,
+    };
+  });
+  shared.handle("customapi:saveSecret", async (id, text) => {
+    try {
+      const connection = readConnection(text, env.allowLoopback);
+      if (typeof connection === "string") throw new Error(connectionProblemText(connection));
+      await connections.of(id).save(text);
+    } catch (error) {
+      throw shared.secretFailure(error, `${SECRET_NAME} could not be saved`, "error.secretNotSaved");
+    }
+    service.forget(id);
+    options.log.info(`${SECRET_NAME} saved.`);
+  });
+  shared.handle("customapi:clearSecret", async (id) => {
+    if (shown === id) shared.halt(service);
+    service.forget(id);
+    try {
+      await connections.of(id).clear();
+    } catch (error) {
+      throw shared.secretFailure(error, `${SECRET_NAME} could not be deleted`, "error.secretNotDeleted");
+    }
+    options.log.info(`${SECRET_NAME} deleted.`);
   });
 
-  const ask = async (text: string | null): Promise<SampleAnswer> => {
-    const connection = text === null ? await stored() : readConnection(text, env.allowLoopback);
+  const ask = async (id: string, text: string | null): Promise<SampleAnswer> => {
+    const connection = text === null ? await stored(id) : readConnection(text, env.allowLoopback);
     if (typeof connection === "string") {
       return noSample(connection === "refused" ? "address" : connection);
     }
     try {
       const { format, data } = await requestAnswer(env.fetchFn, connection, new AbortController().signal);
-      if (text === null) service.sampleAnswered();
+      if (text === null) service.sampleAnswered(id);
       return { ok: true, host: new URL(connection.address).host, format, ...shortened(data) };
     } catch (error) {
       if (!(error instanceof CustomapiError)) throw error;
@@ -101,21 +118,22 @@ export function registerCustomapiIpc(
   };
   // One request at a time, in turn: two pages can have an editor open. Each ends by itself after its timeout.
   let turn: Promise<unknown> = Promise.resolve();
-  shared.handle("customapi:sample", (text): Promise<SampleAnswer> => {
-    const answer = turn.then(() => ask(text));
+  shared.handle("customapi:sample", (id, text): Promise<SampleAnswer> => {
+    const answer = turn.then(() => ask(id, text));
     turn = answer.catch(() => undefined);
     return answer;
   });
 
-  shared.handle("customapi:start", async (setup, hue, hue2, theme) => {
+  shared.handle("customapi:start", async (id, setup, hue, hue2, theme) => {
+    shown = id;
     let connection: Connection | ConnectionProblem | "missing" = "missing";
     await shared.start(
       async () => {
-        connection = await stored();
-        if (connection === "missing") throw new Error(t("customapi.notSetUp"));
+        connection = await stored(id);
+        if (connection === "missing") throw new Error(t("customapi.problem.missing"));
         if (typeof connection === "string") throw new Error(connectionProblemText(connection));
       },
-      () => service.start(connection as Connection, setup, { hue, hue2, theme }),
+      () => service.start(id, connection as Connection, setup, { hue, hue2, theme }),
     );
   });
 

@@ -6,10 +6,10 @@
  */
 
 import { errorCode } from "../../../src/core/security";
-import { AppSettingsSchema } from "../../../src/shared/settings";
+import { AppSettingsSchema, modeExists, withoutGoneCards } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { DataLayout } from "../config/dataDir";
-import { availableModes } from "../sources/sourceTable";
+import { availableSources, sourceOf } from "../sources/sourceTable";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
 import type { UnavailableOptionName } from "../sources/unavailableOptions";
@@ -69,7 +69,7 @@ export interface SettingsStoreOptions {
  * @returns true when the server accepts it
  */
 function acceptedByServer(key: SettingKey, value: unknown): boolean {
-  if (key === "screenMode") return availableModes().includes(value as ServerScreenMode);
+  if (key === "screenMode") return availableSources().includes(sourceOf(value as ServerScreenMode));
   if (key in UNAVAILABLE_OPTIONS) return value === UNAVAILABLE_OPTIONS[key as UnavailableOptionName].value;
   return true;
 }
@@ -124,13 +124,20 @@ export class SettingsStore {
       if (field?.success && acceptedByServer(key as SettingKey, field.data)) next[key] = field.data;
       else invalid.push(key);
     }
+    if (
+      Object.hasOwn(patch, "screenMode") &&
+      !modeExists((next as AppSettings).screenMode, next as AppSettings)
+    ) {
+      invalid.push("screenMode");
+    }
     if (invalid.length > 0) return { ok: false, reason: "invalid", invalid };
     // The start of the colour cycle is read off the server's clock, whatever the client sent: the display follows that
     // clock, and a browser whose clock is wrong must neither stop the cycle nor make it jump.
     if (typeof next["appColorCycleSince"] === "number" && Object.hasOwn(patch, "appColorCycleSince")) {
       next["appColorCycleSince"] = this.options.now();
     }
-    const settings = next as AppSettings;
+    // A deleted own card leaves the selection and the rotation with it.
+    const settings = withoutGoneCards(next as AppSettings);
     const changed = (Object.keys(settings) as SettingKey[]).filter(
       (key) => JSON.stringify(settings[key]) !== JSON.stringify(this.current[key]),
     );

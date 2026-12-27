@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { ContentRuntime } from "./contentRuntime";
 import type { ManagedSource } from "./sourceManager";
-import type { ServerScreenMode } from "./sourceTable";
+import type { ServerSource } from "./sourceTable";
 
 // A source that records what is done with it.
 function fakeSource() {
@@ -34,9 +34,7 @@ function setup(change: Partial<AppSettings> = {}) {
     onSwitched,
     sources,
     log,
-    map: new Map<ServerScreenMode, ManagedSource>(
-      Object.entries(sources) as [ServerScreenMode, ManagedSource][],
-    ),
+    map: new Map<ServerSource, ManagedSource>(Object.entries(sources) as [ServerSource, ManagedSource][]),
     set: (next: Partial<AppSettings>) => {
       settings = { ...settings, ...next };
     },

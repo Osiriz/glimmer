@@ -14,7 +14,9 @@ import { describeRefresh } from "../../../src/shared/content/refreshRate";
 import { screenModeTitle } from "../../../src/shared/settings";
 import { type FetchFn, type Result, createApi } from "../api";
 import { createLoginApi } from "../login";
-import { type FormMode, SOURCE_GROUPS } from "../formModes";
+import { OWN_CARDS_MAX, ownMode, ownNames } from "../../../src/sources/customapi/ownCards";
+import { formOf, type PageMode, readPageMode, SOURCE_GROUPS } from "../formModes";
+import { openOwnCard } from "../sources/customapi/form";
 import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
 import { displayNeedsAttention, displayText, formSource, problemText } from "../view";
@@ -146,12 +148,14 @@ function build(
   login: LoginOverlay,
 ): { readonly refresh: () => void; readonly listenAgain: () => void } {
   let state = first;
-  let selected: FormMode | null = null;
+  let selected: PageMode | null = null;
   let form: FormView | null = null;
   /** What the last save said; it stays until another source is chosen, however often the form is drawn again. */
   let notice: { readonly text: string; readonly failed: boolean } | null = null;
   /** What the form was drawn from (see `formSource`); null draws it again in any case. */
   let drawnFrom: string | null = null;
+  /** The entries of the dropdown and their names, as they were drawn. */
+  let listed = "";
   /** The number of the newest read of the state: an answer that was overtaken is dropped. */
   let newestRead = 0;
 
@@ -164,6 +168,11 @@ function build(
       drawnFrom = null;
     },
     setUpWebsite: () => websiteSetup.open(),
+    choose: (mode) => {
+      selected = mode;
+      notice = null;
+      form = null;
+    },
     refresh: async () => {
       const read = ++newestRead;
       const next = await load();
@@ -203,15 +212,17 @@ function build(
     () => void ctx.refresh(),
   );
 
-  const modes = (): FormMode[] =>
-    state.modes.map((entry) => entry.mode).filter((mode): mode is FormMode => mode in SOURCE_FORMS);
+  const modes = (): PageMode[] =>
+    state.modes
+      .map(({ mode }) => readPageMode(mode))
+      .filter((mode) => mode !== null && formOf(mode) in SOURCE_FORMS) as PageMode[];
 
   const transfers = mountTransfers(() => state);
   const preview = mountPreview(transfers.pictureShown);
   const settings = mountSettingsDialog({
     save: (patch) => void finish(api.saveSettings(patch)),
     setRetention: (running) => void finish(api.setRetention(running)),
-    rotatable: modes(),
+    rotatable: modes,
     systemLanguage: pageLanguage("system", navigator.languages),
     onLanguage: () => window.location.reload(),
   });
@@ -224,6 +235,8 @@ function build(
 
   const sourceSelect = byId<HTMLSelectElement>("screen-mode");
   const formHost = byId("source-form");
+  const newCard = byId<HTMLButtonElement>("own-card-new");
+  newCard.addEventListener("click", () => openOwnCard(ctx));
 
   const drawSource = (): void => {
     const offered = modes();
@@ -235,13 +248,16 @@ function build(
           offered.find((m) => m === state.settings.screenMode) ??
           offered[0] ??
           null);
+    const { customapiCards } = state.settings;
+    const names = ownNames(customapiCards);
+    const own = { label: "customapi.group", modes: customapiCards.map(({ id }) => ownMode(id)) } as const;
     sourceSelect.replaceChildren(
-      ...SOURCE_GROUPS.flatMap((group) => {
+      ...[...SOURCE_GROUPS, own].flatMap((group) => {
         const present = group.modes.filter((mode) => offered.includes(mode));
         if (present.length === 0) return [];
         const optgroup = el("optgroup", { attrs: { label: t(group.label) } });
         for (const mode of present) {
-          const option = el("option", { text: screenModeTitle(mode), attrs: { value: mode } });
+          const option = el("option", { text: screenModeTitle(mode, names), attrs: { value: mode } });
           option.selected = mode === selected;
           optgroup.append(option);
         }
@@ -256,7 +272,7 @@ function build(
 
   const drawRefresh = (): void => {
     if (selected === null) return;
-    const info = describeRefresh(selected, state.settings.galleryDurationSec);
+    const info = describeRefresh(selected, state.settings.customapiCards, state.settings.galleryDurationSec);
     byId("refresh-label").textContent = info.label;
     byId("refresh-value").textContent = info.value;
   };
@@ -306,6 +322,15 @@ function build(
     transfers.show(state);
     settings.show(state);
     updates.show(state);
+    newCard.disabled = state.settings.customapiCards.length >= OWN_CARDS_MAX;
+    const entries = JSON.stringify([modes(), ownNames(state.settings.customapiCards)]);
+    if (entries !== listed) {
+      listed = entries;
+      const before = selected;
+      drawSource();
+      // The card of the form was deleted in another window.
+      if (selected !== before) form = null;
+    }
     if (form === null || (!form.dirty() && drawnFrom !== formSource(state))) {
       drawSource();
       drawForm();

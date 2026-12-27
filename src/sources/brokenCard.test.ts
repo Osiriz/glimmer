@@ -146,6 +146,7 @@ const CASES: readonly Case[] = [
     start: (environment) => {
       const service = new CustomapiService(environment);
       service.start(
+        "main",
         { address: "http://api.local/", login: { type: "none" } },
         valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]),
         CUSTOMAPI_DEFAULT_STYLE,

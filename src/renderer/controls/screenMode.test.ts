@@ -41,6 +41,7 @@ vi.mock("../../sources/mediaplayer/options/priority", () => ({
   wireMediaplayerPriority: vi.fn(),
 }));
 vi.mock("../sourceSwitcher", () => ({ restartSourceSwitcher: vi.fn(), wireSourceSwitcher: vi.fn() }));
+vi.mock("../../sources/customapi/options/options", () => ({ onOwnCardShown: vi.fn() }));
 vi.mock("../../sourcekit/options/templateCard", () => ({ setCardConnected: vi.fn() }));
 vi.mock("../templateSources", () => ({
   TEMPLATE_SOURCES: Object.fromEntries(
@@ -77,7 +78,8 @@ vi.mock("../website", () => ({
   setupWebsite: vi.fn(() => Promise.resolve()),
 }));
 
-import { TEMPLATE_MODES } from "../../shared/settings";
+import { BuiltInModeSchema, TEMPLATE_MODES } from "../../shared/settings";
+import { onOwnCardShown } from "../../sources/customapi/options/options";
 import { logger } from "../elements";
 import { prepareGallery, resetGalleryPlayback } from "../gallery";
 import {
@@ -109,6 +111,9 @@ import {
   setupWebsite,
 } from "../website";
 import { selectScreenMode, wireScreenModeControls } from "./screenMode";
+
+/** The card sources with a mode of their own. */
+const BUILT_IN_CARDS = BuiltInModeSchema.exclude(["test", "website", "gallery"]).options;
 
 /** Let pending promises finish. */
 async function settle(): Promise<void> {
@@ -173,7 +178,7 @@ describe("selectScreenMode", () => {
     state.screenMode = "gallery";
     await selectScreenMode();
     expect(resetGalleryPlayback).not.toHaveBeenCalled();
-    const others = ["test", "website", ...TEMPLATE_MODES] as const;
+    const others = ["test", "website", ...BUILT_IN_CARDS, "customapi:main"] as const;
     for (const mode of others) {
       state.screenMode = mode;
       await selectScreenMode();
@@ -224,7 +229,7 @@ describe("selectScreenMode", () => {
     expect(controls.websiteUrlInput.focus).not.toHaveBeenCalled();
   });
 
-  it.each(TEMPLATE_MODES)("starts the %s card and stops the other three", async (mode) => {
+  it.each(BUILT_IN_CARDS)("starts the %s card and stops the other three", async (mode) => {
     state.screenMode = mode;
     await selectScreenMode();
     expect(stopped.mock.calls.flat()).toEqual(TEMPLATE_MODES.filter((other) => other !== mode));
@@ -233,6 +238,13 @@ describe("selectScreenMode", () => {
     expect(state.websiteLoaded).toBe(false);
     expect(holdDeviceFrames).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts an own card through the source of all of them", async () => {
+    state.screenMode = "customapi:main";
+    await selectScreenMode();
+    expect(stopped.mock.calls.flat()).toEqual(TEMPLATE_MODES.filter((other) => other !== "customapi"));
+    expect(TEMPLATE_SOURCES.customapi.autoLoad).toHaveBeenCalledTimes(1);
   });
 
   it("stops every template source outside the template modes", async () => {
@@ -245,6 +257,7 @@ describe("wireScreenModeControls", () => {
   wireScreenModeControls();
   const wiredSwitcher = vi.mocked(wireSourceSwitcher).mock.calls[0]?.[0];
   const wiredTray = vi.mocked(wireTrayModes).mock.calls[0]?.[0];
+  const wiredOwnCards = vi.mocked(onOwnCardShown).mock.calls[0]?.[0];
   const wiredPriority = vi.mocked(wireMediaplayerPriority).mock.calls[0]?.[0];
 
   it("wires every template source and hands the activation to the switcher and the tray", () => {
@@ -252,6 +265,12 @@ describe("wireScreenModeControls", () => {
     // The Media Player priority switches modes through the very same activation.
     expect(wiredPriority).toBe(wiredSwitcher);
     expect(wiredTray).toBeTypeOf("function");
+  });
+
+  it("shows an own card that was just saved like a choice in the dropdown", async () => {
+    await wiredOwnCards?.("customapi:main");
+    expect(controls.screenModeSelect.value).toBe("customapi:main");
+    expect(applyScreenModeUi).toHaveBeenCalledTimes(1);
   });
 
   it("switches the mode when the select changes and restarts the switcher countdown", async () => {

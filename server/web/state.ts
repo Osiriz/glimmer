@@ -57,7 +57,14 @@ export const StateSchema = z.object({
   mode: ModeSchema.nullable(),
   modes: z.array(z.object({ mode: ModeSchema, usable: z.boolean() })).max(32),
   websiteRetrying: z.boolean(),
-  secrets: z.record(ModeSchema, z.object({ hasKey: z.boolean(), encryptionAvailable: z.boolean() })),
+  secrets: z.record(
+    ModeSchema,
+    z.object({
+      hasKey: z.boolean(),
+      encryptionAvailable: z.boolean(),
+      stored: z.array(z.string()).optional(),
+    }),
+  ),
   settings: AppSettingsSchema,
   unavailable: z.record(z.string(), z.string()),
   hostNetwork: z.boolean(),

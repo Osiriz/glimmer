@@ -26,6 +26,8 @@ export type Problem =
   | { readonly kind: "addressChanged" }
   /** The server would not take the settings; `names` are the ones it did not accept. */
   | { readonly kind: "invalid"; readonly names: readonly string[] }
+  /** The own card was deleted, got a name that is taken, or there is no room for it (in another window). */
+  | { readonly kind: "ownCardGone" | "ownCardName" | "ownCardsFull" }
   /** The settings could not be written on the server. */
   | { readonly kind: "writeFailed" }
   /** The sources do not run (the browser of the server could not start). */
@@ -61,6 +63,8 @@ export interface Api {
   state(): Promise<Result<PageState>>;
   /** Save settings (the keys that did not change are not sent). */
   saveSettings(patch: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
+  /** Save, recolour or delete one own card (`server/src/http/ownCardRoute.ts`). */
+  ownCard(change: Readonly<Record<string, unknown>>): Promise<Result<SaveOutcome>>;
   /** Start or end a run against image retention. */
   setRetention(running: boolean): Promise<Result<null>>;
   /** Turn the automatic update check on or off. */
@@ -155,6 +159,7 @@ function problemOf(status: number, body: unknown): Problem {
   if (error === "loginRequired") return { kind: "loginRequired" };
   if (error === "addressChanged") return { kind: "addressChanged" };
   if (error === "invalidSettings") return { kind: "invalid", names: invalid ?? [] };
+  if (error === "ownCardGone" || error === "ownCardName" || error === "ownCardsFull") return { kind: error };
   if (error === "writeFailed") return { kind: "writeFailed" };
   if (error === "sourcesNotRunning") return { kind: "sourcesNotRunning" };
   if (error === "setupBusy" || error === "setupEnded" || error === "websiteNotShown") return { kind: error };
@@ -196,6 +201,22 @@ export function createApi(send: FetchFn): Api {
   };
 
   /**
+   * POST a change that may put a source on the display.
+   * @param url the relative address
+   * @param payload the body
+   * @returns what the change did
+   */
+  const save = async (url: string, payload: unknown): Promise<Result<SaveOutcome>> => {
+    const answer = await post(url, payload);
+    if (answer === null) return { ok: false, problem: { kind: "network" } };
+    const saved = SavedSchema.safeParse(answer.body);
+    if (answer.status !== 200 || !saved.success)
+      return { ok: false, problem: problemOf(answer.status, answer.body) };
+    const { changed, outcome } = saved.data;
+    return { ok: true, value: { changed, shown: outcome.shown, startError: outcome.error ?? null } };
+  };
+
+  /**
    * POST a change that is answered with nothing but its success.
    * @param url the relative address
    * @param payload the body
@@ -218,15 +239,8 @@ export function createApi(send: FetchFn): Api {
         ? { ok: true, value: state.data }
         : { ok: false, problem: problemOf(answer.status, answer.body) };
     },
-    async saveSettings(patch) {
-      const answer = await post("api/settings", patch);
-      if (answer === null) return { ok: false, problem: { kind: "network" } };
-      const saved = SavedSchema.safeParse(answer.body);
-      if (answer.status !== 200 || !saved.success)
-        return { ok: false, problem: problemOf(answer.status, answer.body) };
-      const { changed, outcome } = saved.data;
-      return { ok: true, value: { changed, shown: outcome.shown, startError: outcome.error ?? null } };
-    },
+    saveSettings: (patch) => save("api/settings", patch),
+    ownCard: (card) => save("api/own-card", card),
     setRetention: (running) => change("api/retention", { running }),
     setUpdateCheck: (automatic) => change("api/update", { automatic }),
     async openSetup() {

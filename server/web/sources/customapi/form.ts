@@ -1,17 +1,17 @@
 /**
- * The form of the Custom API: what is set up, the button that opens the editor, and the colours. Thin DOM code: the
- * rules are in `check.ts`, and the editor is the one of the Windows app (`src/sources/customapi/editor/`).
+ * The form of an own card: the button that opens the editor, and the colours. Thin DOM code: what is sent is in
+ * `check.ts`, and the editor is the one of the Windows app (`src/sources/customapi/editor/`).
  */
 
 import { t } from "../../../../src/shared/i18n/translate";
 import { openCustomapiEditor } from "../../../../src/sources/customapi/editor/dialog";
-import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
+import { cardOf, NEW_CARD_LOOK, newCardId, ownMode } from "../../../../src/sources/customapi/ownCards";
+import type { OwnCard } from "../../../../src/sources/customapi/ownCards";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
-import { setupSummary } from "../../../../src/sources/customapi/summary";
 import type { Context } from "../../ui/context";
 import { button, byId, el } from "../../ui/dom";
 import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
-import { checkCustomapi, saveEditor } from "./check";
+import { cardLook, savedCard } from "./check";
 
 /** The id of the button that opens the editor. */
 const OPEN_ID = "customapi-open";
@@ -43,37 +43,48 @@ function mountPicture(place: HTMLElement): () => void {
 /**
  * Open the editor.
  * @param ctx the shared parts of the page
- * @param onChanged called when the setup was saved or deleted
+ * @param card the card, undefined for a new one
  */
-function openEditor(ctx: Context, onChanged: () => void): void {
+export function openOwnCard(ctx: Context, card?: OwnCard): void {
   let timer: ReturnType<typeof setInterval> | undefined;
+  const cards = (): readonly OwnCard[] => ctx.state().settings.customapiCards;
+  const stored = (): readonly string[] => ctx.state().secrets["customapi"]?.stored ?? [];
+  const id = card?.id ?? newCardId(cards(), stored());
+  let isNew = card === undefined;
   openCustomapiEditor({
     // Others can open this page: the server never asks itself.
     allowLoopback: false,
-    saved: () => ctx.state().settings.customapiSetup,
-    hasConnection: () => ctx.state().secrets["customapi"]?.hasKey === true,
+    draftKey: card?.id ?? "new",
+    saved: () => cards().find((each) => each.id === id)?.setup ?? null,
+    otherNames: () =>
+      cards()
+        .filter((each) => each.id !== id)
+        .map(({ setup }) => setup.title),
+    hasConnection: () => stored().includes(id),
     loadSample: async (connection) => {
-      const answer = await ctx.api.call("customapi:sample", [connection]);
+      const answer = await ctx.api.call("customapi:sample", [id, connection]);
       if (!answer.ok) return failure(answer.problem);
       const sample = SampleAnswerSchema.safeParse(answer.value);
       return sample.success ? sample.data : failure({ kind: "other" });
     },
     save: async (setup, connection) => {
-      const answer = await saveEditor(ctx.api, setup, connection);
-      ctx.notify("customapi", "", false);
+      const answer = await ctx.api.ownCard(savedCard(id, isNew, setup, connection));
+      if (answer.ok) {
+        if (isNew) ctx.choose(ownMode(id));
+        isNew = false;
+      }
+      ctx.notify(ownMode(id), "", false);
       await ctx.refresh();
-      onChanged();
       return answer.ok
         ? { saved: true, problem: answer.value.startError }
         : { saved: false, problem: failure(answer.problem) };
     },
     remove: async () => {
-      const cleared = await ctx.api.call("customapi:clearSecret", []);
-      const saved = cleared.ok ? await ctx.api.saveSettings({ customapiSetup: null }) : cleared;
-      ctx.notify("customapi", saved.ok ? t("customapi.deleted") : "", false);
+      const answer = await ctx.api.ownCard({ action: "remove", id });
+      if (!answer.ok) return failure(answer.problem);
+      ctx.choose(null);
       await ctx.refresh();
-      onChanged();
-      return saved.ok ? null : failure(saved.problem);
+      return null;
     },
     displaySize: () => ctx.state().display,
     mountPicture,
@@ -85,47 +96,30 @@ function openEditor(ctx: Context, onChanged: () => void): void {
       clearInterval(timer);
       void ctx.api.setEditor(false);
       // Saving can build the form anew: then the button that had the focus before is gone.
-      if (document.activeElement === document.body) document.getElementById(OPEN_ID)?.focus();
+      if (document.activeElement !== document.body) return;
+      (document.getElementById(OPEN_ID) ?? byId("own-card-new")).focus();
     },
   });
 }
 
 /**
- * Build the form.
+ * Build the form of an own card.
  * @param kit what it is built with
- * @returns the fields and their check
+ * @returns the fields and what to send
  */
 export function customapiForm(kit: FormKit): SourceForm {
-  // The editor saves on its own, and a form with changed colours is not built anew: the setup is read each time.
-  const setup = (): CustomapiSetup | null => kit.ctx.state().settings.customapiSetup;
-  const summary = el("p");
-  const showSummary = (): void => {
-    summary.textContent = setupSummary(kit.hasSecret ? setup() : null);
-  };
-  showSummary();
-  const open = button(t("customapi.open"), () => openEditor(kit.ctx, showSummary), {
+  const { ctx, mode } = kit;
+  // The editor saves on its own, and a form with changed colours is not built anew: the card is read each time.
+  const card = (): OwnCard | undefined => cardOf(ctx.state().settings.customapiCards, mode);
+  const { id = "", ...saved } = card() ?? {};
+  const look = { ...NEW_CARD_LOOK, ...saved };
+  const open = button(t("customapi.edit"), () => openOwnCard(ctx, card()), {
     class: "btn-primary btn-block",
   });
   open.id = OPEN_ID;
-  const problem = el("p", { class: "form-status form-status-error", attrs: { role: "alert" } });
-  kit.named("setup", {
-    root: problem,
-    setError: (text) => {
-      problem.textContent = text ?? "";
-    },
-  });
   return {
-    nodes: [
-      el("div", { class: "info-card" }, el("p", { text: t("customapi.intro") }), summary),
-      open,
-      problem,
-      kit.theme("customapiTheme"),
-      ...kit.colors({
-        follow: "customapiUseAppColors",
-        primary: "customapiHue",
-        secondary: "customapiHue2",
-      }),
-    ],
-    check: () => checkCustomapi(kit.draft, kit.hasSecret ? setup() : null),
+    nodes: [open, ...kit.cardLook(look)],
+    check: () => ({ ok: true, patch: {}, secrets: [] }),
+    send: () => ctx.api.ownCard(cardLook(id, look)),
   };
 }

@@ -15,8 +15,8 @@ export interface BadgeListOptions<T extends string> {
   readonly orderZone: HTMLElement;
   /** The box with every available badge. */
   readonly pool: HTMLElement;
-  /** Every item that has a badge, in the order of the pool. */
-  readonly items: readonly T[];
+  /** Every item that has a badge now, in the order of the pool. */
+  readonly items: () => readonly T[];
   /** Read an item from a badge's data attribute (never trust the DOM or a drag payload). */
   readonly parse: (value: unknown) => T | null;
   /** The text of an item's badge. */
@@ -98,7 +98,7 @@ export function mountBadgeList<T extends string>(options: BadgeListOptions<T>): 
     orderZone.replaceChildren(...order.map(createListedBadge));
     // A pool badge is unavailable while it is in the list, and all of them while the list is full.
     pool.replaceChildren(
-      ...options.items.map((item) => createPoolBadge(item, order.includes(item) || isFull())),
+      ...options.items().map((item) => createPoolBadge(item, order.includes(item) || isFull())),
     );
     if (focus) {
       for (const badge of orderZone.querySelectorAll<HTMLElement>("[data-item]")) {

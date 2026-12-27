@@ -15,7 +15,7 @@ import { drawClock, ensureScene, sendChangedFrame } from "./scene";
 import { state } from "./state";
 import { captureWebsiteFrame } from "./website";
 import { LOOP_INTERVAL_MS } from "../shared/content/intervals";
-import { isTemplateMode } from "../shared/settings";
+import { cardSource } from "../shared/settings";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -60,7 +60,7 @@ function drawFrame(): void {
   updateDarkPreview();
   if (state.screenMode === "website") {
     if (state.websiteLoaded) void captureWebsiteFrame();
-  } else if (isTemplateMode(state.screenMode)) {
+  } else if (cardSource(state.screenMode) !== null) {
     // Event-driven: the template view reports each painted card (see the
     // wire* function of each source in templateSources.ts), so there is
     // nothing to poll or redraw here.

@@ -17,6 +17,7 @@ import type { WebsiteSetup } from "../sources/websiteSetup";
 import type { SettingsStore } from "../store/settingsStore";
 import { callChannel } from "./apiRegistrar";
 import type { ApiResult } from "./apiRegistrar";
+import { createOwnCardRoute } from "./ownCardRoute";
 import type { PageEvent } from "./eventHub";
 import { secretsToClear, typedForOtherAddress } from "./secretBinding";
 
@@ -27,6 +28,8 @@ export interface ApiRoutesDeps {
     applyChange: ContentController["applyChange"];
     startAgain(mode: ServerScreenMode): Promise<ApplyOutcome>;
   };
+  /** The mode on the display. */
+  readonly current: () => ServerScreenMode | null;
   readonly display: Pick<DisplayEngine, "startRetention" | "stopRetention">;
   readonly updates: Pick<UpdateCheck, "setAutomatic" | "check">;
   readonly websiteSetup: Pick<WebsiteSetup, "open" | "look" | "input" | "close">;
@@ -55,6 +58,8 @@ export interface ApiRoutes {
   readonly update: (body: unknown) => Promise<ApiResult>;
   /** Set up the webpage on the display: `{ action }`, with the `id` of the setup for all but `open`. */
   readonly websiteSetup: (body: unknown) => Promise<ApiResult>;
+  /** Save or delete one own card with its address (ownCardRoute.ts). */
+  readonly ownCard: (body: unknown) => Promise<ApiResult>;
   /** The editor of a source is (still) open or was closed: `{ open }`. */
   readonly setEditor: (body: unknown) => ApiResult;
   /** The end of a setup, no route: keep the scroll position (null: unknown) and load the webpage again. */
@@ -92,10 +97,22 @@ const WebsiteSetupSchema = z.discriminatedUnion("action", [
  */
 export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
   const notRunning: ApiResult = { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
+  const ownCard = createOwnCardRoute({
+    store: deps.store,
+    controller: deps.controller,
+    current: deps.current,
+    invoke: deps.invoke,
+    publish: () => deps.publish("state"),
+  });
   return {
     state: deps.state,
+    ownCard: async (body) => (deps.stopping() || !deps.sourcesReady() ? notRunning : ownCard(body)),
     updateSettings: async (patch) => {
       if (deps.stopping()) return notRunning;
+      // One page would overwrite the cards of another: they have a route of their own.
+      if (typeof patch === "object" && patch !== null && Object.hasOwn(patch, "customapiCards")) {
+        return { status: 400, body: { ok: false, error: "invalidSettings", invalid: ["customapiCards"] } };
+      }
       // Without the sources nothing can delete the secret of an address that changes: refuse before it is saved.
       const result = await deps.store.update(
         patch,

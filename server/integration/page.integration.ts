@@ -20,11 +20,13 @@ import { LANGUAGES } from "../../src/shared/i18n/languages";
 import type { MessageKey } from "../../src/shared/i18n/messages";
 import { DEFAULT_STARTUP_CONFIG, serializeStartupConfig } from "../../src/shared/app/startupConfig";
 import { setLanguage, t } from "../../src/shared/i18n/translate";
+import { connectionText } from "../../src/sources/customapi/connection";
+import { ownCard } from "../../src/sources/customapi/testData";
 import type { StateReport } from "../src/http/stateReport";
 import { isBlockedWebsiteHost } from "../src/sources/websiteAddress";
 import { eventually } from "../src/testUtils";
 import { SOURCE_GROUPS } from "../web/formModes";
-import type { FormMode } from "../web/formModes";
+import type { PageMode } from "../web/formModes";
 
 const PASSWORD = "integration-test-password";
 const PIN = "904512";
@@ -147,7 +149,7 @@ async function openPage(locale = "en-US"): Promise<{ page: Page; problems: strin
  * @param page the page
  * @param mode the source
  */
-async function choose(page: Page, mode: FormMode): Promise<void> {
+async function choose(page: Page, mode: PageMode): Promise<void> {
   await page.locator("#screen-mode").selectOption(mode);
 }
 
@@ -244,6 +246,29 @@ async function fakeApi(): Promise<{ url: string; close: () => void }> {
     url: `http://${address}:${(http.address() as AddressInfo).port}/private-path`,
     close: () => void http.close(),
   };
+}
+
+/**
+ * Add an own card with one value without the page.
+ * @param id its id
+ * @param title its name
+ * @param address the address of its API
+ */
+async function addOwnCard(id: string, title: string, address: string): Promise<void> {
+  const { setup } = ownCard(id, title);
+  const login = { type: "header", name: "X-API-Key", value: PASSWORD } as const;
+  const change = { action: "save", id, isNew: true, setup, connection: connectionText({ address, login }) };
+  const answer = await ask("/api/own-card", { method: "POST", body: JSON.stringify(change) });
+  expect(answer.status).toBe(200);
+}
+
+/** Delete every own card without the page. */
+async function removeOwnCards(): Promise<void> {
+  for (const { id } of (await stateOf()).settings.customapiCards) {
+    const body = JSON.stringify({ action: "remove", id });
+    expect((await ask("/api/own-card", { method: "POST", body })).status).toBe(200);
+  }
+  await saveSettings({ screenMode: "clock", switcherOrder: [] });
 }
 
 /**
@@ -408,20 +433,20 @@ describe("the editor of the Custom API", () => {
     const api = await fakeApi();
     try {
       const { page, problems } = await openPage();
-      await choose(page, "customapi");
-      const open = page.getByRole("button", { name: t("customapi.open") });
+      const open = page.locator("#own-card-new");
       const dialog = page.locator(".capi-dialog");
       const load = dialog.locator(".capi-source button[type=submit]");
       const message = dialog.locator(".capi-footer .form-status");
       await open.click();
+      const name = dialog.getByLabel(t("customapi.name"), { exact: true });
       await dialog.locator(".capi-address input").fill(api.url);
       await load.click();
       // Refused: said right below the address.
       await dialog.locator(".capi-state.form-status-error").waitFor();
       await dialog.locator(".capi-source select").first().selectOption("header");
       const login = dialog.locator(".capi-source .field:not([hidden]) input");
-      await login.nth(1).fill("X-API-Key");
-      await login.nth(2).fill(PASSWORD);
+      await login.nth(2).fill("X-API-Key");
+      await login.nth(3).fill(PASSWORD);
       await load.click();
       // A value, and the list on a second card; its options are open at once.
       await dialog.locator('.capi-row [data-focus^="add"]').first().click();
@@ -429,11 +454,18 @@ describe("the editor of the Custom API", () => {
       await dialog.locator(".capi-row", { hasText: "rooms" }).locator('[data-focus^="add"]').click();
       expect(await dialog.locator(".capi-part").count()).toBe(2);
       expect(await dialog.locator(".capi-part .capi-field").count()).toBe(1);
+      // Without a name it is not saved: the menus show it.
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.nameMissing")));
+      expect((await stateOf()).settings.customapiCards).toEqual([]);
+      await name.fill("House");
       await dialog.locator(".capi-footer .btn-primary").click();
       await eventually(async () => {
         const state = await stateOf();
-        expect(state.mode).toBe("customapi");
-        expect(state.settings.customapiSetup?.cards).toMatchObject([
+        const [card] = state.settings.customapiCards;
+        expect(state.mode).toBe(`customapi:${card?.id}`);
+        expect(card?.setup.title).toBe("House");
+        expect(card?.setup.cards).toMatchObject([
           { type: "values", fields: [{ label: "Level", path: [{ key: "battery" }, { key: "level" }] }] },
           {
             fields: [
@@ -462,7 +494,7 @@ describe("the editor of the Custom API", () => {
         expect(await message.textContent()).toBe(t("customapi.barRange", { from: 100, to: 50 })),
       );
       expect(await dialog.locator('[data-focus="tab 0"]').getAttribute("aria-pressed")).toBe("true");
-      expect((await stateOf()).settings.customapiSetup?.cards).toMatchObject([
+      expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
         { fields: [{ display: { show: "figure" } }] },
         { fields: [{ display: { kind: "entries" } }] },
       ]);
@@ -513,14 +545,15 @@ describe("the editor of the Custom API", () => {
       expect(await text.locator(".capi-hint").isHidden()).toBe(true);
       await dialog.locator(".capi-footer .btn-primary").click();
       await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      expect((await stateOf()).settings.customapiSetup?.cards).toMatchObject([
+      expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
         { fields: [{}, { display: { kind: "text", pattern: "Phase (\\w+)" } }] },
         { fields: [{ display: { name: { display: { pattern: "^(.)" } } } }] },
       ]);
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
-      await open.click();
+      // The form of the new card is there; its button opens the editor again.
+      await page.getByRole("button", { name: t("customapi.edit") }).click();
       await dialog.locator('[data-focus="card 0 name"]').fill("Changed");
       await page.keyboard.press("Escape");
       await dialog.locator(".capi-question").waitFor();
@@ -531,13 +564,81 @@ describe("the editor of the Custom API", () => {
       await page.keyboard.press("Escape");
       await dialog.locator(".capi-danger").click();
       await dialog.waitFor({ state: "detached" });
-      expect((await stateOf()).settings.customapiSetup?.cards[0]?.title).toBe("");
+      expect((await stateOf()).settings.customapiCards[0]?.setup.cards[0]?.title).toBe("");
       expect(problems).toEqual([]);
       expect(output).not.toMatch(/private-path|integration-test-password/);
     } finally {
       api.close();
-      await callChannel("customapi:clearSecret", []);
-      await saveSettings({ screenMode: "clock", customapiSetup: null });
+      await removeOwnCards();
+    }
+  });
+});
+
+/**
+ * The names in the group of the own cards.
+ * @param page the page
+ * @returns the names, in order
+ */
+function listed(page: Page): Promise<string[]> {
+  return page.locator(`#screen-mode optgroup[label="${t("customapi.group")}"] option`).allTextContents();
+}
+
+describe("the own cards", () => {
+  it("are added, renamed, coloured, rotated and deleted like sources of their own", async () => {
+    const api = await fakeApi();
+    try {
+      await addOwnCard("00000001", "Solar", api.url);
+      const { page, problems } = await openPage();
+      const other = await openPage();
+      expect(await listed(page)).toEqual(["Solar"]);
+      // Another page adds one; it appears here as well.
+      await addOwnCard("00000002", "Heating", api.url);
+      await eventually(async () => expect(await listed(page)).toEqual(["Solar", "Heating"]));
+      // The colours of one leave the other alone, and loading shows it.
+      await choose(page, "customapi:00000001");
+      await page.locator("#source-form select").selectOption("light");
+      await submit(page);
+      await eventually(async () => {
+        const { mode, settings } = await stateOf();
+        expect(mode).toBe("customapi:00000001");
+        expect(settings.customapiCards.map(({ theme }) => theme)).toEqual(["light", "dark"]);
+      });
+      await eventually(async () => expect(await page.locator("#preview-title").textContent()).toBe("Solar"));
+      // A new name appears in every page; one that is taken is refused.
+      const dialog = page.locator(".capi-dialog");
+      const save = dialog.locator(".capi-footer .btn-primary");
+      const message = dialog.locator(".capi-footer .form-status");
+      await page.getByRole("button", { name: t("customapi.edit") }).click();
+      const name = dialog.getByLabel(t("customapi.name"), { exact: true });
+      await name.fill("heating");
+      await save.click();
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.nameTaken")));
+      await name.fill("Roof");
+      await save.click();
+      await eventually(async () => expect(await listed(other.page)).toEqual(["Roof", "Heating"]));
+      // It has its place in the rotation, until it is deleted. The clock is shown then.
+      await saveSettings({ switcherOrder: ["customapi:00000001", "customapi:00000002", "clock"] });
+      await dialog
+        .locator(".capi-footer")
+        .getByRole("button", { name: t("customapi.remove") })
+        .click();
+      await dialog.locator(".capi-danger").click();
+      await dialog.waitFor({ state: "detached" });
+      await eventually(async () => {
+        const { mode, settings, secrets } = await stateOf();
+        expect(mode).toBe("clock");
+        expect(settings.switcherOrder).toEqual(["customapi:00000002", "clock"]);
+        expect(secrets.customapi?.stored).toEqual(["00000002"]);
+      });
+      expect(await listed(page)).toEqual(["Heating"]);
+      await eventually(async () => expect(await listed(other.page)).toEqual(["Heating"]));
+      expect(await readdir(dataDir)).not.toContain("customapi-00000001.bin");
+      expect([...problems, ...other.problems]).toEqual([]);
+      // No name in the log.
+      expect(output).not.toMatch(/Solar|Roof|Heating/);
+    } finally {
+      api.close();
+      await removeOwnCards();
     }
   });
 });
@@ -584,8 +685,7 @@ describe("the login", () => {
     const page = await context.newPage();
     await page.goto(origin);
     await enterPin(page, PIN);
-    await choose(page, "customapi");
-    await page.getByRole("button", { name: t("customapi.open") }).click();
+    await page.locator("#own-card-new").click();
     const editor = page.locator(".capi-dialog");
     await page.request.post(`${origin}/login`, { data: { action: "logout" } });
     const cover = page.locator("dialog.login-screen");
@@ -643,7 +743,7 @@ describe("the configuration page", () => {
     const offered = (await stateOf()).modes.map(({ mode }) => mode);
     expect(offered.toSorted()).toEqual(SOURCE_GROUPS.flatMap(({ modes }) => modes).toSorted());
     for (const mode of offered) {
-      await choose(page, mode as FormMode);
+      await choose(page, mode as PageMode);
       expect(await page.locator("#source-form").locator("input, select").count(), mode).toBeGreaterThan(0);
       expect(await page.locator("#screen-mode").inputValue()).toBe(mode);
     }

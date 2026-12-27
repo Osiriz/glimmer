@@ -13,12 +13,14 @@ import type { WindowController } from "./windowController";
 import { t } from "../shared/i18n/translate";
 import { tryParseIpcArgs } from "../shared/ipc";
 import type { ScreenModeSetting } from "../shared/settings";
+import type { OwnName } from "../sources/customapi/ownCards";
 
 /** Owns the tray icon and the mode list the renderer reported. */
 export class TrayController {
-  // Usable content modes + the active one, as last reported by the renderer
+  // Usable content modes, the active one and the names of the own cards, as last reported by the renderer
   // (null until its first report: the menu then has no mode entries).
-  private modes: { available: ScreenModeSetting[]; current: ScreenModeSetting } | null = null;
+  private modes: { available: ScreenModeSetting[]; current: ScreenModeSetting; names: OwnName[] } | null =
+    null;
   private tray: Tray | null = null;
   // The newer version the update check found, and what a click on its entry does.
   private update: { version: string; open: () => void } | null = null;
@@ -47,8 +49,8 @@ export class TrayController {
       if (!this.isMainRenderer(event)) return;
       const parsed = tryParseIpcArgs("tray:modes", args);
       if (!parsed) return;
-      const [available, current] = parsed;
-      this.modes = { available, current };
+      const [available, current, names] = parsed;
+      this.modes = { available, current, names };
       this.updateMenu(tray);
     });
   }
@@ -74,7 +76,7 @@ export class TrayController {
    */
   private updateMenu(tray: Tray): void {
     const modeItems = this.modes
-      ? buildModeMenuItems(this.modes.available, this.modes.current, (mode) => {
+      ? buildModeMenuItems(this.modes.available, this.modes.current, this.modes.names, (mode) => {
           // The renderer owns the content state; it switches and reports back.
           this.windows.send("tray:selectMode", mode);
         })

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOG_MESSAGE_MAX_CHARS, tryParseIpcArgs } from "../shared/ipc";
 import type { LogLevel } from "../shared/diagnostics/logger";
 import { RSS_DEFAULT_PAGE_SECONDS, RSS_PAGE_SECONDS } from "../sources/rss/model";
-import { ScreenModeSchema } from "../shared/settings";
+import { BuiltInModeSchema } from "../shared/settings";
 import { appPage, appStyles } from "../../scripts/source-pages.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -82,6 +82,7 @@ beforeEach(() => {
     "HTMLElement",
     "HTMLDialogElement",
     "HTMLFieldSetElement",
+    "HTMLOptGroupElement",
   ]) {
     vi.stubGlobal(name, FakeElement);
   }
@@ -124,7 +125,7 @@ describe("the DOM references", () => {
       hidden: /\bhidden\b/.test(match[2] ?? ""),
     }));
     expect(options.map((option) => option.value).toSorted()).toEqual(
-      [...ScreenModeSchema.options].toSorted(),
+      [...BuiltInModeSchema.options].toSorted(),
     );
     expect(options[0]).toEqual({ value: "clock", hidden: false });
     // The test pattern stays selectable from code (hardware test) but is not listed.

@@ -3,8 +3,8 @@
  *
  * Resource budget (the app runs permanently):
  *  - Nothing runs while the mode is inactive (stop() cancels the timer and the request).
- *  - One request per interval. The last answer is kept over stop()/start() (D25), so the change between content sources
- *    asks no more often than the interval; so is the history of the graphs.
+ *  - One request per interval. The last answer of every card is kept over stop()/start() (D25), so the change between
+ *    content sources asks no more often than the interval; so is the history of the graphs.
  *  - With a condition that goes by the time, the card is built again from the last answer in between, without a request.
  *  - Unchanged cards are not published, so the display is not touched.
  *  - A failed request keeps the last card; after a few failures in a row it is marked as outdated. An answer without
@@ -68,11 +68,13 @@ interface LastAnswer {
   readonly at: number;
 }
 
-/** What survives stop() and start() as long as the address, the login and the interval stay the same. */
+/** What survives stop() and start() of a card as long as its address, login and interval stay the same. */
 interface Memo {
   /** The connection and the interval, to compare. */
   readonly key: string;
   readonly history: CustomapiHistory;
+  /** The failures in a row of this card, for the log. */
+  readonly outage: OutageLog;
   last: LastAnswer | null;
   /** The login was refused: nothing more is asked with it. */
   refused: boolean;
@@ -84,6 +86,7 @@ interface Memo {
 }
 
 interface Run {
+  readonly id: string;
   readonly connection: Connection;
   readonly setup: CustomapiSetup;
   readonly abort: AbortController;
@@ -100,36 +103,46 @@ interface Run {
 export class CustomapiService {
   private readonly deps: CustomapiServiceDeps;
   private readonly now: () => number;
-  private readonly outage: OutageLog;
   private style: CardStyle = CUSTOMAPI_DEFAULT_STYLE;
   private run: Run | null = null;
-  private memo: Memo | null = null;
+  /** What is kept of each card, by its id. */
+  private readonly memos = new Map<string, Memo>();
 
   /** @param deps the environment (network, card sink, logger) */
   constructor(deps: CustomapiServiceDeps) {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
-    this.outage = new OutageLog(deps.log, "Custom API", this.now);
   }
 
   /**
    * Start (or restart) polling. The first card arrives through onCard, at once while the last answer is fresh.
+   * @param id the card
    * @param connection the address and the login
    * @param setup what is shown
    * @param style the colours of the card
    */
-  start(connection: Connection, setup: CustomapiSetup, style: CardStyle): void {
+  start(id: string, connection: Connection, setup: CustomapiSetup, style: CardStyle): void {
     this.stop();
     const intervalMs = setup.intervalS * 1000;
     const key = `${intervalMs} ${connectionText(connection)}`;
-    if (this.memo?.key !== key) {
-      this.outage.reset();
-      const history = new CustomapiHistory(intervalMs);
-      this.memo = { key, history, last: null, refused: false, poll: null, mismatched: null, message: null };
-    }
-    const { memo } = this;
+    const kept = this.memos.get(id);
+    const memo: Memo =
+      kept?.key === key
+        ? kept
+        : {
+            key,
+            history: new CustomapiHistory(intervalMs),
+            outage: new OutageLog(this.deps.log, "Custom API", this.now),
+            last: null,
+            refused: false,
+            poll: null,
+            mismatched: null,
+            message: null,
+          };
+    this.memos.set(id, memo);
     this.style = style;
     const run: Run = {
+      id,
       connection,
       setup,
       abort: new AbortController(),
@@ -176,24 +189,30 @@ export class CustomapiService {
     run.abort.abort();
   }
 
-  /** Forget the last answer and a refused login (the address and the login were saved again or deleted): the next start asks at once. */
-  forget(): void {
-    this.memo = null;
+  /**
+   * Forget the last answer and a refused login of a card (its address and login were saved again or deleted): the next
+   * start asks at once.
+   * @param id the card
+   */
+  forget(id: string): void {
+    this.memos.delete(id);
   }
 
   /**
    * The editor got an answer at the stored address: a refused login or the wait after a failure is over. The graphs and
    * the last answer stay.
+   * @param id the card
    */
-  sampleAnswered(): void {
-    const { memo, run } = this;
-    if (memo === null) return;
+  sampleAnswered(id: string): void {
+    const memo = this.memos.get(id);
+    if (memo === undefined) return;
+    const run = this.run?.id === id ? this.run : null;
     const failures = run?.loop.failures ?? memo.poll?.failures ?? 0;
     if (!memo.refused && failures === 0) return;
-    this.stop();
+    if (run) this.stop();
     memo.refused = false;
     memo.poll = null;
-    if (run) this.start(run.connection, run.setup, this.style);
+    if (run) this.start(id, run.connection, run.setup, this.style);
   }
 
   /**
@@ -244,7 +263,7 @@ export class CustomapiService {
       const body = buildBody(setup, data, memo.history, last.at, false, limitedMatch());
       memo.last = last;
       run.loop.succeeded();
-      this.outage.answered();
+      memo.outage.answered();
       this.publish(run, body);
       run.loop.schedule(setup.intervalS * 1000);
     } catch (error) {
@@ -257,13 +276,13 @@ export class CustomapiService {
     const { memo, loop } = run;
     const { kind, report } = loop.noteFailure(error);
     if (kind === "refused" && run.connection.login.type !== "none") {
-      this.outage.failed(kind, report, "stopped until the login is saved or a sample with it is loaded");
+      memo.outage.failed(kind, report, "stopped until the login is saved or a sample with it is loaded");
       memo.refused = true;
       memo.last = null;
       this.publish(run, REFUSED);
       return;
     }
-    this.outage.failed(kind, report);
+    memo.outage.failed(kind, report);
     loop.countFailure();
     const outdated = loop.failures >= STALE_AFTER_FAILURES;
     if (kind === "mismatch") {
@@ -302,7 +321,7 @@ function retryDelay(kind: string, error: unknown, intervalMs: number, failures: 
 const REFUSED = messageCard(
   "unauthorized",
   "Login refused",
-  "Check the login under Content → Custom API and save it. Nothing is asked until then.",
+  "Edit the card in Glimmer and save its login again. Nothing is asked until then.",
 );
 
 /**
@@ -325,7 +344,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       return messageCard(
         "unsupported",
         "Values not found",
-        "The picked values are no longer in the answer. Check Content → Custom API. Retrying automatically.",
+        "The picked values are no longer in the answer. Edit the card in Glimmer. Retrying automatically.",
       );
     // Only without a login: a refused login has its own card (REFUSED).
     case "refused":
@@ -333,7 +352,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
         ? messageCard(
             "unauthorized",
             "Login needed",
-            "The API wants a login. Enter it under Content → Custom API. Retrying automatically.",
+            "The API wants a login. Edit the card in Glimmer to enter it. Retrying automatically.",
           )
         : messageCard(
             "forbidden",
@@ -344,7 +363,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       return messageCard(
         "unsupported",
         "The address redirects",
-        "Enter the address it leads to under Content → Custom API. Retrying automatically.",
+        "Edit the card in Glimmer and enter the address it leads to. Retrying automatically.",
       );
     case "network":
       return messageCard(
@@ -356,7 +375,7 @@ function failureMessage(kind: string, error: unknown): MessageCard {
       return messageCard(
         "not-found",
         "Nothing at this address",
-        "Check the address under Content → Custom API. Retrying automatically.",
+        "Edit the card in Glimmer to check its address. Retrying automatically.",
       );
     case "rate":
       return messageCard(

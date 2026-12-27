@@ -11,6 +11,7 @@ import type { LanguagePreference } from "./i18n/languages";
 import type { GalleryFolder, WebsiteCaptureResult } from "./ipc";
 import type { LogLevel } from "./diagnostics/logger";
 import type { ReportContext } from "./diagnostics/report";
+import type { OwnName } from "../sources/customapi/ownCards";
 
 export type { GalleryFolder, WebsiteCaptureResult };
 
@@ -63,8 +64,8 @@ export interface ViewLayoutBridge {
 
 /** Tray menu shortcuts for the content modes. */
 export interface TrayBridge {
-  /** Report the usable content modes and the active one (rebuilds the tray menu). */
-  reportModes(available: readonly string[], current: string): void;
+  /** Report the usable content modes, the active one and the names of the own cards (rebuilds the tray menu). */
+  reportModes(available: readonly string[], current: string, names: readonly OwnName[]): void;
   /** Called when the user picks a mode in the tray menu; the value is unvalidated. */
   onSelectMode(callback: (mode: unknown) => void): void;
 }

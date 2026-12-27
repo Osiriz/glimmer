@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SafeStorageLike } from "../../../src/core/keyStore";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
+import { ownCard } from "../../../src/sources/customapi/testData";
 import type { CardBrowser } from "../render/chromiumCardHost";
 import { InProcessIpc } from "./inProcessIpc";
 import { nodeSourceEnvironment } from "./nodeEnvironment";
@@ -9,9 +10,12 @@ import { sourceCatalog } from "./sourceCatalog";
 import type { ServerTemplateMode } from "./sourceCatalog";
 import { templateSources } from "./sourceManager";
 import { SOURCE_TABLE } from "./sourceTable";
+import type { ServerScreenMode } from "./sourceTable";
 
 const catalog = sourceCatalog({ tree: async () => ({}) });
 const MODES = Object.keys(catalog) as ServerTemplateMode[];
+
+const HEATING = ownCard("00000001", "Heating");
 
 /** The settings of a fully set-up server. */
 const SET_UP: AppSettings = {
@@ -32,13 +36,17 @@ const SET_UP: AppSettings = {
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
-  customapiSetup: {
-    title: "Home",
-    intervalS: 30,
-    cards: [{ type: "values", title: "", fields: [{ label: "Power", path: [], display: { kind: "text" } }] }],
-  },
+  customapiCards: [ownCard("main", "Solar"), HEATING],
   openrouterBudget: "25",
 };
+
+/**
+ * A screen mode of a source: for the own cards the one of the second card.
+ * @param source the source
+ * @returns the mode
+ */
+const modeOf = (source: ServerTemplateMode): ServerScreenMode =>
+  source === "customapi" ? "customapi:00000001" : source;
 
 /**
  * Start a source's module call against a recording IPC.
@@ -48,7 +56,7 @@ const SET_UP: AppSettings = {
  */
 async function startCall(mode: ServerTemplateMode, settings: AppSettings): Promise<unknown[][]> {
   const invoke = vi.fn(async () => undefined);
-  await catalog[mode].spec.start({ invoke } as unknown as InProcessIpc, settings);
+  await catalog[mode].spec.start({ invoke } as unknown as InProcessIpc, settings, modeOf(mode));
   return invoke.mock.calls as unknown[][];
 }
 
@@ -60,7 +68,7 @@ async function startCall(mode: ServerTemplateMode, settings: AppSettings): Promi
  */
 function restyleCall(mode: ServerTemplateMode, settings: AppSettings): unknown[][] {
   const send = vi.fn();
-  catalog[mode].spec.restyle?.({ send } as unknown as InProcessIpc, settings);
+  catalog[mode].spec.restyle?.({ send } as unknown as InProcessIpc, settings, modeOf(mode));
   return send.mock.calls as unknown[][];
 }
 
@@ -146,10 +154,14 @@ describe("the source catalog", () => {
       const invoke = vi.fn(async () => undefined);
       let pending: Promise<unknown> = Promise.resolve();
       expect(() => {
-        pending = catalog.weather.spec.start({ invoke } as unknown as InProcessIpc, {
-          ...SET_UP,
-          weatherPlace: null,
-        });
+        pending = catalog.weather.spec.start(
+          { invoke } as unknown as InProcessIpc,
+          {
+            ...SET_UP,
+            weatherPlace: null,
+          },
+          "weather",
+        );
       }).not.toThrow();
       await expect(pending).rejects.toBeInstanceOf(Error);
       // It says why (any text; no wording is fixed here).
@@ -176,8 +188,7 @@ describe("the source catalog", () => {
         calendarHue2: 8,
         uptimekumaHue: 9,
         uptimekumaHue2: 10,
-        customapiHue: 12,
-        customapiHue2: 13,
+        customapiCards: [{ ...HEATING, hue: 12, hue2: 13 }],
       };
       const followed = { ...SET_UP, ...colours, ...own };
       const free = {
@@ -187,7 +198,7 @@ describe("the source catalog", () => {
         rssUseAppColors: false,
         calendarUseAppColors: false,
         uptimekumaUseAppColors: false,
-        customapiUseAppColors: false,
+        customapiCards: [{ ...HEATING, hue: 12, hue2: 13, useAppColors: false }],
       };
       expect((await startCall("clock", followed))[0]).toEqual(["clock:start", 11, 22, followed.clockMinimal]);
       expect((await startCall("clock", free))[0]).toEqual(["clock:start", 1, 2, free.clockMinimal]);
@@ -199,8 +210,8 @@ describe("the source catalog", () => {
       expect((await startCall("calendar", free))[0]?.slice(2, 4)).toEqual([7, 8]);
       expect((await startCall("uptimekuma", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
       expect((await startCall("uptimekuma", free))[0]?.slice(2, 4)).toEqual([9, 10]);
-      expect((await startCall("customapi", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
-      expect((await startCall("customapi", free))[0]?.slice(2, 4)).toEqual([12, 13]);
+      expect((await startCall("customapi", followed))[0]?.slice(3, 5)).toEqual([11, 22]);
+      expect((await startCall("customapi", free))[0]?.slice(3, 5)).toEqual([12, 13]);
     });
 
     describe("recolours a card that is shown", () => {
@@ -217,9 +228,7 @@ describe("the source catalog", () => {
         expect(restyleCall("uptimekuma", settings)).toEqual([
           ["uptimekuma:setStyle", 11, 22, settings.uptimekumaTheme],
         ]);
-        expect(restyleCall("customapi", settings)).toEqual([
-          ["customapi:setStyle", 11, 22, settings.customapiTheme],
-        ]);
+        expect(restyleCall("customapi", settings)).toEqual([["customapi:setStyle", 11, 22, HEATING.theme]]);
       });
 
       it("a card with colours of its own gets nothing, so the display is not redrawn for nothing", () => {
@@ -231,7 +240,7 @@ describe("the source catalog", () => {
           rssUseAppColors: false,
           calendarUseAppColors: false,
           uptimekumaUseAppColors: false,
-          customapiUseAppColors: false,
+          customapiCards: [{ ...HEATING, useAppColors: false }],
         };
         for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "customapi"] as const)
           expect(restyleCall(mode, free)).toEqual([]);
@@ -299,16 +308,18 @@ describe("the source catalog", () => {
       ]);
     });
 
-    it("the Custom API with its cards and theme", async () => {
+    it("the own card of the mode with its id, setup and theme, and not at all when it is gone", async () => {
       expect(await startCall("customapi", SET_UP)).toEqual([
         [
           "customapi:start",
-          SET_UP.customapiSetup,
+          HEATING.id,
+          HEATING.setup,
           SET_UP.appHuePrimary,
           SET_UP.appHueSecondary,
-          SET_UP.customapiTheme,
+          HEATING.theme,
         ],
       ]);
+      await expect(startCall("customapi", DEFAULT_SETTINGS)).rejects.toThrow();
     });
   });
 
@@ -391,6 +402,14 @@ function managed(status: () => Promise<unknown>) {
 }
 
 describe("the sources of the catalog as managed sources", () => {
+  it("offer the own cards that have an address, in their order", async () => {
+    const some = managed(async () => ({ hasKey: true, stored: ["00000002", "00000001"] }));
+    expect(await some.get("customapi")?.ownModes?.(SET_UP)).toEqual(["customapi:00000001"]);
+    const none = managed(() => Promise.reject(new Error("no handler")));
+    expect(await none.get("customapi")?.ownModes?.(SET_UP)).toEqual([]);
+    expect(some.get("openrouter")?.ownModes).toBeUndefined();
+  });
+
   it("ask the module whether it holds a secret", async () => {
     const stored = managed(async () => ({ hasKey: true }));
     expect(await stored.get("openrouter")?.ready(DEFAULT_SETTINGS)).toBe(true);

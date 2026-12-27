@@ -82,7 +82,7 @@ describe("setup", () => {
 describe("refresh", () => {
   it("builds the menu again, keeping the reported modes", () => {
     const { controller, listener } = setup();
-    listener({}, ["clock"], "clock");
+    listener({}, ["clock"], "clock", []);
     tray.setContextMenu.mockClear();
     controller.refresh();
     expect(tray.setContextMenu).toHaveBeenCalledTimes(1);
@@ -100,7 +100,7 @@ describe("showUpdate", () => {
     const { controller, listener } = setup();
     const open = vi.fn();
     controller.showUpdate("1.2.3", open);
-    listener({}, ["clock"], "clock");
+    listener({}, ["clock"], "clock", []);
     const first = menu.template[0] as { label: string; click: () => void };
     expect(first.label).toContain("1.2.3");
     expect(menu.template[1]).toEqual({ type: "separator" });
@@ -135,16 +135,16 @@ describe("the menu entries", () => {
 describe("tray:modes", () => {
   it("rebuilds the menu with the reported modes", () => {
     const { listener } = setup();
-    listener({}, ["test", "gallery"], "gallery");
+    listener({}, ["test", "gallery"], "gallery", []);
     const radios = menu.template.filter((item) => item["type"] === "radio");
     expect(radios).toHaveLength(2);
-    expect(radios.find((item) => item["checked"] === true)?.["label"]).toBe(screenModeTitle("gallery"));
+    expect(radios.find((item) => item["checked"] === true)?.["label"]).toBe(screenModeTitle("gallery", []));
     expect(tray.setContextMenu).toHaveBeenCalledTimes(2);
   });
 
   it("asks the renderer to switch when the user picks a mode", () => {
     const { listener } = setup();
-    listener({}, ["test", "gallery"], "test");
+    listener({}, ["test", "gallery"], "test", []);
     const radio = menu.template.find(
       (item) => item["label"] !== undefined && item["type"] === "radio" && item["checked"] === false,
     )!;
@@ -155,13 +155,13 @@ describe("tray:modes", () => {
   it("ignores an unauthorized sender", () => {
     authorized = false;
     const { listener } = setup();
-    listener({}, ["test"], "test");
+    listener({}, ["test"], "test", []);
     expect(tray.setContextMenu).toHaveBeenCalledTimes(1);
   });
 
   it("ignores malformed reports", () => {
     const { listener } = setup();
-    listener({}, ["bogus"], "test");
+    listener({}, ["bogus"], "test", []);
     listener({}, ["test"]);
     expect(tray.setContextMenu).toHaveBeenCalledTimes(1);
   });
@@ -186,7 +186,7 @@ describe("menu structure and channel", () => {
 
   it("puts the reported modes in front of the fixed entries", () => {
     const { listener } = setup();
-    listener({}, ["test", "gallery"], "test");
+    listener({}, ["test", "gallery"], "test", []);
     expect(menu.template.map((item) => item["type"] ?? "normal")).toEqual([
       "radio",
       "radio",

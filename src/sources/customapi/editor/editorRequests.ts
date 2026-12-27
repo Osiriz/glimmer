@@ -20,6 +20,8 @@ export interface RequestHost {
    * @returns whether it is saved, and what went wrong
    */
   readonly save: (setup: CustomapiSetup, connection: string | null) => Promise<SaveResult>;
+  /** @returns the names of the other cards, none of which can be taken */
+  readonly otherNames: () => readonly string[];
 }
 
 /** The parts of the dialog the requests work with. */
@@ -32,6 +34,8 @@ export interface RequestParts {
   readonly readTyped: () => string | null | undefined;
   /** Whether a number that cannot be used keeps the card open. */
   readonly mustStay: () => boolean;
+  /** Go to the name of the card. */
+  readonly focusName: () => void;
   /** Say something at the bottom. */
   readonly say: (text: string, failed?: boolean) => void;
   /** Say something about the address or the sample. */
@@ -106,13 +110,14 @@ export function editorRequests(parts: RequestParts): EditorRequests {
   const saveAll = async (): Promise<void> => {
     if (saving || parts.mustStay()) return;
     const sent = session.draft;
-    const result = session.check();
+    const result = session.check(host.otherNames());
     if ("contradiction" in result) {
       parts.showContradiction(result.contradiction);
       return;
     }
     if ("problem" in result) {
       say(t(`customapi.${result.problem}`), true);
+      if (result.problem === "nameMissing" || result.problem === "nameTaken") parts.focusName();
       return;
     }
     const text = parts.readTyped();

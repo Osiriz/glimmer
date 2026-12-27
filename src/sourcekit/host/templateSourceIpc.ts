@@ -193,7 +193,7 @@ export class TemplateSourceIpc {
    * @param key the text for the user
    * @returns the error to throw
    */
-  private secretFailure(
+  secretFailure(
     error: unknown,
     what: string,
     key: "error.secretNotSaved" | "error.secretNotDeleted",

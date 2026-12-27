@@ -7,7 +7,9 @@ import type { MessageKey } from "../../../src/shared/i18n/messages";
 import { t } from "../../../src/shared/i18n/translate";
 import { screenModeTitle } from "../../../src/shared/settings";
 import { sendForm } from "../formCheck";
-import type { FormMode } from "../formModes";
+import { ownNames } from "../../../src/sources/customapi/ownCards";
+import { formOf } from "../formModes";
+import type { PageMode } from "../formModes";
 import { problemText, savedText } from "../view";
 import type { Context } from "./context";
 import { button, el } from "./dom";
@@ -29,12 +31,12 @@ export interface FormView {
  * @returns the form
  */
 export function sourceForm(
-  mode: FormMode,
+  mode: PageMode,
   ctx: Context,
   notice: { readonly text: string; readonly failed: boolean } | null = null,
 ): FormView {
   const kit = new FormKit(mode, ctx);
-  const { nodes, check, afterLoad } = SOURCE_FORMS[mode](kit);
+  const { nodes, check, send, afterLoad } = SOURCE_FORMS[formOf(mode)](kit);
   const feedback = el("p", {
     class: notice?.failed === true ? "form-status form-status-error" : "form-status",
     text: notice?.text ?? "",
@@ -53,7 +55,7 @@ export function sourceForm(
       say("web.error.invalid");
       return false;
     }
-    const answer = await sendForm(ctx.api, result, mode);
+    const answer = await (send === undefined ? sendForm(ctx.api, result, mode) : send());
     if (!answer.ok) {
       const problem = problemText(answer.problem);
       say(problem.key, problem.params);
@@ -61,7 +63,11 @@ export function sourceForm(
       return false;
     }
     kit.changed = false;
-    const text = savedText(answer.value.shown, answer.value.startError, screenModeTitle(mode));
+    const text = savedText(
+      answer.value.shown,
+      answer.value.startError,
+      screenModeTitle(mode, ownNames(ctx.state().settings.customapiCards)),
+    );
     say(text.key, text.params, answer.value.startError !== null);
     ctx.notify(mode, feedback.textContent ?? "", answer.value.startError !== null);
     await ctx.refresh();

@@ -91,8 +91,7 @@ contextBridge.exposeInMainWorld("startup", startup);
 // Tray menu shortcuts: the renderer reports which content modes are usable,
 // the main process asks it to switch when one is picked in the tray menu.
 const tray: TrayBridge = {
-  reportModes: (available: readonly string[], current: string) =>
-    ipcRenderer.send("tray:modes", available, current),
+  reportModes: (available, current, names) => ipcRenderer.send("tray:modes", available, current, names),
   onSelectMode: (callback: (mode: unknown) => void) => {
     ipcRenderer.on("tray:selectMode", (_event, mode: unknown) => callback(mode));
   },

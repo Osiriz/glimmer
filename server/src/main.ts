@@ -51,7 +51,7 @@ import { ContentRuntime } from "./sources/contentRuntime";
 import { createSources, hasStoredSecrets } from "./sources/createSources";
 import type { CreateSourcesOptions } from "./sources/createSources";
 import { InProcessIpc } from "./sources/inProcessIpc";
-import { availableModes } from "./sources/sourceTable";
+import { availableSources } from "./sources/sourceTable";
 import { loadSettings } from "./store/settingsFile";
 import { SettingsStore } from "./store/settingsStore";
 
@@ -422,7 +422,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     chromium: () => browser?.version ?? null,
     stopping: () => stopping !== null,
   });
-  logger.info(`Listening on port ${http.port}. Sources: ${availableModes().join(", ")}.`);
+  logger.info(`Listening on port ${http.port}. Sources: ${availableSources().join(", ")}.`);
   logger.info(`Display: ${links.description}.`);
 
   const stop = (): Promise<void> => {

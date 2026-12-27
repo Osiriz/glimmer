@@ -31,6 +31,14 @@ import { uptimekumaSettings } from "../sources/uptimekuma/settings";
 import type { UptimekumaSettings } from "../sources/uptimekuma/settings";
 import { customapiSettings } from "../sources/customapi/settings";
 import type { CustomapiSettings } from "../sources/customapi/settings";
+import {
+  cardOf,
+  OwnModeSchema,
+  ownMode,
+  SavedOwnCardsSchema,
+  withOwnCards,
+} from "../sources/customapi/ownCards";
+import type { OwnMode, OwnName } from "../sources/customapi/ownCards";
 import { piholeSettings } from "../sources/pihole/settings";
 import type { PiholeSettings } from "../sources/pihole/settings";
 import { calendarSettings } from "../sources/calendar/settings";
@@ -57,24 +65,41 @@ export type OrientationSetting = z.infer<typeof OrientationSchema>;
 // The clock is the default source and comes first in the menus, the other card sources follow the app's own two.
 const [CLOCK, ...OTHER_CARDS] = TEMPLATE_MODES;
 
-export const ScreenModeSchema = z.enum(["test", CLOCK, "website", "gallery", ...OTHER_CARDS]);
+/** The content modes that are there without any setup. "customapi" is none: each own card has a mode of its own. */
+export const BuiltInModeSchema = z
+  .enum(["test", CLOCK, "website", "gallery", ...OTHER_CARDS])
+  .exclude(["customapi"]);
+export type BuiltInMode = z.infer<typeof BuiltInModeSchema>;
+
+export const ScreenModeSchema = z.union([BuiltInModeSchema, OwnModeSchema]);
 export type ScreenModeSetting = z.infer<typeof ScreenModeSchema>;
 
 /**
- * Whether a content mode is a template card mode.
- * @param mode the content mode (null before the renderer reported one)
- * @returns true for a mode of `TEMPLATE_MODES`
+ * Whether a content mode is that of an own card.
+ * @param mode the content mode
+ * @returns true for `customapi:<id>`
  */
-export function isTemplateMode(mode: ScreenModeSetting | null): mode is TemplateMode {
-  return mode !== null && (TEMPLATE_MODES as readonly string[]).includes(mode);
+export function isOwnMode(mode: ScreenModeSetting): mode is OwnMode {
+  return mode.startsWith("customapi:");
+}
+
+/**
+ * The card source a content mode belongs to; all own cards belong to the same one.
+ * @param mode the content mode
+ * @returns the source, null for the modes without a card (test pattern, website, gallery)
+ */
+export function cardSource(mode: ScreenModeSetting): TemplateMode | null {
+  if (isOwnMode(mode)) return "customapi";
+  return TEMPLATE_MODES.find((name) => name === mode) ?? null;
 }
 
 /**
  * The content sources the Content Source Switcher can rotate through: every mode except the
- * test pattern. Derived from ScreenModeSchema, so a new mode automatically becomes a
+ * test pattern. Derived from BuiltInModeSchema, so a new mode automatically becomes a
  * switcher source (its title is the badge label).
  */
-export const SwitcherSourceSchema = ScreenModeSchema.exclude(["test"]);
+export const BuiltInSourceSchema = BuiltInModeSchema.exclude(["test"]);
+export const SwitcherSourceSchema = z.union([BuiltInSourceSchema, OwnModeSchema]);
 export type SwitcherSource = z.infer<typeof SwitcherSourceSchema>;
 
 /** Selectable rotation intervals of the Content Source Switcher, in minutes (the first is the default). */
@@ -93,10 +118,13 @@ export type WebsiteScroll = z.infer<typeof WebsiteScrollSchema>;
 export const SavedWebsiteScrollSchema = WebsiteScrollSchema.extend({ url: z.string().max(2048) });
 export type SavedWebsiteScroll = z.infer<typeof SavedWebsiteScrollSchema>;
 
+/** The longest rotation: more than there are sources. */
+export const SWITCHER_ORDER_MAX = 32;
+
 /** The rotation list: unique switcher sources in display order (duplicates from a tampered payload are dropped). */
 export const SwitcherOrderSchema = z
   .array(SwitcherSourceSchema)
-  .max(32)
+  .max(SWITCHER_ORDER_MAX)
   .transform((order) => [...new Set(order)]);
 
 /**
@@ -221,6 +249,7 @@ const LenientSettingsSchema = z.object({
     .catch(DEFAULT_SETTINGS.screenMode)
     .transform((mode) => (mode === "test" ? DEFAULT_SETTINGS.screenMode : mode)),
   switcherOrder: SavedSwitcherOrderSchema.catch(DEFAULT_SETTINGS.switcherOrder),
+  customapiCards: SavedOwnCardsSchema.catch(DEFAULT_SETTINGS.customapiCards),
 }) satisfies z.ZodType<AppSettings>;
 
 /**
@@ -234,7 +263,30 @@ const LenientSettingsSchema = z.object({
  */
 export function parseSettings(raw: unknown): AppSettings | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  return LenientSettingsSchema.parse(raw);
+  return withoutGoneCards(LenientSettingsSchema.parse(withOwnCards(raw)));
+}
+
+/**
+ * Whether a content mode can be chosen: an own card has to be there.
+ * @param mode the content mode
+ * @param settings the settings with the cards
+ * @returns false for an own card that is gone
+ */
+export function modeExists(mode: ScreenModeSetting, settings: Pick<AppSettings, "customapiCards">): boolean {
+  return !isOwnMode(mode) || cardOf(settings.customapiCards, mode) !== undefined;
+}
+
+/**
+ * Take own cards that are gone out of the selection and the rotation; the clock takes the place of a selected one.
+ * @param settings the settings
+ * @returns the settings
+ */
+export function withoutGoneCards(settings: AppSettings): AppSettings {
+  return {
+    ...settings,
+    screenMode: modeExists(settings.screenMode, settings) ? settings.screenMode : DEFAULT_SETTINGS.screenMode,
+    switcherOrder: settings.switcherOrder.filter((mode) => modeExists(mode, settings)),
+  };
 }
 
 /**
@@ -244,7 +296,7 @@ export function parseSettings(raw: unknown): AppSettings | null {
  * @returns the names of the fields
  */
 export function invalidSettings(raw: object): string[] {
-  const values = new Map<string, unknown>(Object.entries(raw));
+  const values = new Map<string, unknown>(Object.entries(withOwnCards(raw)));
   const fields = { ...AppSettingsSchema.shape, switcherOrder: SavedSwitcherOrderSchema };
   return Object.entries(fields)
     .filter(([name, field]) => values.has(name) && !field.safeParse(values.get(name)).success)
@@ -281,10 +333,12 @@ export function parseDisplayModel(value: string): DisplayModel {
 /**
  * The UI title of a content mode in the language of this process.
  * @param mode the content mode
+ * @param names the names of the own cards
  * @returns the title (preview header, tray menu entry, switcher badge)
  */
-export function screenModeTitle(mode: ScreenModeSetting): string {
-  return t(`mode.${mode}`);
+export function screenModeTitle(mode: ScreenModeSetting, names: readonly OwnName[]): string {
+  if (!isOwnMode(mode)) return t(`mode.${mode}`);
+  return names.find((own) => own.mode === mode)?.name ?? t("mode.customapi");
 }
 
 /** What is configured (input of availableScreenModes). */
@@ -298,7 +352,9 @@ export interface ScreenModeSources {
    * @param mode the card source
    * @returns true when it can be started
    */
-  readonly cardReady: (mode: TemplateMode) => boolean;
+  readonly cardReady: (mode: Exclude<TemplateMode, "customapi">) => boolean;
+  /** The ids of the own cards that can be started. */
+  readonly ownCards: readonly string[];
 }
 
 /**
@@ -308,11 +364,12 @@ export interface ScreenModeSources {
  * @returns the usable modes, in menu order
  */
 export function availableScreenModes(sources: ScreenModeSources): SwitcherSource[] {
-  return SwitcherSourceSchema.options.filter((mode) => {
+  const builtIn = BuiltInSourceSchema.options.filter((mode) => {
     if (mode === "website") return isHttpUrl(sources.websiteUrl);
     if (mode === "gallery") return sources.galleryFolder.trim() !== "";
     return sources.cardReady(mode);
   });
+  return [...builtIn, ...sources.ownCards.map(ownMode)];
 }
 
 /**
@@ -335,5 +392,6 @@ function isHttpUrl(value: string): boolean {
  *  @param raw the unvalidated payload
  *  @returns true when the payload passes the full AppSettingsSchema */
 export function hasCompleteSettings(raw: unknown): boolean {
-  return AppSettingsSchema.extend({ switcherOrder: SavedSwitcherOrderSchema }).safeParse(raw).success;
+  const current = typeof raw === "object" && raw !== null ? withOwnCards(raw) : raw;
+  return AppSettingsSchema.extend({ switcherOrder: SavedSwitcherOrderSchema }).safeParse(current).success;
 }

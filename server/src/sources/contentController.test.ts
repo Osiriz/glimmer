@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { ContentController, MODE_SETTING_KEYS } from "./contentController";
 import type { SourceControl } from "./sourceManager";
-import { availableModes, SOURCE_TABLE } from "./sourceTable";
+import { availableSources, SOURCE_TABLE } from "./sourceTable";
 import type { ServerScreenMode } from "./sourceTable";
 
 /**
@@ -54,7 +54,7 @@ function setup(
 describe("MODE_SETTING_KEYS", () => {
   it("has a row for every source the server offers", () => {
     expect(Object.keys(MODE_SETTING_KEYS).toSorted()).toEqual(Object.keys(SOURCE_TABLE).toSorted());
-    expect(availableModes().every((mode) => MODE_SETTING_KEYS[mode] !== undefined)).toBe(true);
+    expect(availableSources().every((mode) => MODE_SETTING_KEYS[mode] !== undefined)).toBe(true);
   });
 
   it("names only settings that exist", () => {
@@ -143,7 +143,7 @@ describe("ContentController.applyChange", () => {
       pihole: ["piholeUrl"],
       adguardhome: ["adguardhomeUrl"],
       uptimekuma: ["uptimekumaUrl", "uptimekumaTheme"],
-      customapi: ["customapiSetup", "customapiTheme"],
+      "customapi:main": ["customapiCards"],
     } as const;
     for (const [mode, keys] of Object.entries(own) as [ServerScreenMode, readonly (keyof AppSettings)[]][]) {
       for (const key of keys) {
@@ -163,7 +163,7 @@ describe("ContentController.applyChange", () => {
   });
 
   it("starts the cards that follow the colours of the app again when the colour cycle is turned on or off", async () => {
-    for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "customapi"] as const) {
+    for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "customapi:main"] as const) {
       const { controller, show } = setup({}, mode);
       expect(await controller.applyChange(["appColorCycleSince"])).toEqual({ shown: mode });
       expect(show).toHaveBeenCalledWith(mode);

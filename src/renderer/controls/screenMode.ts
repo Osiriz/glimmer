@@ -25,6 +25,7 @@ import {
 } from "../../sources/mediaplayer/options/priority";
 import { restartSourceSwitcher, wireSourceSwitcher } from "../sourceSwitcher";
 import { state } from "../state";
+import { onOwnCardShown } from "../../sources/customapi/options/options";
 import { setCardConnected } from "../../sourcekit/options/templateCard";
 import { TEMPLATE_SOURCES } from "../templateSources";
 import { cardBridge } from "../../sourcekit/options/cardBridge";
@@ -38,7 +39,7 @@ import {
   parseWebsiteUrl,
   setupWebsite,
 } from "../website";
-import { isTemplateMode, TEMPLATE_MODES } from "../../shared/settings";
+import { cardSource, TEMPLATE_MODES } from "../../shared/settings";
 import type { ScreenModeSetting } from "../../shared/settings";
 
 /**
@@ -54,8 +55,9 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
   endCardHold();
 
   // Leaving a template mode ends its polling and destroys its view process.
+  const source = cardSource(state.screenMode);
   for (const templateMode of TEMPLATE_MODES) {
-    if (state.screenMode === templateMode) continue;
+    if (source === templateMode) continue;
     cardBridge(templateMode).stop();
     setCardConnected(false);
   }
@@ -63,7 +65,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
   const mode = state.screenMode;
   // The images are only needed while they are shown.
   if (mode !== "gallery") resetGalleryPlayback();
-  if (isTemplateMode(mode)) {
+  if (source !== null) {
     state.websiteLoaded = false;
     websiteCapture.clear();
     // Keep the previous image on the display until the card is rendered
@@ -72,7 +74,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
     prepareWebsiteScene();
     resetPixelDiff();
     saveSettings();
-    await TEMPLATE_SOURCES[mode].autoLoad();
+    await TEMPLATE_SOURCES[source].autoLoad();
     return;
   }
 
@@ -111,7 +113,7 @@ export async function selectScreenMode(loadsContentNext = false): Promise<void> 
 
 /**
  * Switch to a mode like choosing it in the select and start its content right away (the select
- * alone only prepares the website). Used by the tray menu and the Content Source Switcher.
+ * alone only prepares the website). Used by the tray menu, the Content Source Switcher and the editor of the own cards.
  * @param mode the mode to activate
  */
 async function activateMode(mode: ScreenModeSetting): Promise<void> {
@@ -149,6 +151,7 @@ export function wireScreenModeControls(): void {
     applyMediaplayerPriority();
     restartSourceSwitcher();
   });
+  onOwnCardShown((mode) => activateMode(mode));
   wireSourceSwitcher(activateMode);
   wireMediaplayerPriority(activateMode);
   wireTrayModes((mode) => {

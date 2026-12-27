@@ -7,7 +7,9 @@ import { t } from "../i18n/translate";
 import { LOOP_INTERVAL_MS } from "./intervals";
 import { SOURCES } from "../../sources/registry";
 import type { SourceRefresh } from "../../sourcekit/sourceDescriptor";
-import { isTemplateMode } from "../settings";
+import { cardOf } from "../../sources/customapi/ownCards";
+import type { OwnCard } from "../../sources/customapi/ownCards";
+import { cardSource } from "../settings";
 import type { ScreenModeSetting } from "../settings";
 
 /** The Refresh Rate box: a caption and the interval. */
@@ -54,20 +56,30 @@ export function formatIntervalRange(shortMs: number, longMs: number): string {
 /**
  * What the Refresh Rate box says for a content source.
  * @param mode the content source
+ * @param cards the own cards, each with an interval of its own
  * @param galleryDurationSec the gallery's time per image in seconds
  * @returns the caption and the interval: the time to the next image for the gallery, the polling
  *   interval of a source that asks a server, the render interval of the rest
  */
-export function describeRefresh(mode: ScreenModeSetting, galleryDurationSec: number): RefreshInfo {
+export function describeRefresh(
+  mode: ScreenModeSetting,
+  cards: readonly OwnCard[],
+  galleryDurationSec: number,
+): RefreshInfo {
   if (mode === "gallery") {
     return {
       label: t("refresh.nextImage"),
       value: t("refresh.every", { interval: formatInterval(galleryDurationSec * 1000) }),
     };
   }
-  const { everyMs, live }: SourceRefresh = isTemplateMode(mode)
-    ? SOURCES[mode].refresh
-    : { everyMs: LOOP_INTERVAL_MS, live: false };
+  const source = cardSource(mode);
+  const own = cardOf(cards, mode);
+  const { everyMs, live }: SourceRefresh =
+    own !== undefined
+      ? { everyMs: own.setup.intervalS * 1000, live: false }
+      : source !== null
+        ? SOURCES[source].refresh
+        : { everyMs: LOOP_INTERVAL_MS, live: false };
   const interval = typeof everyMs === "number" ? formatInterval(everyMs) : formatIntervalRange(...everyMs);
   return { label: t("refresh.label"), value: t(live ? "refresh.live" : "refresh.every", { interval }) };
 }

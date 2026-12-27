@@ -1,10 +1,11 @@
-/** The form of the source (options.html). */
+/** The form of an own card (options.html), and what is below the dropdown for all of them (index.html). */
 
 import { mustGet } from "../../../renderer/dom";
 
+export const ownCardsGroup = mustGet("own-cards", HTMLOptGroupElement);
+export const ownCardNewBtn = mustGet("own-card-new", HTMLButtonElement);
 export const customapiForm = mustGet("customapi-form", HTMLFormElement);
 export const customapiEditBtn = mustGet("customapi-edit", HTMLButtonElement);
-export const customapiSummary = mustGet("customapi-summary", HTMLParagraphElement);
 export const customapiThemeSelect = mustGet("customapi-theme", HTMLSelectElement);
 export const customapiAppColorsCheckbox = mustGet("customapi-app-colors", HTMLInputElement);
 export const customapiHueRange = mustGet("customapi-hue", HTMLInputElement);

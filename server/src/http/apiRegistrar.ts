@@ -7,7 +7,7 @@
  *
  * Only the channels in {@link WEB_CHANNELS} are reachable. What starts and stops a source (`<name>:start`, `capture`,
  * `setStyle`, …) is the server's own business, driven by the settings. A secret can be saved and deleted, never read:
- * `<name>:status` answers with two booleans, and the answer is cut down to those.
+ * `<name>:status` answers with two booleans (and which own cards have an address), and the answer is cut down to those.
  */
 
 import * as z from "zod";
@@ -16,13 +16,17 @@ import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 import type { IpcChannel } from "../../../src/shared/ipc";
 import { SECRET_MODES } from "../../../src/sources/registry";
 import type { SecretMode } from "../../../src/sources/registry";
+import { OwnCardIdSchema } from "../../../src/sources/customapi/ownCards";
 import type { ApplyOutcome } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
+/** The sources whose secret the page saves by itself; the address of an own card comes with the card (ownCardRoute.ts). */
+type OwnSecretMode = Exclude<SecretMode, "customapi">;
+
 /** The channels the page may call, and for the ones that change a secret, the source it belongs to. */
-const SECRET_CHANNELS: ReadonlyMap<string, SecretMode> = new Map(
-  SECRET_MODES.flatMap((mode) => [
+const SECRET_CHANNELS: ReadonlyMap<string, OwnSecretMode> = new Map(
+  SECRET_MODES.filter((mode): mode is OwnSecretMode => mode !== "customapi").flatMap((mode) => [
     [`${mode}:saveSecret`, mode] as const,
     [`${mode}:clearSecret`, mode] as const,
   ]),
@@ -49,8 +53,15 @@ export const WEB_CHANNELS: readonly IpcChannel[] = [
   ...QUERY_CHANNELS,
 ] as IpcChannel[];
 
-/** What a status answer may contain: two booleans, nothing else (a path or a stray secret is cut off). */
-export const StatusAnswerSchema = z.object({ hasKey: z.boolean(), encryptionAvailable: z.boolean() });
+/**
+ * What a status answer may contain: two booleans and the ids of the own cards with an address, nothing else (a path or
+ * a stray secret is cut off).
+ */
+export const StatusAnswerSchema = z.object({
+  hasKey: z.boolean(),
+  encryptionAvailable: z.boolean(),
+  stored: z.array(OwnCardIdSchema).optional(),
+});
 
 /** An answer of the API. */
 export interface ApiResult {

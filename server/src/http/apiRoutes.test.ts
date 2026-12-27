@@ -44,6 +44,7 @@ function setup(overrides: Partial<ApiRoutesDeps> = {}) {
     holdForEditor,
     log,
     invoke,
+    current: () => null,
     sourcesReady: () => true,
     stopping: () => false,
     state,
@@ -130,6 +131,24 @@ describe("the routes of the page", () => {
       ["calendar:add", "https://a.example/", [id]],
       ["calendar:remove", id],
     ]);
+  });
+
+  it("takes own cards one by one only, and none while the sources do not run", async () => {
+    const { routes, store, controller, publish } = setup();
+    expect(await routes.updateSettings({ brightness: 20, customapiCards: [] })).toEqual({
+      status: 400,
+      body: { ok: false, error: "invalidSettings", invalid: ["customapiCards"] },
+    });
+    expect(store.update).not.toHaveBeenCalled();
+    const remove = { action: "remove", id: "main" };
+    expect((await routes.ownCard(remove)).status).toBe(200);
+    expect(controller.applyChange).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith("state");
+    for (const off of [{ stopping: () => true }, { sourcesReady: () => false }]) {
+      const down = setup(off);
+      expect((await down.routes.ownCard(remove)).status).toBe(503);
+      expect(down.invoke).not.toHaveBeenCalled();
+    }
   });
 
   it("answers the state", async () => {
