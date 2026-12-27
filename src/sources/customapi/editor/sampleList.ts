@@ -4,6 +4,7 @@ import { t } from "../../../shared/i18n/translate";
 import type { Sample } from "../sample";
 import { el, redraw, signButton, textField } from "./dom";
 import { canAdd } from "./listSetup";
+import { wholeEntries } from "../sample";
 import { pathText, treeRows } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
@@ -63,7 +64,10 @@ export function sampleList(state: () => SampleListState, actions: SampleListActi
     );
     if (row.type !== "none")
       node.append(el("span", { class: "capi-chip", text: t(`customapi.type.${row.type}`) }));
-    node.append(el("span", { class: "capi-value", text: row.text }));
+    // A list the sample holds only in part has its length of the answer.
+    const whole =
+      row.type === "list" && now.sample !== null ? wholeEntries(now.sample, row.value, "list") : null;
+    node.append(el("span", { class: "capi-value", text: whole === null ? row.text : String(whole) }));
     if (canAdd(row, now.sample?.format ?? "json")) {
       const add = row.type === "list" || row.type === "object" ? "customapi.addList" : "customapi.addField";
       node.append(

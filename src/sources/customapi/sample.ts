@@ -3,6 +3,7 @@
 import * as z from "zod";
 import { isDataObject } from "./answer";
 import type { DataValue } from "./answer";
+import type { EntriesDisplay } from "./model";
 import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_STEPS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
 
 /** The most values of a sample. */
@@ -33,6 +34,10 @@ export const SAMPLE_PROBLEMS = [
 ] as const;
 export type SampleProblem = (typeof SAMPLE_PROBLEMS)[number];
 
+/** A list or an object the copy holds only in part: where it is in the copy, and how many it has in the answer. */
+const PartialSchema = z.object({ at: z.array(z.union([z.string(), z.number()])), total: z.number() });
+export type PartlyCopied = z.infer<typeof PartialSchema>;
+
 /** The answer of `customapi:sample`. */
 export const SampleAnswerSchema = z.discriminatedUnion("ok", [
   z.object({
@@ -44,6 +49,8 @@ export const SampleAnswerSchema = z.discriminatedUnion("ok", [
     data: z.custom<DataValue>((value) => value !== undefined),
     /** Whether something was left out. */
     cut: z.boolean(),
+    /** The lists and objects something was left out of. */
+    partial: z.array(PartialSchema).optional(),
   }),
   z.object({ ok: z.literal(false), problem: z.enum(SAMPLE_PROBLEMS), status: z.number() }),
 ]);
@@ -62,9 +69,13 @@ function reachable(entries: readonly [string, DataValue][]): readonly [string, D
 /**
  * Shorten an answer: long texts and lists are cut, and when there are too many values, the deepest are left out first.
  * @param data the answer
- * @returns the copy, and whether something was left out
+ * @returns the copy, whether something was left out, and of which lists and objects
  */
-export function shortened(data: DataValue): { readonly data: DataValue; readonly cut: boolean } {
+export function shortened(data: DataValue): {
+  readonly data: DataValue;
+  readonly cut: boolean;
+  readonly partial?: PartlyCopied[];
+} {
   let left = SAMPLE_MAX_VALUES;
   let cut = false;
   /** How many values of a list or an object stay. */
@@ -87,17 +98,64 @@ export function shortened(data: DataValue): { readonly data: DataValue; readonly
     }
     level = next;
   }
-  const copy = (value: DataValue): DataValue => {
+  const partial: PartlyCopied[] = [];
+  const copy = (value: DataValue, at: PartlyCopied["at"]): DataValue => {
     if (typeof value === "string") return value.slice(0, CUSTOMAPI_TEXT_MAX_LENGTH);
     const count = kept.get(value);
-    if (Array.isArray(value)) return value.slice(0, count).map(copy);
+    if (Array.isArray(value)) {
+      if (value.length > (count as number)) partial.push({ at, total: value.length });
+      return value.slice(0, count).map((each, index) => copy(each, [...at, index]));
+    }
     if (!isDataObject(value)) return value;
+    const all = reachable(Object.entries(value));
+    if (all.length > (count as number)) partial.push({ at, total: all.length });
     // Object.fromEntries defines the names, so that "__proto__" is a name like any other.
-    return Object.fromEntries(
-      reachable(Object.entries(value))
-        .slice(0, count)
-        .map(([name, each]) => [name, copy(each)]),
-    );
+    return Object.fromEntries(all.slice(0, count).map(([name, each]) => [name, copy(each, [...at, name])]));
   };
-  return { data: copy(data), cut };
+  const copied = copy(data, []);
+  return { data: copied, cut, ...(partial.length > 0 ? { partial } : {}) };
+}
+
+/** What was looked up in a sample: it is asked for with every value that is written. */
+const sizesOf = new WeakMap<Sample, ReadonlyMap<DataValue, number>>();
+
+/**
+ * The true sizes of the lists and objects of a sample that are not there as a whole.
+ * @param sample the sample
+ * @returns the number per value of the copy
+ */
+function trueSizes(sample: Sample): ReadonlyMap<DataValue, number> {
+  const known = sizesOf.get(sample);
+  if (known !== undefined) return known;
+  const sizes = new Map<DataValue, number>();
+  for (const { at, total } of sample.partial ?? []) {
+    let value: DataValue | undefined = sample.data;
+    for (const step of at) {
+      const inside = value as Readonly<Record<string, DataValue>> | undefined;
+      value = inside && Object.hasOwn(inside, step) ? inside[step] : undefined;
+    }
+    if (value !== undefined) sizes.set(value, total);
+  }
+  sizesOf.set(sample, sizes);
+  return sizes;
+}
+
+/**
+ * How many entries a list has in the answer, when the sample holds only some of them.
+ * @param sample the sample
+ * @param value the value of the sample the entries are taken from
+ * @param form what the entries are made of
+ * @returns the number, null when the sample has all of them
+ */
+export function wholeEntries(
+  sample: Sample,
+  value: DataValue | undefined,
+  form: EntriesDisplay["form"],
+): number | null {
+  if (value === undefined) return null;
+  const sizes = trueSizes(sample);
+  // Lists side by side are as long as the longest of them.
+  const parts = form === "columns" && isDataObject(value) ? Object.values(value) : [value];
+  const totals = parts.flatMap((each) => sizes.get(each) ?? []);
+  return totals.length > 0 ? Math.max(...totals) : null;
 }

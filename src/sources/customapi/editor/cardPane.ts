@@ -68,14 +68,17 @@ interface FieldRow {
 /**
  * Say what a list has no room for.
  * @param missing what is missing, null for nothing
+ * @param inSample whether the list is longer than the sample, which is all the editor knows of it
  * @returns the text
  */
-function missingText(missing: Missing | null): string {
+function missingText(missing: Missing | null, inSample: boolean): string {
   if (missing === null) return "";
   const { entries, columns } = missing;
   const names = columns.map((name) => name || "—").join(", ");
   return [
-    ...(entries > 0 ? [t("customapi.entriesHidden", { count: entries })] : []),
+    ...(entries > 0
+      ? [t(inSample ? "customapi.entriesHiddenSample" : "customapi.entriesHidden", { count: entries })]
+      : []),
     ...(columns.length > 0 ? [t("customapi.columnsHidden", { names })] : []),
   ].join(" ");
 }
@@ -205,13 +208,15 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
   return {
     row,
     show: (view, missing) => {
+      const inSample = display.kind === "entries" && deps.wholeOf(value, display.form) !== null;
       if (view?.entries) {
         const { total } = view.entries;
-        now.textContent = String(total);
-        now.title = t("customapi.entryCount", { count: total });
+        // Of a longer list only the sample was counted: the answer has at least as many.
+        now.textContent = inSample ? `${total}+` : String(total);
+        now.title = t(inSample ? "customapi.entryCountSample" : "customapi.entryCount", { count: total });
       } else writeValue(now, view);
       if (display.kind !== "entries") return;
-      const text = missingText(missing);
+      const text = missingText(missing, inSample);
       announce(hint, text);
       hint.hidden = text === "";
       list?.show(view);
