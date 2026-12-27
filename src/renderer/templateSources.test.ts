@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../sources/lhm/options/cards", () => ({ showLhmCards: vi.fn() }));
 vi.mock("../sources/mediaplayer/options/priority", () => ({ showMediaplayerPriority: vi.fn() }));
 vi.mock("../sources/clock/options/options", () => ({ clockActions: { autoLoad: vi.fn(), wire: vi.fn() } }));
 vi.mock("../sources/steam/options/options", () => ({
@@ -17,11 +16,9 @@ vi.mock("../sources/weather/options/options", () => ({
   wireWeatherControls: vi.fn(),
 }));
 vi.mock("../sources/lhm/options/options", () => ({
-  autoLoadLhm: vi.fn(),
-  wireLhmControls: vi.fn(),
-  refreshLhmStatus: vi.fn(),
+  lhmActions: { autoLoad: vi.fn(), wire: vi.fn(), refreshStatus: vi.fn() },
 }));
-vi.mock("../sources/rss/options/options", () => ({ autoLoadRss: vi.fn(), wireRssControls: vi.fn() }));
+vi.mock("../sources/rss/options/options", () => ({ rssActions: { autoLoad: vi.fn(), wire: vi.fn() } }));
 vi.mock("../sources/calendar/options/options", () => ({
   autoLoadCalendar: vi.fn(),
   wireCalendarControls: vi.fn(),
@@ -52,18 +49,17 @@ vi.mock("../sources/mediaplayer/options/options", () => ({
 
 import { TEMPLATE_MODES } from "../shared/settings";
 import { SECRET_MODES } from "../sources/registry";
-import { showLhmCards } from "../sources/lhm/options/cards";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { adguardhomeActions } from "../sources/adguardhome/options/options";
 import * as calendar from "../sources/calendar/options/options";
 import { clockActions } from "../sources/clock/options/options";
 import * as customapi from "../sources/customapi/options/options";
 import * as discord from "../sources/discord/options/options";
-import * as lhm from "../sources/lhm/options/options";
+import { lhmActions } from "../sources/lhm/options/options";
 import * as mediaplayer from "../sources/mediaplayer/options/options";
 import { openrouterActions } from "../sources/openrouter/options/options";
 import { piholeActions } from "../sources/pihole/options/options";
-import * as rss from "../sources/rss/options/options";
+import { rssActions } from "../sources/rss/options/options";
 import { steamActions } from "../sources/steam/options/options";
 import { unraidActions } from "../sources/unraid/options/options";
 import { uptimekumaActions } from "../sources/uptimekuma/options/options";
@@ -83,8 +79,8 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   openrouter: byName("Openrouter", openrouterActions),
   unraid: byName("Unraid", unraidActions),
   weather,
-  lhm,
-  rss,
+  lhm: byName("Lhm", lhmActions),
+  rss: byName("Rss", rssActions),
   calendar,
   discord,
   pihole: byName("Pihole", piholeActions),
@@ -114,8 +110,7 @@ describe("TEMPLATE_SOURCES", () => {
     }
   });
 
-  it("shows the cards of LibreHardwareMonitor and the Media Player priority once the settings are there", () => {
-    expect(TEMPLATE_SOURCES.lhm.onSettingsShown).toBe(showLhmCards);
+  it("shows the Media Player priority once the settings are there", () => {
     expect(TEMPLATE_SOURCES.mediaplayer.onSettingsShown).toBe(showMediaplayerPriority);
   });
 });

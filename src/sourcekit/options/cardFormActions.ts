@@ -19,10 +19,11 @@ import type { MessageKey } from "../../shared/i18n/messages";
 import { t } from "../../shared/i18n/translate";
 import type { SourceSettings, TemplateMode } from "../../shared/settings";
 import { cardColors, type ColorKeys } from "../form/cardLook";
-import { storeSecret } from "./cardBridge";
+import { askSource, storeSecret } from "./cardBridge";
 import type { CardForm } from "./cardForm";
 import {
   removeStoredSecret,
+  setCardConnected,
   startTemplateCard,
   type TemplateCardBridge,
   wireCardSignals,
@@ -56,8 +57,17 @@ export interface CardFormActionsSpec<K extends keyof SourceSettings> {
   /** Only for a card with colours of its own. */
   readonly look?: {
     readonly colors: ColorKeys;
-    /** Give the running card its colours and what else changes only its look (no new request). */
+    /** Give the running card its colours and its theme (no new request). */
     readonly restyle: (colors: AppStyle, saved: Pick<SourceSettings, K>) => void;
+  };
+  /** Pass changed settings on that the running card takes without a new start, besides its colours. */
+  readonly apply?: (patch: Readonly<Partial<Pick<SourceSettings, K>>>) => void;
+  /** Only for a card made of a list. */
+  readonly list?: {
+    /** The setting with the list: a card on the display starts again when it changes, and leaves when it is empty. */
+    readonly key: K;
+    /** Shown when nothing is in the list. */
+    readonly empty: MessageKey;
   };
   /** Works out the start from the saved settings and the colours of the card, null when they are not complete. */
   readonly start: (saved: Pick<SourceSettings, K>, colors: AppStyle) => (() => Promise<unknown>) | null;
@@ -79,7 +89,7 @@ export interface CardFormActions {
 export function cardFormActions<K extends keyof SourceSettings>(
   spec: CardFormActionsSpec<K>,
 ): CardFormActions {
-  const { mode, label, form, bridge, secret, look } = spec;
+  const { mode, label, form, bridge, secret, look, list } = spec;
 
   /** @returns the colours the card shows now */
   const colors = (): AppStyle =>
@@ -102,10 +112,16 @@ export function cardFormActions<K extends keyof SourceSettings>(
     }
   };
 
-  /** Start the card from the saved settings, if they are complete. */
-  const load = async (): Promise<void> => {
+  /** @returns whether the card is on the display now */
+  const isRunning = (): boolean => state.screenMode === mode && isViewOpen();
+
+  /**
+   * Start the card from the saved settings.
+   * @returns false when they are not complete, so there was nothing to start
+   */
+  const load = async (): Promise<boolean> => {
     const start = spec.start(form.settings, colors());
-    if (start === null) return;
+    if (start === null) return false;
     const setStatus = (text: string): void => form.say(text);
     const problem = await startTemplateCard({
       mode,
@@ -116,6 +132,12 @@ export function cardFormActions<K extends keyof SourceSettings>(
       start,
     });
     if (problem !== null) form.say(problem, true);
+    return true;
+  };
+
+  /** Start the card the user asked for, or say that there is nothing in its list. */
+  const loadOrTell = async (): Promise<void> => {
+    if (!(await load()) && list !== undefined) form.say(t(list.empty));
   };
 
   /** Save what was entered, then start the card. */
@@ -140,7 +162,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
       form.clearSecret();
       await readStatus(secret);
     }
-    await load();
+    await loadOrTell();
   };
 
   /**
@@ -156,7 +178,7 @@ export function cardFormActions<K extends keyof SourceSettings>(
       return;
     }
     await readStatus(optional);
-    if (state.screenMode === mode && isViewOpen()) await load();
+    if (isRunning()) await load();
   };
 
   /**
@@ -173,6 +195,17 @@ export function cardFormActions<K extends keyof SourceSettings>(
       refresh: () => readStatus(required),
     });
 
+  /** The list of the card changed: a card on the display starts again with it, or leaves when nothing is left. */
+  const listChanged = async (): Promise<void> => {
+    if (!isRunning()) return;
+    if (spec.start(form.settings, colors()) === null) {
+      bridge.stop();
+      state.activeView = null;
+      setCardConnected(false);
+    }
+    await loadOrTell();
+  };
+
   /** Give the running card the colours and settings of the form. */
   const restyle = (): void => {
     look?.restyle(colors(), form.settings);
@@ -185,9 +218,25 @@ export function cardFormActions<K extends keyof SourceSettings>(
     },
     wire: () => {
       form.onSubmit = () => void submit();
-      form.onChange = () => {
-        restyle();
+      form.onChange = (patch) => {
         saveSettings();
+        if (list !== undefined && list.key in patch) {
+          // That nothing is in the list may no longer be true.
+          form.say("");
+          void listChanged();
+          return;
+        }
+        spec.apply?.(patch as Partial<Pick<SourceSettings, K>>);
+        restyle();
+      };
+      form.onAsk = async (channel, args) => {
+        try {
+          return { ok: true, value: await askSource(channel, args) };
+        } catch (error) {
+          const text = ipcErrorMessage(error);
+          logger.warn(`${label}: ${channel} failed: ${text}`);
+          return { ok: false, text };
+        }
       };
       if (secret !== undefined) {
         form.onRemoveSecret = () => (secret.required ? removeRequired(secret) : removeOptional(secret));

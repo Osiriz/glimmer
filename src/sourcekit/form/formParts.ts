@@ -4,10 +4,12 @@
  * comes in here only when at least two sources need it, and never gets an option for a single one.
  */
 
+import type * as z from "zod";
 import type { AppStyle } from "../../shared/appearance/appTheme";
 import { HUE_STEPS } from "../../shared/appearance/hue";
 import type { MessageKey } from "../../shared/i18n/messages";
 import { t } from "../../shared/i18n/translate";
+import type { IpcChannel } from "../../shared/ipc";
 import type { AppSettings } from "../../shared/settings";
 import { isPlainHttpToOtherHost } from "../plainHttp";
 import type { ColorKeys, KeyOf } from "./cardLook";
@@ -24,18 +26,24 @@ import {
 import { button, el } from "./dom";
 import type { InfoSpec } from "./info";
 
+/** The answer to a question, or the text that says why there is none. */
+export type Asked<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly text: string };
+
 /** Everything in which the app window and the page of the server differ for a form. */
 export interface FormHost {
   /** The settings the form changes: a copy of the saved ones. */
   readonly settings: AppSettings;
-  /** A control changed a setting: the app window applies it at once, the page of the server when the form is loaded. */
-  readonly settingChanged: () => void;
+  /** A control changed settings: the app window applies them at once, the page of the server when the form is loaded. */
+  readonly settingChanged: (patch: Readonly<Partial<AppSettings>>) => void;
   /** The colours of the app now. */
   readonly appColors: () => AppStyle;
   /** Whether a secret of the source is stored now. */
   readonly hasSecret: () => boolean;
   /** Delete the stored secret; answers with the text to show at its field, null when there is none. */
   readonly removeSecret: () => Promise<string | null>;
+  /** Call a channel of the source that only answers (is this a feed?); the answer is not validated yet. */
+  readonly ask: (channel: IpcChannel, args: readonly string[]) => Promise<Asked<unknown>>;
   /** Whether everything runs and is kept on the PC the user sits at. */
   readonly onThisPc: boolean;
 }
@@ -151,7 +159,7 @@ export class FormParts {
   change(patch: Partial<AppSettings>): void {
     Object.assign(this.draft, patch);
     this.touched();
-    this.#host.settingChanged();
+    this.#host.settingChanged(patch);
   }
 
   /**
@@ -161,6 +169,20 @@ export class FormParts {
    */
   set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
     this.change({ [key]: value });
+  }
+
+  /**
+   * Ask the source something while the form is filled in.
+   * @param channel the channel of the source
+   * @param args its arguments
+   * @param schema what the answer looks like
+   * @returns the answer, or the text to show when there is none
+   */
+  async ask<T>(channel: IpcChannel, args: readonly string[], schema: z.ZodType<T>): Promise<Asked<T>> {
+    const answer = await this.#host.ask(channel, args);
+    if (!answer.ok) return answer;
+    const parsed = schema.safeParse(answer.value);
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, text: t("web.error.refused") };
   }
 
   /**
@@ -314,7 +336,7 @@ export class FormParts {
     });
     this.addRemover("common.removeStoredLogin");
     return {
-      root: el("div", { class: "form-row form-row--even" }, user.root, password.root),
+      root: el("div", { class: "form-row form-row--even form-row--fields" }, user.root, password.root),
       user,
       password,
     };

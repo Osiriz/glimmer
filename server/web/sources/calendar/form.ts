@@ -3,9 +3,9 @@
 import { t, tn } from "../../../../src/shared/i18n/translate";
 import { calendarRejectText, readCalendarFile } from "../../../../src/sources/calendar/addCalendar";
 import { CALENDAR_MAX } from "../../../../src/sources/calendar/model";
-import { textInput } from "../../../../src/sourcekit/form/controls";
+import { onEnter, statusLine, textInput } from "../../../../src/sourcekit/form/controls";
 import { button, el } from "../../../../src/sourcekit/form/dom";
-import { type FormKit, onEnter, type SourceForm, statusLine } from "../../ui/formKit";
+import type { FormKit, SourceForm } from "../../ui/formKit";
 import type { Say } from "../../view";
 import { checkCalendar, checkCalendarAddress } from "./check";
 import { addCalendar, type ListOutcome, removeCalendar } from "./listChange";

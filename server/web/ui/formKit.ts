@@ -54,6 +54,10 @@ export class FormKit extends FormParts {
         await ctx.refresh();
         return null;
       },
+      ask: async (channel, args) => {
+        const answer = await ctx.api.call(channel, args);
+        return answer.ok ? answer : { ok: false, text: failure(answer.problem) };
+      },
     });
     this.ctx = ctx;
     this.mode = mode;
@@ -70,20 +74,6 @@ export function note(text: MessageKey): HTMLElement {
 }
 
 /**
- * A status line that tells what a search or a check is doing.
- * @returns the node and a setter for its text
- */
-export function statusLine(): { root: HTMLElement; say: (text: string) => void } {
-  const root = el("p", { class: "form-status", attrs: { role: "status" } });
-  return {
-    root,
-    say: (text) => {
-      root.textContent = text;
-    },
-  };
-}
-
-/**
  * The text of a failed call.
  * @param problem what went wrong
  * @returns the text
@@ -91,17 +81,4 @@ export function statusLine(): { root: HTMLElement; say: (text: string) => void }
 export function failure(problem: Problem): string {
   const say = problemText(problem);
   return t(say.key, say.params);
-}
-
-/**
- * Call a function when Enter is pressed in a field, instead of sending the form.
- * @param input the field
- * @param action what Enter does
- */
-export function onEnter(input: HTMLInputElement, action: () => void): void {
-  input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    action();
-  });
 }

@@ -271,3 +271,30 @@ export function badgeBoxes<T extends string>(options: BadgeBoxes<T>): HTMLElemen
   });
   return el("div", { class: "field" }, row, panel, zone, pool);
 }
+
+/**
+ * A status line that tells what a search or a check is doing.
+ * @returns the node and a setter for its text
+ */
+export function statusLine(): { root: HTMLElement; say: (text: string) => void } {
+  const root = el("p", { class: "form-status", attrs: { role: "status" } });
+  return {
+    root,
+    say: (text) => {
+      root.textContent = text;
+    },
+  };
+}
+
+/**
+ * Call a function when Enter is pressed in a field, instead of sending the form.
+ * @param input the field
+ * @param action what Enter does
+ */
+export function onEnter(input: HTMLInputElement, action: () => void): void {
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    action();
+  });
+}

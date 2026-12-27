@@ -1,10 +1,9 @@
 /** What the form of RSS may send, which feeds it takes, and the texts for the ones it refuses. */
 
-import type { MessageKey } from "../../../../src/shared/i18n/messages";
-import type { AppSettings } from "../../../../src/shared/settings";
-import { normalizeFeedUrl, RSS_MAX_FEEDS, type RssRejectReason } from "../../../../src/sources/rss/model";
-import { formCheck, type FormCheck, pick } from "../../../../src/sourcekit/form/check";
-import type { Say } from "../../view";
+import type { MessageKey } from "../../../shared/i18n/messages";
+import type { AppSettings } from "../../../shared/settings";
+import { normalizeFeedUrl, RSS_MAX_FEEDS, type RssRejectReason } from "../model";
+import { formCheck, type FormCheck, pick, type Say } from "../../../sourcekit/form/check";
 
 /**
  * Check the form: every feed was checked when it was added.

@@ -193,7 +193,7 @@ describe("boundaryPlugin", () => {
     expect(await bundle(`export * from "../../src/sources/${name}/host/ipc";`)).toEqual([]);
   });
 
-  it.each(["sources/rss/options/feedList", "sourcekit/options/templateCard"])(
+  it.each(["sources/rss/options/options", "sourcekit/options/templateCard"])(
     "keeps the window code %s out",
     async (name) => {
       const errors = await bundle(`import "../../src/${name}";`);

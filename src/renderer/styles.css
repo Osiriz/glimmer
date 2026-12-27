@@ -396,6 +396,13 @@ main {
 .form-row.form-row--even {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
+/* Labelled fields side by side: they stay in line when only one of them shows an error below it. */
+.form-row.form-row--fields {
+  align-items: start;
+}
+.form-row--fields .label-row {
+  min-height: 20px;
+}
 /* Let fr columns honor their ratio: content-heavy controls (long selects)
  otherwise stretch the first column and squeeze the button cell. */
 .form-row > * {

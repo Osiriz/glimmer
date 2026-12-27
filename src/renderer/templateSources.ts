@@ -13,13 +13,12 @@ import {
   refreshDiscordStatus,
   wireDiscordControls,
 } from "../sources/discord/options/options";
-import { showLhmCards } from "../sources/lhm/options/cards";
-import { autoLoadLhm, refreshLhmStatus, wireLhmControls } from "../sources/lhm/options/options";
+import { lhmActions } from "../sources/lhm/options/options";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { autoLoadMediaplayer, wireMediaplayerControls } from "../sources/mediaplayer/options/options";
 import { openrouterActions } from "../sources/openrouter/options/options";
 import { piholeActions } from "../sources/pihole/options/options";
-import { autoLoadRss, wireRssControls } from "../sources/rss/options/options";
+import { rssActions } from "../sources/rss/options/options";
 import { steamActions } from "../sources/steam/options/options";
 import { unraidActions } from "../sources/unraid/options/options";
 import { uptimekumaActions } from "../sources/uptimekuma/options/options";
@@ -52,16 +51,8 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
     autoLoad: autoLoadWeather,
     wire: wireWeatherControls,
   },
-  lhm: {
-    autoLoad: autoLoadLhm,
-    wire: wireLhmControls,
-    refreshStatus: refreshLhmStatus,
-    onSettingsShown: showLhmCards,
-  },
-  rss: {
-    autoLoad: autoLoadRss,
-    wire: wireRssControls,
-  },
+  lhm: lhmActions,
+  rss: rssActions,
   calendar: {
     autoLoad: autoLoadCalendar,
     wire: wireCalendarControls,

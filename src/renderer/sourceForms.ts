@@ -12,15 +12,13 @@ import { readCalendarSettings, showCalendarSettings } from "../sources/calendar/
 import { clockCardForm } from "../sources/clock/options/form";
 import { discordForm } from "../sources/discord/options/elements";
 import { readDiscordSettings, showDiscordSettings } from "../sources/discord/options/form";
-import { lhmForm } from "../sources/lhm/options/elements";
-import { isLhmOffered, readLhmSettings, showLhmSettings } from "../sources/lhm/options/form";
+import { isLhmOffered, lhmCardForm } from "../sources/lhm/options/form";
 import { mediaplayerForm } from "../sources/mediaplayer/options/elements";
 import { readMediaplayerSettings, showMediaplayerSettings } from "../sources/mediaplayer/options/form";
 import { openrouterCardForm } from "../sources/openrouter/options/form";
 import { adguardhomeCardForm } from "../sources/adguardhome/options/form";
 import { piholeCardForm } from "../sources/pihole/options/form";
-import { rssForm } from "../sources/rss/options/elements";
-import { readRssSettings, showRssSettings } from "../sources/rss/options/form";
+import { rssCardForm } from "../sources/rss/options/form";
 import { steamCardForm } from "../sources/steam/options/form";
 import { unraidCardForm } from "../sources/unraid/options/form";
 import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
@@ -58,8 +56,13 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   openrouter: openrouterCardForm,
   unraid: unraidCardForm,
   weather: { section: weatherForm, read: readWeatherSettings, show: showWeatherSettings },
-  lhm: { section: lhmForm, read: readLhmSettings, show: showLhmSettings, offered: isLhmOffered },
-  rss: { section: rssForm, read: readRssSettings, show: showRssSettings },
+  lhm: {
+    section: lhmCardForm.section,
+    read: () => lhmCardForm.read(),
+    show: (saved, appStyle) => lhmCardForm.show(saved, appStyle),
+    offered: isLhmOffered,
+  },
+  rss: rssCardForm,
   calendar: { section: calendarForm, read: readCalendarSettings, show: showCalendarSettings },
   discord: { section: discordForm, read: readDiscordSettings, show: showDiscordSettings },
   pihole: piholeCardForm,
