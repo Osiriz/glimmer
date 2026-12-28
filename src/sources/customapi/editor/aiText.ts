@@ -250,11 +250,14 @@ function forAi(value: DataValue, most: Shortened, hidden: Hidden = "nothing"): D
  * @returns the task, the room on the display, the guide and the shortened sample
  */
 export function aiText(sample: Sample, size: DisplaySize): string {
-  const written = SHORTENED.map((most) => () => JSON.stringify(forAi(sample.data, most), null, 1));
-  const [first, ...others] = written;
-  let data = first?.() ?? "";
-  for (const shorter of others) if (data.length > MAX_SAMPLE) data = shorter();
-  data = data.slice(0, MAX_SAMPLE);
+  const written = SHORTENED.reduce(
+    (before, most) =>
+      before !== "" && before.length <= MAX_SAMPLE
+        ? before
+        : JSON.stringify(forAi(sample.data, most), null, 1),
+    "",
+  );
+  const data = written.slice(0, MAX_SAMPLE);
   const from = sample.format === "xml" ? " The API answers with XML; this is how Glimmer reads it." : "";
   return `${TASK}\n\n${roomText(size)}\n\n${SOURCE_GUIDE}\n\n## Sample of the API
 
