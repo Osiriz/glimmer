@@ -31,6 +31,7 @@ const boxOf = (width: number, fields: FieldView[], title = ""): CardBox => ({
   column: 0,
   row: 0,
   rowSpan: 1,
+  columnSpan: 1,
   card: { title, fields },
   width,
 });

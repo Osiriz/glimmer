@@ -674,6 +674,72 @@ function customapiLooks(): CustomapiCard {
   };
 }
 
+const celsius = { type: "plain", unit: "°C", factor: 1, decimals: null } as const;
+const small = { kind: "text" } as const;
+const layoutSetup: CustomapiSetup = {
+  title: "Layout",
+  intervalS: 30,
+  columns: 2,
+  cards: [
+    {
+      type: "values",
+      title: "Pool",
+      wide: true,
+      fields: [
+        { label: "Water", path: pathOf("water"), display: numberDisplay("figure", { format: celsius }) },
+        {
+          label: "Air",
+          path: pathOf("air"),
+          size: "large",
+          display: numberDisplay("figure", { format: celsius }),
+        },
+        { label: "Pump", path: pathOf("pump"), size: "large", display: { kind: "status", good: "Running" } },
+        { label: "", path: pathOf("mode"), display: small },
+        { label: "Filter", path: pathOf("filter"), display: small },
+      ],
+    },
+    {
+      type: "values",
+      title: "Pump",
+      fields: [
+        {
+          label: "Speed",
+          path: pathOf("speed"),
+          size: "small",
+          display: numberDisplay("bar", { format: percent }),
+        },
+        { label: "Power", path: pathOf("power"), size: "large", display: numberDisplay("bar", { max: 800 }) },
+      ],
+    },
+    {
+      type: "values",
+      title: "Today",
+      fields: [
+        { label: "", path: pathOf("mode"), size: "small", display: small },
+        { label: "", path: pathOf("filter"), display: small },
+      ],
+    },
+  ],
+};
+
+/**
+ * The card of an invented API with wishes for its layout.
+ * @returns the card
+ */
+function customapiLayout(): CustomapiCard {
+  const answer = {
+    water: 26.5,
+    air: 31,
+    pump: "Running",
+    mode: "Eco",
+    filter: "Clean",
+    speed: 45,
+    power: 380,
+  };
+  const history = new CustomapiHistory(layoutSetup.intervalS * 1000);
+  return { style: CUSTOMAPI_DEFAULT_STYLE, body: buildBody(layoutSetup, answer, history, NOW, false) };
+}
+
 /** Every picture. */
 export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "clock", mode: "clock", card: clock(false) },
@@ -698,4 +764,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "customapi", mode: "customapi", card: customapi() },
   { name: "customapi-history", mode: "customapi", card: customapiHistory() },
   { name: "customapi-looks", mode: "customapi", card: customapiLooks() },
+  { name: "customapi-layout", mode: "customapi", card: customapiLayout() },
 ];

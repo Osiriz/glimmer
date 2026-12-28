@@ -567,10 +567,10 @@ describe("the editor of the Custom API", () => {
       await dialog.locator(".capi-footer .btn-primary").click();
       expect(await message.textContent()).toBe(t("customapi.patternInvalid"));
       await pattern.fill("Phase (\\d+)");
-      expect(await text.locator(".capi-hint").textContent()).toBe(t("customapi.patternMissed"));
+      expect(await text.locator(".capi-hint").first().textContent()).toBe(t("customapi.patternMissed"));
       await pattern.fill("Phase (\\w+)");
       expect(await text.locator(".capi-now").textContent()).toBe("Rinse");
-      expect(await text.locator(".capi-hint").isHidden()).toBe(true);
+      expect(await text.locator(".capi-hint").first().isHidden()).toBe(true);
       await dialog.locator(".capi-footer .btn-primary").click();
       await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
       expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
@@ -604,6 +604,32 @@ describe("the editor of the Custom API", () => {
           { fields: [{ display: { show: "ring" } }, {}] },
           { fields: [{ display: { show: "chart", columns: [{ path: [{ key: "humidity" }] }] } }] },
         ]),
+      );
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
+      // The layout can be asked for: the size of a value, the width of a section and the number of columns.
+      await dialog.locator('[data-focus="card 1 width"]').selectOption("wide");
+      const columns = dialog.locator('[data-focus="columns"]');
+      const refused = dialog.locator(".capi-pane-display .capi-hint");
+      // Two columns are too narrow on this display, which is said at the choice.
+      await columns.selectOption("2");
+      expect(await refused.textContent()).toBe(
+        t("customapi.wishRefused", { wish: t("customapi.columnsTwo") }),
+      );
+      expect(await columns.getAttribute("aria-describedby")).toBe(await refused.getAttribute("id"));
+      await columns.selectOption("1");
+      expect(await refused.isHidden()).toBe(true);
+      await dialog.locator('[data-focus="tab 0"]').click();
+      const size = text.locator('[data-focus$=" size"]');
+      await size.selectOption("large");
+      // A ring has no size, and what the display has room for is not complained about.
+      expect(await dialog.locator('[data-focus$=" size"]').count()).toBe(1);
+      expect(await size.getAttribute("aria-describedby")).toBeNull();
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () =>
+        expect((await stateOf()).settings.customapiCards[0]?.setup).toMatchObject({
+          columns: 1,
+          cards: [{ fields: [{}, { size: "large" }] }, { wide: true }],
+        }),
       );
       await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
       // Nothing is unsaved: Esc closes. A change is not lost by it.

@@ -3,7 +3,7 @@
 import { CUSTOMAPI_DEFAULT_INTERVAL_S } from "../intervals";
 import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS } from "../constants";
 import { fitsSettings } from "../model";
-import type { Column, CustomapiSetup, Field } from "../model";
+import type { BoardColumns, Column, CustomapiSetup, Field } from "../model";
 import type { DataValue } from "../answer";
 import { rowKey } from "./sampleTree";
 
@@ -11,6 +11,7 @@ import { rowKey } from "./sampleTree";
 export interface CardDraft {
   readonly type: "values";
   readonly title: string;
+  readonly wide?: boolean | undefined;
   readonly fields: readonly Field[];
 }
 
@@ -18,6 +19,7 @@ export interface CardDraft {
 export interface Draft {
   readonly title: string;
   readonly intervalS: number;
+  readonly columns?: BoardColumns | undefined;
   readonly cards: readonly CardDraft[];
 }
 
@@ -172,7 +174,7 @@ export function setupOf(
 ): { readonly setup: CustomapiSetup } | { problem: "empty" | "tooLarge" } {
   const cards = filledCards(draft);
   if (cards.length === 0) return { problem: "empty" };
-  const setup = { title: draft.title, intervalS: draft.intervalS, cards };
+  const setup = { ...draft, cards };
   return fitsSettings(setup) ? { setup } : { problem: "tooLarge" };
 }
 

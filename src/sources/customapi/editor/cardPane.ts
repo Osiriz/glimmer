@@ -10,6 +10,7 @@ import type { DisplayEditing } from "./displayControls";
 import { announce, button, el, labelledDropdown, labelledText } from "./dom";
 import { changeCard, changeFields, duplicateField, fieldKey, moved } from "./draft";
 import type { Draft } from "./draft";
+import { sizeControl, widthControl } from "./layoutControls";
 import { listLookControl, listPart } from "./listPane";
 import type { ListEditing, ListPart } from "./listPane";
 import type { Missing } from "./preview";
@@ -57,7 +58,7 @@ function fieldsOf(deps: CardPaneDeps): readonly Field[] {
 /** A row of a card and how it is written again. */
 interface FieldRow {
   readonly row: HTMLElement;
-  readonly show: (view: FieldView | undefined, missing: Missing | null) => void;
+  readonly show: (view: FieldView | undefined, missing: Missing | null, isRefused: boolean) => void;
   readonly check: () => void;
 }
 
@@ -151,6 +152,11 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
     look = lookControl(editing);
     options = detailControls(editing);
   }
+  const size = sizeControl(
+    field,
+    (next) => update((each) => ({ ...each, size: next }), false),
+    `${focusKey}size`,
+  );
   const ways = entryControls(deps, field.path, focusKey, (path) => {
     // The new path is a new key, under which a number that cannot be used is not found again.
     if (deps.mustStay(row)) return deps.redraw();
@@ -181,7 +187,8 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
     label: field.label,
     path: pathText(field.path) || t("customapi.answer"),
     look,
-    options: [...options, ...ways],
+    options: [...options, ...ways, ...(size === null ? [] : [size.node])],
+    notes: size === null ? [] : [size.note],
     index,
     last: fields.length - 1,
     group: "field",
@@ -204,7 +211,8 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
   if (display.kind === "entries") row.classList.add("is-list");
   return {
     row,
-    show: (view, missing) => {
+    show: (view, missing, isRefused) => {
+      size?.show(isRefused);
       const inSample = display.kind === "entries" && deps.wholeOf(value, display.form) !== null;
       if (view?.entries) {
         const { total } = view.entries;
@@ -247,16 +255,35 @@ export function cardPane(deps: CardPaneDeps): Part {
         false,
       ),
   });
+  // Alone it has the whole width anyway.
+  const width =
+    deps.draft().cards.length > 1
+      ? widthControl(
+          card.wide === true,
+          (wide) =>
+            deps.change(
+              changeCard(deps.draft(), active, (each) => ({ ...each, wide })),
+              false,
+            ),
+          `card ${active} width`,
+        )
+      : null;
+  const head =
+    width === null ? [title] : [el("div", { class: "capi-card-head" }, title, width.node), width.note];
   if (card.fields.length === 0) {
     const text = t(deps.hasSample() ? "customapi.emptyCard" : "customapi.emptyCardNoSample");
-    const nodes = [title, el("p", { class: "capi-empty", text })];
+    const nodes = [...head, el("p", { class: "capi-empty", text })];
     return { nodes, show: () => undefined, check: () => undefined };
   }
   const rows = card.fields.map((field, index) => fieldRow(deps, field, index));
   return {
-    nodes: [title, el("ul", { class: "capi-fields" }, ...rows.map(({ row }) => row))],
-    show: ({ fields, missing }) =>
-      rows.forEach(({ show }, index) => show(fields[index], missing[index] ?? null)),
+    nodes: [...head, el("ul", { class: "capi-fields" }, ...rows.map(({ row }) => row))],
+    show: ({ fields, missing, refused }) => {
+      width?.show(refused.wide);
+      rows.forEach(({ show }, index) =>
+        show(fields[index], missing[index] ?? null, refused.large[index] === true),
+      );
+    },
     check: () => rows.forEach(({ check }) => check()),
   };
 }

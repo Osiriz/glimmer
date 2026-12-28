@@ -171,6 +171,8 @@ export interface RowOptions {
   readonly path: string;
   readonly look: HTMLElement;
   readonly options: readonly HTMLElement[];
+  /** More to say about the options, seen also when they are closed. */
+  readonly notes?: readonly HTMLElement[];
   /** Its place and the last one. */
   readonly index: number;
   readonly last: number;
@@ -217,10 +219,11 @@ export function valueRow(options: RowOptions): ValueRow {
     label: t("customapi.fieldName"),
     value: label,
     maxLength: CUSTOMAPI_NAME_MAX_LENGTH,
-    placeholder: t("customapi.fieldName"),
+    placeholder: t("customapi.noName"),
     focusKey: `${focusKey}name`,
     onInput: (text) => options.onName(text.trim()),
   });
+  name.title = t("customapi.noNameInfo");
   const row = el(
     "li",
     { class: "capi-field" },
@@ -255,6 +258,7 @@ export function valueRow(options: RowOptions): ValueRow {
     ),
     el("code", { class: "capi-path", text: options.path }),
     hint,
+    ...(options.notes ?? []),
     open ? el("div", { class: "capi-details" }, ...details) : null,
   );
   grip.addEventListener("dragstart", (event) => {

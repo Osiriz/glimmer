@@ -193,8 +193,12 @@ export const DisplaySchema = z.discriminatedUnion("kind", [
 export type Display = z.infer<typeof DisplaySchema>;
 
 /** One value or one list of a card. Up to 0.19.0 a list on its own could only be counted. */
+/** How large a value should be written; without it the layout decides. */
+const FieldSizeSchema = z.enum(["large", "small"]);
+export type FieldSize = z.infer<typeof FieldSizeSchema>;
+
 export const FieldSchema = z
-  .object({ label: Name, path: PathSchema, display: DisplaySchema })
+  .object({ label: Name, path: PathSchema, display: DisplaySchema, size: FieldSizeSchema.optional() })
   .transform((field) => (field.display.kind === "count" ? { ...field, display: PLAIN_ENTRIES } : field));
 export type Field = z.infer<typeof FieldSchema>;
 
@@ -202,6 +206,8 @@ export type Field = z.infer<typeof FieldSchema>;
 const ValuesSetupSchema = z.object({
   type: z.literal("values"),
   title: Name,
+  /** Whether it should stand over the whole width of the display. */
+  wide: z.boolean().optional(),
   fields: z.array(FieldSchema).min(1).max(CUSTOMAPI_MAX_FIELDS),
 });
 /** What a card with a list was up to 0.19.0: one row per entry with a name and at most one value. */
@@ -239,6 +245,10 @@ export const CardSetupSchema = z
     return { type: "values", title, fields: [{ label: "", path, display }] };
   });
 
+/** In how many columns the cards should stand; without it the layout decides. */
+const ColumnsSchema = z.union([z.literal(1), z.literal(2)]);
+export type BoardColumns = z.infer<typeof ColumnsSchema>;
+
 /** What the source shows and how often it asks. */
 export const CustomapiSetupSchema = z.object({
   /** The name of the card: in the menus and in its header on the display. */
@@ -249,6 +259,7 @@ export const CustomapiSetupSchema = z.object({
     .min(CUSTOMAPI_MIN_INTERVAL_S)
     .max(CUSTOMAPI_MAX_INTERVAL_S)
     .default(CUSTOMAPI_DEFAULT_INTERVAL_S),
+  columns: ColumnsSchema.optional(),
   cards: z.array(CardSetupSchema).min(1).max(CUSTOMAPI_MAX_CARDS),
 });
 export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;
@@ -376,12 +387,14 @@ export const CustomapiDataSchema = z.object({
   title: Name,
   /** True when the latest requests failed: everything here may be outdated. */
   stale: z.boolean(),
+  columns: ColumnsSchema.optional(),
   cards: z
     .array(
       z.object({
         title: Name,
+        wide: z.boolean().optional(),
         fields: z
-          .array(z.object({ label: Name, reading: ReadingSchema }))
+          .array(z.object({ label: Name, size: FieldSizeSchema.optional(), reading: ReadingSchema }))
           .min(1)
           .max(CUSTOMAPI_MAX_FIELDS),
       }),

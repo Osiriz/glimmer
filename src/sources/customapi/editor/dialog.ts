@@ -23,6 +23,7 @@ import type { Draft } from "./draft";
 import { editorFooter } from "./editorFooter";
 import { editorRequests } from "./editorRequests";
 import type { RequestHost } from "./editorRequests";
+import { columnsControl } from "./layoutControls";
 import type { FormatMemory } from "./presentations";
 import { previewOf } from "./preview";
 import type { CardPreview, DisplaySize } from "./preview";
@@ -166,6 +167,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     (value) => change({ ...session.draft, intervalS: Number(value) }, false),
     "",
   );
+  const columns = columnsControl(session.draft.columns, (next) =>
+    change({ ...session.draft, columns: next }, false),
+  );
   const load = button(t("customapi.loadSample"), () => void requests.loadSample());
 
   const showConnection = (): void => connection.show(host.hasConnection(), session.storedHost);
@@ -282,6 +286,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     const open = previews[session.active];
     if (open) openPane?.show(open);
     openPane?.check();
+    // A single section has nothing to stand beside.
+    columns.node.hidden = draft.cards.length < 2;
+    columns.show(previews.some(({ refused }) => refused.columns));
     const { hidden, filled } = fitOf(previews);
     const tooMany = hidesInSample(previews, draft, sample) ? "customapi.fitsNotSample" : "customapi.fitsNot";
     const text = hidden === 0 ? t("customapi.fits") : t(tooMany, { count: hidden });
@@ -434,6 +441,8 @@ export function openCustomapiEditor(host: EditorHost): void {
         picture,
         fits,
         unsaved,
+        columns.node,
+        columns.note,
       ),
     ),
     footer.node,

@@ -377,6 +377,14 @@ body {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+/* The dot of a state grows with its text. */
+.figure-value > .dot {
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin-right: 0.2em;
+  vertical-align: 0.17em;
+}
 /* The only value of a card stands in its middle, with its name below. */
 .figure[data-alone] {
   flex-direction: column;

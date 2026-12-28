@@ -10,6 +10,8 @@ import type { Draft } from "./draft";
 import { treeRows } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
+const GRANTED = { columns: false, wide: false, large: [] };
+
 const FIELD = { label: "Power", path: pathOf("power"), display: numberDisplay("figure") };
 const SETUP = valuesSetup([FIELD]);
 const DATA: DataValue = { power: 5, rooms: [{ name: "Hall", temperature: 20 }], inverter: { volts: 230 } };
@@ -324,7 +326,10 @@ describe("the controls", () => {
 
   it("counts what does not fit", () => {
     expect(fitOf([])).toEqual({ hidden: 0, filled: false });
-    expect(fitOf([{ fields: [], missing: [], hidden: 0 }])).toEqual({ hidden: 0, filled: false });
+    expect(fitOf([{ fields: [], missing: [], hidden: 0, refused: GRANTED }])).toEqual({
+      hidden: 0,
+      filled: false,
+    });
     const view = {
       label: "",
       text: "",
@@ -336,8 +341,8 @@ describe("the controls", () => {
     } as const;
     expect(
       fitOf([
-        { fields: [], missing: [], hidden: 2 },
-        { fields: [view], missing: [null], hidden: 1 },
+        { fields: [], missing: [], hidden: 2, refused: GRANTED },
+        { fields: [view], missing: [null], hidden: 1, refused: GRANTED },
       ]),
     ).toEqual({
       hidden: 3,
@@ -404,7 +409,7 @@ describe("a save answered after closing without anything kept", () => {
  * @returns the preview
  */
 const missing = (entries: number) => [
-  { fields: [], missing: [null, { entries, columns: ["size"] }], hidden: 1 },
+  { fields: [], missing: [null, { entries, columns: ["size"] }], hidden: 1, refused: GRANTED },
 ];
 
 describe("hidesInSample", () => {
@@ -429,7 +434,7 @@ describe("hidesInSample", () => {
     expect(hidesInSample(missing(0), draft, cut)).toBe(false);
     expect(hidesInSample(missing(1), draft, null)).toBe(false);
     // What a preview says about a field that is no list, or is gone, does not count.
-    const single = [{ fields: [], missing: [{ entries: 1, columns: [] }], hidden: 1 }];
+    const single = [{ fields: [], missing: [{ entries: 1, columns: [] }], hidden: 1, refused: GRANTED }];
     expect(hidesInSample(single, draft, cut)).toBe(false);
     expect(hidesInSample(missing(1), { ...draft, cards: [] }, cut)).toBe(false);
   });

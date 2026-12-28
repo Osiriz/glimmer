@@ -3,10 +3,12 @@
 import { formatClock, PLACEHOLDER, relativeText } from "../../sourcekit/format";
 import type { UsageLevel } from "../../sourcekit/format";
 import type {
+  BoardColumns,
   CardData,
   CustomapiData,
   DotTone,
   EntriesReading,
+  FieldSize,
   GraphReading,
   HistoryTrack,
   ValueReading,
@@ -70,6 +72,8 @@ export interface EntriesView {
 /** A value or a list with its name. */
 export interface FieldView extends ValueView {
   readonly label: string;
+  /** How large it should be written; without it the layout decides. */
+  readonly size?: FieldSize | undefined;
   /** Null for a single value. */
   readonly entries: EntriesView | null;
 }
@@ -77,6 +81,8 @@ export interface FieldView extends ValueView {
 /** A card. */
 export interface CardView {
   readonly title: string;
+  /** Whether it should stand over the whole width. */
+  readonly wide?: boolean | undefined;
   readonly fields: readonly FieldView[];
 }
 
@@ -85,6 +91,8 @@ export interface PageView {
   readonly title: string;
   readonly badge: string;
   readonly stale: boolean;
+  /** In how many columns the cards should stand; without it the layout decides. */
+  readonly columns?: BoardColumns | undefined;
   readonly cards: readonly CardView[];
 }
 
@@ -225,7 +233,7 @@ function entriesView(reading: EntriesReading, now: number): EntriesView {
  * @returns its texts
  */
 function cardView(card: CardData, now: number): CardView {
-  const fields = card.fields.map(({ label, reading }): FieldView => {
+  const fields = card.fields.map(({ label, size, reading }): FieldView => {
     if (reading.kind === "entries") {
       return { ...PLAIN, text: "", label, entries: entriesView(reading, now) };
     }
@@ -233,10 +241,11 @@ function cardView(card: CardData, now: number): CardView {
       ...valueView(reading, now),
       // The name of a graph also says how much time it shows.
       label: "span" in reading ? [label, reading.span].filter((part) => part !== "").join(" · ") : label,
+      size,
       entries: null,
     };
   });
-  return { title: card.title, fields };
+  return { title: card.title, wide: card.wide, fields };
 }
 
 /**
@@ -250,6 +259,7 @@ export function pageView(data: CustomapiData, now: number): PageView {
     title: data.title,
     badge: data.stale ? "Stale" : "Live",
     stale: data.stale,
+    columns: data.columns,
     cards: data.cards.map((card) => cardView(card, now)),
   };
 }

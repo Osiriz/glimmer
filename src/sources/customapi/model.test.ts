@@ -43,6 +43,19 @@ describe("CustomapiSetupSchema", () => {
     });
   });
 
+  it("keeps the wishes for the layout, and leaves them out where there are none", () => {
+    const [card] = SETUP.cards;
+    const asked = {
+      ...SETUP,
+      columns: 2,
+      cards: [{ ...card, wide: true, fields: [{ ...FIELD, size: "large" }] }],
+    };
+    expect(CustomapiSetupSchema.parse(asked)).toEqual(asked);
+    expect(JSON.stringify(CustomapiSetupSchema.parse(SETUP))).toBe(JSON.stringify(SETUP));
+    expect(accepts({ ...SETUP, columns: 3 })).toBe(false);
+    expect(accepts(valuesSetup([{ ...FIELD, size: "huge" as never }]))).toBe(false);
+  });
+
   it("keeps to the limits of the display", () => {
     const [card] = SETUP.cards;
     const cards = (count: number) => ({ ...SETUP, cards: Array.from({ length: count }, () => card) });
