@@ -175,7 +175,7 @@ const beszel = (look: Look): BeszelCard => {
       network: { ...rates, peakBps: 4_200_000, trafficGb: 2302, interfaces: [{ ...rates, name: "eth0" }] },
       drives: null,
       containers: [
-        { name: "paperless", state: "crashed", status: "Exited (1) 2 hours ago", cpu: 0, memMb: 0 },
+        { name: "vaultwarden", state: "unhealthy", status: "Up 9 hours", cpu: 0.1, memMb: 48 },
         { ...running, name: "jellyfin", cpu: 14.7, memMb: 967 },
         { ...running, name: "immich", cpu: 8.4, memMb: 1843 },
         { ...running, name: "home-assistant", cpu: 3.4, memMb: 688 },
