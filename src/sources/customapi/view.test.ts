@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CustomapiData, EntriesReading, ValueReading } from "./model";
+import type { CustomapiData, EntriesReading, HistoryTrack, ValueReading } from "./model";
 import { pageView, valueView, withUnit } from "./view";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -66,6 +66,33 @@ describe("valueView", () => {
       form: "plot",
       line: "M0 1000L500 0M1000 750h0",
       axis: ["2", "1", "0"],
+    });
+  });
+});
+
+describe("the history of a value", () => {
+  const track: HistoryTrack = { points: [[NOW, null, "bad"]], end: NOW, spanMs: MINUTE };
+
+  it("is drawn beside a number and beside a state", () => {
+    const axis: [string, string, string] = ["2", "1", "0"];
+    const number: ValueReading = {
+      kind: "history",
+      text: "1",
+      unit: "W",
+      level: "warn",
+      track,
+      axis,
+      span: "1 h",
+    };
+    expect(valueView(number, NOW)).toMatchObject({
+      text: "1 W",
+      level: "warn",
+      visual: { form: "history", track, axis },
+    });
+    expect(valueView({ kind: "states", tone: "bad", text: "off", track, span: "1 h" }, NOW)).toMatchObject({
+      text: "off",
+      dot: "bad",
+      visual: { form: "states", track },
     });
   });
 });

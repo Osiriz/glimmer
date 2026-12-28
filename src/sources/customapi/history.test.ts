@@ -22,6 +22,15 @@ describe("CustomapiHistory", () => {
     expect(run?.[0]).toBe(10);
   });
 
+  it("remembers states, which are no part of a line", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    history.add(POWER, 0, "good");
+    history.add(POWER, INTERVAL, "bad");
+    expect(history.points(POWER).map(({ value }) => value)).toEqual(["good", "bad"]);
+    expect(history.runs(POWER)).toEqual([]);
+    expect(history.points("load")).toEqual([]);
+  });
+
   it("bridges one missing request, not a longer pause", () => {
     expect(valuesOf(filled([0, 1, 3, 4]))).toEqual([[0, 1, 2, 3]]);
     expect(valuesOf(filled([0, 2.5]))).toEqual([[0, 1]]);

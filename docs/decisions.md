@@ -126,6 +126,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D117. One rotation and one webpage retry; one owner of the content mode in the app (2026-12-28)](#d117-one-rotation-and-one-webpage-retry-one-owner-of-the-content-mode-in-the-app-2026-12-28)
 - [D118. One settings storage for both variants (2026-12-28)](#d118-one-settings-storage-for-both-variants-2026-12-28)
 - [D119. Own content sources of a newer version are kept (2026-12-28)](#d119-own-content-sources-of-a-newer-version-are-kept-2026-12-28)
+- [D120. Custom API: the history in cells (2026-12-28)](#d120-custom-api-the-history-in-cells-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1560,3 +1561,13 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **What counts:** a card with a valid id of its own, and a readable one beyond the limit of 8. A kept card counts towards that limit, and its id is taken: it can neither be overwritten nor recoloured. Something without a valid id cannot be found again and is dropped, as before.
 - **On both pages** a line below the button for a new content source names the card and says that it needs a newer version; it can only be deleted there, with its address and login. The dropdown, the rotation and the tray menu do not offer it. The log has the number, never the name.
 - **Consequence:** this only helps when the version that is gone back to has it. It is released before the setup of a card gets anything new.
+
+## D120. Custom API: the history in cells (2026-12-28)
+
+- **Decision:** a number can be shown as bars over time (`show: "history"`), a yes or no and a text with a dot can have a strip with their states (`history: true`). Both cover the 120 requests of a graph, in at most 50 cells (`cells.ts`, `sourcekit/strip.ts`, which the Uptime Kuma card uses as well).
+- **A cell sums up several requests:** the average of the numbers and the worst mark. Showing only the last 50 requests was rejected: the time beside the name would be another one than that of a graph, and an outage would be gone sooner.
+- **Fixed borders:** the cells begin at fixed points in time and not at "now". Otherwise every request would divide the values anew and all bars would change a little each time.
+- **Bars start at 0** unless an end is typed or a value is negative; a line may start higher.
+- **States are stored as they were understood** (good, bad, on, off, unknown), never as the text of the API. When the meaning, the good text or the expression changes, the strip starts anew.
+- **Not done:** a history for each entry of a list, and one the API sends itself.
+- **Consequence:** a version before this one cannot read a card with `show: "history"`; from D119 on it keeps it. The strip of a state is only an addition: an older version drops it with its next save and shows the dot.

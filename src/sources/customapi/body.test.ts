@@ -423,6 +423,90 @@ describe("buildBody: one number of a list", () => {
   });
 });
 
+const historySetup = (changes = {}): CustomapiSetup =>
+  valuesSetup([{ label: "x", path: pathOf("x"), display: numberDisplay("history", changes) }]);
+// What is drawn after some answers, an interval apart.
+const drawn = (setup: CustomapiSetup, answers: DataValue[]): Reading | undefined => {
+  const history = new CustomapiHistory(INTERVAL);
+  answers.forEach((x, index) =>
+    recordGraphs(history, setup, { x }, NOW - (answers.length - 1 - index) * INTERVAL),
+  );
+  return bodyOf(setup, { x: answers.at(-1) ?? null }, history).cards[0]?.fields[0]?.reading;
+};
+const marksOf = (reading: Reading | undefined): unknown[] => {
+  if (reading?.kind !== "history" && reading?.kind !== "states") throw new Error("expected a history");
+  return reading.track.points.map(([, height, mark]) => [height, mark]);
+};
+const bottomOf = (changes: object, answers: number[]): string | undefined => {
+  const reading = drawn(historySetup(changes), answers);
+  return reading?.kind === "history" ? reading.axis[2] : undefined;
+};
+const stateSetup = (display: Display): CustomapiSetup =>
+  valuesSetup([{ label: "x", path: pathOf("x"), display }]);
+const doorSetup = (meaning: "good" | "bad"): CustomapiSetup =>
+  valuesSetup([{ label: "x", path: pathOf("x"), display: { kind: "boolean", meaning, history: true } }]);
+
+describe("buildBody: the history in cells", () => {
+  it("has the height and the level of every number, from 0 on", () => {
+    const reading = drawn(historySetup({ alert: { ...NO_ALERT, warn: 95 } }), [90, 95, null, 100]);
+    expect(reading).toMatchObject({ text: "100", level: "warn", axis: ["100", "50", "0"], span: "1 h" });
+    expect(reading).toMatchObject({ track: { end: NOW, spanMs: 120 * INTERVAL } });
+    expect(marksOf(reading)).toEqual([
+      [900, "normal"],
+      [950, "warn"],
+      [null, "unknown"],
+      [1000, "warn"],
+    ]);
+  });
+
+  it("goes below 0 only when it has to, and keeps to the ends that are typed", () => {
+    expect(bottomOf({}, [990, 1000])).toBe("0");
+    expect(bottomOf({ min: 980 }, [990, 1000])).toBe("980");
+    expect(Number(bottomOf({}, [-5, 5]))).toBeLessThan(0);
+    expect(Number(bottomOf({ max: 0 }, [5]))).toBeLessThan(0);
+  });
+
+  it("remembers states, also the ones an expression finds", () => {
+    const door = drawn(stateSetup({ kind: "boolean", meaning: "bad", history: true }), [
+      false,
+      true,
+      null,
+      false,
+    ]);
+    expect(door).toMatchObject({ kind: "states", tone: "good", text: "", span: "1 h" });
+    expect(marksOf(door).map((point) => (point as unknown[])[1])).toEqual(["good", "bad", "unknown", "good"]);
+    const washer = { kind: "status", good: "ok", pattern: "^\\w+", history: true } as const;
+    expect(marksOf(drawn(stateSetup(washer), ["ok 1", "failed 2"]))).toEqual([
+      [null, "good"],
+      [null, "bad"],
+    ]);
+  });
+
+  it("starts anew when a state is understood in another way", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, doorSetup("good"), { x: true }, NOW);
+    expect(marksOf(bodyOf(doorSetup("bad"), { x: true }, history).cards[0]?.fields[0]?.reading)).toEqual([]);
+  });
+
+  it("is a bar and a dot in a list", () => {
+    const columns = [
+      column("v", numberDisplay("history")),
+      column("on", { kind: "boolean", meaning: "good", history: true }),
+    ];
+    const { rows } = listOf({ columns }, { rooms: [{ v: 5, on: true }] });
+    expect(rows[0]?.cells.map(({ kind }) => kind)).toEqual(["bar", "dot"]);
+  });
+
+  it("works for a number calculated from a list, and leaves out what is too old", () => {
+    const setup = listSetup({ show: "single", fn: "count", number: numberDisplay("history") });
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, setup, { rooms: [1, 2] }, NOW - history.spanMs - 1);
+    expect(marksOf(bodyOf(setup, { rooms: [1, 2] }, history).cards[0]?.fields[0]?.reading)).toEqual([]);
+    recordGraphs(history, setup, { rooms: [1, 2] }, NOW);
+    expect(marksOf(bodyOf(setup, { rooms: [1, 2] }, history).cards[0]?.fields[0]?.reading)).toHaveLength(1);
+  });
+});
+
 describe("the graph after a pause", () => {
   it("leaves out points that are older than it covers, also for its axis", () => {
     const history = new CustomapiHistory(INTERVAL);

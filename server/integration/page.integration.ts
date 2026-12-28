@@ -577,6 +577,21 @@ describe("the editor of the Custom API", () => {
         { fields: [{}, { display: { kind: "text", pattern: "Phase (\\w+)" } }] },
         { fields: [{ display: { name: { display: { pattern: "^(.)" } } } }] },
       ]);
+      // A state can have a history, which stays while its other options change; a number has it as a look.
+      await text.locator('[data-focus$=" look"]').selectOption("status");
+      await text.locator('[data-focus$=" customapi.history"]').selectOption("on");
+      await text.locator('[data-focus$=" customapi.goodText"]').fill("Spin");
+      await dialog.locator('.capi-field [data-focus$=" look"]').first().selectOption("history");
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () =>
+        expect((await stateOf()).settings.customapiCards[0]?.setup.cards[0]).toMatchObject({
+          fields: [
+            { display: { kind: "number", show: "history" } },
+            { display: { kind: "status", good: "Spin", pattern: "Phase (\\w+)", history: true } },
+          ],
+        }),
+      );
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });

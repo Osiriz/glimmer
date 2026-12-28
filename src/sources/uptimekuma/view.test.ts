@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { MOST_CELLS } from "../../sourcekit/strip";
 import { UPTIMEKUMA_MAX_CHECKS } from "./model";
 import type { Check, Monitor, MonitorState, UptimekumaStatus } from "./model";
 import {
   boardLayout,
-  cellCount,
   formatDuration,
   formatPing,
   formatUptime,
@@ -310,21 +310,8 @@ describe("stripView", () => {
   });
 });
 
-describe("cellCount", () => {
-  it("takes as many cells as fit, at most the checks of a card", () => {
-    expect(cellCount(70, 7)).toBe(10);
-    expect(cellCount(100_000, 7)).toBe(UPTIMEKUMA_MAX_CHECKS);
-    expect(cellCount(3, 7)).toBe(1);
-  });
-
-  it("takes a few less when they divide the strip into whole pixels", () => {
-    // 39 cells of 7 pixels fit and leave one pixel, 40 would not fit.
-    expect(cellCount(274, 7)).toBe(39);
-    // 11 fit and leave 3 pixels; 10 leave none.
-    expect(cellCount(80, 7)).toBe(10);
-    // 13 fit and leave 6 pixels, 12 leave one; 8 would leave one as well, but are too few.
-    expect(cellCount(97, 7)).toBe(12);
-  });
+it("can draw every check a card carries", () => {
+  expect(MOST_CELLS).toBe(UPTIMEKUMA_MAX_CHECKS);
 });
 
 describe("listLayout", () => {

@@ -423,7 +423,8 @@ body {
 }
 
 /* ---- the graph, like that of the LibreHardwareMonitor card ---- */
-.plot {
+.plot,
+.history {
   display: flex;
   gap: 4px;
 }
@@ -471,6 +472,57 @@ body {
 .plot-line {
   stroke: var(--accent);
   stroke-width: 1.5px;
+}
+
+/* ---- the history as bars: one per part of the time, see cells.ts ---- */
+.strip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: var(--slot-gap, 2px);
+}
+.states {
+  /* Its section is a column, where it would shrink. */
+  flex: none;
+  height: 16px;
+}
+.slot {
+  --mark: var(--accent);
+  --mark-end: var(--accent-end);
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--mark) 50%, var(--page)),
+    var(--mark-end) var(--fill),
+    var(--track) var(--fill)
+  );
+}
+.slot[data-mark="warn"] {
+  --mark: var(--warn);
+  --mark-end: var(--warn-end);
+}
+.slot:is([data-mark="critical"], [data-mark="bad"]) {
+  --mark: var(--critical);
+  --mark-end: var(--critical-end);
+}
+.states .slot {
+  background: var(--mark);
+}
+.slot[data-mark="good"] {
+  --mark: var(--good);
+}
+.slot[data-mark="off"] {
+  --mark: var(--track);
+}
+/* Asked, but no value: a frame. Nothing was asked: only a line at the bottom. */
+.strip .slot[data-mark="unknown"] {
+  background: none;
+  border: 1px solid var(--neutral);
+}
+.strip .slot[data-mark="none"] {
+  background: linear-gradient(to top, var(--track) 1px, transparent 1px);
 }
 
 /* ---- a longer text ---- */

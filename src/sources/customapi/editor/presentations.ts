@@ -10,7 +10,7 @@ import { numberOf } from "../values";
 
 /** The looks of a single value by its type, in the order of the dropdown. */
 export const PRESENTATION_GROUPS = [
-  { type: "number", looks: ["figure", "bar", "graph"] },
+  { type: "number", looks: ["figure", "bar", "graph", "history"] },
   { type: "boolean", looks: ["good", "bad", "neutral"] },
   { type: "text", looks: ["text", "status"] },
   { type: "time", looks: ["relative", "clock", "date"] },
@@ -28,6 +28,16 @@ export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number]
 export function patternOf(display: ValueDisplay): { readonly pattern?: string } {
   const isText = display.kind === "text" || display.kind === "status";
   return isText && display.pattern ? { pattern: display.pattern } : {};
+}
+
+/**
+ * Whether a state is shown with its history.
+ * @param display the display
+ * @returns the option of a display, nothing without a history
+ */
+export function historyOf(display: ValueDisplay): { readonly history?: true } {
+  const isState = display.kind === "boolean" || display.kind === "status";
+  return isState && display.history === true ? { history: true } : {};
 }
 
 /** The formats of a number, in the order of the dropdown. */
@@ -89,7 +99,7 @@ export function mixedUnits(values: readonly (DataValue | undefined)[]): readonly
 }
 
 /**
- * Give a value another look. A number keeps its format and its limits, a text its expression.
+ * Give a value another look. A number keeps its format and its limits, a text its expression, a state its history.
  * @param display the display now
  * @param look the picked look
  * @param value the value of the sample
@@ -103,7 +113,8 @@ export function withPresentation(
   switch (look) {
     case "figure":
     case "bar":
-    case "graph": {
+    case "graph":
+    case "history": {
       if (display.kind === "number") return { ...display, show: look };
       const format: NumberFormat = { type: "plain", unit: unitIn(value), factor: 1, decimals: null };
       return { ...PLAIN_FIGURE, show: look, format };
@@ -111,7 +122,7 @@ export function withPresentation(
     case "good":
     case "bad":
     case "neutral":
-      return { kind: "boolean", meaning: look };
+      return { kind: "boolean", meaning: look, ...historyOf(display) };
     case "relative":
     case "clock":
     case "date":
@@ -120,7 +131,12 @@ export function withPresentation(
       const kept = patternOf(display);
       // Most often everything is fine while the user sets it up.
       const good = extracted(scalarText(value) ?? "", kept.pattern, plainMatch);
-      return { kind: "status", good: good.slice(0, CUSTOMAPI_KEY_MAX_LENGTH), ...kept };
+      return {
+        kind: "status",
+        good: good.slice(0, CUSTOMAPI_KEY_MAX_LENGTH),
+        ...kept,
+        ...historyOf(display),
+      };
     }
     case "text":
       return { kind: "text", ...patternOf(display) };

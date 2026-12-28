@@ -7,6 +7,7 @@ import {
   FORMATS,
   formatName,
   formatOf,
+  historyOf,
   limitUnit,
   noteLimits,
   PRESENTATION_GROUPS,
@@ -83,6 +84,16 @@ describe("the expression of a text", () => {
   it("belongs to texts only", () => {
     expect(patternOf(withPresentation(TEXT_PART, "bar", 1))).toEqual({});
     expect([patternOf(TEXT), patternOf({ kind: "text", pattern: "" })]).toEqual([{}, {}]);
+  });
+});
+
+describe("the history of a state", () => {
+  it("stays with every look of a state, and with nothing else", () => {
+    const state = { kind: "boolean", meaning: "good", history: true } as const;
+    expect(withPresentation(state, "bad", true)).toEqual({ ...state, meaning: "bad" });
+    expect(withPresentation(state, "status", "ok")).toEqual({ kind: "status", good: "ok", history: true });
+    expect(withPresentation(state, "text", "ok")).toEqual({ kind: "text" });
+    expect(historyOf({ kind: "boolean", meaning: "good" })).toEqual({});
   });
 });
 

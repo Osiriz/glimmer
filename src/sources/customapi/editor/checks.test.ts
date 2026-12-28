@@ -106,6 +106,7 @@ describe("problemsOf", () => {
       [50, 100],
     ] as const) {
       expect(problemsOf(number({ show: "graph", min, max }))).toEqual([]);
+      expect(problemsOf(number({ show: "history", min, max }))).toEqual([]);
     }
   });
 
@@ -338,6 +339,9 @@ describe("hintOf", () => {
     expect(hint({ display: bar, values: [50, 60], inList: true })?.text).toBe("customapi.barsStayFull");
     expect(hint({ display: bar, values: [1, 2], inList: true })?.text).toBe("customapi.barsStayEmpty");
     const graph = number({ show: "graph", min: 10, max: 20 });
+    expect(hint({ display: number({ show: "history", min: 10 }), values: [5] })?.text).toBe(
+      "customapi.barStaysEmpty",
+    );
     expect(hint({ display: graph, values: [5] })?.text).toBe("customapi.graphStaysLow");
     expect(hint({ display: graph, values: [50] })?.text).toBe("customapi.graphStaysHigh");
   });

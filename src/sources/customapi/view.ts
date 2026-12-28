@@ -2,16 +2,32 @@
 
 import { formatClock, PLACEHOLDER, relativeText } from "../../sourcekit/format";
 import type { UsageLevel } from "../../sourcekit/format";
-import type { CardData, CustomapiData, DotTone, EntriesReading, GraphReading, ValueReading } from "./model";
+import type {
+  CardData,
+  CustomapiData,
+  DotTone,
+  EntriesReading,
+  GraphReading,
+  HistoryTrack,
+  ValueReading,
+} from "./model";
 
 /**
  * What is drawn for a number beside its text. How high each form is and whether it grows is in boardPlan.ts.
  * - `bar`: its length in percent
  * - `plot`: a graph; the line is in {@link PLOT_VIEWBOX}
+ * - `history`: a bar for each part of the time
+ * - `states`: a strip with the states of the time before
  */
 export type Visual =
   | { readonly form: "bar"; readonly fill: number }
-  | { readonly form: "plot"; readonly line: string; readonly axis: readonly [string, string, string] };
+  | { readonly form: "plot"; readonly line: string; readonly axis: readonly [string, string, string] }
+  | {
+      readonly form: "history";
+      readonly track: HistoryTrack;
+      readonly axis: readonly [string, string, string];
+    }
+  | { readonly form: "states"; readonly track: HistoryTrack };
 
 /** A value on the card. */
 export interface ValueView {
@@ -118,6 +134,10 @@ export function valueView(reading: ValueReading, now: number): ValueView {
       return { ...PLAIN, text: reading.text, prose: true };
     case "dot":
       return { ...PLAIN, text: reading.text, dot: reading.tone };
+    case "states": {
+      const { text, tone, track } = reading;
+      return { ...PLAIN, text, dot: tone, visual: { form: "states", track } };
+    }
     case "time": {
       const { at, show } = reading;
       if (at === null) return PLAIN;
@@ -129,6 +149,9 @@ export function valueView(reading: ValueReading, now: number): ValueView {
       const view = { ...PLAIN, text: withUnit(reading.text, reading.unit), level: reading.level };
       if (reading.kind === "bar") return { ...view, visual: { form: "bar", fill: reading.fill } };
       if (reading.kind === "figure") return view;
+      if (reading.kind === "history") {
+        return { ...view, visual: { form: "history", track: reading.track, axis: reading.axis } };
+      }
       return { ...view, visual: { form: "plot", line: linePath(reading.runs), axis: reading.axis } };
     }
   }
@@ -168,8 +191,7 @@ function cardView(card: CardData, now: number): CardView {
     return {
       ...valueView(reading, now),
       // The name of a graph also says how much time it shows.
-      label:
-        reading.kind === "graph" ? [label, reading.span].filter((part) => part !== "").join(" · ") : label,
+      label: "span" in reading ? [label, reading.span].filter((part) => part !== "").join(" · ") : label,
       entries: null,
     };
   });

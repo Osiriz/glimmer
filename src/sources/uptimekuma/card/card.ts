@@ -10,13 +10,10 @@
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import { stripCells } from "../../../sourcekit/strip";
 import type { Monitor, UptimekumaCard, UptimekumaStatus } from "../model";
-import { boardLayout, cellCount, moreText, statusView, stripView } from "../view";
+import { boardLayout, moreText, statusView, stripView } from "../view";
 import type { CellView, MonitorView, TileView } from "../view";
-
-/** The least width of a cell with its gap, and the gap, in layout pixels. */
-const CELL_PITCH = 7;
-const CELL_GAP = 2;
 
 /**
  * Apply the accent colours and the theme.
@@ -110,12 +107,10 @@ function cellElement(view: CellView): HTMLElement {
  */
 function drawStrip(row: HTMLElement, monitor: Monitor): void {
   const zoom = pixels(document.documentElement.style.zoom) || 1;
-  // Whole pixels of the display, so that all gaps are equally wide.
-  const gap = Math.round(CELL_GAP * zoom);
   const strip = part(row, ".strip");
-  const count = cellCount(pixels(getComputedStyle(strip).width) * zoom + gap, CELL_PITCH * zoom);
+  const { count, gap } = stripCells(pixels(getComputedStyle(strip).width), zoom);
   const view = stripView(monitor.checks, count);
-  strip.style.setProperty("--cell-gap", `${gap / zoom}px`);
+  strip.style.setProperty("--cell-gap", `${gap}px`);
   strip.replaceChildren(...view.cells.map(cellElement));
   part(row, ".strip-checks").textContent = view.checks;
   part(row, ".strip-peak").textContent = view.peak;
