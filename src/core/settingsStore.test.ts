@@ -88,13 +88,14 @@ function memoryFs(failOn?: string) {
 /**
  * A store over a memory file system.
  * @param failOn the call that fails
+ * @param unread whether the file could not be read at the start
  * @returns the store and its parts
  */
-function setup(failOn?: string) {
+function setup(failOn?: string, unread = false) {
   const memory = memoryFs(failOn);
   const log = { warn: vi.fn() };
   const store = new SettingsStore({
-    initial: { settings: DEFAULT_SETTINGS, kept: [] },
+    initial: { settings: DEFAULT_SETTINGS, kept: [], unread },
     files: PATHS,
     fs: memory.fs,
     log,
@@ -232,7 +233,7 @@ describe("SettingsStore", () => {
       fs: { readFile: async (file) => files.get(file) ?? "" },
       log: { info: vi.fn(), warn: vi.fn() },
     });
-    expect(loaded).toEqual({ settings: store.get(), complete: true, kept: [] });
+    expect(loaded).toEqual({ settings: store.get(), complete: true, kept: [], unread: false });
   });
 
   it("returns the settings and which fields changed", async () => {
@@ -409,6 +410,8 @@ describe("a file that is in the way", () => {
     files.set(PATHS.settingsBackupFile, GOOD);
     await store.update({ brightness: 20 });
     expect(files.get(PATHS.settingsBackupFile)).toBe(GOOD);
+    // Somebody may have edited it by hand.
+    expect(files.get(`${PATHS.settingsFile}.broken`)).toBe("{ broken");
     await store.update({ brightness: 21 });
     expect(JSON.parse(files.get(PATHS.settingsBackupFile) ?? "")).toMatchObject({ brightness: 20 });
   });
@@ -419,6 +422,37 @@ describe("a file that is in the way", () => {
     expect(await store.update({ brightness: 20 })).toMatchObject({ reason: "writeFailed" });
     expect(calls).toEqual([]);
     expect([...files.keys()]).toEqual([PATHS.settingsFile]);
+  });
+
+  it("keeps its settings when it could be read only after the start", async () => {
+    const { store, files, fs, log } = setup(undefined, true);
+    const newer = { ...card("0000000a", ""), setup: { title: "Garden", newer: 1 } };
+    const content = { orientation: "landscape", clockMinimal: true, customapiCards: [newer] };
+    files.set(PATHS.settingsFile, JSON.stringify(content));
+    const locked = Object.assign(new Error("EIO"), { code: "EIO" });
+    const read = vi.spyOn(fs, "readFile").mockRejectedValue(locked);
+    expect(await store.update({ brightness: 20 })).toMatchObject({ reason: "writeFailed" });
+    expect(await store.dropKept("0000000a")).toBe(false);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("EIO"));
+    expect([...files.keys()]).toEqual([PATHS.settingsFile]);
+
+    read.mockRestore();
+    expect(await store.update({ brightness: 20 })).toMatchObject({ ok: true, changed: ["brightness"] });
+    const saved = { orientation: "landscape", clockMinimal: true, brightness: 20 };
+    expect(store.get()).toMatchObject(saved);
+    expect(store.kept().map(({ id }) => id)).toEqual(["0000000a"]);
+    expect(JSON.parse(files.get(PATHS.settingsFile) ?? "")).toMatchObject(saved);
+    // Read once: from now on the store knows what is in it.
+    files.set(PATHS.settingsFile, GOOD);
+    await store.update({ brightness: 21 });
+    expect(store.get()).toMatchObject({ clockMinimal: true, brightness: 21 });
+  });
+
+  it("is replaced when it turns out to be damaged after the start", async () => {
+    const { store, files } = setup(undefined, true);
+    files.set(PATHS.settingsFile, "{ broken");
+    expect(await store.update({ brightness: 20 })).toMatchObject({ ok: true });
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
   });
 
   it("is waited for while another program holds it", async () => {

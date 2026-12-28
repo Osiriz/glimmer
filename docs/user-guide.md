@@ -54,7 +54,7 @@ The report holds the app version and whether it is an installed or a development
 
 | What                           | Where                                                                                                                                                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| App settings                   | `userData/settings.json` (validated on load, per-field fallbacks); `settings.json.bak` is the version before                                                                   |
+| App settings                   | `userData/settings.json` (validated on load, per-field fallbacks); `settings.json.bak` is the version before and is used when the file is missing or damaged                   |
 | Steam API key                  | `userData/steam-key.bin` (OS-encrypted via Electron `safeStorage`; DPAPI on Windows)                                                                                           |
 | Addresses of saved credentials | `userData/pihole-origin.txt`, `adguardhome-origin.txt`, `unraid-origin.txt`, `lhm-origin.txt`: the address each one may be sent to (plain text)                                |
 | OpenRouter management key      | `userData/openrouter-key.bin` (same protection)                                                                                                                                |

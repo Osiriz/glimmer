@@ -84,10 +84,17 @@ export interface LoadedSettings {
   readonly complete: boolean;
   /** The own cards this version cannot read. They are written again with every change. */
   readonly kept: readonly KeptCard[];
+  /** Whether `settings.json` is there but could not be read: what it holds is newer than these settings. */
+  readonly unread: boolean;
 }
 
 /** The start of a new installation. */
-const NEW_INSTALLATION: LoadedSettings = { settings: DEFAULT_SETTINGS, complete: false, kept: [] };
+const NEW_INSTALLATION: LoadedSettings = {
+  settings: DEFAULT_SETTINGS,
+  complete: false,
+  kept: [],
+  unread: false,
+};
 
 /**
  * Read the settings: the file, else its backup, else the defaults.
@@ -98,15 +105,16 @@ export async function loadSettings(options: LoadSettingsOptions): Promise<Loaded
   const { files, fs, log } = options;
   const main = await readSettingsFile(files.settingsFile, fs);
   if (main.kind === "ok") return usable(main, "settings.json", options);
-  if (main.kind === "missing") {
+  const backup = await readSettingsFile(files.settingsBackupFile, fs);
+  if (main.kind === "missing" && backup.kind === "missing") {
     log.info("No settings.json yet: the defaults apply.");
     return NEW_INSTALLATION;
   }
   log.warn(`settings.json cannot be used (${reasonOf(main)}); trying the backup.`);
-  const backup = await readSettingsFile(files.settingsBackupFile, fs);
-  if (backup.kind === "ok") return usable(backup, "The backup", options);
+  const unread = main.kind === "unreadable";
+  if (backup.kind === "ok") return { ...usable(backup, "The backup", options), unread };
   log.warn("The backup cannot be used either: the defaults apply.");
-  return NEW_INSTALLATION;
+  return { ...NEW_INSTALLATION, unread };
 }
 
 /** What a settings file holds. */
@@ -130,7 +138,8 @@ export type SettingsFileContent =
  * @param file what was read
  * @returns the reason for the log
  */
-function reasonOf(file: Extract<SettingsFileContent, { kind: "broken" | "unreadable" }>): string {
+function reasonOf(file: Exclude<SettingsFileContent, { kind: "ok" }>): string {
+  if (file.kind === "missing") return "it is missing";
   return file.kind === "broken" ? file.reason : `it cannot be read, ${errorCode(file.error)}`;
 }
 
@@ -141,10 +150,10 @@ function reasonOf(file: Extract<SettingsFileContent, { kind: "broken" | "unreada
  * @param options the logger and what this variant cannot offer
  * @returns the settings
  */
-function usable(
+export function usable(
   file: Extract<SettingsFileContent, { kind: "ok" }>,
   name: string,
-  options: LoadSettingsOptions,
+  options: { readonly limits?: SettingsLimits | undefined; readonly log: { warn(message: string): void } },
 ): LoadedSettings {
   if (file.invalid.length > 0) {
     options.log.warn(`${name}: defaults are used for ${file.invalid.join(", ")}.`);
@@ -155,7 +164,7 @@ function usable(
       `${name}: ${kept.length} of the own content sources cannot be read by this version. They are kept as they are.`,
     );
   }
-  return { settings: options.limits?.adjust(settings) ?? settings, complete, kept };
+  return { settings: options.limits?.adjust(settings) ?? settings, complete, kept, unread: false };
 }
 
 /**
@@ -193,7 +202,7 @@ export async function readSettingsFile(file: string, fs: SettingsFs): Promise<Se
 
 /**
  * Write the settings: a flushed temporary file, the old file kept as the backup, then the rename. So there is a complete
- * file at any moment, whenever the app ends.
+ * file at any moment, whenever the app ends. A damaged file is kept as `settings.json.broken`: somebody may have edited it.
  * @param files where the settings are
  * @param fs the file system
  * @param content the settings
@@ -219,10 +228,11 @@ export async function writeSettingsFile(
     await file.close();
   }
   // A broken file never replaces the good backup: when the rename fails, that one is all there is.
+  const copy = previous.kind === "ok" ? settingsBackupFile : `${settingsFile}.broken`;
   const backupProblem =
-    previous.kind === "ok"
-      ? await retryLocked(() => fs.copyFile(settingsFile, settingsBackupFile)).then(() => null, errorCode)
-      : null;
+    previous.kind === "missing"
+      ? null
+      : await retryLocked(() => fs.copyFile(settingsFile, copy)).then(() => null, errorCode);
   await retryLocked(() => fs.rename(temporary, settingsFile));
   return backupProblem;
 }

@@ -16,7 +16,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - App: a setting that could not be saved is tried again with the next change, and the settings dialog says so until it worked.
 - Docker: when `settings.json` was damaged and the next save failed as well, the good backup could be lost, and with it all settings.
-- Docker: a `settings.json` that another program holds for a moment no longer counts as damaged.
+- Docker: a `settings.json` that another program holds for a moment no longer counts as damaged. When it cannot be read at the start, its settings are kept with the first change instead of being replaced.
+- Docker: when `settings.json` is missing, its backup is used. To start anew, delete both. A damaged file is kept as `settings.json.broken`.
 
 ## [0.21.0] - 2026-12-28
 
