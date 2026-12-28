@@ -106,6 +106,9 @@ describe("the text for an AI", () => {
     expect(shape(480, 1920)).toBe(shape(1920, 480));
     expect(shape(1920, 480)).not.toBe(shape(480, 320));
     expect(shape(960, 320)).toBe(shape(1920, 480));
+    const values = (width: number, height: number): number =>
+      Number(/together (\d+) single/.exec(shape(width, height))?.[1]);
+    expect(values(1920, 480)).toBeGreaterThan(values(480, 320));
   });
 
   it("hides keys and private addresses", () => {
@@ -135,6 +138,36 @@ describe("the text for an AI", () => {
     });
   });
 
+  it.each([
+    "password",
+    "client_secret",
+    "api key",
+    "access-key",
+    "privateKey",
+    "encryption_key",
+    "Authorization",
+    "credential",
+    "session-id",
+    "session_id",
+    "sessionId",
+    "pwd",
+    "pass",
+    "pin",
+    "auth",
+    "cookie",
+    "cookies",
+    "jwt",
+    "user_pass",
+    "pin_code",
+  ])("hides the value of %s", (name) => {
+    expect(dataIn(aiText(sampleOf({ [name]: "abc" })))).toEqual({ [name]: "{hidden}" });
+  });
+
+  it("hides everything below such a name, also a number of tokens", () => {
+    const data = { credentials: { tokens: 12, name: "me" } };
+    expect(dataIn(aiText(sampleOf(data)))).toEqual({ credentials: { tokens: "{hidden}", name: "{hidden}" } });
+  });
+
   it("leaves words that only have a secret one in them, and how many tokens were used", () => {
     const data = { passengers: 3, pinned: "yes", author: "me", compass: "N", tokens: { used: 12 } };
     expect(dataIn(aiText(sampleOf(data)))).toEqual(data);
@@ -142,8 +175,9 @@ describe("the text for an AI", () => {
   });
 
   it("hides names as well, and keeps them apart", () => {
-    const data = { "192.0.2.1": 1, "192.0.2.2": 2, "aa:bb:cc:dd:ee:ff": { on: true } };
-    expect(dataIn(aiText(sampleOf(data)))).toEqual({ "{ip}": 1, "{ip} 2": 2, "{mac}": { on: true } });
+    const data = { "192.0.2.1": 1, "192.0.2.2": 2, "192.0.2.3": 3, "aa:bb:cc:dd:ee:ff": { on: true } };
+    const shown = { "{ip}": 1, "{ip} 2": 2, "{ip} 3": 3, "{mac}": { on: true } };
+    expect(dataIn(aiText(sampleOf(data)))).toEqual(shown);
   });
 
   it("stays short for a large answer and says when it was XML", () => {
