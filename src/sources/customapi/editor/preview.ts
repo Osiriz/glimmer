@@ -7,6 +7,7 @@ import type { CardPlan } from "../boardCard";
 import type { BlockPlan } from "../boardPlan";
 import { buildBody, recordGraphs } from "../body";
 import { CustomapiHistory } from "../history";
+import type { MatchRunner } from "../pattern";
 import { pageView } from "../view";
 import type { FieldView } from "../view";
 import { filledCards, isFilled } from "./draft";
@@ -81,6 +82,7 @@ export interface DisplaySize {
  * @param data the sample
  * @param size the size of the display
  * @param now the present
+ * @param match runs the expressions
  * @returns one entry per card of the draft
  */
 export function previewOf(
@@ -88,13 +90,14 @@ export function previewOf(
   data: DataValue,
   size: DisplaySize,
   now: number,
+  match: MatchRunner,
 ): readonly CardPreview[] {
   const cards = filledCards(draft);
   if (cards.length === 0) return draft.cards.map(() => NOTHING);
   const setup = { ...draft, cards };
   const history = new CustomapiHistory(draft.intervalS * 1000);
-  recordGraphs(history, setup, data, now);
-  const { cards: views, columns } = pageView(buildBody(setup, data, history, now, false), now);
+  recordGraphs(history, setup, data, now, match);
+  const { cards: views, columns } = pageView(buildBody(setup, data, history, now, false, match), now);
   const { room, landscape } = boardOf(size.width, size.height);
   const plan = planBoard(views, room, landscape, columns);
   const isOther = views.length > 1 && columns !== undefined && plan.columns !== columns;

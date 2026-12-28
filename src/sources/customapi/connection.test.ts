@@ -6,6 +6,7 @@ import {
   CUSTOMAPI_TOKEN_MAX_LENGTH,
   LoginSchema,
   hasTokenPlace,
+  loginKind,
   parseApiAddress,
   readConnection,
   requestAddress,
@@ -207,4 +208,12 @@ describe("the stored connection", () => {
   ])("is not used when it is damaged: %s", (text) => {
     expect(readConnection(text, false)).toBe("damaged");
   });
+});
+
+it("tells the kind of a login without a value", () => {
+  expect(loginKind({ type: "header", name: "X-API-Key", value: "secret" })).toEqual({
+    type: "header",
+    name: "X-API-Key",
+  });
+  expect(loginKind({ type: "basic", user: "me", password: "secret" })).toEqual({ type: "basic" });
 });

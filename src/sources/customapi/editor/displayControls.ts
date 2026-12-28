@@ -13,6 +13,7 @@ import {
 import type { NumberDisplay, ValueDisplay } from "../model";
 import { dropdown, labelled, labelledDropdown, labelledText, textField } from "./dom";
 import type { Choice } from "./dom";
+import type { MatchRunner } from "../pattern";
 import {
   FORMATS,
   formatName,
@@ -42,6 +43,8 @@ export interface DisplayEditing {
   readonly role: "single" | "column" | "calculated";
   /** The start of the keys that find a control again. */
   readonly focusKey: string;
+  /** Runs the expressions. */
+  readonly match: MatchRunner;
   /** What is remembered about the formats, and the key of this value in it. */
   readonly formats: FormatMemory;
   readonly formatKey: string;
@@ -98,7 +101,7 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     // A list in an entry can only be counted.
     display.kind === "count" ? [{ choices: [{ value: "count", text: t("customapi.look.count") }] }] : groups,
     presentationOf(editing.display),
-    (look) => editing.onChange(withPresentation(editing.latest(), look, editing.value), true),
+    (look) => editing.onChange(withPresentation(editing.latest(), look, editing.value, editing.match), true),
     `${editing.focusKey}look`,
   );
 }

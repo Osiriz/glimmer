@@ -85,8 +85,9 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
     // Others can open this page: the server never asks itself.
     allowLoopback: false,
     ...editedCard(() => id, cards, stored),
-    loadSample: async (connection) => {
-      const answer = await ctx.api.call("customapi:sample", [id, connection]);
+    version: () => Promise.resolve(ctx.state().version),
+    loadSample: async (connection, patterns) => {
+      const answer = await ctx.api.call("customapi:sample", [id, connection, patterns]);
       if (!answer.ok) return failure(answer.problem);
       const sample = SampleAnswerSchema.safeParse(answer.value);
       return sample.success ? sample.data : failure({ kind: "other" });

@@ -13,15 +13,19 @@ import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../constants";
 import type { CustomapiSetup, EntriesDisplay } from "../model";
 import type { DataValue } from "../answer";
+import type { SourceFile } from "../sourceFile";
 import { wholeEntries } from "../sample";
+import { aiText } from "./aiText";
 import { cardPane } from "./cardPane";
 import { drawCardTabs } from "./cardTabs";
 import { connectionFields } from "./connectionFields";
 import { EditorSession, fitOf, hidesInSample, intervalChoices } from "./dialogLogic";
+import type { SaveCheck } from "./dialogLogic";
 import { announce, button, el, labelled, labelledDropdown, newId, redraw, textField } from "./dom";
 import type { Draft } from "./draft";
 import { editorFooter } from "./editorFooter";
 import { editorRequests } from "./editorRequests";
+import { fileCard } from "./fileCard";
 import type { RequestHost } from "./editorRequests";
 import { columnsControl } from "./layoutControls";
 import type { FormatMemory } from "./presentations";
@@ -43,6 +47,8 @@ export interface EditorHost extends RequestHost {
   readonly saved: () => CustomapiSetup | null;
   /** @returns whether an address is stored */
   readonly hasConnection: () => boolean;
+  /** @returns the version of Glimmer */
+  readonly version: () => Promise<string>;
   /** @returns what went wrong, null when the card, its address and its login are deleted */
   readonly remove: () => Promise<string | null>;
   /** @returns the size of the display */
@@ -102,11 +108,20 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   const footer = editorFooter({
     undo: () => {
+      const { sample } = session;
       const before = session.undo();
       if (before === null) return;
       forgetFormats();
       forgetRows();
+      if (session.sample !== sample) tellSample();
+      // What a file brought goes with it, unless the user went on with it.
+      if (filled !== null && connection.stamp() === filled) connection.clear();
+      if (filled !== null) files.close();
+      filled = null;
+      showConnection();
+      drawTree();
       change(before, true);
+      drawTop();
       pane.querySelector("input")?.focus();
     },
     close: () => close(),
@@ -140,11 +155,15 @@ export function openCustomapiEditor(host: EditorHost): void {
   const mustStay = (part?: ParentNode): boolean => {
     const wrong = wrongNumber(part);
     if (wrong === null) return false;
+    files.close();
     wrong.focus();
     say(t("customapi.numberInvalid"), true);
     return true;
   };
   const isDirty = (): boolean => session.isDirty(connection.address(), wrongNumber() !== null);
+
+  /** The address and the login right after a file was loaded, null without one to undo. */
+  let filled: string | null = null;
 
   // ---- the address and the login ----
   const connection = connectionFields({
@@ -159,17 +178,30 @@ export function openCustomapiEditor(host: EditorHost): void {
       return state.id;
     },
   });
-  const intervals = intervalChoices(session.draft.intervalS);
-  const interval = labelledDropdown(
-    t("customapi.interval"),
-    [{ choices: intervals.map((each) => ({ value: String(each), text: formatInterval(each * 1000) })) }],
-    String(session.draft.intervalS),
-    (value) => change({ ...session.draft, intervalS: Number(value) }, false),
-    "",
-  );
-  const columns = columnsControl(session.draft.columns, (next) =>
-    change({ ...session.draft, columns: next }, false),
-  );
+  const intervalControl = (): HTMLElement => {
+    const intervals = intervalChoices(session.draft.intervalS);
+    return labelledDropdown(
+      t("customapi.interval"),
+      [{ choices: intervals.map((each) => ({ value: String(each), text: formatInterval(each * 1000) })) }],
+      String(session.draft.intervalS),
+      (value) => change({ ...session.draft, intervalS: Number(value) }, false),
+      "",
+    );
+  };
+  const boardControl = (): ReturnType<typeof columnsControl> =>
+    columnsControl(session.draft.columns, (next) => change({ ...session.draft, columns: next }, false));
+  let interval = intervalControl();
+  let columns = boardControl();
+  /** Write what stands outside of the cards anew: a file brings all of it. */
+  const drawTop = (): void => {
+    nameField.value = session.draft.title;
+    const others = { interval: intervalControl(), columns: boardControl() };
+    interval.replaceWith(others.interval);
+    columns.node.replaceWith(others.columns.node);
+    columns.note.replaceWith(others.columns.note);
+    ({ interval, columns } = others);
+    showPreview();
+  };
   const load = button(t("customapi.loadSample"), () => void requests.loadSample());
 
   const showConnection = (): void => connection.show(host.hasConnection(), session.storedHost);
@@ -186,6 +218,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     }),
     {
       toggle: (row) => toggle(row),
+      showAi: () => files.showAi(),
     },
   );
 
@@ -228,6 +261,7 @@ export function openCustomapiEditor(host: EditorHost): void {
       change,
       remove: takeAway,
       mustStay,
+      patterns: session.patterns,
       formats,
       expanded,
       redraw: drawCard,
@@ -281,7 +315,10 @@ export function openCustomapiEditor(host: EditorHost): void {
   /** Write the current values and whether everything fits. */
   const showPreview = (): void => {
     const { sample, draft } = session;
-    const previews = sample === null ? [] : previewOf(draft, sample.data, host.displaySize(), Date.now());
+    const previews =
+      sample === null
+        ? []
+        : previewOf(draft, sample.data, host.displaySize(), Date.now(), session.patterns.match);
     drawTabs(previews);
     const open = previews[session.active];
     if (open) openPane?.show(open);
@@ -289,10 +326,10 @@ export function openCustomapiEditor(host: EditorHost): void {
     // A single section has nothing to stand beside.
     columns.node.hidden = draft.cards.length < 2;
     columns.show(previews.some(({ refused }) => refused.columns));
-    const { hidden, filled } = fitOf(previews);
+    const { hidden, filled: hasValues } = fitOf(previews);
     const tooMany = hidesInSample(previews, draft, sample) ? "customapi.fitsNotSample" : "customapi.fitsNot";
     const text = hidden === 0 ? t("customapi.fits") : t(tooMany, { count: hidden });
-    announce(fits, filled ? text : "");
+    announce(fits, hasValues ? text : "");
     fits.classList.toggle("capi-fits-not", hidden > 0);
     showDirty();
   };
@@ -338,6 +375,54 @@ export function openCustomapiEditor(host: EditorHost): void {
     unsaved.hidden = !isDirty();
   };
 
+  // ---- the files ----
+  const showContradiction = ({
+    card,
+    open,
+    problem,
+  }: Extract<SaveCheck, { contradiction: unknown }>["contradiction"]): void => {
+    files.close();
+    for (const key of open) expanded.add(key);
+    openCard(card);
+    pane.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    say(t(problem.text, problem.values), true);
+  };
+  /**
+   * Take what a file brings. Nothing is asked or saved, and an address with its login stays.
+   * @param file the file
+   */
+  const takeFile = (file: SourceFile): void => {
+    const { draft, before } = session.takeFile(file.setup, host.otherNames());
+    requests.release();
+    const keepsAddress = host.hasConnection() || connection.address().trim() !== "";
+    if (!keepsAddress) connection.fill(file.address, file.login);
+    filled = connection.stamp();
+    forgetFormats();
+    forgetRows();
+    expanded.clear();
+    tellSample();
+    showConnection();
+    drawTree();
+    change(draft, true, 0);
+    drawTop();
+    say(t(keepsAddress ? "customapi.fileLoadedKept" : "customapi.fileLoaded"));
+    session.offerUndo(before);
+    footer.offerUndo();
+  };
+  const files = fileCard({
+    version: host.version,
+    note: () => session.draft.note ?? "",
+    changeNote: (text) => {
+      const note = text.trim();
+      change({ ...session.draft, note: note === "" ? undefined : note }, false);
+    },
+    login: () => connection.kind() ?? session.storedLogin,
+    checked: () => requests.checked(),
+    aiText: () => (session.sample === null ? "" : aiText(session.sample)),
+    take: takeFile,
+    fail: (text) => say(text, true),
+  });
+
   // ---- the requests and the buttons ----
   const requests = editorRequests({
     host,
@@ -351,13 +436,9 @@ export function openCustomapiEditor(host: EditorHost): void {
     tell,
     tellSample,
     focusName: () => nameField.focus(),
-    showContradiction: ({ card, open, problem }) => {
-      for (const key of open) expanded.add(key);
-      openCard(card);
-      pane.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-      say(t(problem.text, problem.values), true);
-    },
+    showContradiction,
     loaded: () => {
+      connection.trust();
       showConnection();
       drawTree();
       drawCard();
@@ -412,9 +493,10 @@ export function openCustomapiEditor(host: EditorHost): void {
     labelled(t("customapi.name"), nameField),
     ...connection.boxes,
     interval,
-    load,
     connection.offer,
+    connection.origin,
     connection.note,
+    el("div", { class: "capi-load" }, load, files.buttons),
   );
   load.type = "submit";
   top.addEventListener("submit", (event) => event.preventDefault());
@@ -426,6 +508,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     title,
     top,
     state,
+    files.card,
     el(
       "div",
       { class: "capi-columns" },

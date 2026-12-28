@@ -4,22 +4,11 @@
  */
 
 import { t } from "../../../src/shared/i18n/translate";
-import { el } from "../../../src/sourcekit/form/dom";
+import { saveTextFile } from "../../../src/sourcekit/form/saveFile";
 import { byId } from "./dom";
 
 /** How long the note next to the button stays visible. */
 const REPORT_STATUS_MS = 4000;
-
-/**
- * Save a text as a file of the browser's downloads.
- * @param text the content
- */
-function saveAsFile(text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-  el("a", { attrs: { href: url, download: "glimmer-report.txt" } }).click();
-  // The download has to start before its address ends.
-  setTimeout(() => URL.revokeObjectURL(url), REPORT_STATUS_MS);
-}
 
 /**
  * Wire the button.
@@ -41,7 +30,7 @@ export function mountReport(read: () => Promise<string | null>): void {
       await navigator.clipboard.writeText(text);
       return { text: t("report.copied"), failed: false };
     } catch {
-      saveAsFile(text);
+      saveTextFile("glimmer-report.txt", text, "text/plain");
       return { text: t("web.reportSaved"), failed: false };
     }
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extracted } from "../pattern";
-import { limitedMatch } from "./limitedMatch";
+import { limitedMatch, slowPatterns } from "./limitedMatch";
 
 /** Takes practically forever on this text. */
 const SLOW = "^(a+)+$";
@@ -29,5 +29,18 @@ describe("limitedMatch", () => {
     for (let at = 0; at < 5; at += 1) expect(extracted(HOSTILE, `${SLOW}|x{${at}}y`, match)).toBe("");
     expect(extracted("a 7", "\\d", match)).toBe("");
     expect(extracted("a 7", "\\d", limitedMatch())).toBe("7");
+  });
+});
+
+describe("slowPatterns", () => {
+  it("tries every value and every name of the sample", () => {
+    expect(slowPatterns([SLOW, "a", "("], { a: [1, null, true, "b"] })).toEqual([]);
+    expect(slowPatterns([SLOW, "a"], { a: [{ b: HOSTILE }] })).toEqual([SLOW]);
+    expect(slowPatterns(["a", SLOW], { [HOSTILE]: 1 })).toEqual([SLOW]);
+  });
+
+  it("counts what there was no time for as too slow", () => {
+    const slow = Array.from({ length: 5 }, (_, at) => `${SLOW}|x{${at}}y`);
+    expect(slowPatterns([...slow, "a", "("], HOSTILE)).toEqual([...slow, "a"]);
   });
 });

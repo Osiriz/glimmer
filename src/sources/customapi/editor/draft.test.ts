@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS } from "../constants";
 import type { Field } from "../model";
-import { entriesDisplay, pathOf } from "../testData";
+import { entriesDisplay, numberDisplay, pathOf } from "../testData";
 import {
   addCard,
   changeCard,
   columnKey,
+  draftPatterns,
   duplicateField,
   fieldKey,
   hasRoomForCard,
@@ -181,4 +182,24 @@ describe("the keys", () => {
     const column = { label: "", path: pathOf("c"), display: { kind: "text" } } as const;
     expect(columnKey("x", column)).toBe(`x ${JSON.stringify(column.path)}`);
   });
+});
+
+const text = (pattern?: string) => ({
+  kind: "text" as const,
+  pattern,
+});
+
+it("knows every expression once", () => {
+  const column = { label: "", path: [], display: { kind: "status" as const, good: "", pattern: "c" } };
+  const list = entriesDisplay({ name: { path: [], display: text("n") }, columns: [column, column] });
+  const fields = [text("a"), text(), numberDisplay("bar"), list].map((display) => ({
+    label: "",
+    path: [],
+    display,
+  }));
+  expect(draftPatterns({ ...NEW_DRAFT, cards: [{ type: "values", title: "", fields }] })).toEqual([
+    "a",
+    "n",
+    "c",
+  ]);
 });

@@ -390,6 +390,7 @@ function nameControls(context: ListContext): NameControls {
     value: attributeAt(attributes, name.path)?.value,
     role: "column",
     focusKey: `${focusKey}entryName `,
+    match: deps.patterns.match,
     formats: deps.formats,
     formatKey: `${deps.active()} ${key} name`,
     onChange: (next, redraw) => onChange({ ...latest(), name: { ...latest().name, display: next } }, redraw),
@@ -456,6 +457,7 @@ function columnsGroup(context: ListContext): ListPart {
       value: attributeAt(attributes, column.path)?.value,
       role: "column",
       focusKey: `field ${own} `,
+      match: deps.patterns.match,
       formats: deps.formats,
       formatKey: formatKey(column),
       onChange: (next, redraw) => update(index, { display: next }, redraw),
@@ -515,16 +517,17 @@ function columnsGroup(context: ListContext): ListPart {
     },
     check: () => {
       const { name, columns: now } = latest();
+      const { patterns } = deps;
       if (naming) {
         const names = entries.map((entry) => valueAt(entry, name.path));
-        const place = { hint: naming.hint, controls: naming.controls, hasOldLimits: false };
+        const place = { hint: naming.hint, controls: naming.controls, hasOldLimits: false, patterns };
         writeHint(place, name.display, names, true);
       }
       rows.forEach(({ row, hint }, index) => {
         const column = now[index];
         const values = column === undefined ? [] : entries.map((entry) => valueAt(entry, column.path));
         const hasOldLimits = column !== undefined && deps.formats.limits.has(formatKey(column));
-        writeHint({ hint, controls: row, hasOldLimits }, column?.display, values, true);
+        writeHint({ hint, controls: row, hasOldLimits, patterns }, column?.display, values, true);
       });
     },
   };
@@ -545,6 +548,7 @@ function numberGroup(context: ListContext): ListPart {
     value: attributeAt(attributes, display.of)?.value,
     role: "calculated",
     focusKey: `${focusKey}number `,
+    match: deps.patterns.match,
     formats: deps.formats,
     formatKey: `${deps.active()} ${key} number`,
     onChange: (next, redraw) => {
@@ -583,7 +587,7 @@ function numberGroup(context: ListContext): ListPart {
       const { number } = calculate(context.value, now, Date.now());
       const made = now.fn === "count" ? [] : entries.map((entry) => valueAt(entry, now.of));
       const hasOldLimits = deps.formats.limits.has(editing.formatKey);
-      writeHint({ hint, controls, hasOldLimits }, now.number, [number], true, made);
+      writeHint({ hint, controls, hasOldLimits, patterns: deps.patterns }, now.number, [number], true, made);
     },
   };
 }

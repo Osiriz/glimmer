@@ -21,7 +21,7 @@ export default defineConfig({
         "src/sources/*/card/**",
         // The kit of the forms and the forms built with it: creating elements and wiring them. What may be saved is
         // decided in the `check.ts` files (covered). Checked by the page tests of the server and by hand.
-        "src/sourcekit/form/{dom,info,controls,formParts,formFrame}.ts",
+        "src/sourcekit/form/{dom,info,controls,formParts,formFrame,saveFile}.ts",
         "src/sources/*/form/form.ts",
         // The renderer files that are built on real DOM traversal (closest, dataset, classList,
         // drag events, focus) and the thin wiring of the badge list of the switcher. Their list logic is
@@ -35,7 +35,7 @@ export default defineConfig({
         // The editor of the Custom API: building the dialog, its lists and its focus. What a click does, what is
         // listed and what the cards would show is decided in the other files of editor/ (covered). The picture of the
         // display in it is a canvas copy. Checked by the page tests of the server and by hand.
-        "src/sources/customapi/editor/{dom,displayControls,layoutControls,cardPane,cardTabs,connectionFields,listPane,sampleList,valueRow,editorFooter,dialog}.ts",
+        "src/sources/customapi/editor/{dom,displayControls,layoutControls,cardPane,cardTabs,connectionFields,listPane,sampleList,valueRow,editorFooter,fileCard,dialog}.ts",
         "src/sources/customapi/options/picture.ts",
         // The info buttons: toggling a panel and handing a link to the main process, all DOM.
         "src/renderer/controls/infoHints.ts",

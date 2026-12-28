@@ -61,6 +61,15 @@ function setup(changes: Partial<RequestParts> = {}) {
 }
 
 describe("saving in the editor", () => {
+  it("does not save twice at once", async () => {
+    const { requests, parts, answer } = setup();
+    const first = requests.saveAll();
+    await requests.saveAll();
+    answer();
+    await first;
+    expect(parts.saved).toHaveBeenCalledOnce();
+  });
+
   it("locks deleting while it runs and knows that closing loses nothing", async () => {
     const { requests, buttons, answer } = setup();
     const running = requests.saveAll();
@@ -186,13 +195,14 @@ describe("saving in the editor", () => {
     answer();
     await running;
     expect(parts.tellSample).toHaveBeenCalledOnce();
-    expect(loadSample).toHaveBeenLastCalledWith("new");
+    expect(loadSample).toHaveBeenLastCalledWith("new", []);
     arrive({
       ok: true,
       data: { power: 1 },
       format: "json",
       cut: false,
       partial: [],
+      slow: [],
       host: "a.example",
     });
     await loading;
@@ -200,7 +210,32 @@ describe("saving in the editor", () => {
   });
 });
 
+it("says what is wrong with a draft that is to be saved as a file", () => {
+  const { requests, session, parts } = setup();
+  expect(requests.checked()).toEqual(SETUP);
+  session.change({ ...session.draft, title: "" });
+  expect(requests.checked()).toBeNull();
+  expect(parts.focusName).toHaveBeenCalledOnce();
+  expect(setup({ mustStay: () => true }).requests.checked()).toBeNull();
+});
+
+it("frees the buttons when nobody waits for the sample any more", () => {
+  const { requests, session, buttons } = setup();
+  void requests.loadSample();
+  expect(buttons.load.disabled).toBe(true);
+  session.takeFile(SETUP, []);
+  requests.release();
+  expect(buttons.load.disabled).toBe(false);
+});
+
 describe("loading a sample in the editor", () => {
+  it("remembers how the stored connection logs in, also when there is no sample", async () => {
+    const { requests, session, loadSample } = setup();
+    loadSample.mockResolvedValue({ ok: false, problem: "refused", status: 401, login: { type: "basic" } });
+    await requests.loadSample();
+    expect(session.storedLogin).toEqual({ type: "basic" });
+  });
+
   it("lists the values of the answer", async () => {
     const { requests, session, parts, loadSample } = setup();
     loadSample.mockResolvedValue({
@@ -209,6 +244,7 @@ describe("loading a sample in the editor", () => {
       format: "json",
       cut: false,
       partial: [],
+      slow: [],
       host: "a.example",
     });
     await requests.loadSample();

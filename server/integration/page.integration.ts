@@ -499,6 +499,97 @@ describe("the editor of the Custom API", () => {
     }
   });
 
+  it("saves a source as a file without anything private, and loads it into a new one", async () => {
+    const api = await fakeApi();
+    try {
+      const { page, problems } = await openPage();
+      const dialog = page.locator(".capi-dialog");
+      const named = (key: MessageKey) => dialog.getByRole("button", { name: t(key), exact: true });
+      const card = dialog.locator(".capi-file");
+      const message = dialog.locator(".capi-footer .form-status");
+      await page.locator("#own-card-new").click();
+      const address = dialog.locator(".capi-address input");
+      await address.fill(`${api.url}?key={token}`);
+      await dialog.locator(".capi-source select").first().selectOption("address");
+      await dialog.locator('.capi-source .field:not([hidden]) input[type="password"]').fill(PASSWORD);
+      await dialog.locator(".capi-source button[type=submit]").click();
+      await dialog.locator('.capi-row [data-focus^="add"]').first().click();
+      // The text for an AI has the values of the sample, but not where they are from.
+      await named("customapi.aiOpen").click();
+      const text = await card.locator("textarea").inputValue();
+      expect(text).toContain("Cellar");
+      expect(text).not.toMatch(/private-path|integration-test-password|\d+\.\d+\.\d+\.\d+/);
+
+      await named("customapi.fileSave").click();
+      await card.locator("textarea").fill("First\nsecond <b>line</b>");
+      await card.locator('input[type="text"]').fill(`${api.url}?city=London&key=${PASSWORD}`);
+      // The host is one of a home network and the key is the token of the login; the city can be shown.
+      const city = card.locator(".capi-parts label", { hasText: "city=London" }).locator("input");
+      expect(await city.isChecked()).toBe(true);
+      expect(await card.locator(".capi-result").textContent()).toContain("?city={city}&key={token}");
+      // Without a name it is not saved.
+      await named("customapi.fileSaveNow").click();
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.nameMissing")));
+      await dialog.getByLabel(t("customapi.name"), { exact: true }).fill("Café");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        named("customapi.fileSaveNow").click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/^Cafe_Glimmer-[\w-]+\.json$/);
+      const written = await readFile(await download.path(), "utf8");
+      expect(written).not.toMatch(/integration-test-password|London|Cellar|\d+\.\d+\.\d+\.\d+/);
+      const file = JSON.parse(written) as { setup: { cards: object[] } };
+      expect(file).toMatchObject({ placeholders: ["host", "city"], login: { type: "token" } });
+
+      // Loaded into another source: something of it is not known, and the address still has gaps.
+      await page.keyboard.press("Escape");
+      await named("customapi.discard").click();
+      await dialog.waitFor({ state: "detached" });
+      await page.locator("#own-card-new").click();
+      file.setup.cards.push({ type: "map", title: "Later" });
+      const upload = (content: string): Promise<void> =>
+        dialog.locator('input[type="file"]').setInputFiles({
+          name: "source.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(content),
+        });
+      await upload("{");
+      await eventually(async () =>
+        expect(await message.textContent()).toBe(t("customapi.fileProblem.noJson")),
+      );
+      await upload(JSON.stringify(file));
+      expect(await card.locator(".capi-note").textContent()).toBe("First\nsecond <b>line</b>");
+      expect(await card.locator("li").allTextContents()).toEqual([expect.stringContaining("Later")]);
+      const name = dialog.getByLabel(t("customapi.name"), { exact: true });
+      expect(await name.inputValue()).toBe("Café");
+      expect(await dialog.locator(".capi-field").count()).toBe(1);
+      await dialog.locator(".capi-source button[type=submit]").click();
+      const state = dialog.locator(".capi-state.form-status-error");
+      await eventually(async () => expect(await state.textContent()).toContain("{host}, {city}"));
+      await named("customapi.undo").click();
+      expect([await name.inputValue(), await address.inputValue()]).toEqual(["", ""]);
+      expect(await dialog.locator(".capi-field").count()).toBe(0);
+
+      // Filled in, it says where the token goes until the address has answered.
+      await upload(JSON.stringify(file));
+      await eventually(async () => expect(await address.inputValue()).toContain("{host}"));
+      await address.fill(`${api.url}?city=London&key={token}`);
+      const hint = dialog.locator(".capi-origin");
+      expect(await hint.textContent()).toContain(new URL(api.url).host);
+      await dialog.locator('.capi-source .field:not([hidden]) input[type="password"]').fill(PASSWORD);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => {
+        const [saved] = (await stateOf()).settings.customapiCards;
+        expect(saved?.setup).toMatchObject({ title: "Café", note: "First\nsecond <b>line</b>" });
+      });
+      await eventually(async () => expect(await hint.isVisible()).toBe(false));
+      expect(problems).toEqual([]);
+    } finally {
+      await removeOwnCards();
+      api.close();
+    }
+  });
+
   it("loads a sample, puts values on cards, saves them and never shows the address or the token again", async () => {
     const api = await fakeApi();
     try {

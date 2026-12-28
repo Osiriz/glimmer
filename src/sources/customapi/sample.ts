@@ -1,6 +1,7 @@
 /** The sample the editor works with: a copy of the answer that is small enough to be listed. */
 
 import * as z from "zod";
+import { LoginKindSchema } from "./connection";
 import { isDataObject } from "./answer";
 import type { DataValue } from "./answer";
 import type { EntriesDisplay } from "./model";
@@ -38,6 +39,9 @@ export type SampleProblem = (typeof SAMPLE_PROBLEMS)[number];
 const PartialSchema = z.object({ at: z.array(z.union([z.string(), z.number()])), total: z.number() });
 export type PartlyCopied = z.infer<typeof PartialSchema>;
 
+/** For the stored connection: the kind of its login, never who logs in. */
+const login = LoginKindSchema.optional();
+
 /** The answer of `customapi:sample`. */
 export const SampleAnswerSchema = z.discriminatedUnion("ok", [
   z.object({
@@ -51,8 +55,11 @@ export const SampleAnswerSchema = z.discriminatedUnion("ok", [
     cut: z.boolean(),
     /** The lists and objects something was left out of. */
     partial: z.array(PartialSchema).optional(),
+    /** The expressions of the card that take too long on these values: the editor has no time limit of its own. */
+    slow: z.array(z.string()),
+    login,
   }),
-  z.object({ ok: z.literal(false), problem: z.enum(SAMPLE_PROBLEMS), status: z.number() }),
+  z.object({ ok: z.literal(false), problem: z.enum(SAMPLE_PROBLEMS), status: z.number(), login }),
 ]);
 export type SampleAnswer = z.infer<typeof SampleAnswerSchema>;
 export type Sample = Extract<SampleAnswer, { ok: true }>;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntriesDisplay, Field, ValueDisplay } from "../model";
 import { entriesDisplay, numberDisplay, pathOf } from "../testData";
+import { plainMatch } from "../pattern";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft } from "./draft";
 import { previewOf } from "./preview";
@@ -18,11 +19,11 @@ describe("previewOf", () => {
     const draft = { ...NEW_DRAFT, cards: [EMPTY, EMPTY] };
     const refused = { columns: false, wide: false, large: [] };
     const nothing = { fields: [], missing: [], hidden: 0, refused };
-    expect(previewOf(draft, DATA, SIZE, 0)).toEqual([nothing, nothing]);
+    expect(previewOf(draft, DATA, SIZE, 0, plainMatch)).toEqual([nothing, nothing]);
   });
 
   it("gives every card its own values, also behind an empty one", () => {
-    const cards = previewOf({ ...NEW_DRAFT, cards: [VALUES, EMPTY, ROOMS] }, DATA, SIZE, 0);
+    const cards = previewOf({ ...NEW_DRAFT, cards: [VALUES, EMPTY, ROOMS] }, DATA, SIZE, 0, plainMatch);
     expect(cards.map(({ fields }) => fields.map(({ label }) => label))).toEqual([["Power"], [], ["Rooms"]]);
     expect(cards.every(({ hidden }) => hidden === 0)).toBe(true);
   });
@@ -36,7 +37,9 @@ describe("previewOf", () => {
       VALUES,
     ];
     const refused = (width: number, height: number) =>
-      previewOf({ ...NEW_DRAFT, columns: 2, cards }, DATA, { width, height }, 0).map((each) => each.refused);
+      previewOf({ ...NEW_DRAFT, columns: 2, cards }, DATA, { width, height }, 0, plainMatch).map(
+        (each) => each.refused,
+      );
     const roomy = refused(1920, 1080);
     expect(roomy.map(({ columns, wide }) => [columns, wide])).toEqual(roomy.map(() => [false, false]));
     expect(roomy[0]?.large).toEqual(Array.from({ length: 8 }, () => false));
@@ -47,13 +50,13 @@ describe("previewOf", () => {
   });
 
   it("does not miss a second column with a single card", () => {
-    const [shown] = previewOf({ ...NEW_DRAFT, columns: 2, cards: [VALUES] }, DATA, SIZE, 0);
+    const [shown] = previewOf({ ...NEW_DRAFT, columns: 2, cards: [VALUES] }, DATA, SIZE, 0, plainMatch);
     expect(shown?.refused.columns).toBe(false);
   });
 
   it("draws the value of now in a graph", () => {
     const card: CardDraft = { ...VALUES, fields: [{ ...POWER, display: numberDisplay("graph") }] };
-    const [shown] = previewOf({ ...NEW_DRAFT, cards: [card] }, DATA, SIZE, 0);
+    const [shown] = previewOf({ ...NEW_DRAFT, cards: [card] }, DATA, SIZE, 0, plainMatch);
     expect(shown?.fields[0]?.visual).toMatchObject({
       form: "plot",
       line: expect.stringMatching(/^M1000 /),
@@ -65,7 +68,7 @@ describe("previewOf", () => {
     const card: CardDraft = { ...VALUES, fields: Array.from({ length: 8 }, () => POWER) };
     const draft = { ...NEW_DRAFT, cards: [card, card, card, card] };
     const hidden = (width: number, height: number): number =>
-      previewOf(draft, DATA, { width, height }, 0).reduce((sum, each) => sum + each.hidden, 0);
+      previewOf(draft, DATA, { width, height }, 0, plainMatch).reduce((sum, each) => sum + each.hidden, 0);
     expect(hidden(160, 80)).toBeGreaterThan(0);
     expect(hidden(160, 80)).toBeGreaterThan(hidden(1920, 1080));
   });
@@ -85,6 +88,7 @@ describe("previewOf", () => {
         { power: 1, rooms: rooms.slice(0, count) },
         size,
         0,
+        plainMatch,
       )[0];
     };
     const table = shown("table", 480);
@@ -98,13 +102,21 @@ describe("previewOf", () => {
     expect(shown("chart", 480, 1, true)?.missing[1]).toBeNull();
     expect(shown("chart", 480, 1)?.missing[1]).toBeNull();
     expect(shown("tiles", 170)?.missing[1]?.columns.length).toBeGreaterThan(0);
-    expect(previewOf({ ...NEW_DRAFT, cards: [ROOMS] }, DATA, SIZE, 0)[0]?.missing).toEqual([null]);
+    expect(previewOf({ ...NEW_DRAFT, cards: [ROOMS] }, DATA, SIZE, 0, plainMatch)[0]?.missing).toEqual([
+      null,
+    ]);
   });
 
   it("counts what is missing for each list of a card on its own", () => {
     const many = Array.from({ length: 30 }, (_value, index) => ({ name: `Shelf ${index}` }));
     const card: CardDraft = { ...ROOMS, fields: [LIST, { ...LIST, path: pathOf("shelves") }] };
-    const [shown] = previewOf({ ...NEW_DRAFT, cards: [card] }, { ...DATA, shelves: many }, SIZE, 0);
+    const [shown] = previewOf(
+      { ...NEW_DRAFT, cards: [card] },
+      { ...DATA, shelves: many },
+      SIZE,
+      0,
+      plainMatch,
+    );
     expect(shown?.missing[0]).toBeNull();
     expect(shown?.missing[1]?.entries).toBeGreaterThan(0);
     expect(shown?.hidden).toBe(shown?.missing[1]?.entries);

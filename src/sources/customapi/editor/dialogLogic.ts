@@ -3,15 +3,20 @@
  * and where it came from, what is unsaved and kept for the next time, and what may be sent.
  */
 
+import { loginKind, readConnection } from "../connection";
+import type { LoginKind } from "../connection";
 import type { CustomapiSetup, Field } from "../model";
-import { nameProblem } from "../ownCards";
+import { freeName, nameProblem } from "../ownCards";
 import type { NameProblem } from "../ownCards";
 import { valueAt } from "../paths";
+import { expressionOf, plainMatch } from "../pattern";
 import { wholeEntries } from "../sample";
 import type { Sample } from "../sample";
 import { firstProblem } from "./checks";
+import type { PatternRunner } from "./checks";
 import {
   addCard,
+  draftPatterns,
   fieldKey,
   isFilled,
   moved,
@@ -38,6 +43,33 @@ export interface Snapshot {
   readonly active: number;
 }
 
+/** A state to go back to, with the sample when that went as well. */
+export interface UndoState extends Snapshot {
+  readonly sample?: SampleState;
+}
+
+/** A sample, where it came from and which expressions were tried on it. */
+interface SampleState {
+  readonly sample: Sample | null;
+  /** The connection the sample came from, null: the stored one. */
+  readonly from: string | null;
+  /** The expressions that may be run on it. */
+  readonly tried: ReadonlySet<string>;
+  /** The expressions that take too long on it. */
+  readonly slow: ReadonlySet<string>;
+}
+
+const NO_SAMPLE: SampleState = { sample: null, from: null, tried: new Set(), slow: new Set() };
+
+/**
+ * The expressions as a runner sees them.
+ * @param patterns the typed expressions
+ * @returns their sources, without those that are not valid
+ */
+function sourcesOf(patterns: readonly string[]): string[] {
+  return patterns.flatMap((pattern) => expressionOf(pattern)?.source ?? []);
+}
+
 /** What a click on a value of the sample did: it was put on the card or taken off, or why it cannot be on it. */
 export type Toggled =
   /** `open`: the key of a list, whose options are the next thing to do. */
@@ -54,6 +86,8 @@ export type SaveResult =
 export interface SampleRequest {
   /** The typed connection it is asked with, null for the stored one. */
   readonly from: string | null;
+  /** The expressions that are tried on it. */
+  readonly patterns: readonly string[];
 }
 
 /** Whether the setup of the draft may be sent, and why not. */
@@ -113,11 +147,12 @@ export class EditorSession {
   private current: Draft;
   private open = 0;
   private savedText: string;
-  private before: Snapshot | null = null;
-  private loadedSample: Sample | null = null;
-  /** The connection the sample came from, null: the stored one. */
-  private sampleFrom: string | null = null;
+  private before: UndoState | null = null;
+  private loadedSample = NO_SAMPLE;
+  /** The expressions that were not typed in this dialog: a file can bring one that takes forever. */
+  private readonly foreign = new Set<string>();
   private host: string | null = null;
+  private login: LoginKind | null = null;
   /** The sample that is on its way. */
   private request: SampleRequest | null = null;
   /** The connection that was saved in this dialog. */
@@ -135,6 +170,7 @@ export class EditorSession {
     this.savedText = JSON.stringify(stored ?? NEW_DRAFT);
     this.current = kept?.key === key && kept.saved === this.savedText ? kept.draft : (stored ?? NEW_DRAFT);
     kept = null;
+    for (const source of sourcesOf(draftPatterns(this.current))) this.foreign.add(source);
   }
 
   /** @returns what the user is setting up */
@@ -149,7 +185,29 @@ export class EditorSession {
 
   /** @returns the sample, null without one */
   get sample(): Sample | null {
-    return this.loadedSample;
+    return this.loadedSample.sample;
+  }
+
+  /** @returns the kind of the stored login, null while it is not known */
+  get storedLogin(): LoginKind | null {
+    return this.login;
+  }
+
+  /** Runs the expressions on the sample, but none that was not typed here before the host has tried it. */
+  readonly patterns: PatternRunner = {
+    match: (expression, text) => (this.isBlocked(expression.source) ? null : plainMatch(expression, text)),
+    isSlow: (pattern) =>
+      this.sample !== null && sourcesOf([pattern ?? ""]).some((source) => this.isBlocked(source)),
+  };
+
+  /**
+   * Whether an expression may not be run: there is no time limit here.
+   * @param source the expression
+   * @returns true for one that takes too long, or could
+   */
+  private isBlocked(source: string): boolean {
+    const { tried, slow } = this.loadedSample;
+    return slow.has(source) || (this.foreign.has(source) && !tried.has(source));
   }
 
   /** @returns the host of the stored address, null while it is not known */
@@ -184,7 +242,7 @@ export class EditorSession {
    * Remember what was there before something was removed.
    * @param before the state to go back to
    */
-  offerUndo(before: Snapshot): void {
+  offerUndo(before: UndoState): void {
     this.before = before;
   }
 
@@ -199,8 +257,28 @@ export class EditorSession {
    */
   undo(): Draft | null {
     if (this.before === null) return null;
-    this.open = this.before.active;
-    return this.before.draft;
+    const { active, draft, sample } = this.before;
+    this.open = active;
+    if (sample !== undefined) this.loadedSample = sample;
+    return draft;
+  }
+
+  /**
+   * Take what a file brings. The sample goes: the expressions of the file were not tried on it.
+   * @param setup the setup of the file
+   * @param otherNames the names of the other cards
+   * @returns the draft, in which a name that was typed already stays, and the state to go back to
+   */
+  takeFile(
+    setup: CustomapiSetup,
+    otherNames: readonly string[],
+  ): { readonly draft: Draft; readonly before: UndoState } {
+    const before = { ...this.snapshot(), sample: this.loadedSample };
+    this.loadedSample = NO_SAMPLE;
+    this.request = null;
+    for (const source of sourcesOf(draftPatterns(setup))) this.foreign.add(source);
+    const title = this.current.title.trim() === "" ? freeName(setup.title, otherNames) : this.current.title;
+    return { draft: { ...setup, title }, before };
   }
 
   /**
@@ -231,8 +309,8 @@ export class EditorSession {
    * @returns what it did, null for a row that has no value
    */
   toggled(row: TreeRow): Toggled | null {
-    if (this.loadedSample === null) return null;
-    const { data, format } = this.loadedSample;
+    if (this.sample === null) return null;
+    const { data, format } = this.sample;
     const field: Field | null = fieldOf(row, format);
     if (field === null) return null;
     const wasUsed = usedRows(this.current.cards[this.open], data).has(row.key);
@@ -246,7 +324,7 @@ export class EditorSession {
 
   /** @returns the rows of the sample that are on the open card */
   usedRows(): ReadonlySet<string> {
-    return usedRows(this.current.cards[this.open], this.loadedSample?.data ?? null);
+    return usedRows(this.current.cards[this.open], this.sample?.data ?? null);
   }
 
   /** @returns what the list of values shows of the open card: the rows that are on it */
@@ -265,7 +343,7 @@ export class EditorSession {
    * @returns the request, for {@link arrived}
    */
   ask(from: string | null): SampleRequest {
-    this.request = { from };
+    this.request = { from, patterns: draftPatterns(this.current) };
     return this.request;
   }
 
@@ -283,12 +361,21 @@ export class EditorSession {
   /**
    * A sample was answered.
    * @param sample the sample
-   * @param from the typed connection it came from, null for the stored one
+   * @param request the request
    */
-  loaded(sample: Sample, from: string | null): void {
-    this.loadedSample = sample;
-    this.sampleFrom = from;
+  loaded(sample: Sample, request: SampleRequest): void {
+    const { from, patterns } = request;
+    const slow = new Set(sourcesOf(sample.slow));
+    this.loadedSample = { sample, from, tried: new Set(sourcesOf(patterns)), slow };
     if (from === null || from === this.savedConnection) this.host = sample.host;
+  }
+
+  /**
+   * The host said how the stored connection logs in.
+   * @param login the kind of the login, undefined when it did not say
+   */
+  toldLogin(login: LoginKind | undefined): void {
+    this.login = login ?? this.login;
   }
 
   /**
@@ -333,16 +420,17 @@ export class EditorSession {
     if (this.request?.from !== connection) this.request = null;
     if (connection === null) {
       // The sample of an address that was typed and not saved is not that of the stored one.
-      const isStored = this.sampleFrom === null || this.sampleFrom === this.savedConnection;
-      if (this.loadedSample === null || isStored) return false;
-      this.loadedSample = null;
-      this.sampleFrom = null;
+      const { sample, from } = this.loadedSample;
+      if (sample === null || from === null || from === this.savedConnection) return false;
+      this.loadedSample = NO_SAMPLE;
       return !this.isLoading;
     }
     this.savedConnection = connection;
-    const isNew = connection !== this.sampleFrom;
-    if (isNew) this.loadedSample = null;
-    this.host = this.loadedSample?.host ?? null;
+    const saved = readConnection(connection, true);
+    this.login = typeof saved === "string" ? null : loginKind(saved.login);
+    const isNew = connection !== this.loadedSample.from;
+    if (isNew) this.loadedSample = NO_SAMPLE;
+    this.host = this.sample?.host ?? null;
     return isNew && !this.isLoading;
   }
 

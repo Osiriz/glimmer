@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PLAIN_FIGURE } from "../constants";
 import type { Alert, Display, EntriesDisplay, NumberDisplay, ValueDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
+import { plainMatch } from "../pattern";
 import { findsNothing, firstProblem, hintOf, problemsOf } from "./checks";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft, Draft } from "./draft";
@@ -200,16 +201,16 @@ describe("findsNothing", () => {
   const DIGITS: ValueDisplay = { kind: "text", pattern: "\\d" };
 
   it("tells when no value has a match", () => {
-    expect(findsNothing(["a", "b"], DIGITS)).toBe(true);
-    expect(findsNothing(["a", "b1"], DIGITS)).toBe(false);
-    expect(findsNothing([12], DIGITS)).toBe(false);
-    expect(findsNothing(["a b"], { kind: "text", pattern: "\\s" })).toBe(true);
+    expect(findsNothing(["a", "b"], DIGITS, plainMatch)).toBe(true);
+    expect(findsNothing(["a", "b1"], DIGITS, plainMatch)).toBe(false);
+    expect(findsNothing([12], DIGITS, plainMatch)).toBe(false);
+    expect(findsNothing(["a b"], { kind: "text", pattern: "\\s" }, plainMatch)).toBe(true);
   });
 
   it("says nothing without a text or an expression", () => {
-    expect(findsNothing([], DIGITS)).toBe(false);
-    expect(findsNothing([null, undefined, " "], DIGITS)).toBe(false);
-    expect(findsNothing(["a"], { kind: "text" })).toBe(false);
+    expect(findsNothing([], DIGITS, plainMatch)).toBe(false);
+    expect(findsNothing([null, undefined, " "], DIGITS, plainMatch)).toBe(false);
+    expect(findsNothing(["a"], { kind: "text" }, plainMatch)).toBe(false);
   });
 });
 
@@ -283,6 +284,7 @@ function hint(changes: Partial<Parameters<typeof hintOf>[0]>): ReturnType<typeof
     hasOldLimits: false,
     isUnusable: false,
     typed: [],
+    patterns: { match: plainMatch, isSlow: () => false },
     ...changes,
   });
 }
@@ -294,6 +296,16 @@ describe("hintOf", () => {
     expect(hint({})).toBeNull();
     expect(hint({ display: undefined })).toBeNull();
     expect(hint({ display: { kind: "text" }, values: ["1 GB", "2 MB"] })).toBeNull();
+  });
+
+  it("does not run an expression that takes too long", () => {
+    const match = vi.fn(() => null);
+    const patterns = { match, isSlow: (pattern: string | undefined) => pattern === "x(\\d)" };
+    expect(hint({ display: PATTERN, values: ["x"], patterns })).toMatchObject({
+      text: "customapi.patternSlow",
+      isWrong: true,
+    });
+    expect(match).not.toHaveBeenCalled();
   });
 
   it("tells the most important first", () => {

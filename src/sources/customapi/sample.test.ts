@@ -75,6 +75,7 @@ const sampleOf = (data: DataValue): Sample => ({
   ok: true,
   host: "api.example",
   format: "json",
+  slow: [],
   ...shortened(data),
 });
 const listOf = (sample: Sample, name: string): DataValue | undefined =>
@@ -113,7 +114,7 @@ describe("wholeEntries", () => {
 
 describe("SampleAnswerSchema", () => {
   it("accepts a sample, also one that is null, but none without data", () => {
-    const sample = { ok: true, host: "api.example", format: "json", cut: false };
+    const sample = { ok: true, host: "api.example", format: "json", cut: false, slow: [] };
     expect(SampleAnswerSchema.safeParse({ ...sample, data: null }).success).toBe(true);
     expect(SampleAnswerSchema.safeParse({ ...sample, format: "xml", data: 1 }).success).toBe(true);
     expect(SampleAnswerSchema.safeParse(sample).success).toBe(false);

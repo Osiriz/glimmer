@@ -9,7 +9,7 @@
  */
 
 import { holdContent, releaseContent } from "../../../renderer/contentHold";
-import { logger } from "../../../renderer/elements";
+import { appInfo, logger } from "../../../renderer/elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { frameSize } from "../../../renderer/sceneCore";
 import { applyScreenModeUi, tookOwnCards } from "../../../renderer/settings";
@@ -141,11 +141,16 @@ export async function autoLoadCustomapi(): Promise<void> {
  * Ask the API for the editor.
  * @param id the card
  * @param connection the typed address and login, null for the stored ones of the card
+ * @param patterns the expressions to try on it
  * @returns the answer, or the text of a failed call
  */
-async function loadSample(id: string, connection: string | null): Promise<SampleAnswer | string> {
+async function loadSample(
+  id: string,
+  connection: string | null,
+  patterns: readonly string[],
+): Promise<SampleAnswer | string> {
   try {
-    return SampleAnswerSchema.parse(await customapi.sample(id, connection));
+    return SampleAnswerSchema.parse(await customapi.sample(id, connection, [...patterns]));
   } catch (error) {
     return ipcErrorMessage(error);
   }
@@ -231,7 +236,8 @@ function openEditor(card: OwnCard | undefined): void {
       () => customapiState.cards,
       () => customapiState.stored,
     ),
-    loadSample: (connection) => loadSample(id, connection),
+    loadSample: (connection, patterns) => loadSample(id, connection, patterns),
+    version: () => appInfo.getVersion(),
     save: (setup, connection) => saveCard(id, setup, connection),
     remove: () => removeCard(id),
     displaySize: () => {

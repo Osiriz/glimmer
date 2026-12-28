@@ -5,7 +5,8 @@ import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } fro
 import type { NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { scaled } from "../numbers";
 import { scalarText } from "../paths";
-import { extracted, plainMatch } from "../pattern";
+import { extracted } from "../pattern";
+import type { MatchRunner } from "../pattern";
 import { numberOf } from "../values";
 
 /** The looks of a single value by its type, in the order of the dropdown. */
@@ -103,12 +104,14 @@ export function mixedUnits(values: readonly (DataValue | undefined)[]): readonly
  * @param display the display now
  * @param look the picked look
  * @param value the value of the sample
+ * @param match runs the expression of a text
  * @returns the new display
  */
 export function withPresentation(
   display: ValueDisplay,
   look: Presentation,
   value: DataValue | undefined,
+  match: MatchRunner,
 ): ValueDisplay {
   switch (look) {
     case "figure":
@@ -133,7 +136,7 @@ export function withPresentation(
     case "status": {
       const kept = patternOf(display);
       // Most often everything is fine while the user sets it up.
-      const good = extracted(scalarText(value) ?? "", kept.pattern, plainMatch);
+      const good = extracted(scalarText(value) ?? "", kept.pattern, match);
       return {
         kind: "status",
         good: good.slice(0, CUSTOMAPI_KEY_MAX_LENGTH),

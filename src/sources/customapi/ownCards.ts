@@ -6,6 +6,7 @@
 import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
 import { t } from "../../shared/i18n/translate";
+import { CUSTOMAPI_NAME_MAX_LENGTH } from "./constants";
 import { CUSTOMAPI_DEFAULT_STYLE, CustomapiSetupSchema, fitsSettings } from "./model";
 import type { CustomapiSetup } from "./model";
 
@@ -161,6 +162,21 @@ export type NameProblem = "nameMissing" | "nameTaken";
 export function nameProblem(name: string, others: readonly string[]): NameProblem | null {
   if (plain(name) === "") return "nameMissing";
   return others.some((other) => plain(other) === plain(name)) ? "nameTaken" : null;
+}
+
+/**
+ * A name that no other card has.
+ * @param name the wanted name
+ * @param others the names of the other cards
+ * @returns the name, with a number when it is taken
+ */
+export function freeName(name: string, others: readonly string[]): string {
+  let free = name;
+  for (let count = 2; nameProblem(free, others) === "nameTaken"; count += 1) {
+    const number = ` (${count})`;
+    free = name.trim().slice(0, CUSTOMAPI_NAME_MAX_LENGTH - number.length) + number;
+  }
+  return free;
 }
 
 /**

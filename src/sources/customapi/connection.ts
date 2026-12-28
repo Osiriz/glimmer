@@ -24,6 +24,13 @@ const TokenSchema = z
   .max(CUSTOMAPI_TOKEN_MAX_LENGTH)
   .regex(/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/);
 
+/** The name of a header the user may set. */
+const HeaderNameSchema = z
+  .string()
+  .max(64)
+  .regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/)
+  .refine((name) => !RESERVED_HEADER.test(name));
+
 /** How the API is asked who we are. */
 export const LoginSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("none") }),
@@ -31,11 +38,7 @@ export const LoginSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("header"),
     /** For example `X-API-Key` or `Authorization`. */
-    name: z
-      .string()
-      .max(64)
-      .regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/)
-      .refine((name) => !RESERVED_HEADER.test(name)),
+    name: HeaderNameSchema,
     /** Sent as it is, so `Bearer ` belongs to it. */
     value: TokenSchema,
   }),
@@ -43,6 +46,22 @@ export const LoginSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("address"), value: TokenSchema }),
 ]);
 export type Login = z.infer<typeof LoginSchema>;
+
+/** The kind of a login, which says nothing about who logs in. */
+export const LoginKindSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.enum(["none", "basic", "address"]) }),
+  z.object({ type: z.literal("header"), name: HeaderNameSchema }),
+]);
+export type LoginKind = z.infer<typeof LoginKindSchema>;
+
+/**
+ * The kind of a login.
+ * @param login the login
+ * @returns its type and the name of its header, never a value
+ */
+export function loginKind(login: Login): LoginKind {
+  return login.type === "header" ? { type: "header", name: login.name } : { type: login.type };
+}
 
 /** What a request needs. */
 export interface Connection {
