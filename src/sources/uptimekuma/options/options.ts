@@ -3,6 +3,7 @@
 import { cardFormActions } from "../../../sourcekit/options/cardFormActions";
 import { parseStatusPageUrl } from "../model";
 import { UPTIMEKUMA_COLORS } from "../settings";
+import { uptimekumaStart, uptimekumaStyle } from "../start";
 import { uptimekuma } from "./bridge";
 import { uptimekumaCardForm } from "./form";
 
@@ -13,11 +14,10 @@ export const uptimekumaActions = cardFormActions({
   bridge: uptimekuma,
   look: {
     colors: UPTIMEKUMA_COLORS,
-    restyle: ({ primary, secondary }, { uptimekumaTheme }) =>
-      uptimekuma.setStyle(primary, secondary, uptimekumaTheme),
+    restyle: (colors, saved) => uptimekuma.setStyle(...uptimekumaStyle(saved, colors)),
   },
-  start: ({ uptimekumaUrl, uptimekumaTheme }, { primary, secondary }) =>
-    parseStatusPageUrl(uptimekumaUrl) === null
+  start: (saved, colors) =>
+    parseStatusPageUrl(saved.uptimekumaUrl) === null
       ? null
-      : () => uptimekuma.start(uptimekumaUrl, primary, secondary, uptimekumaTheme),
+      : () => uptimekuma.start(...uptimekumaStart(saved, colors)),
 });

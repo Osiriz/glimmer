@@ -20,7 +20,21 @@ import { registerUptimekumaIpc } from "../../../src/sources/uptimekuma/host/ipc"
 import { registerCustomapiIpc } from "../../../src/sources/customapi/host/ipc";
 import { cardOf, startableModes } from "../../../src/sources/customapi/ownCards";
 import { registerWeatherIpc } from "../../../src/sources/weather/host/ipc";
-import { parseBudget } from "../../../src/sources/openrouter/model";
+import { cardColors } from "../../../src/sourcekit/form/cardLook";
+import type { ColorKeys } from "../../../src/sourcekit/form/cardLook";
+import type { AppStyle } from "../../../src/shared/appearance/appTheme";
+import { CLOCK_COLORS } from "../../../src/sources/clock/settings";
+import { clockStyle } from "../../../src/sources/clock/start";
+import { LHM_COLORS } from "../../../src/sources/lhm/settings";
+import { lhmStart, lhmStyle } from "../../../src/sources/lhm/start";
+import { RSS_COLORS } from "../../../src/sources/rss/settings";
+import { rssStart, rssStyle } from "../../../src/sources/rss/start";
+import { CALENDAR_COLORS } from "../../../src/sources/calendar/settings";
+import { calendarStart, calendarStyle } from "../../../src/sources/calendar/start";
+import { UPTIMEKUMA_COLORS } from "../../../src/sources/uptimekuma/settings";
+import { uptimekumaStart, uptimekumaStyle } from "../../../src/sources/uptimekuma/start";
+import { openrouterStart } from "../../../src/sources/openrouter/start";
+import { weatherStart } from "../../../src/sources/weather/start";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
 import { SOURCES } from "../../../src/sources/registry";
 import { hostFetch } from "../sensors/hostFetch";
@@ -59,18 +73,37 @@ export interface CatalogParts {
 }
 
 /**
- * The accent colours of a card: the app's while "use the app colors" is ticked, else the card's own.
- * @param follows the box of the card
+ * The colours of the app.
  * @param settings the settings
- * @param own the card's own two slider positions
- * @returns the two positions
+ * @returns its two slider positions
  */
-function accents(
-  follows: boolean,
-  settings: AppSettings,
-  own: readonly [number, number],
-): readonly [number, number] {
-  return follows ? [settings.appHuePrimary, settings.appHueSecondary] : own;
+const appColors = (settings: AppSettings): AppStyle => ({
+  primary: settings.appHuePrimary,
+  secondary: settings.appHueSecondary,
+});
+
+/**
+ * How a card with colours of its own starts and is recoloured.
+ * @param mode the source
+ * @param keys the settings of its colours
+ * @param start works out the arguments of its start
+ * @param style works out the arguments that recolour it
+ * @returns the two calls
+ */
+function colored(
+  mode: ServerTemplateMode,
+  keys: ColorKeys,
+  start: (settings: AppSettings, colors: AppStyle) => readonly unknown[],
+  style: (settings: AppSettings, colors: AppStyle) => readonly unknown[],
+): Pick<SourceStart, "start" | "restyle"> {
+  return {
+    start: (ipc, settings) =>
+      ipc.invoke(`${mode}:start`, ...start(settings, cardColors(settings, keys, appColors(settings)))),
+    restyle: (ipc, settings) => {
+      // The card's own colours do not change with the app's (a repaint costs about two seconds on the serial link).
+      if (settings[keys.follow]) ipc.send(`${mode}:setStyle`, ...style(settings, appColors(settings)));
+    },
+  };
 }
 
 /**
@@ -83,18 +116,7 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
     clock: {
       name: "Clock",
       register: registerClockIpc,
-      start: (ipc, settings) => {
-        const [primary, secondary] = accents(settings.clockUseAppColors, settings, [
-          settings.clockHuePrimary,
-          settings.clockHueSecondary,
-        ]);
-        return ipc.invoke("clock:start", primary, secondary, settings.clockMinimal);
-      },
-      restyle: (ipc, settings) => {
-        // The card's own colours do not change with the app's (a repaint costs about two seconds on the serial link).
-        if (!settings.clockUseAppColors) return;
-        ipc.send("clock:setStyle", settings.appHuePrimary, settings.appHueSecondary, settings.clockMinimal);
-      },
+      ...colored("clock", CLOCK_COLORS, clockStyle, clockStyle),
     },
     steam: {
       name: "Steam card",
@@ -104,11 +126,7 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
     openrouter: {
       name: "OpenRouter card",
       register: registerOpenrouterIpc,
-      start: (ipc, settings) => {
-        // A budget that is not an amount does not stop the card: it shows no budget (as in the exe).
-        const budget = parseBudget(settings.openrouterBudget);
-        return ipc.invoke("openrouter:start", budget.ok ? budget.value : null);
-      },
+      start: (ipc, settings) => ipc.invoke("openrouter:start", ...openrouterStart(settings)),
     },
     unraid: {
       name: "Unraid card",
@@ -119,9 +137,9 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       name: "Weather card",
       register: registerWeatherIpc,
       start: (ipc, settings) => {
-        const place = settings.weatherPlace;
-        if (place === null) return Promise.reject(new Error("No place is chosen."));
-        return ipc.invoke("weather:start", place.latitude, place.longitude, place.timeZone, place.name);
+        const args = weatherStart(settings);
+        if (args === null) return Promise.reject(new Error("No place is chosen."));
+        return ipc.invoke("weather:start", ...args);
       },
     },
     lhm: {
@@ -129,62 +147,17 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       register: registerLhmIpc,
       // `localhost` (the default address) is this host: its sensors answer, every other address goes to the network.
       environment: (env) => ({ ...env, fetchFn: hostFetch(env.fetchFn, parts.tree) }),
-      start: (ipc, settings) => {
-        const [hue, hue2] = accents(settings.lhmUseAppColors, settings, [settings.lhmHue, settings.lhmHue2]);
-        return ipc.invoke(
-          "lhm:start",
-          settings.lhmHost,
-          settings.lhmPort,
-          hue,
-          hue2,
-          settings.lhmTheme,
-          settings.lhmLayout,
-          settings.lhmHistory,
-        );
-      },
-      restyle: (ipc, settings) => {
-        if (!settings.lhmUseAppColors) return;
-        ipc.send("lhm:setStyle", settings.appHuePrimary, settings.appHueSecondary, settings.lhmTheme);
-      },
+      ...colored("lhm", LHM_COLORS, lhmStart, lhmStyle),
     },
     rss: {
       name: "RSS card",
       register: registerRssIpc,
-      start: (ipc, settings) => {
-        const [hue, hue2] = accents(settings.rssUseAppColors, settings, [settings.rssHue, settings.rssHue2]);
-        return ipc.invoke(
-          "rss:start",
-          settings.rssFeeds,
-          hue,
-          hue2,
-          settings.rssTheme,
-          settings.rssPageSeconds,
-        );
-      },
-      restyle: (ipc, settings) => {
-        if (!settings.rssUseAppColors) return;
-        ipc.send("rss:setStyle", settings.appHuePrimary, settings.appHueSecondary, settings.rssTheme);
-      },
+      ...colored("rss", RSS_COLORS, rssStart, rssStyle),
     },
     calendar: {
       name: "Calendar card",
       register: registerCalendarIpc,
-      start: (ipc, settings) => {
-        const [hue, hue2] = accents(settings.calendarUseAppColors, settings, [
-          settings.calendarHue,
-          settings.calendarHue2,
-        ]);
-        return ipc.invoke("calendar:start", settings.calendarList, hue, hue2, settings.calendarTheme);
-      },
-      restyle: (ipc, settings) => {
-        if (!settings.calendarUseAppColors) return;
-        ipc.send(
-          "calendar:setStyle",
-          settings.appHuePrimary,
-          settings.appHueSecondary,
-          settings.calendarTheme,
-        );
-      },
+      ...colored("calendar", CALENDAR_COLORS, calendarStart, calendarStyle),
     },
     discord: {
       name: "Discord card",
@@ -205,22 +178,7 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
     uptimekuma: {
       name: "Uptime Kuma card",
       register: registerUptimekumaIpc,
-      start: (ipc, settings) => {
-        const [hue, hue2] = accents(settings.uptimekumaUseAppColors, settings, [
-          settings.uptimekumaHue,
-          settings.uptimekumaHue2,
-        ]);
-        return ipc.invoke("uptimekuma:start", settings.uptimekumaUrl, hue, hue2, settings.uptimekumaTheme);
-      },
-      restyle: (ipc, settings) => {
-        if (!settings.uptimekumaUseAppColors) return;
-        ipc.send(
-          "uptimekuma:setStyle",
-          settings.appHuePrimary,
-          settings.appHueSecondary,
-          settings.uptimekumaTheme,
-        );
-      },
+      ...colored("uptimekuma", UPTIMEKUMA_COLORS, uptimekumaStart, uptimekumaStyle),
     },
     customapi: {
       name: "Custom API card",
@@ -228,8 +186,9 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       start: (ipc, settings, mode) => {
         const card = cardOf(settings.customapiCards, mode);
         if (card === undefined) return Promise.reject(new Error("This card does not exist."));
-        const [hue, hue2] = accents(card.useAppColors, settings, [card.hue, card.hue2]);
-        return ipc.invoke("customapi:start", card.id, card.setup, hue, hue2, card.theme);
+        const own = { primary: card.hue, secondary: card.hue2 };
+        const { primary, secondary } = card.useAppColors ? appColors(settings) : own;
+        return ipc.invoke("customapi:start", card.id, card.setup, primary, secondary, card.theme);
       },
       restyle: (ipc, settings, mode) => {
         const card = cardOf(settings.customapiCards, mode);

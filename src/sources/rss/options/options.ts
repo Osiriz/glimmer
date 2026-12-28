@@ -5,6 +5,7 @@
 
 import { cardFormActions } from "../../../sourcekit/options/cardFormActions";
 import { RSS_COLORS } from "../settings";
+import { rssStart, rssStyle } from "../start";
 import { rss } from "./bridge";
 import { rssCardForm } from "./form";
 
@@ -15,12 +16,12 @@ export const rssActions = cardFormActions({
   bridge: rss,
   look: {
     colors: RSS_COLORS,
-    restyle: ({ primary, secondary }, { rssTheme }) => rss.setStyle(primary, secondary, rssTheme),
+    restyle: (colors, saved) => rss.setStyle(...rssStyle(saved, colors)),
   },
   apply: ({ rssPageSeconds }) => {
     if (rssPageSeconds !== undefined) rss.setPageSeconds(rssPageSeconds);
   },
   content: { keys: ["rssFeeds"], empty: "rss.noFeeds" },
-  start: ({ rssFeeds, rssTheme, rssPageSeconds }, { primary, secondary }) =>
-    rssFeeds.length === 0 ? null : () => rss.start(rssFeeds, primary, secondary, rssTheme, rssPageSeconds),
+  start: (saved, colors) =>
+    saved.rssFeeds.length === 0 ? null : () => rss.start(...rssStart(saved, colors)),
 });
