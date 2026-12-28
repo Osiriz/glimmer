@@ -72,7 +72,7 @@ with the tests, texts and docs of both. It is not done while one variant lacks i
   the OpenRouter management API (`POST https://openrouter.ai/api/v1/analytics/query` for the daily and per-model totals and `GET https://openrouter.ai/api/v1/credits` for the balance, with the user's own management key in the `Authorization` header; redirects refused, see D39)
   the user's own AdGuard Home (`GET <origin>/control/stats`, `GET <origin>/control/stats/config`, `GET <origin>/control/status`, `POST <origin>/control/clients/search`, read-only; optional Basic Auth with the user's own login; plain http on the LAN, redirects refused, see D104)
   the user's own Uptime Kuma (the public JSON of a status page, no login: `GET <origin>/api/status-page/<slug>` and `GET <origin>/api/status-page/heartbeat/<slug>`, read-only; plain http on the LAN, redirects refused, see D106),
-  the one address the user enters for each own card of the Custom API source (`GET`, read-only, any JSON or XML; optional Basic Auth or header token; http or https, redirects refused, see D108)
+  the one address the user enters for each own card of the Custom API source (`GET`, read-only, any JSON or XML; optional Basic Auth, header token or token in the address (D123); http or https, redirects refused, see D108)
   and the user's own Pi-hole (v6 REST API: `POST <origin>/api/auth` with the password for a session id, then `GET <origin>/api/stats/summary`, `/api/history`, `/api/stats/top_domains`, `/api/stats/top_clients`, `/api/stats/upstreams`, `/api/dns/blocking` with the header `X-FTL-SID`, `DELETE /api/auth` on stop; plain http on the LAN, see D35).
 
 See [docs/architecture.md](docs/architecture.md).
