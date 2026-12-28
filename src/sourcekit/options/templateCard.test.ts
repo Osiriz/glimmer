@@ -77,6 +77,23 @@ describe("setCardConnected", () => {
 });
 
 describe("startTemplateCard", () => {
+  beforeEach(() => {
+    state.screenMode = "steam";
+  });
+
+  it("starts nothing for a source that is not selected any more", async () => {
+    // Bug this catches: another source was selected while the form still stored a key. The card took the mode back, but
+    // not the dropdown, and the display showed something else than the window said.
+    state.screenMode = "weather";
+    state.activeView = "weather";
+    const t = setup();
+    expect(await startTemplateCard(t.spec)).toBeNull();
+    expect(t.start).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ screenMode: "weather", activeView: "weather" });
+    expect(holdForCard).not.toHaveBeenCalled();
+    expect(t.loadButton.disabled).toBe(false);
+  });
+
   it("prepares the scene, starts, and shows the card", async () => {
     const t = setup();
     await startTemplateCard(t.spec);
@@ -153,7 +170,6 @@ describe("startTemplateCard", () => {
       start: vi.fn(() => new Promise<void>((resolve, reject) => void settle.push({ resolve, reject }))),
     });
     const first = startTemplateCard(t.spec);
-    state.screenMode = "gallery";
     const second = startTemplateCard(t.spec);
 
     settle[0]!.reject(new Error("aborted"));
@@ -175,6 +191,7 @@ describe("startTemplateCard", () => {
     const settle: Array<() => void> = [];
     const left = setup({ start: vi.fn(() => new Promise<void>((resolve) => void settle.push(resolve))) });
     const leaving = startTemplateCard(left.spec);
+    state.screenMode = "weather";
     await startTemplateCard(setup({ mode: "weather" }).spec);
     settle[0]!();
     await leaving;
@@ -231,6 +248,7 @@ describe("removeStoredSecret", () => {
       message: "deleted",
       refresh: () => Promise.resolve(),
     });
+    state.screenMode = "weather";
     await startTemplateCard(setup({ mode: "weather", bridge }).spec);
     setCardConnected(true);
     finish[0]!();

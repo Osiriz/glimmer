@@ -17,10 +17,13 @@ version is the one in `package.json`. An entry is written together with the chan
 - App: settings you had just changed could be lost when the app was ended abruptly. They are now on the disk about a second after the change.
 - App: a content source without any content (a calendar card without calendars, for example) left the display black and said nothing. It now says what is missing and starts with the first calendar, feed or server you pick.
 - App: switching away from a content source and quickly back while it was still starting could leave it selected but not running.
+- App: the Content Source Switcher no longer stops at a source that cannot be started, with the old picture frozen on the display. It skips the source, as the Docker variant does, and the source before stays.
+- App: a card whose password or key was just being saved could take the display back from a content source picked meanwhile.
 - App: a brightness picked while the display was being reset after a lost connection was shown in the window but not sent to the display.
 - App: a brightness picked while no display is connected is now saved.
 - App: the log says when a webpage is answered with an error such as 404.
 - Docker: the log names the fields of `settings.json` that are not valid and says when a picture has to be sent to the display again.
+- Docker: the Content Source Switcher counts the time of a source from the moment its picture is on the display, so a slow transfer no longer shortens it.
 - Docker: when the images of the gallery can no longer be read, a switch tries 10 of them instead of the whole folder.
 
 ### Security

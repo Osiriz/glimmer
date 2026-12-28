@@ -25,6 +25,9 @@ export function switcherSources(cards: readonly OwnCard[]): SwitcherSource[] {
 /** How often the switcher re-checks while a switch has to wait (no display, dialog open, transfer running). */
 export const SWITCHER_WAIT_RECHECK_MS = 5000;
 
+/** How long a page or card may take after a switch until its frame is on the way to the display. */
+export const SWITCHER_SETTLE_MS = 2000;
+
 /** Longest time the switcher waits for a transfer to finish before it counts the interval anyway. */
 export const SWITCHER_SETTLE_MAX_MS = 120_000;
 

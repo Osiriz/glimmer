@@ -52,14 +52,15 @@ let latestStart = 0;
  * "painted" signal triggers the capture. A failure undoes what the start
  * prepared and shows the reason below the form.
  * @param spec what differs for this source
- * @returns why the card did not start, null when it did or when a mode switch or a newer start took over
+ * @returns why the card did not start, null when it did, or when a mode switch or a newer start took over
  */
 export async function startTemplateCard(spec: TemplateCardSpec): Promise<string | null> {
   const { mode, label } = spec;
+  // Another source was selected while the form still saved something: the card must not take the display back.
+  if (state.screenMode !== mode) return null;
   const own = ++latestStart;
   const isCurrent = (): boolean => own === latestStart && state.screenMode === mode;
   spec.loadButton.disabled = true;
-  state.screenMode = mode;
   // Set before start(): the template may report "painted" before start() resolves.
   state.activeView = mode;
   // Keep the previous image on the display until the first card is painted.

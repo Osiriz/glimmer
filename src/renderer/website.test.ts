@@ -57,6 +57,7 @@ import {
   holdDeviceFrames,
   holdForCard,
   loadWebsite,
+  isWebsiteLoading,
   loadWebsiteUrl,
   parseWebsiteUrl,
   setupWebsite,
@@ -842,6 +843,15 @@ describe("a page that cannot be loaded", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it("is logged once when the rotation comes back to it", async () => {
+    await failingLoad();
+    cancelWebsiteRetry();
+    await loadWebsiteUrl(new URL("https://example.com/"));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(websiteStatus.textContent).not.toBe("");
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
   it("waits while the user types another address", async () => {
     await failingLoad();
     urlInput.value = "https://example.o";
@@ -895,8 +905,10 @@ describe("a page that cannot be loaded", () => {
     await older;
     expect(websiteCapture.clear).not.toHaveBeenCalled();
     expect(websiteLoadBtn.disabled).toBe(true);
+    expect(isWebsiteLoading()).toBe(true);
     await vi.advanceTimersByTimeAsync(5000);
     await newer;
+    expect(isWebsiteLoading()).toBe(false);
     expect(state.activeView).toBe("website");
     expect(websiteLoadBtn.disabled).toBe(false);
   });
