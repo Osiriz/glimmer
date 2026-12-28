@@ -48,6 +48,7 @@ npm run test:electron     # the contracts in a real Electron, a few seconds
   `exclude` list, deliberately and with its group's reason.
 - `src/testUtils.ts` and `*.d.ts` are excluded (helpers and declarations).
 - **Server package:** `server/vitest.config.mts` counts every file of `server/src` and `server/web`. Excluded, with reasons in the file: the process entries `server.ts` and `healthcheck.ts`, the Chromium glue `render/chromiumBrowser.ts`, and `web/ui/**` with `web/sources/*/form.ts` (the DOM layer of the configuration page, which only puts the tested `check.ts` files, `api.ts` and `view.ts` on the screen). The page is driven in a real browser by the integration tests (section 10).
+- **The editor of the Custom API:** its DOM modules (`src/sources/customapi/editor/`) are in the `exclude` list too, but not unmeasured: the integration tests measure how many of their lines run in a real browser, with a minimum per file (section 10).
 - `vitest.config.mts` is the authority for what is covered.
 - `renderer/connection.ts` is covered by `connection.test.ts` with the serial session and the other renderer modules mocked (the port list, the reconnect timer and the state machine are the real ones);
   `serialSession.ts` by `serialSession.test.ts` with a fake `SerialPort` on real streams. `renderer.ts` and `elements.ts` are
@@ -179,7 +180,7 @@ npm run test:release                                   # coverage, then both run
 They need Docker (Linux containers) and run in `server/`; the commands are the same in PowerShell, WSL and Linux:
 
 ```
-npm run test:integration                 # build the test image, compare the pictures, drive the page
+npm run test:integration                 # build the test image, compare the pictures, drive the page, measure the editor
 npm run test:integration -- --update     # take new reference pictures
 npm run test:integration -- --no-build   # use the test image as it is
 npm run test:smoke                       # start the normal image (docker build -f docker/Dockerfile -t glimmer:local ..)
@@ -189,4 +190,9 @@ npm run test:smoke                       # start the normal image (docker build 
 - **A new card** needs an example in `server/integration/cards.ts` with every part of the page filled, and its two reference pictures.
 - **A new Chromium or font package** may change many pictures a little: take new references in a commit of their own.
 - The container runs in a Docker network without a way out (`--internal`), so it has an address for the test webpage of the webpage setup, but reaches nothing outside.
-- The tests use made-up data, make no request outside the container and are not part of `npm test`, the coverage or the mutation run.
+- **The files:** `cards.integration.ts` compares the pictures, `page.integration.ts` drives the configuration page and the `editor*.integration.ts` files the editor of the Custom API, one file per part. `testServer.ts` starts the built server with a simulated display and a browser for each file (`useServer`), `editorSteps.ts` opens the editor with a sample (`withEditor`).
+- **One file without Docker** (not the pictures, they need the fonts of the image): `npm run build`, then `npx vitest run -c vitest.integration.config.mts integration/editorLists` in `server/`.
+- Two files run at the same time (`maxWorkers`): each has a server and two Chromiums, and more of them do not fit into the memory of the container.
+- **Lines of the editor:** Chromium records what the page runs in every test that opens it with `openPage`, and `coverageReport.ts` prints at the end, for each DOM module of the editor, how many of its lines ran and which did not. A line counts when anything of it ran. The files are the ones that `vitest.config.mts` excludes, so there is no second list. The page is the one that was built, without a source map: the script is built again in memory with one, and the run fails when the two differ (an old `dist/`, or other options than in `scripts/build.mjs`).
+- A file below `MINIMUM` in `coverageReport.ts` fails the run. Only a run of all tests is checked; with a file name or `-t` the table is printed with the reason why not.
+- The tests use made-up data, make no request outside the container and are not part of `npm test`, its coverage or the mutation run.
