@@ -1,170 +1,25 @@
 /**
  * The configuration page in a real browser against the built server with a simulated display (`npm run
  * test:integration`, in the image). The unit tests cover what the page decides; this covers that it is on the screen
- * and connected.
+ * and connected. The editor of the Custom API has files of its own.
  */
 
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
-import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
-import { networkInterfaces, tmpdir } from "node:os";
 import * as path from "node:path";
-import { chromium } from "playwright-core";
-import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Locator, Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "../../src/shared/i18n/languages";
 import type { MessageKey } from "../../src/shared/i18n/messages";
-import { DEFAULT_STARTUP_CONFIG, serializeStartupConfig } from "../../src/shared/app/startupConfig";
 import { setLanguage, t } from "../../src/shared/i18n/translate";
-import { connectionText } from "../../src/sources/customapi/connection";
-import { newerCard, ownCard } from "../../src/sources/customapi/testData";
-import type { StateReport } from "../src/http/stateReport";
-import { isBlockedWebsiteHost } from "../src/sources/websiteAddress";
 import { eventually } from "../src/testUtils";
 import { SOURCE_GROUPS } from "../web/formModes";
 import type { PageMode } from "../web/formModes";
+import { ask, callChannel, choose, digits, enterPin, loggedIn, networkAddress, openPage, PASSWORD, PIN, saveSettings, site, stateOf, submit, useServer } from "./testServer";
 
-const PASSWORD = "integration-test-password";
-const PIN = "904512";
-let server: ChildProcess;
-let output = "";
-let dataDir: string;
-let origin: string;
-let browser: Browser;
-/** The cookie of the login that is made with the PIN (`setUpPin`), as the tests send it without a page. */
-let cookie: { name: string; value: string };
-
-/** @returns a port that is free now */
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => {
-    probe.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = probe.address() as AddressInfo;
-  await new Promise((resolve) => {
-    probe.close(resolve);
-  });
-  return port;
-}
-
-/**
- * Ask the server as somebody who is logged in.
- * @param route the route
- * @param init the request
- * @returns the answer
- */
-function ask(route: string, init: RequestInit = {}): Promise<Response> {
-  const headers = { "content-type": "application/json", cookie: `${cookie.name}=${cookie.value}` };
-  return fetch(`${origin}${route}`, { ...init, headers });
-}
-
-/** @returns the text of the settings file */
-function settingsFile(): Promise<string> {
-  return readFile(path.join(dataDir, "settings.json"), "utf8");
-}
-
-/** @returns the state the server reports */
-async function stateOf(): Promise<StateReport> {
-  return (await (await ask("/api/state")).json()) as StateReport;
-}
-
-/**
- * @param page the page with the login window
- * @param label the accessible name of the field
- * @returns a field for digits
- */
-function digits(page: Page, label: string): Locator {
-  return page.getByLabel(label, { exact: true });
-}
-
-/**
- * Enter the PIN in the login window.
- * @param page the page that shows it
- * @param pin the PIN
- */
-async function enterPin(page: Page, pin: string): Promise<void> {
-  await digits(page, t("web.login.pinLabel", { digits: PIN.length })).pressSequentially(pin);
-}
-
-/**
- * Set the PIN up in the browser, as after the first start: the code of the log, then the PIN twice.
- * @returns the cookie of the login
- */
-async function setUpPin(): Promise<{ name: string; value: string }> {
-  const context = await browser.newContext({ locale: "en-US" });
-  const page = await context.newPage();
-  await page.goto(origin);
-  const codeField = digits(page, t("web.login.codeLabel", { digits: 6 }));
-  await codeField.waitFor();
-  const code = await eventually(() => {
-    const [, found] = /configuration page is (\d{6}) /.exec(output) ?? [];
-    expect(found, output).toBeDefined();
-    return found!;
-  });
-  await codeField.pressSequentially(code);
-  const name = t("web.login.digits", { digits: PIN.length });
-  await digits(page, `${t("web.login.newPin")}, ${name}`).pressSequentially(PIN);
-  await digits(page, `${t("web.login.repeatPin")}, ${name}`).pressSequentially(PIN);
-  await page.getByRole("button", { name: t("web.login.savePin") }).click();
-  await page.locator("#source-form form").waitFor();
-  const [made] = await context.cookies(origin);
-  await context.close();
-  return made!;
-}
-
-/**
- * Make a context of the browser that is logged in.
- * @param locale the language of the browser
- * @returns the context
- */
-async function loggedIn(locale = "en-US"): Promise<BrowserContext> {
-  const context = await browser.newContext({ locale });
-  await context.addCookies([{ name: cookie.name, value: cookie.value, url: origin }]);
-  return context;
-}
-
-/**
- * Open the page and collect everything that goes wrong in it.
- * @param locale the language of the browser
- * @returns the loaded page and its problems
- */
-async function openPage(locale = "en-US"): Promise<{ page: Page; problems: string[] }> {
-  const page = await (await loggedIn(locale)).newPage();
-  page.setDefaultTimeout(8000);
-  const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
-  page.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
-  });
-  page.on("request", (request) => {
-    if (!request.url().startsWith(origin) && !request.url().startsWith("data:"))
-      problems.push(`request to ${request.url()}`);
-  });
-  await page.goto(origin);
-  await page.locator("#source-form form").waitFor();
-  return { page, problems };
-}
-
-/**
- * Choose a source in the dropdown; its form appears.
- * @param page the page
- * @param mode the source
- */
-async function choose(page: Page, mode: PageMode): Promise<void> {
-  await page.locator("#screen-mode").selectOption(mode);
-}
-
-/**
- * Press the button of the form.
- * @param page the page
- */
-async function submit(page: Page): Promise<void> {
-  await page.locator("#source-form button[type=submit]").click();
-}
+useServer();
 
 /**
  * @param page the page with the form of the clock
@@ -172,25 +27,6 @@ async function submit(page: Page): Promise<void> {
  */
 function minimal(page: Page): Locator {
   return page.getByLabel(t("clock.minimal"));
-}
-
-/**
- * Save settings without the page.
- * @param patch the settings
- */
-async function saveSettings(patch: Record<string, unknown>): Promise<void> {
-  const answer = await ask("/api/settings", { method: "POST", body: JSON.stringify(patch) });
-  expect(answer.status).toBe(200);
-}
-
-/**
- * Call a channel without the page.
- * @param channel the channel
- * @param args its arguments
- */
-async function callChannel(channel: string, args: readonly unknown[]): Promise<void> {
-  const answer = await ask(`/api/${channel}`, { method: "POST", body: JSON.stringify(args) });
-  expect(answer.status).toBe(200);
 }
 
 /**
@@ -215,72 +51,6 @@ async function fakePihole(): Promise<{ url: string; bodies: string[]; close: () 
     bodies,
     close: () => void http.close(),
   };
-}
-
-/**
- * The website mode and the Custom API refuse loopback and link-local addresses.
- * @returns an address of this machine that they do not refuse
- */
-function networkAddress(): string {
-  const address = Object.values(networkInterfaces())
-    .flatMap((entries) => entries ?? [])
-    .find((entry) => entry.family === "IPv4" && !isBlockedWebsiteHost(entry.address))?.address;
-  if (address === undefined) throw new Error("This machine has no address in a network.");
-  return address;
-}
-
-/**
- * An API that wants a token in a header.
- * @param more what its answer has besides the usual
- * @returns its address and how to end it
- */
-async function fakeApi(more = {}): Promise<{ url: string; close: () => void }> {
-  const http = createHttpServer((request, response) => {
-    const key = new URL(request.url ?? "/", "http://localhost").searchParams.get("key");
-    const known = request.headers["x-api-key"] === PASSWORD || key === PASSWORD;
-    response.writeHead(known ? 200 : 401, { "content-type": "application/json" });
-    response.end(
-      known
-        ? JSON.stringify({
-            battery: { level: 76 },
-            rooms: [{ name: "Cellar", humidity: 71 }],
-            step: "Phase Rinse, 12 min",
-            ...more,
-          })
-        : "{}",
-    );
-  });
-  const address = networkAddress();
-  await new Promise<void>((resolve) => {
-    http.listen(0, address, resolve);
-  });
-  return {
-    url: `http://${address}:${(http.address() as AddressInfo).port}/private-path`,
-    close: () => void http.close(),
-  };
-}
-
-/**
- * Add an own card with one value without the page.
- * @param id its id
- * @param title its name
- * @param address the address of its API
- */
-async function addOwnCard(id: string, title: string, address: string): Promise<void> {
-  const { setup } = ownCard(id, title);
-  const login = { type: "header", name: "X-API-Key", value: PASSWORD } as const;
-  const change = { action: "save", id, isNew: true, setup, connection: connectionText({ address, login }) };
-  const answer = await ask("/api/own-card", { method: "POST", body: JSON.stringify(change) });
-  expect(answer.status).toBe(200);
-}
-
-/** Delete every own card without the page. */
-async function removeOwnCards(): Promise<void> {
-  for (const { id } of (await stateOf()).settings.customapiCards) {
-    const body = JSON.stringify({ action: "remove", id });
-    expect((await ask("/api/own-card", { method: "POST", body })).status).toBe(200);
-  }
-  await saveSettings({ screenMode: "clock", switcherOrder: [] });
 }
 
 /**
@@ -383,580 +153,32 @@ async function handled(page: Page): Promise<void> {
   await page.evaluate("new Promise((resolve) => setTimeout(resolve, 0))");
 }
 
-beforeAll(async () => {
-  setLanguage("en");
-  dataDir = await mkdtemp(path.join(tmpdir(), "glimmer-page-"));
-  // No test asks GitHub.
-  await writeFile(
-    path.join(dataDir, "startup.json"),
-    serializeStartupConfig({ ...DEFAULT_STARTUP_CONFIG, updateCheck: false }),
-  );
-  await writeFile(
-    path.join(dataDir, "settings.json"),
-    JSON.stringify({ customapiCards: [newerCard("0000000e", "Garden")] }),
-  );
-  const port = await freePort();
-  origin = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ["dist/server.mjs"], {
-    env: {
-      ...process.env,
-      DATA_DIR: dataDir,
-      PORT: String(port),
-      DISPLAY_PATH: "simulated:3.5",
-      TZ: "Europe/Berlin",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  server.stdout?.on("data", (chunk) => (output += String(chunk)));
-  server.stderr?.on("data", (chunk) => (output += String(chunk)));
-  await eventually(() =>
-    expect(output).toMatch(/Display: connected[^]*Clock started|Clock started[^]*Display: connected/),
-  );
-  browser = await chromium.launch({ chromiumSandbox: true });
-  cookie = await setUpPin();
-  await eventually(async () => {
-    const state = await stateOf();
-    expect(state.display.state, output).toBe("connected");
-    expect(state.mode, output).toBe("clock");
-  });
-});
-
-afterAll(async () => {
-  await browser?.close();
-  const ended = new Promise((resolve) => server?.once("exit", resolve));
-  server?.kill("SIGTERM");
-  await ended;
-  await rm(dataDir, { recursive: true, force: true });
-});
-
-afterEach(async () => {
-  // Every open page holds one of the few places of the event stream.
-  await Promise.all(browser.contexts().map((context) => context.close()));
-});
-
-beforeEach(async () => {
-  await saveSettings({
-    screenMode: "clock",
-    clockMinimal: false,
-    orientation: "portrait",
-    switcherEnabled: false,
-  });
-  await callChannel("pihole:clearSecret", []);
-});
-
-it("keeps an own content source that a newer version saved, until it is deleted", async () => {
-  const { page, problems } = await openPage();
-  const kept = page.locator(".kept-card");
-  await kept.waitFor();
-  expect(await kept.textContent()).toContain("Garden");
-  const erase = kept.getByRole("button", { name: t("customapi.remove") });
-  await erase.click();
-  await kept.getByRole("button", { name: t("customapi.keep") }).click();
-  await saveSettings({ clockMinimal: true });
-  // As it was saved, with what this version does not know.
-  expect(await settingsFile()).toContain('"visual": "bars"');
-  await erase.click();
-  // The question has a button of the same name.
-  await erase.click();
-  await eventually(async () => expect(await kept.count()).toBe(0));
-  expect(await settingsFile()).not.toContain("Garden");
-  expect(problems).toEqual([]);
-});
-
-describe("the editor of the Custom API", () => {
-  it("moves a key out of the address into the hidden field and asks with it", async () => {
-    const api = await fakeApi();
-    try {
-      const { page, problems } = await openPage();
-      const dialog = page.locator(".capi-dialog");
-      await page.locator("#own-card-new").click();
-      const address = dialog.locator(".capi-address input");
-      const move = dialog.getByRole("button", { name: t("customapi.moveToken") });
-      await address.fill(api.url);
-      expect(await move.isVisible()).toBe(false);
-      await address.fill(`${api.url}?key=${PASSWORD}`);
-      await move.click();
-      expect(await move.isVisible()).toBe(false);
-      expect(await address.inputValue()).toBe(`${api.url}?key={token}`);
-      expect(await dialog.locator(".capi-source select").first().inputValue()).toBe("address");
-      const token = dialog.locator('.capi-source .field:not([hidden]) input[type="password"]');
-      expect(await token.count()).toBe(1);
-      expect(await token.inputValue()).toBe(PASSWORD);
-      expect(await dialog.getByText(t("customapi.loginOpen")).isVisible()).toBe(true);
-      await dialog.locator(".capi-source button[type=submit]").click();
-      await dialog.locator('.capi-row [data-focus^="add"]').first().click();
-      // Without the place for the token nothing is asked; it is said at the address.
-      await address.fill(api.url);
-      await dialog.locator(".capi-source button[type=submit]").click();
-      const state = dialog.locator(".capi-state.form-status-error");
-      await eventually(async () => expect(await state.textContent()).toBe(t("customapi.tokenPlaceMissing")));
-      await address.fill(`${api.url}?key={token}`);
-      await dialog.getByLabel(t("customapi.name"), { exact: true }).fill("Keyed");
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => {
-        const now = await stateOf();
-        expect(now.settings.customapiCards.map(({ setup }) => setup.title)).toEqual(["Keyed"]);
-        expect(JSON.stringify(now)).not.toMatch(/private-path|integration-test-password/);
-      });
-      expect(problems).toEqual([]);
-    } finally {
-      await removeOwnCards();
-      api.close();
-    }
-  });
-
-  it("turns the texts of a list into coloured dots, also behind an expression", async () => {
-    const titles = ["[NEW] [HIGH] a", "[NEW] [CRITICAL] b", "[NEW] [HIGH] c", "[NEW] [LOW] d"];
-    const api = await fakeApi({ reports: titles.map((title, index) => ({ name: `R${index}`, title })) });
-    try {
-      const { page, problems } = await openPage();
-      const dialog = page.locator(".capi-dialog");
-      await page.locator("#own-card-new").click();
-      await dialog.getByLabel(t("customapi.name"), { exact: true }).fill("Reports");
-      await dialog.locator(".capi-address input").fill(`${api.url}?key=${PASSWORD}`);
-      await dialog.locator(".capi-source button[type=submit]").click();
-      await dialog.locator(".capi-row", { hasText: "reports" }).locator('[data-focus^="add"]').click();
-      const list = dialog.locator(".capi-field.is-list");
-      if ((await list.locator(".capi-part").count()) === 0)
-        await list.locator('[data-focus$="more"]').first().click();
-      // The same list once more is said and can be taken back: the copy looks like the list itself.
-      await list.locator('[data-focus$="duplicate"]').click();
-      expect(await list.count()).toBe(2);
-      const message = dialog.locator(".capi-footer .form-status");
-      expect(await message.textContent()).toBe(t("customapi.duplicated"));
-      await dialog.getByRole("button", { name: t("customapi.undo"), exact: true }).click();
-      expect(await list.count()).toBe(1);
-      const column = list.locator(".capi-field").first();
-      await column.locator('[data-focus$=" look"]').selectOption("colors");
-      if ((await column.locator(".capi-colors").count()) === 0)
-        await column.locator('[data-focus$="more"]').click();
-      const texts = column.locator('[data-focus$="customapi.colorText"]');
-      await column.locator('[data-focus$="customapi.pattern"]').fill("\\] \\[(\\w+)");
-      // What was filled in are the whole titles; they are of no use any more.
-      while ((await texts.count()) > 0) await column.locator('[data-focus$="0 remove"]').click();
-      expect(await dialog.locator(".capi-hint.is-error").count()).toBeGreaterThan(0);
-      for (let index = 0; index < 3; index += 1) await column.locator('[data-focus$="addColor"]').click();
-      const found = await Promise.all([0, 1, 2].map((index) => texts.nth(index).inputValue()));
-      expect(found).toEqual(["HIGH", "CRITICAL", "LOW"]);
-      const pick = (at: number, color: string) =>
-        column.locator('[data-focus$="customapi.color"]').nth(at).selectOption(color);
-      await pick(0, "orange");
-      await pick(1, "red");
-      await pick(2, "green");
-      expect(await column.locator(".capi-now .capi-dot").getAttribute("data-tone")).toBe("orange");
-      expect(await dialog.locator(".capi-hint.is-error").count()).toBe(0);
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => {
-        const [saved] = (await stateOf()).settings.customapiCards;
-        expect(JSON.stringify(saved?.setup)).toContain('{"text":"CRITICAL","color":"red"}');
-      });
-      expect(problems).toEqual([]);
-    } finally {
-      await removeOwnCards();
-      api.close();
-    }
-  });
-
-  it("saves a source as a file without anything private, and loads it into a new one", async () => {
-    const api = await fakeApi();
-    try {
-      const { page, problems } = await openPage();
-      const dialog = page.locator(".capi-dialog");
-      const named = (key: MessageKey) => dialog.getByRole("button", { name: t(key), exact: true });
-      const card = dialog.locator(".capi-file");
-      const message = dialog.locator(".capi-footer .form-status");
-      await page.locator("#own-card-new").click();
-      const address = dialog.locator(".capi-address input");
-      // Without a sample there is nothing to copy.
-      expect(await named("customapi.aiOpen").isDisabled()).toBe(true);
-      await address.fill(`${api.url}?key={token}`);
-      await dialog.locator(".capi-source select").first().selectOption("address");
-      await dialog.locator('.capi-source .field:not([hidden]) input[type="password"]').fill(PASSWORD);
-      await dialog.locator(".capi-source button[type=submit]").click();
-      await dialog.locator('.capi-row [data-focus^="add"]').first().click();
-      // The text for an AI has the values of the sample, but not where they are from.
-      await named("customapi.aiOpen").click();
-      const text = await card.locator("textarea").inputValue();
-      expect(text).toContain("Cellar");
-      expect(text).not.toMatch(/private-path|integration-test-password|\d+\.\d+\.\d+\.\d+/);
-      // A page without https has no clipboard.
-      await page.evaluate('Object.defineProperty(navigator, "clipboard", { value: undefined })');
-      await named("customapi.aiCopy").click();
-      await eventually(async () => expect(await card.textContent()).toContain(t("customapi.aiCopied")));
-
-      await named("customapi.fileSave").click();
-      await card.locator("textarea").fill("First\nsecond <b>line</b>");
-      await card.locator('input[type="text"]').fill(`${api.url}?city=London&key=${PASSWORD}`);
-      // The host is one of a home network and the key is the token of the login; the city can be shown.
-      const city = card.locator(".capi-parts label", { hasText: "city=London" }).locator("input");
-      expect(await city.isChecked()).toBe(true);
-      expect(await card.locator(".capi-result").textContent()).toContain("?city={city}&key={token}");
-      // Without a name it is not saved.
-      await named("customapi.fileSaveNow").click();
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.nameMissing")));
-      await dialog.getByLabel(t("customapi.name"), { exact: true }).fill("Café");
-      const [download] = await Promise.all([
-        page.waitForEvent("download"),
-        named("customapi.fileSaveNow").click(),
-      ]);
-      expect(download.suggestedFilename()).toMatch(/^Cafe_Glimmer-[\w-]+\.json$/);
-      const written = await readFile(await download.path(), "utf8");
-      expect(written).not.toMatch(/integration-test-password|London|Cellar|\d+\.\d+\.\d+\.\d+/);
-      const file = JSON.parse(written) as { setup: { cards: object[] } };
-      expect(file).toMatchObject({ placeholders: ["host", "city"], login: { type: "token" } });
-
-      // Loaded into another source: something of it is not known, and the address still has gaps.
-      await page.keyboard.press("Escape");
-      await named("customapi.discard").click();
-      await dialog.waitFor({ state: "detached" });
-      await page.locator("#own-card-new").click();
-      file.setup.cards.push({ type: "map", title: "Later" });
-      const upload = (content: string): Promise<void> =>
-        dialog.locator('input[type="file"]').setInputFiles({
-          name: "source.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(content),
-        });
-      await upload("{");
-      await eventually(async () =>
-        expect(await message.textContent()).toBe(t("customapi.fileProblem.noJson")),
-      );
-      await upload(JSON.stringify(file));
-      expect(await card.locator(".capi-note").textContent()).toBe("First\nsecond <b>line</b>");
-      expect(await card.locator("li").allTextContents()).toEqual([expect.stringContaining("Later")]);
-      const name = dialog.getByLabel(t("customapi.name"), { exact: true });
-      expect(await name.inputValue()).toBe("Café");
-      expect(await dialog.locator(".capi-field").count()).toBe(1);
-      await dialog.locator(".capi-source button[type=submit]").click();
-      const state = dialog.locator(".capi-state.form-status-error");
-      await eventually(async () => expect(await state.textContent()).toContain("{host}, {city}"));
-      await named("customapi.undo").click();
-      expect([await name.inputValue(), await address.inputValue()]).toEqual(["", ""]);
-      expect(await dialog.locator(".capi-field").count()).toBe(0);
-
-      // An address the user typed stays, also when the file is undone.
-      await address.fill("https://mine.example/");
-      await upload(JSON.stringify(file));
-      await eventually(async () => expect(await name.inputValue()).toBe("Café"));
-      await named("customapi.undo").click();
-      expect([await name.inputValue(), await address.inputValue()]).toEqual(["", "https://mine.example/"]);
-      await address.fill("");
-
-      // Filled in, it says where the token goes until the address has answered.
-      await upload(JSON.stringify(file));
-      await eventually(async () => expect(await address.inputValue()).toContain("{host}"));
-      await address.fill(`${api.url}?city=London&key={token}`);
-      const hint = dialog.locator(".capi-origin");
-      expect(await hint.textContent()).toContain(new URL(api.url).host);
-      await dialog.locator('.capi-source .field:not([hidden]) input[type="password"]').fill(PASSWORD);
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => {
-        const [saved] = (await stateOf()).settings.customapiCards;
-        expect(saved?.setup).toMatchObject({ title: "Café", note: "First\nsecond <b>line</b>" });
-      });
-      await eventually(async () => expect(await hint.isVisible()).toBe(false));
-      expect(problems).toEqual([]);
-    } finally {
-      await removeOwnCards();
-      api.close();
-    }
-  });
-
-  it("loads a sample, puts values on cards, saves them and never shows the address or the token again", async () => {
-    const api = await fakeApi();
-    try {
-      const { page, problems } = await openPage();
-      const open = page.locator("#own-card-new");
-      const dialog = page.locator(".capi-dialog");
-      const load = dialog.locator(".capi-source button[type=submit]");
-      const message = dialog.locator(".capi-footer .form-status");
-      await open.click();
-      const name = dialog.getByLabel(t("customapi.name"), { exact: true });
-      await dialog.locator(".capi-address input").fill(api.url);
-      await load.click();
-      // Refused: said right below the address.
-      await dialog.locator(".capi-state.form-status-error").waitFor();
-      await dialog.locator(".capi-source select").first().selectOption("header");
-      const login = dialog.locator(".capi-source .field:not([hidden]) input");
-      await login.nth(2).fill("X-API-Key");
-      await login.nth(3).fill(PASSWORD);
-      await load.click();
-      // A value, and the list on a second card; its options are open at once.
-      await dialog.locator('.capi-row [data-focus^="add"]').first().click();
-      await dialog.locator(".capi-tab-new").click();
-      await dialog.locator(".capi-row", { hasText: "rooms" }).locator('[data-focus^="add"]').click();
-      expect(await dialog.locator(".capi-part").count()).toBe(2);
-      expect(await dialog.locator(".capi-part .capi-field").count()).toBe(1);
-      // Without a name it is not saved: the menus show it.
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.nameMissing")));
-      expect((await stateOf()).settings.customapiCards).toEqual([]);
-      await name.fill("House");
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => {
-        const state = await stateOf();
-        const [card] = state.settings.customapiCards;
-        expect(state.mode).toBe(`customapi:${card?.id}`);
-        expect(card?.setup.title).toBe("House");
-        expect(card?.setup.cards).toMatchObject([
-          { type: "values", fields: [{ label: "Level", path: [{ key: "battery" }, { key: "level" }] }] },
-          {
-            fields: [
-              {
-                label: "Rooms",
-                display: { kind: "entries", show: "table", columns: [{ path: [{ key: "humidity" }] }] },
-              },
-            ],
-          },
-        ]);
-        expect(JSON.stringify(state)).not.toMatch(/private-path|integration-test-password/);
-      });
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      // Options that contradict each other are not saved, whichever card is open: the wrong one is shown.
-      await dialog.locator('[data-focus="tab 0"]').click();
-      await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("bar");
-      await dialog.locator('.capi-field [data-focus$=" more"]').click();
-      const empty = dialog.locator('[data-focus$=" customapi.barEmpty"]');
-      await empty.fill("100");
-      await dialog.locator('[data-focus$=" customapi.barFull"]').fill("50");
-      const wrong = dialog.locator('.capi-field [aria-invalid="true"]');
-      expect(await wrong.count()).toBe(2);
-      await dialog.locator('[data-focus="tab 1"]').click();
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () =>
-        expect(await message.textContent()).toBe(t("customapi.barRange", { from: 100, to: 50 })),
-      );
-      expect(await dialog.locator('[data-focus="tab 0"]').getAttribute("aria-pressed")).toBe("true");
-      expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
-        { fields: [{ display: { show: "figure" } }] },
-        { fields: [{ display: { kind: "entries" } }] },
-      ]);
-      // A mark ends with the mistake, also after a text that is no number.
-      await empty.fill("x");
-      await empty.fill("0");
-      expect(await wrong.count()).toBe(0);
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      // A number that cannot be used stays marked, whatever else is clicked, and is never saved over.
-      const warn = dialog.locator('[data-focus$=" customapi.warn"]');
-      const unusable = dialog.locator("[data-unusable]");
-      await warn.fill("8x");
-      await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("graph");
-      expect([await warn.inputValue(), await unusable.count()]).toEqual(["8x", 1]);
-      await dialog.locator('.capi-field [data-focus$=" more"]').click();
-      expect(await unusable.count()).toBe(1);
-      await dialog.locator(".capi-footer .btn-primary").click();
-      expect(await message.textContent()).toBe(t("customapi.numberInvalid"));
-      // What was typed just before goes along to another look.
-      await warn.fill("80");
-      await dialog.locator('.capi-field [data-focus$=" look"]').selectOption("bar");
-      expect(await warn.inputValue()).toBe("80");
-      await warn.fill("");
-      // An attribute of a list that is taken off can be had back.
-      await dialog.locator('[data-focus="tab 1"]').click();
-      const attribute = dialog.locator(".capi-part .capi-field");
-      await attribute.locator('[data-focus$=" remove"]').click();
-      expect(await attribute.count()).toBe(0);
-      await dialog.getByRole("button", { name: t("customapi.undo") }).click();
-      expect(await attribute.count()).toBe(1);
-      // An expression takes a part out of a text, for the name of an entry and for a value; a wrong one is not saved.
-      await dialog.locator('[data-focus$=" entryName customapi.pattern"]').fill("^(.)");
-      expect(await dialog.locator(".capi-name-now").textContent()).toBe("C");
-      await dialog.locator('[data-focus="tab 0"]').click();
-      await dialog.locator(".capi-row", { hasText: "step" }).locator('[data-focus^="add"]').click();
-      const text = dialog.locator(".capi-field").last();
-      await text.locator('[data-focus$=" more"]').click();
-      const pattern = text.locator('[data-focus$=" customapi.pattern"]');
-      await pattern.fill("(");
-      expect(await pattern.getAttribute("aria-invalid")).toBe("true");
-      await dialog.locator(".capi-footer .btn-primary").click();
-      expect(await message.textContent()).toBe(t("customapi.patternInvalid"));
-      await pattern.fill("Phase (\\d+)");
-      expect(await text.locator(".capi-hint").first().textContent()).toBe(t("customapi.patternMissed"));
-      await pattern.fill("Phase (\\w+)");
-      expect(await text.locator(".capi-now").textContent()).toBe("Rinse");
-      expect(await text.locator(".capi-hint").first().isHidden()).toBe(true);
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
-        { fields: [{}, { display: { kind: "text", pattern: "Phase (\\w+)" } }] },
-        { fields: [{ display: { name: { display: { pattern: "^(.)" } } } }] },
-      ]);
-      // A state can have a history, which stays while its other options change; a number has it as a look.
-      await text.locator('[data-focus$=" look"]').selectOption("status");
-      await text.locator('[data-focus$=" customapi.history"]').selectOption("on");
-      await text.locator('[data-focus$=" customapi.goodText"]').fill("Spin");
-      await dialog.locator('.capi-field [data-focus$=" look"]').first().selectOption("history");
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () =>
-        expect((await stateOf()).settings.customapiCards[0]?.setup.cards[0]).toMatchObject({
-          fields: [
-            { display: { kind: "number", show: "history" } },
-            { display: { kind: "status", good: "Spin", pattern: "Phase (\\w+)", history: true } },
-          ],
-        }),
-      );
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      // A ring has the ends of a bar; a list as columns keeps its attributes and says which of them it draws.
-      await dialog.locator('.capi-field [data-focus$=" look"]').first().selectOption("ring");
-      expect(await dialog.locator('[data-focus$=" customapi.barFull"]').first().count()).toBe(1);
-      await dialog.locator('[data-focus="tab 1"]').click();
-      await dialog.locator('.capi-field [data-focus$=" look"]').first().selectOption("chart");
-      expect(await dialog.getByText(t("customapi.chartInfo")).count()).toBe(1);
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () =>
-        expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
-          { fields: [{ display: { show: "ring" } }, {}] },
-          { fields: [{ display: { show: "chart", columns: [{ path: [{ key: "humidity" }] }] } }] },
-        ]),
-      );
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      // The layout can be asked for: the size of a value, the width of a section and the number of columns.
-      await dialog.locator('[data-focus="card 1 width"]').selectOption("wide");
-      const columns = dialog.locator('[data-focus="columns"]');
-      const refused = dialog.locator(".capi-pane-display .capi-hint");
-      // Two columns are too narrow on this display, which is said at the choice.
-      await columns.selectOption("2");
-      expect(await refused.textContent()).toBe(
-        t("customapi.wishRefused", { wish: t("customapi.columnsTwo") }),
-      );
-      expect(await columns.getAttribute("aria-describedby")).toBe(await refused.getAttribute("id"));
-      await columns.selectOption("1");
-      expect(await refused.isHidden()).toBe(true);
-      await dialog.locator('[data-focus="tab 0"]').click();
-      const size = text.locator('[data-focus$=" size"]');
-      await size.selectOption("large");
-      // A ring has no size, and what the display has room for is not complained about.
-      expect(await dialog.locator('[data-focus$=" size"]').count()).toBe(1);
-      expect(await size.getAttribute("aria-describedby")).toBeNull();
-      await dialog.locator(".capi-footer .btn-primary").click();
-      await eventually(async () =>
-        expect((await stateOf()).settings.customapiCards[0]?.setup).toMatchObject({
-          columns: 1,
-          cards: [{ fields: [{}, { size: "large" }] }, { wide: true }],
-        }),
-      );
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
-      // Nothing is unsaved: Esc closes. A change is not lost by it.
-      await page.keyboard.press("Escape");
-      await dialog.waitFor({ state: "detached" });
-      // The form of the new card is there; its button opens the editor again.
-      await page.getByRole("button", { name: t("customapi.edit") }).click();
-      await dialog.locator('[data-focus="card 0 name"]').fill("Changed");
-      await page.keyboard.press("Escape");
-      await dialog.locator(".capi-question").waitFor();
-      // Esc takes the question back, it does not answer it.
-      await page.keyboard.press("Escape");
-      await dialog.locator(".capi-question").waitFor({ state: "detached" });
-      expect(await dialog.count()).toBe(1);
-      await page.keyboard.press("Escape");
-      await dialog.locator(".capi-danger").click();
-      await dialog.waitFor({ state: "detached" });
-      expect((await stateOf()).settings.customapiCards[0]?.setup.cards[0]?.title).toBe("");
-      expect(problems).toEqual([]);
-      expect(output).not.toMatch(/private-path|integration-test-password/);
-    } finally {
-      api.close();
-      await removeOwnCards();
-    }
-  });
-});
-
-/**
- * The names in the group of the own cards.
- * @param page the page
- * @returns the names, in order
- */
-function listed(page: Page): Promise<string[]> {
-  return page.locator(`#screen-mode optgroup[label="${t("customapi.group")}"] option`).allTextContents();
-}
-
-describe("the own cards", () => {
-  it("are added, renamed, coloured, rotated and deleted like sources of their own", async () => {
-    const api = await fakeApi();
-    try {
-      await addOwnCard("00000001", "Solar", api.url);
-      const { page, problems } = await openPage();
-      const other = await openPage();
-      expect(await listed(page)).toEqual(["Solar"]);
-      // Another page adds one; it appears here as well.
-      await addOwnCard("00000002", "Heating", api.url);
-      await eventually(async () => expect(await listed(page)).toEqual(["Solar", "Heating"]));
-      // The colours of one leave the other alone, and loading shows it.
-      await choose(page, "customapi:00000001");
-      await page.locator("#source-form select").selectOption("light");
-      await submit(page);
-      await eventually(async () => {
-        const { mode, settings } = await stateOf();
-        expect(mode).toBe("customapi:00000001");
-        expect(settings.customapiCards.map(({ theme }) => theme)).toEqual(["light", "dark"]);
-      });
-      await eventually(async () => expect(await page.locator("#preview-title").textContent()).toBe("Solar"));
-      // A new name appears in every page; one that is taken is refused.
-      const dialog = page.locator(".capi-dialog");
-      const save = dialog.locator(".capi-footer .btn-primary");
-      const message = dialog.locator(".capi-footer .form-status");
-      await page.getByRole("button", { name: t("customapi.edit") }).click();
-      const name = dialog.getByLabel(t("customapi.name"), { exact: true });
-      await name.fill("heating");
-      await save.click();
-      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.nameTaken")));
-      await name.fill("Roof");
-      await save.click();
-      await eventually(async () => expect(await listed(other.page)).toEqual(["Roof", "Heating"]));
-      // It has its place in the rotation, until it is deleted. The clock is shown then.
-      await saveSettings({ switcherOrder: ["customapi:00000001", "customapi:00000002", "clock"] });
-      await dialog
-        .locator(".capi-footer")
-        .getByRole("button", { name: t("customapi.remove") })
-        .click();
-      await dialog.locator(".capi-danger").click();
-      await dialog.waitFor({ state: "detached" });
-      await eventually(async () => {
-        const { mode, settings, secrets } = await stateOf();
-        expect(mode).toBe("clock");
-        expect(settings.switcherOrder).toEqual(["customapi:00000002", "clock"]);
-        expect(secrets.customapi?.stored).toEqual(["00000002"]);
-      });
-      expect(await listed(page)).toEqual(["Heating"]);
-      await eventually(async () => expect(await listed(other.page)).toEqual(["Heating"]));
-      expect(await readdir(dataDir)).not.toContain("customapi-00000001.bin");
-      expect([...problems, ...other.problems]).toEqual([]);
-      // No name in the log.
-      expect(output).not.toMatch(/Solar|Roof|Heating/);
-    } finally {
-      api.close();
-      await removeOwnCards();
-    }
-  });
-});
-
 describe("the login", () => {
   it("shows nothing but the login window until the PIN is entered", async () => {
-    const page = await (await browser.newContext({ locale: "en-US" })).newPage();
-    await page.goto(origin);
+    const page = await (await site.browser.newContext({ locale: "en-US" })).newPage();
+    await page.goto(site.origin);
     await enterPin(page, "000000");
     await page.getByText(t("web.login.wrongPin")).waitFor();
     expect(await page.locator("#source-form").count()).toBe(0);
-    expect((await page.request.get(`${origin}/preview.png`)).status()).toBe(401);
+    expect((await page.request.get(`${site.origin}/preview.png`)).status()).toBe(401);
     await enterPin(page, PIN);
     await page.locator("#source-form form").waitFor();
     // Logging out leads back to the window.
     await page.locator("#log-out").click();
     await digits(page, t("web.login.pinLabel", { digits: PIN.length })).waitFor();
-    expect((await page.request.get(`${origin}/api/state`)).status()).toBe(401);
+    expect((await page.request.get(`${site.origin}/api/state`)).status()).toBe(401);
   });
 
   it("covers the page when the login ends, and what was typed is still there after the next one", async () => {
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await site.browser.newContext({ locale: "en-US" });
     const page = await context.newPage();
-    await page.goto(origin);
+    await page.goto(site.origin);
     await enterPin(page, PIN);
     await choose(page, "pihole");
     const address = page.locator("#source-form input").first();
     await address.fill("http://pi.example");
     // Another tab of the same browser logs out.
-    await page.request.post(`${origin}/login`, { data: { action: "logout" } });
+    await page.request.post(`${site.origin}/login`, { data: { action: "logout" } });
     const cover = page.locator("dialog.login-screen");
     await cover.waitFor();
     await page.keyboard.press("Escape");
@@ -969,13 +191,13 @@ describe("the login", () => {
   });
 
   it("covers the editor of the Custom API as well, which stays as it is", async () => {
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await site.browser.newContext({ locale: "en-US" });
     const page = await context.newPage();
-    await page.goto(origin);
+    await page.goto(site.origin);
     await enterPin(page, PIN);
     await page.locator("#own-card-new").click();
     const editor = page.locator(".capi-dialog");
-    await page.request.post(`${origin}/login`, { data: { action: "logout" } });
+    await page.request.post(`${site.origin}/login`, { data: { action: "logout" } });
     const cover = page.locator("dialog.login-screen");
     await cover.waitFor();
     // Nothing is typed yet, so Esc would close the editor.
@@ -989,9 +211,9 @@ describe("the login", () => {
   });
 
   it("changes the PIN in the settings, which ends the other logins", async () => {
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await site.browser.newContext({ locale: "en-US" });
     const page = await context.newPage();
-    await page.goto(origin);
+    await page.goto(site.origin);
     await enterPin(page, PIN);
     await page.locator("#settings-open").click();
     const change = async (from: string, to: string): Promise<void> => {
@@ -1004,12 +226,12 @@ describe("the login", () => {
     };
     await change(PIN, "7351");
     expect((await ask("/api/state")).status).toBe(401);
-    expect((await page.request.get(`${origin}/api/state`)).status()).toBe(200);
+    expect((await page.request.get(`${site.origin}/api/state`)).status()).toBe(200);
     await change("7351", PIN);
     // The name of the cookie follows the PIN, so the browser still has those of the logins before: the newest counts.
-    cookie = (await context.cookies(origin)).at(-1)!;
+    site.cookie = (await context.cookies(site.origin)).at(-1)!;
     expect((await ask("/api/state")).status).toBe(200);
-    expect(output).not.toMatch(/7351|904512/);
+    expect(site.output).not.toMatch(/7351|904512/);
   });
 });
 
@@ -1081,7 +303,7 @@ describe("the configuration page", () => {
     expect(await password.inputValue()).toBe("");
     expect(JSON.stringify(await stateOf())).not.toContain(PASSWORD);
     expect(await page.content()).not.toContain(PASSWORD);
-    expect(output).not.toContain(PASSWORD);
+    expect(site.output).not.toContain(PASSWORD);
 
     await remove.click();
     await eventually(async () => expect((await stateOf()).secrets.pihole?.hasKey).toBe(false));
@@ -1180,14 +402,14 @@ describe("the configuration page", () => {
     await submit(page);
     await eventually(async () => expect((await stateOf()).mode).toBe("calendar"));
     expect(JSON.stringify(await stateOf())).not.toContain("private-event");
-    const stored = path.join(dataDir, `calendar-${saved?.id}.bin`);
+    const stored = path.join(site.dataDir, `calendar-${saved?.id}.bin`);
     expect((await readFile(stored)).includes("private-event")).toBe(false);
     await page.locator("#source-form .feed-item button").click();
     await eventually(async () => expect((await stateOf()).settings.calendarList).toEqual([]));
     await eventually(async () =>
-      expect((await readdir(dataDir)).includes(path.basename(stored))).toBe(false),
+      expect((await readdir(site.dataDir)).includes(path.basename(stored))).toBe(false),
     );
-    expect(output).not.toMatch(/private-event|Waste 2026/);
+    expect(site.output).not.toMatch(/private-event|Waste 2026/);
     expect(problems).toEqual([]);
   });
 
@@ -1289,7 +511,7 @@ describe("the configuration page", () => {
       requests++;
       return requests === 1 ? route.fulfill({ status: 502, body: "bad gateway" }) : route.continue();
     });
-    await page.goto(origin);
+    await page.goto(site.origin);
     await page.locator("#offline").waitFor({ state: "visible" });
     await page.locator("#offline").waitFor({ state: "hidden" });
     expect(requests).toBe(2);
@@ -1461,15 +683,15 @@ describe("the configuration page", () => {
 
 describe("the setup of the webpage", () => {
   it("logs in with clicks and keys, and keeps the login and the scroll position", async () => {
-    const site = await loginPage();
+    const webpage = await loginPage();
     try {
       const { page, problems } = await openPage();
-      await openSetup(page, site.url);
+      await openSetup(page, webpage.url);
       const picture = page.locator("#website-setup-picture");
       await picture.click({ position: { x: 50, y: 20 } });
       await page.keyboard.type("anna@example");
       await page.keyboard.press("Enter");
-      await eventually(() => expect(site.users).toEqual(["anna@example"]));
+      await eventually(() => expect(webpage.users).toEqual(["anna@example"]));
       // The page behind the login is green. What is entered before it is there is lost with the page of the login.
       await eventually(async () => expect(await cornerColour(page)).toEqual([0, 255, 0]));
       await picture.hover();
@@ -1479,21 +701,21 @@ describe("the setup of the webpage", () => {
       await page.waitForTimeout(1500);
       await closeSetup(page);
       await eventually(async () =>
-        expect((await stateOf()).settings.websiteScroll).toEqual({ x: 0, y: 200, url: site.url }),
+        expect((await stateOf()).settings.websiteScroll).toEqual({ x: 0, y: 200, url: webpage.url }),
       );
       await eventually(async () => expect((await stateOf()).mode).toBe("website"));
-      expect(output).not.toContain("anna");
+      expect(site.output).not.toContain("anna");
       expect(problems).toEqual([]);
     } finally {
-      site.close();
+      webpage.close();
     }
   });
 
   it("does not hold back what is entered while a picture is on its way", async () => {
-    const site = await loginPage();
+    const webpage = await loginPage();
     try {
       const { page } = await openPage();
-      await openSetup(page, site.url);
+      await openSetup(page, webpage.url);
       let enteredAt = 0;
       let sentAt = 0;
       await page.route("**/api/website-setup", async (route) => {
@@ -1510,15 +732,15 @@ describe("the setup of the webpage", () => {
       expect(sentAt - enteredAt).toBeLessThan(700);
       await closeSetup(page);
     } finally {
-      site.close();
+      webpage.close();
     }
   });
 
   it("enters everything once when the connection fails before and after the server has an input", async () => {
-    const site = await loginPage();
+    const webpage = await loginPage();
     try {
       const { page } = await openPage();
-      await openSetup(page, site.url);
+      await openSetup(page, webpage.url);
       await page.locator("#website-setup-picture").click({ position: { x: 50, y: 20 } });
       let inputs = 0;
       await page.route("**/api/website-setup", async (route) => {
@@ -1531,11 +753,11 @@ describe("the setup of the webpage", () => {
       });
       await page.keyboard.type("anna");
       await page.keyboard.press("Enter");
-      await eventually(() => expect(site.users).toEqual(["anna"]));
+      await eventually(() => expect(webpage.users).toEqual(["anna"]));
       expect(inputs).toBeGreaterThan(2);
       await closeSetup(page);
     } finally {
-      site.close();
+      webpage.close();
     }
   });
 });
