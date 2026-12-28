@@ -1673,7 +1673,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 ## D129. Beszel: a container that is no longer reported does not run (2026-12-29)
 
-- **Why:** the agents up to 0.21.2 ask Docker only for the containers that run. The hub keeps the last report of one that crashed and stayed down for ten minutes and then deletes it. The card showed it as running for that time, and the website showed an "Exited" container, which no released Beszel sends.
+- **Why:** the agents up to 0.21.2 ask Docker only for the containers that run. The hub keeps the last report of one that crashed and stayed down, and once an hour deletes those older than ten minutes. The card showed it as running for that time, and the website showed an "Exited" container, which no released Beszel sends.
 - **Decision:** every record says when it was last written (`updated`). One that is more than 90 seconds older than the newest report is `missing`: it stands with the problems at the top as "Not reported", with the time since the last report instead of its old values.
 - **Why not "Crashed" or "Stopped":** Glimmer does not know. The user may have stopped it, or the agent may have lost its access to Docker.
 - **The newest report** is that of the other containers or of the server itself, so a server whose containers are all gone is noticed too. While the server is down nothing counts as missing: the badge says what is wrong.
