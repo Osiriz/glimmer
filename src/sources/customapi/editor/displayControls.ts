@@ -3,7 +3,13 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { BAR_MAX, BAR_MIN, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../constants";
+import {
+  BAR_MAX,
+  BAR_MIN,
+  CUSTOMAPI_KEY_MAX_LENGTH,
+  CUSTOMAPI_UNIT_MAX_LENGTH,
+  isFilledLook,
+} from "../constants";
 import type { NumberDisplay, ValueDisplay } from "../model";
 import { dropdown, labelled, labelledDropdown, labelledText, textField } from "./dom";
 import type { Choice } from "./dom";
@@ -20,7 +26,7 @@ import {
   typedNumber,
   withPresentation,
 } from "./presentations";
-import type { FormatMemory, FormatName } from "./presentations";
+import type { FormatMemory, FormatName, Presentation } from "./presentations";
 
 /** A display and how it is changed. */
 export interface DisplayEditing {
@@ -69,6 +75,9 @@ const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
   h: "customapi.formatH",
 };
 
+/** The looks without a counterpart in the entries of a list. */
+const SINGLE_LOOKS: ReadonlySet<Presentation> = new Set<Presentation>(["graph", "area", "history"]);
+
 /**
  * The dropdown with the looks.
  * @param editing the display
@@ -80,7 +89,7 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     ({ type, looks }) => ({
       label: t(`customapi.type.${type}`),
       choices: looks
-        .filter((look) => role !== "column" || (look !== "graph" && look !== "history"))
+        .filter((look) => role !== "column" || !SINGLE_LOOKS.has(look))
         .map((look) => ({ value: look, text: t(`customapi.look.${look}`) })),
     }),
   );
@@ -193,7 +202,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     );
   }
   if (display.show !== "figure") {
-    const isBar = display.show === "bar";
+    const isBar = isFilledLook(display.show);
     const auto = t("customapi.auto");
     const usual = editing.role === "single";
     controls.push(

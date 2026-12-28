@@ -589,6 +589,57 @@ function customapiHistory(): CustomapiCard {
   };
 }
 
+const looksSetup: CustomapiSetup = {
+  title: "Looks",
+  intervalS: 30,
+  cards: [
+    {
+      type: "values",
+      title: "Greenhouse",
+      fields: [
+        {
+          label: "Light",
+          path: pathOf("light"),
+          display: numberDisplay("area", { format: { type: "plain", unit: "lx", factor: 1, decimals: 0 } }),
+        },
+        {
+          label: "Water",
+          path: pathOf("water"),
+          display: numberDisplay("segments", {
+            format: percent,
+            alert: { when: "below", warn: 40, critical: 15 },
+          }),
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * An answer of the invented greenhouse, asked with a pause.
+ * @param step its number
+ * @returns the answer
+ */
+const greenhouseAnswer = (step: number) => ({
+  light: 700 + Math.round(500 * Math.sin(step / 12)),
+  water: 35,
+});
+
+/**
+ * The card of an invented API with the looks the other examples do not have.
+ * @returns the card
+ */
+function customapiLooks(): CustomapiCard {
+  const history = new CustomapiHistory(looksSetup.intervalS * 1000);
+  for (let step = 0; step < 120; step += 1)
+    if (step < 40 || step >= 55)
+      recordGraphs(history, looksSetup, greenhouseAnswer(step), NOW - (119 - step) * 30_000);
+  return {
+    style: CUSTOMAPI_DEFAULT_STYLE,
+    body: buildBody(looksSetup, greenhouseAnswer(119), history, NOW, false),
+  };
+}
+
 /** Every picture. */
 export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "clock", mode: "clock", card: clock(false) },
@@ -612,4 +663,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "uptimekuma", mode: "uptimekuma", card: uptimekuma },
   { name: "customapi", mode: "customapi", card: customapi() },
   { name: "customapi-history", mode: "customapi", card: customapiHistory() },
+  { name: "customapi-looks", mode: "customapi", card: customapiLooks() },
 ];

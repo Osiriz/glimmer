@@ -17,7 +17,7 @@ import type { CardPlan } from "../boardCard";
 import { hasOwnBars } from "../boardLists";
 import type { BlockPlan } from "../boardPlan";
 import type { CustomapiCard, HistoryTrack } from "../model";
-import { historyCells } from "../cells";
+import { historyCells, litSegments, segmentsIn } from "../cells";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
 import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView, Visual } from "../view";
 
@@ -81,48 +81,60 @@ function writeValue(target: Element, view: ValueView): void {
   target.replaceChildren(...parts);
 }
 
-/**
- * A bar.
- * @param fill its length in percent
- * @param level the color
- * @returns the bar
- */
-function barElement(fill: number, level: ValueView["level"]): HTMLElement {
-  const bar = copyOf("bar");
-  bar.dataset["level"] = level;
-  bar.style.setProperty("--fill", `${fill}%`);
-  return bar;
-}
+/** What is divided into cells when the page is complete: how many fit is only known then. */
+let unfilled: { readonly element: HTMLElement; readonly fill: (width: number) => void }[] = [];
 
-/** The strips that are not divided into cells yet: how many fit is only known on the page. */
-let strips: { readonly strip: HTMLElement; readonly track: HistoryTrack }[] = [];
+/** Divide the new strips and bars into as many cells as they are wide. */
+function fillCells(): void {
+  for (const { element, fill } of unfilled) fill(Number.parseFloat(getComputedStyle(element).width));
+  unfilled = [];
+}
 
 /**
  * A strip with the history of a value.
  * @param strip the empty strip
  * @param track the history
  */
-function fillLater(strip: HTMLElement, track: HistoryTrack): void {
-  strips.push({ strip, track });
-}
-
-/** Divide the new strips into as many cells as they are wide. */
-function fillStrips(): void {
-  for (const { strip, track } of strips) {
-    const width = Number.parseFloat(getComputedStyle(strip).width);
+function fillStrip(strip: HTMLElement, track: HistoryTrack): void {
+  const fill = (width: number): void => {
     const { count, gap } = stripCells(width, strip.currentCSSZoom);
     strip.style.setProperty("--slot-gap", `${gap}px`);
     strip.replaceChildren(
-      ...historyCells(track, count).map(({ mark, fill }) => {
+      ...historyCells(track, count).map(({ mark, fill: height }) => {
         const slot = document.createElement("span");
         slot.className = "slot";
         slot.dataset["mark"] = mark;
-        slot.style.setProperty("--fill", `${fill}%`);
+        slot.style.setProperty("--fill", `${height}%`);
         return slot;
       }),
     );
-  }
-  strips = [];
+  };
+  unfilled.push({ element: strip, fill });
+}
+
+/**
+ * A bar.
+ * @param visual its length and whether it is made of blocks
+ * @param level the color
+ * @returns the bar
+ */
+function barElement(visual: Extract<Visual, { form: "bar" }>, level: ValueView["level"]): HTMLElement {
+  const bar = copyOf(visual.segmented ? "segments" : "bar");
+  bar.dataset["level"] = level;
+  if (visual.segmented) {
+    const fill = (width: number): void => {
+      const lit = litSegments(visual.fill, segmentsIn(width));
+      bar.replaceChildren(
+        ...lit.map((isLit) => {
+          const segment = document.createElement("span");
+          segment.toggleAttribute("data-lit", isLit);
+          return segment;
+        }),
+      );
+    };
+    unfilled.push({ element: bar, fill });
+  } else bar.style.setProperty("--fill", `${visual.fill}%`);
+  return bar;
 }
 
 /**
@@ -147,6 +159,7 @@ function plotElement(graph: Extract<Visual, { form: "plot" }>): HTMLElement {
   part(plot, ".plot-grid").setAttribute("d", PLOT_GRID);
   part(plot, ".plot-midline").setAttribute("d", PLOT_MIDLINE);
   part(plot, ".plot-line").setAttribute("d", graph.line);
+  part(plot, ".plot-fill").setAttribute("d", graph.area);
   writeAxis(part(plot, ".axis"), graph.axis);
   return plot;
 }
@@ -162,7 +175,7 @@ function visualElements(view: ValueView): HTMLElement[] {
     case undefined:
       return [];
     case "bar":
-      return [barElement(visual.fill, level)];
+      return [barElement(visual, level)];
     case "plot":
       return [plotElement(visual)];
     case "history": {
@@ -171,12 +184,12 @@ function visualElements(view: ValueView): HTMLElement[] {
       const strip = document.createElement("div");
       strip.className = "strip";
       history.append(strip);
-      fillLater(strip, visual.track);
+      fillStrip(strip, visual.track);
       return [history];
     }
     case "states": {
       const states = copyOf("states");
-      fillLater(states, visual.track);
+      fillStrip(states, visual.track);
       return [states];
     }
   }
@@ -444,7 +457,7 @@ function draw(view: PageView): void {
     if (place) grid.append(panelElement(card, place));
   });
   board.replaceChildren(grid);
-  fillStrips();
+  fillCells();
 }
 
 /**

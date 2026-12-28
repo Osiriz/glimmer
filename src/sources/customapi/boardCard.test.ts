@@ -110,7 +110,7 @@ describe("the height and the worth of a card", () => {
   });
 
   it("divides a wide card by the entries a list should show, not by the few it needs", () => {
-    const bar = field({ visual: { form: "bar", fill: 5 } });
+    const bar = field({ visual: { form: "bar", fill: 5, segmented: false } });
     const { columns } = placeCard(boxOf(500, [list(12), bar, bar, bar]), 400);
     expect(columns.map((sections) => sections.length)).toEqual([1, 3]);
   });

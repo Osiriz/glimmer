@@ -422,6 +422,23 @@ body {
   box-shadow: none;
 }
 
+/* A bar of blocks, see cells.ts. */
+.segments {
+  display: flex;
+  gap: 2px;
+  border-radius: 0;
+  background: none;
+}
+.segments > span {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 2px;
+  background: var(--track);
+}
+.segments > [data-lit] {
+  background: linear-gradient(to right, var(--tone), var(--tone-end));
+}
+
 /* ---- the graph, like that of the LibreHardwareMonitor card ---- */
 .plot,
 .history {
@@ -472,6 +489,10 @@ body {
 .plot-line {
   stroke: var(--accent);
   stroke-width: 1.5px;
+}
+.plot-lines .plot-fill {
+  fill: var(--accent);
+  fill-opacity: 0.28;
 }
 
 /* ---- the history as bars: one per part of the time, see cells.ts ---- */

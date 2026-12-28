@@ -1,4 +1,4 @@
-/** Sums up the history of a value in the cells of its strip. Without zod, because the card page bundles this file. */
+/** Sums up the history of a value in the cells of its strip, and divides a bar into blocks. Without zod, because the card page bundles this file. */
 
 import type { HistoryTrack } from "./model";
 
@@ -51,4 +51,29 @@ export function historyCells(track: HistoryTrack, count: number): readonly CellV
   const cells = Array.from({ length: count }, (): HistoryTrack["points"][number][] => []);
   for (const point of track.points) cells[Math.floor(point[0] / cellMs) - first]?.push(point);
   return cells.map(cellOf);
+}
+
+/** How many blocks a bar can have, each a round share of it, and the least width of one with its gap. */
+const SEGMENTS = [20, 10] as const;
+const LEAST_SEGMENTS = 5;
+const SEGMENT_PITCH = 7;
+
+/**
+ * The number of blocks of a bar.
+ * @param width the width of the bar in layout pixels
+ * @returns as many as can be told apart
+ */
+export const segmentsIn = (width: number): number =>
+  SEGMENTS.find((count) => width >= count * SEGMENT_PITCH) ?? LEAST_SEGMENTS;
+
+/**
+ * Which blocks of a bar are lit. Only an empty bar has none and only a full one has all of them.
+ * @param fill its length in percent
+ * @param count the number of blocks
+ * @returns one answer per block
+ */
+export function litSegments(fill: number, count: number): readonly boolean[] {
+  const nearest = Math.round((fill / 100) * count);
+  const lit = fill <= 0 ? 0 : fill >= 100 ? count : Math.min(count - 1, Math.max(1, nearest));
+  return Array.from({ length: count }, (_block, index) => index < lit);
 }

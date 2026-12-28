@@ -28,8 +28,18 @@ describe("withUnit", () => {
 describe("valueView", () => {
   it("keeps the level, the bar and the dot", () => {
     expect(valueView(figure("5", "A"), NOW)).toMatchObject({ text: "5 A", level: "warn", visual: null });
-    const bar: ValueReading = { kind: "bar", text: "76", unit: "%", level: "normal", fill: 76 };
-    expect(valueView(bar, NOW)).toMatchObject({ text: "76%", visual: { form: "bar", fill: 76 } });
+    const bar: ValueReading = {
+      kind: "bar",
+      text: "76",
+      unit: "%",
+      level: "normal",
+      fill: 76,
+      segmented: true,
+    };
+    expect(valueView(bar, NOW)).toMatchObject({
+      text: "76%",
+      visual: { form: "bar", fill: 76, segmented: true },
+    });
     expect(valueView({ kind: "dot", tone: "bad", text: "" }, NOW)).toMatchObject({ dot: "bad", text: "" });
     expect(valueView({ kind: "text", text: "eco" }, NOW)).toMatchObject({ text: "eco", prose: true });
   });
@@ -47,8 +57,9 @@ describe("valueView", () => {
   });
 
   it("draws one line per run and a dot for a single point", () => {
-    const graph: ValueReading = {
+    const graph: Extract<ValueReading, { kind: "graph" }> = {
       kind: "graph",
+      filled: false,
       text: "1",
       unit: "",
       level: "normal",
@@ -65,7 +76,13 @@ describe("valueView", () => {
     expect(valueView(graph, NOW).visual).toEqual({
       form: "plot",
       line: "M0 1000L500 0M1000 750h0",
+      area: "",
       axis: ["2", "1", "0"],
+    });
+    // The area reaches down to the edge of the view box.
+    expect(valueView({ ...graph, filled: true }, NOW).visual).toMatchObject({
+      line: "M0 1000L500 0M1000 750h0",
+      area: "M0 1020L0 1000L500 0V1020Z",
     });
   });
 });
@@ -108,6 +125,7 @@ describe("pageView", () => {
   it("names the time of a graph beside its name", () => {
     const reading: ValueReading = {
       kind: "graph",
+      filled: false,
       text: "1",
       unit: "",
       level: "normal",

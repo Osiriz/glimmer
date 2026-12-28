@@ -2,7 +2,7 @@
 
 import { clampPercent, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 import type { DataValue } from "./answer";
-import { BAR_MAX, BAR_MIN, CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./constants";
+import { BAR_MAX, BAR_MIN, CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, isFilledLook } from "./constants";
 import type {
   CustomapiData,
   CustomapiSetup,
@@ -108,11 +108,23 @@ export function beyondEnds(
   if (display.kind !== "number" || display.show === "figure") return null;
   const numbers = values.map((value) => scaledNumber(value, display)).filter((number) => number !== null);
   if (numbers.length === 0) return null;
-  const isFixed = display.show === "bar" && !inList;
+  const isFixed = isFilledLook(display.show) && !inList;
   const from = display.min ?? (isFixed ? BAR_MIN : -Infinity);
   const to = display.max ?? (isFixed ? BAR_MAX : Infinity);
   if (numbers.every((number) => number < from)) return { end: "low", limit: from };
   return numbers.every((number) => number > to) ? { end: "high", limit: to } : null;
+}
+
+/**
+ * The lower end of the axis of bars and areas, which start at 0: from anywhere else, small differences would look large.
+ * @param numbers the known numbers
+ * @param display how they are shown
+ * @returns the number, null when the axis has to follow the values, because one of them is below 0
+ */
+function filledFrom(numbers: readonly number[], display: NumberDisplay): number | null {
+  const { min, max } = display;
+  if (min !== null) return min;
+  return numbers.some((number) => number < 0) || (max !== null && max <= 0) ? null : 0;
 }
 
 /**
@@ -139,12 +151,10 @@ function graphReading(
       }),
     )
     .filter((run) => run.length > 0);
-  const axis = axisOf(
-    runs.flat().map((point) => point.value),
-    display.format,
-    display.min,
-    display.max,
-  );
+  const filled = display.show === "area";
+  const numbers = runs.flat().map((point) => point.value);
+  const from = filled ? filledFrom(numbers, display) : display.min;
+  const axis = axisOf(numbers, display.format, from, display.max);
   return {
     kind: "graph",
     ...figure,
@@ -154,6 +164,7 @@ function graphReading(
         thousandths((height - axis.bottom) / (axis.top - axis.bottom)),
       ]),
     ),
+    filled,
     axis: axis.labels,
     span: durationText(history.spanMs / 1000),
   };
@@ -196,20 +207,25 @@ function historyReading(
   figure: Pick<Extract<ValueReading, { kind: "history" }>, "text" | "unit" | "level">,
   graph: GraphSource,
 ): ValueReading {
-  const { format, min, max, alert } = display;
   const numbers = pointsOf(graph)
     .map(({ value }) => scaledNumber(value, display))
     .filter((number) => number !== null);
-  // Bars start at 0: from anywhere else, small differences would look large.
-  const isBelow = numbers.some((number) => number < 0) || (max !== null && max <= 0);
-  const axis = axisOf(numbers, format, min ?? (isBelow ? null : 0), max);
+  const axis = axisOf(numbers, display.format, filledFrom(numbers, display), display.max);
   const track = trackOf(graph, (value) => {
     const number = scaledNumber(value, display);
     if (number === null) return [null, "unknown"];
-    return [thousandths((number - axis.bottom) / (axis.top - axis.bottom)), levelOf(number, alert)];
+    return [thousandths((number - axis.bottom) / (axis.top - axis.bottom)), levelOf(number, display.alert)];
   });
   return { kind: "history", ...figure, track, axis: axis.labels, span: durationText(track.spanMs / 1000) };
 }
+
+/**
+ * Whether a number is drawn over time.
+ * @param display how it is shown
+ * @returns true for a look that needs a history
+ */
+const isOverTime = (display: NumberDisplay): boolean =>
+  display.show !== "figure" && !isFilledLook(display.show);
 
 /**
  * A number on the card.
@@ -228,17 +244,15 @@ function numberReading(
   const { format, min, max, alert } = display;
   const number = scaledNumber(value, display);
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
-  if (display.show === "graph" && graph !== null) return graphReading(display, figure, graph);
-  if (display.show === "history" && graph !== null) return historyReading(display, figure, graph);
-  switch (display.show) {
-    case "figure":
-      return { kind: "figure", ...figure };
-    // A list has no history: a bar is the nearest to it.
-    case "graph":
-    case "history":
-    case "bar":
-      return { kind: "bar", ...figure, fill: barFill(number, min ?? ends.from, max ?? ends.to) };
+  if (display.show === "figure") return { kind: "figure", ...figure };
+  if (isOverTime(display) && graph !== null) {
+    return display.show === "history"
+      ? historyReading(display, figure, graph)
+      : graphReading(display, figure, graph);
   }
+  // A list has no history: a bar is the nearest to it.
+  const fill = barFill(number, min ?? ends.from, max ?? ends.to);
+  return { kind: "bar", ...figure, fill, segmented: display.show === "segments" };
 }
 
 /** A value that is a state: a yes or no, or a text with a dot. */
@@ -464,7 +478,7 @@ function graphFields(setup: CustomapiSetup): ReadonlyMap<string, Field> {
   const fields = fieldsOf(setup).filter(({ display }) => {
     if (isState(display)) return display.history === true;
     const number = display.kind === "entries" && display.show === "single" ? display.number : display;
-    return number.kind === "number" && (number.show === "graph" || number.show === "history");
+    return number.kind === "number" && isOverTime(number);
   });
   return new Map(fields.map((field) => [seriesKey(field), field]));
 }

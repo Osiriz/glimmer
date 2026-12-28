@@ -6,7 +6,7 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import type { DataValue } from "../answer";
 import { beyondEnds } from "../body";
-import { BAR_MAX, BAR_MIN } from "../constants";
+import { BAR_MAX, BAR_MIN, isFilledLook } from "../constants";
 import type { Alert, Display, NumberDisplay, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
 import { expressionOf, extracted, plainMatch } from "../pattern";
@@ -31,7 +31,7 @@ export interface Problem {
  */
 function rangeProblem(display: NumberDisplay, inList: boolean): Problem | null {
   const { show, min, max } = display;
-  if (show === "bar" && (!inList || (min !== null && max !== null))) {
+  if (isFilledLook(show) && (!inList || (min !== null && max !== null))) {
     // An empty field counts as well: "empty at 150" alone leaves nothing up to 100.
     const from = min ?? BAR_MIN;
     const to = max ?? BAR_MAX;
@@ -39,7 +39,7 @@ function rangeProblem(display: NumberDisplay, inList: boolean): Problem | null {
     return from < to ? null : { text: "customapi.barRange", values: { from, to }, controls };
   }
   // The other end follows the values, so only two typed ends can contradict each other.
-  if (show === "figure" || show === "bar" || min === null || max === null || min < max) return null;
+  if (show === "figure" || isFilledLook(show) || min === null || max === null || min < max) return null;
   const controls = ["customapi.axisFrom", "customapi.axisTo"] as const;
   return { text: "customapi.axisRange", values: { from: min, to: max }, controls };
 }
@@ -165,7 +165,8 @@ export function hintOf(source: HintSource): Hint | null {
   }
   const beyond = beyondEnds(values, display, inList);
   if (beyond === null) return null;
-  const look = display.show === "graph" ? "graph" : values.length > 1 ? "bars" : "bar";
+  const look =
+    display.show === "graph" || display.show === "area" ? "graph" : values.length > 1 ? "bars" : "bar";
   return { text: BEYOND_TEXTS[look][beyond.end], values: { limit: beyond.limit }, isWrong: false };
 }
 
