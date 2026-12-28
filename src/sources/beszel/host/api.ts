@@ -170,7 +170,7 @@ export class BeszelApi {
         ? this.optional("containers", "containers", ContainerRecordSchema, {
             filter: ofSystem,
             perPage: MAX_RECORDS,
-            fields: "name,status,health,cpu,memory",
+            fields: "name,status,health,cpu,memory,updated",
           })
         : null,
       request.smart

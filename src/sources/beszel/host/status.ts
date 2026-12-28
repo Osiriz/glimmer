@@ -261,9 +261,13 @@ export function containerState(record: ContainerRecord): BeszelContainer["state"
   return health === 1 ? "starting" : "running";
 }
 
+/** A container the agent has left out of more than one report in a row is missing. */
+const MISSING_AFTER_MS = 1.5 * BESZEL_VALUES_INTERVAL_MS;
+
 /** The order of the containers: what needs attention first, what is off last. */
 const CONTAINER_ORDER: readonly BeszelContainer["state"][] = [
   "crashed",
+  "missing",
   "unhealthy",
   "starting",
   "running",
@@ -272,26 +276,45 @@ const CONTAINER_ORDER: readonly BeszelContainer["state"][] = [
 ];
 
 /**
- * The containers: problems first, then the busiest.
+ * The containers: problems first, then the busiest. An agent only reports the containers that run (unless it is told
+ * otherwise), and the hub keeps the last report of the others for ten minutes. They must not look as if they ran (D129).
  * @param records the containers of the server
+ * @param system the server
  * @returns the rows
  */
-function containersOf(records: readonly ContainerRecord[]): BeszelContainer[] {
-  return records
-    .map((record) => ({
-      name: record.name,
-      state: containerState(record),
-      status: record.status,
-      cpu: tenth(record.cpu ?? 0),
-      memMb: whole(record.memory ?? 0),
-    }))
-    .toSorted(
-      (a, b) =>
-        CONTAINER_ORDER.indexOf(a.state) - CONTAINER_ORDER.indexOf(b.state) ||
-        b.cpu - a.cpu ||
-        b.memMb - a.memMb ||
-        a.name.localeCompare(b.name),
-    );
+function containersOf(records: readonly ContainerRecord[], system: SystemRecord): BeszelContainer[] {
+  // Measured with the clock of the hub. A server that is down reports nothing, and the badge says so.
+  const reported = system.status === "up" ? Date.parse(system.updated) || 0 : 0;
+  const newest = Math.max(reported, ...records.map(({ updated }) => updated ?? 0));
+  const silentMs = ({ updated }: ContainerRecord): number => (updated === null ? 0 : newest - updated);
+  const isMissing = (record: ContainerRecord): boolean => silentMs(record) > MISSING_AFTER_MS;
+  const present = new Set(records.filter((record) => !isMissing(record)).map(({ name }) => name));
+  return (
+    records
+      // A container that was made again has a new record; the old one says nothing any more.
+      .filter((record) => !isMissing(record) || !present.has(record.name))
+      .map((record): BeszelContainer => {
+        const { name } = record;
+        if (isMissing(record)) {
+          const minutes = whole(silentMs(record) / 60_000);
+          return { name, state: "missing", status: `Last seen ${minutes} min ago`, cpu: 0, memMb: 0 };
+        }
+        return {
+          name,
+          state: containerState(record),
+          status: record.status,
+          cpu: tenth(record.cpu ?? 0),
+          memMb: whole(record.memory ?? 0),
+        };
+      })
+      .toSorted(
+        (a, b) =>
+          CONTAINER_ORDER.indexOf(a.state) - CONTAINER_ORDER.indexOf(b.state) ||
+          b.cpu - a.cpu ||
+          b.memMb - a.memMb ||
+          a.name.localeCompare(b.name),
+      )
+  );
 }
 
 /**
@@ -397,7 +420,7 @@ export function buildBeszelStatus(
     gpus: gpus.slice(0, MAX_ROWS),
     network: part("network", (values) => networkOf(values, history)),
     drives: part("drives", (values) => drivesOf(values, data)),
-    containers: shows("containers") && detail.containers ? containersOf(detail.containers) : null,
+    containers: shows("containers") && detail.containers ? containersOf(detail.containers, system) : null,
     temperatures: part("temperatures", (values) => temperaturesOf(values, history)),
     systems: shows("systems") ? systemsOf(systems) : null,
     history: {

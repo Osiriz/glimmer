@@ -135,6 +135,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D126. The page of the sensor cards is shared (2026-12-28)](#d126-the-page-of-the-sensor-cards-is-shared-2026-12-28)
 - [D127. Beszel: the login of a user, renewed by the app (2026-12-28)](#d127-beszel-the-login-of-a-user-renewed-by-the-app-2026-12-28)
 - [D128. Sensor cards on the 3.5": a list gets the room the others do not need (2026-12-29)](#d128-sensor-cards-on-the-35-a-list-gets-the-room-the-others-do-not-need-2026-12-29)
+- [D129. Beszel: a container that is no longer reported does not run (2026-12-29)](#d129-beszel-a-container-that-is-no-longer-reported-does-not-run-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1669,3 +1670,13 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Only there:** four cards are as low as they can be already, two have a graph that fills the room, cards side by side keep the same height (D102), and larger displays have their own plan (`meterPlan.ts`).
 - **Not done:** a calculation of the best height for every card. It would be much code for little more.
 - **Consequence:** without a list the room stays free, because no other card could use it.
+
+## D129. Beszel: a container that is no longer reported does not run (2026-12-29)
+
+- **Why:** the agents up to 0.21.2 ask Docker only for the containers that run. The hub keeps the last report of one that crashed and stayed down for ten minutes and then deletes it. The card showed it as running for that time, and the website showed an "Exited" container, which no released Beszel sends.
+- **Decision:** every record says when it was last written (`updated`). One that is more than 90 seconds older than the newest report is `missing`: it stands with the problems at the top as "Not reported", with the time since the last report instead of its old values.
+- **Why not "Crashed" or "Stopped":** Glimmer does not know. The user may have stopped it, or the agent may have lost its access to Docker.
+- **The newest report** is that of the other containers or of the server itself, so a server whose containers are all gone is noticed too. While the server is down nothing counts as missing: the badge says what is wrong.
+- **A container made again** has a new id; the old record is left out when the same name is reported.
+- **"Crashed" is what a container in a restart loop shows**, which every agent reports. With "Stopped" it is also there for agents that report stopped containers (`DOCKER_STOPPED_CONTAINERS` in the development version of Beszel).
+- **The website shows only what a released version really does**, so its example has an unhealthy container.

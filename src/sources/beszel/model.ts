@@ -176,8 +176,8 @@ export type BeszelDrive = z.infer<typeof DriveSchema>;
 
 const ContainerSchema = z.object({
   name: z.string(),
-  state: z.enum(["running", "starting", "unhealthy", "paused", "stopped", "crashed"]),
-  /** What Docker says, for example "Exited (1) 2 hours ago". */
+  state: z.enum(["running", "starting", "unhealthy", "paused", "stopped", "crashed", "missing"]),
+  /** What Docker says, for example "Exited (1) 2 hours ago"; for a missing one when it was last reported. */
   status: z.string(),
   cpu: z.number(),
   memMb: z.number(),

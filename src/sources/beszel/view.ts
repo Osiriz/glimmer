@@ -314,6 +314,8 @@ const CONTAINER_STATE: Readonly<Record<BeszelContainer["state"], string>> = {
   paused: "Paused",
   stopped: "Stopped",
   crashed: "Crashed",
+  // Not "stopped": the agent does not say why it leaves a container out.
+  missing: "Not reported",
 };
 
 /**
@@ -326,8 +328,9 @@ function memoryText(mb: number): string {
 }
 
 const isOff = ({ state }: BeszelContainer): boolean =>
-  state === "stopped" || state === "crashed" || state === "paused";
-const isIssue = ({ state }: BeszelContainer): boolean => state === "crashed" || state === "unhealthy";
+  state === "stopped" || state === "crashed" || state === "paused" || state === "missing";
+const isIssue = ({ state }: BeszelContainer): boolean =>
+  state === "crashed" || state === "unhealthy" || state === "missing";
 
 /**
  * The containers.
