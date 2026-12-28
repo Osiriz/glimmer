@@ -178,6 +178,8 @@ describe("the drives", () => {
   });
 });
 
+const minutesAgo = (minutes: number): number => BESZEL_NEWEST - minutes * 60_000;
+
 describe("the containers", () => {
   it.each([
     ["Up 3 days", 0, "running"],
@@ -193,7 +195,7 @@ describe("the containers", () => {
     ["Restarting (1) 5 seconds ago", 0, "crashed"],
     ["Dead", 0, "crashed"],
   ])("%s with health %s: %s", (status, health, state) => {
-    expect(containerState({ name: "x", status, health, cpu: 0, memory: 0 })).toBe(state);
+    expect(containerState({ name: "x", status, health, cpu: 0, memory: 0, updated: null })).toBe(state);
   });
 
   it("show what needs attention first, then the busiest, and what is off last", () => {
@@ -209,7 +211,7 @@ describe("the containers", () => {
       "mosquitto",
       "nightly-backup",
     ]);
-    const idle = { status: "Up", health: 0, cpu: null, memory: null };
+    const idle = { status: "Up", health: 0, cpu: null, memory: null, updated: null };
     const card = build({
       containers: [
         { ...idle, name: "b" },
@@ -218,6 +220,46 @@ describe("the containers", () => {
       ],
     });
     expect(card.containers!.map(({ name }) => name)).toEqual(["c", "a", "b"]);
+  });
+
+  const up = { status: "Up 3 days", health: 0, cpu: 5, memory: 100 };
+
+  it("are missing, not running, when the agent no longer reports them", () => {
+    const { containers } = build({
+      containers: [
+        { ...up, name: "web", updated: BESZEL_NEWEST },
+        { ...up, name: "late", updated: minutesAgo(1) },
+        { ...up, name: "gone", updated: minutesAgo(4) },
+      ],
+    });
+    expect(containers!.map(({ name, state }) => [name, state])).toEqual([
+      ["gone", "missing"],
+      ["late", "running"],
+      ["web", "running"],
+    ]);
+    expect(containers![0]).toMatchObject({ cpu: 0, memMb: 0 });
+    expect(containers![0]!.status).toMatch(/\b4\b/);
+  });
+
+  it("are missing too when the agent reports none at all, but not while the server is down", () => {
+    const only = [{ ...up, name: "only", updated: minutesAgo(3) }];
+    expect(build({ containers: only }).containers![0]!.state).toBe("missing");
+    const states = [{ status: "down" }, { updated: "" }].map((patch) => {
+      const system = systemRecord("homelab", patch);
+      const data = { ...BESZEL_FULL, system, detail: { ...BESZEL_FULL.detail, containers: only } };
+      return buildBeszelStatus(data, false, ALL, true).containers![0]!.state;
+    });
+    expect(states).toEqual(["running", "running"]);
+  });
+
+  it("are shown once when one was made again under the same name", () => {
+    const { containers } = build({
+      containers: [
+        { ...up, name: "web", updated: minutesAgo(4) },
+        { ...up, name: "web", updated: BESZEL_NEWEST },
+      ],
+    });
+    expect(containers!.map(({ state }) => state)).toEqual(["running"]);
   });
 });
 

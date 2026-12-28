@@ -148,6 +148,8 @@ export const ContainerRecordSchema = z.object({
   cpu: num,
   /** In MB. */
   memory: num,
+  /** When the agent last reported it, in milliseconds. The hub deletes it ten minutes later. */
+  updated: num,
 });
 export type ContainerRecord = z.infer<typeof ContainerRecordSchema>;
 

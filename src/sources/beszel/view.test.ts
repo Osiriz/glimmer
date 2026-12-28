@@ -151,6 +151,14 @@ describe("the lists", () => {
     expect(row["immich-server"]).toMatchObject({ detailText: "1.8 GB", moreText: "Up 3 days" });
   });
 
+  it("warn about a container that is no longer reported and count it as an issue", () => {
+    const running = FULL.containers![2]!;
+    const missing = { ...running, name: "gone", state: "missing", status: "Last seen 4 min ago" } as const;
+    const { countText, rows } = view({ containers: [missing, running] }).lists.containers;
+    expect(digitGroups(countText)).toEqual(["1", "1"]);
+    expect(rows[0]).toMatchObject({ alert: true, detailText: missing.status, bar: { percent: 0 } });
+  });
+
   it("count the running containers when nothing is wrong, and need no status", () => {
     const running = { ...FULL.containers![2]!, status: "" };
     const { countText, rows } = view({ containers: [running] }).lists.containers;
