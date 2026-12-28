@@ -14,7 +14,7 @@ import type { ServerScreenMode } from "../sources/sourceTable";
 import { checkWebsiteAddress } from "../sources/websiteAddress";
 import { SetupInputSchema } from "../sources/websiteSetup";
 import type { WebsiteSetup } from "../sources/websiteSetup";
-import type { SettingsStore } from "../store/settingsStore";
+import type { SettingsStore } from "../../../src/core/settingsStore";
 import { callChannel } from "./apiRegistrar";
 import type { ApiResult } from "./apiRegistrar";
 import { createOwnCardRoute } from "./ownCardRoute";

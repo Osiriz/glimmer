@@ -19,6 +19,8 @@
 import * as path from "node:path";
 import { KeyStore } from "../../src/core/keyStore";
 import type { SafeStorageLike } from "../../src/core/keyStore";
+import { loadSettings } from "../../src/core/settingsFile";
+import { SettingsStore } from "../../src/core/settingsStore";
 import { errorMessage } from "../../src/shared/diagnostics/errorMessage";
 import { UpdateCheck } from "../../src/core/updateCheck";
 import { setLanguage } from "../../src/shared/i18n/translate";
@@ -52,8 +54,7 @@ import { createSources, hasStoredSecrets } from "./sources/createSources";
 import type { CreateSourcesOptions } from "./sources/createSources";
 import { InProcessIpc } from "./sources/inProcessIpc";
 import { availableSources } from "./sources/sourceTable";
-import { loadSettings } from "./store/settingsFile";
-import { SettingsStore } from "./store/settingsStore";
+import { SERVER_LIMITS } from "./store/settingsLimits";
 
 /** A started server. */
 export interface RunningServer {
@@ -116,11 +117,10 @@ async function prepare(
   if (!data.private) logger.warn("The data folder could not be made private (mode 0700); check its owner.");
   if (config.TZ === undefined) logger.warn("TZ is not set: the clock shows UTC.");
   const { layout } = data;
+  const settingsOptions = { files: layout, fs: deps.fs, limits: SERVER_LIMITS, log: logger };
   const store = new SettingsStore({
-    initial: await loadSettings({ layout, fs: deps.fs, log: logger }),
-    layout,
-    fs: deps.fs,
-    log: logger,
+    ...settingsOptions,
+    initial: await loadSettings(settingsOptions),
     now: deps.wallClock,
   });
   return { config, layout, store };

@@ -20,7 +20,7 @@ import type { ContentRuntime } from "../sources/contentRuntime";
 import { EditorHold } from "../sources/editorHold";
 import type { InProcessIpc } from "../sources/inProcessIpc";
 import { WebsiteSetup } from "../sources/websiteSetup";
-import type { SettingsStore } from "../store/settingsStore";
+import type { SettingsStore } from "../../../src/core/settingsStore";
 import { createApiRoutes } from "./apiRoutes";
 import type { EventHub } from "./eventHub";
 import { createRequestHandler, startHttpServer } from "./httpServer";

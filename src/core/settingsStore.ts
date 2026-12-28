@@ -1,18 +1,16 @@
 /**
- * The settings of the server while it runs: the one source of truth that every
- * browser sees. A change is checked field by field with the schema of the exe, written to `settings.json`
+ * The settings while the app or the server runs: the one source of truth, which the window or every
+ * browser sees (D118). A change is checked field by field with the schema, written to `settings.json`
  * atomically (a temporary file that is flushed, the previous file kept as `settings.json.bak`, then a rename) and only
- * then taken over, so the file and the running server never disagree. Changes run one after the other.
+ * then taken over, so the file and the running app never disagree. Changes run one after the other.
  */
 
-import { errorCode } from "../../../src/core/security";
-import { AppSettingsSchema, modeExists, sourceOf, withoutGoneCards } from "../../../src/shared/settings";
-import type { AppSettings } from "../../../src/shared/settings";
-import type { DataLayout } from "../config/dataDir";
-import { availableSources } from "../sources/sourceTable";
-import type { ServerScreenMode } from "../sources/sourceTable";
-import { UNAVAILABLE_OPTIONS } from "../sources/unavailableOptions";
-import type { UnavailableOptionName } from "../sources/unavailableOptions";
+import { errorCode } from "./security";
+import { retryLocked } from "./lockedFile";
+import { readSettingsFile } from "./settingsFile";
+import type { LoadedSettings, SettingsFiles, SettingsFs, SettingsLimits } from "./settingsFile";
+import { AppSettingsSchema, modeExists, withoutGoneCards } from "../shared/settings";
+import type { AppSettings } from "../shared/settings";
 
 /** The version of the file's layout, written as `schemaVersion` (a newer file with unknown fields still loads). */
 export const SETTINGS_SCHEMA_VERSION = 1;
@@ -24,8 +22,8 @@ export interface SyncedFile {
   close(): Promise<void>;
 }
 
-/** The part of fs/promises the store writes with. */
-export interface SettingsWriteFs {
+/** The part of fs/promises the store reads and writes with. */
+export interface SettingsWriteFs extends SettingsFs {
   open(file: string, flags: "w", mode: number): Promise<SyncedFile>;
   copyFile(from: string, to: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;
@@ -54,24 +52,14 @@ export type AllowChange = (previous: AppSettings, next: AppSettings) => boolean;
 /** What the store needs. */
 export interface SettingsStoreOptions {
   /** The settings read at the start. */
-  readonly initial: AppSettings;
-  readonly layout: Pick<DataLayout, "settingsFile" | "settingsBackupFile">;
+  readonly initial: Pick<LoadedSettings, "settings">;
+  readonly files: SettingsFiles;
   readonly fs: SettingsWriteFs;
+  /** What this variant of the app cannot offer; nothing when it is left out. */
+  readonly limits?: SettingsLimits;
   readonly log: { warn(message: string): void };
-  /** The server's clock, in milliseconds since 1970: it stamps the start of the colour cycle. */
+  /** The clock the display follows, in milliseconds since 1970: it stamps the start of the colour cycle. */
   readonly now: () => number;
-}
-
-/**
- * Check a value for one setting beyond its schema: what the server cannot offer.
- * @param key the setting
- * @param value the value, already valid for the schema
- * @returns true when the server accepts it
- */
-function acceptedByServer(key: SettingKey, value: unknown): boolean {
-  if (key === "screenMode") return availableSources().includes(sourceOf(value as ServerScreenMode));
-  if (key in UNAVAILABLE_OPTIONS) return value === UNAVAILABLE_OPTIONS[key as UnavailableOptionName].value;
-  return true;
 }
 
 /** The settings and their changes. */
@@ -85,7 +73,7 @@ export class SettingsStore {
   /** @param options the first settings, the files and the log */
   constructor(options: SettingsStoreOptions) {
     this.options = options;
-    this.current = options.initial;
+    this.current = options.initial.settings;
   }
 
   /** @returns the settings now */
@@ -106,6 +94,14 @@ export class SettingsStore {
   }
 
   /**
+   * Wait for the changes made so far.
+   * @returns resolves when each of them is written or refused
+   */
+  async idle(): Promise<void> {
+    await this.queue;
+  }
+
+  /**
    * Check, write and take over one change.
    * @param patch the fields to change
    * @param allowed whether the change may be made
@@ -115,13 +111,15 @@ export class SettingsStore {
     if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
       return { ok: false, reason: "invalid", invalid: ["(body)"] };
     }
+    const { limits } = this.options;
     const next: Record<string, unknown> = { ...this.current };
     const invalid: string[] = [];
     for (const [key, raw] of Object.entries(patch)) {
       const field = Object.hasOwn(AppSettingsSchema.shape, key)
         ? AppSettingsSchema.shape[key as SettingKey].safeParse(raw)
         : null;
-      if (field?.success && acceptedByServer(key as SettingKey, field.data)) next[key] = field.data;
+      const accepted = field?.success && (limits?.accepts(key as SettingKey, field.data) ?? true);
+      if (accepted) next[key] = field.data;
       else invalid.push(key);
     }
     if (
@@ -131,8 +129,8 @@ export class SettingsStore {
       invalid.push("screenMode");
     }
     if (invalid.length > 0) return { ok: false, reason: "invalid", invalid };
-    // The start of the colour cycle is read off the server's clock, whatever the client sent: the display follows that
-    // clock, and a browser whose clock is wrong must neither stop the cycle nor make it jump.
+    // The start of the colour cycle is read off this clock, whatever the client sent: the display follows it, and a
+    // browser whose clock is wrong must neither stop the cycle nor make it jump.
     if (typeof next["appColorCycleSince"] === "number" && Object.hasOwn(patch, "appColorCycleSince")) {
       next["appColorCycleSince"] = this.options.now();
     }
@@ -148,7 +146,7 @@ export class SettingsStore {
       await this.write(settings);
     } catch (error) {
       this.options.log.warn(
-        `settings.json could not be written (${errorCode(error)}); the change was not applied.`,
+        `settings.json could not be written (${errorCode(error)}); the change was not saved.`,
       );
       return { ok: false, reason: "writeFailed" };
     }
@@ -159,11 +157,16 @@ export class SettingsStore {
   /**
    * Write the file: a flushed temporary file, the old file kept as the backup, then the rename.
    * @param settings what to write
+   * @throws Error when a step fails; the settings on the disk are then the old ones
    */
   private async write(settings: AppSettings): Promise<void> {
-    const { settingsFile, settingsBackupFile } = this.options.layout;
+    const { files, fs } = this.options;
+    const { settingsFile } = files;
+    const previous = await readSettingsFile(settingsFile, fs);
+    // It may hold what nobody has read: it is not replaced.
+    if (previous.kind === "unreadable") throw previous.error;
     const temporary = `${settingsFile}.tmp`;
-    const file = await this.options.fs.open(temporary, "w", 0o600);
+    const file = await retryLocked(() => fs.open(temporary, "w", 0o600));
     try {
       await file.writeFile(
         `${JSON.stringify({ schemaVersion: SETTINGS_SCHEMA_VERSION, ...settings }, null, 2)}\n`,
@@ -172,18 +175,21 @@ export class SettingsStore {
     } finally {
       await file.close();
     }
-    await this.options.fs.copyFile(settingsFile, settingsBackupFile).then(
-      () => {
-        this.backupFailed = false;
-      },
-      (error: unknown) => {
-        const code = errorCode(error);
-        // There is nothing to keep before the first write.
-        if (code === "ENOENT" || this.backupFailed) return;
-        this.backupFailed = true;
-        this.options.log.warn(`The backup of settings.json could not be written (${code}).`);
-      },
-    );
-    await this.options.fs.rename(temporary, settingsFile);
+    // A broken file never replaces the good backup: when the rename fails, that one is all there is.
+    if (previous.kind === "ok") await this.keepBackup();
+    await retryLocked(() => fs.rename(temporary, settingsFile));
+  }
+
+  /** Keep the file that is about to be replaced. A failure is logged once, and the write goes on. */
+  private async keepBackup(): Promise<void> {
+    const { files, fs, log } = this.options;
+    try {
+      await retryLocked(() => fs.copyFile(files.settingsFile, files.settingsBackupFile));
+      this.backupFailed = false;
+    } catch (error) {
+      if (this.backupFailed) return;
+      this.backupFailed = true;
+      log.warn(`The backup of settings.json could not be written (${errorCode(error)}).`);
+    }
   }
 }

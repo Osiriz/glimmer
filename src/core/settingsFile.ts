@@ -1,0 +1,158 @@
+/**
+ * The settings on the disk, in the app and on the server alike (D118): one JSON file in the data folder, read with a lenient schema
+ * (`parseSettings`: a missing or invalid field falls back to its default on its own).
+ *
+ * It can be edited by hand (it is read at the start) and is written by the settings store
+ * (`settingsStore.ts`). A file that cannot be read or parsed falls back to the backup the writes keep, then to the
+ * defaults; the app always starts.
+ */
+
+import * as path from "node:path";
+import { errorCode } from "./security";
+import { retryLocked } from "./lockedFile";
+import type { AppSettings } from "../shared/settings";
+import { DEFAULT_SETTINGS, hasCompleteSettings, invalidSettings, parseSettings } from "../shared/settings";
+
+/** Where the settings are. */
+export interface SettingsFiles {
+  /** The settings. */
+  readonly settingsFile: string;
+  /** The previous settings, kept by every write. */
+  readonly settingsBackupFile: string;
+}
+
+/**
+ * The settings files of a data folder.
+ * @param dataDir the data folder
+ * @returns their paths
+ */
+export function settingsFiles(dataDir: string): SettingsFiles {
+  return {
+    settingsFile: path.join(dataDir, "settings.json"),
+    settingsBackupFile: path.join(dataDir, "settings.json.bak"),
+  };
+}
+
+/** What a variant of the app cannot offer. The Windows app offers everything. */
+export interface SettingsLimits {
+  /** Whether a value that is valid for the schema can be chosen here. */
+  readonly accepts: (key: keyof AppSettings, value: unknown) => boolean;
+  /** The settings of a file as this variant can use them, whatever the file says. */
+  readonly adjust: (settings: AppSettings) => AppSettings;
+}
+
+/** The part of fs/promises the settings are read with. */
+export interface SettingsFs {
+  readFile(file: string, encoding: "utf8"): Promise<string>;
+}
+
+/** What {@link loadSettings} needs. */
+export interface LoadSettingsOptions {
+  readonly files: SettingsFiles;
+  readonly fs: SettingsFs;
+  readonly limits?: SettingsLimits;
+  readonly log: { info(message: string): void; warn(message: string): void };
+}
+
+/** The settings of a start. */
+export interface LoadedSettings {
+  readonly settings: AppSettings;
+  /** Whether somebody has set the app up before: a file was there, with every field a version always had. */
+  readonly complete: boolean;
+}
+
+/** The start of a new installation. */
+const NEW_INSTALLATION: LoadedSettings = { settings: DEFAULT_SETTINGS, complete: false };
+
+/**
+ * Read the settings: the file, else its backup, else the defaults.
+ * @param options the files, the file system and the logger
+ * @returns the settings
+ */
+export async function loadSettings(options: LoadSettingsOptions): Promise<LoadedSettings> {
+  const { files, fs, log } = options;
+  const main = await readSettingsFile(files.settingsFile, fs);
+  if (main.kind === "ok") return usable(main, "settings.json", options);
+  if (main.kind === "missing") {
+    log.info("No settings.json yet: the defaults apply.");
+    return NEW_INSTALLATION;
+  }
+  log.warn(`settings.json cannot be used (${reasonOf(main)}); trying the backup.`);
+  const backup = await readSettingsFile(files.settingsBackupFile, fs);
+  if (backup.kind === "ok") return usable(backup, "The backup", options);
+  log.warn("The backup cannot be used either: the defaults apply.");
+  return NEW_INSTALLATION;
+}
+
+/** What a settings file holds. */
+export type SettingsFileContent =
+  /** `invalid`: the names of the fields whose default applies because the saved value is not valid. */
+  | {
+      readonly kind: "ok";
+      readonly settings: AppSettings;
+      readonly complete: boolean;
+      readonly invalid: readonly string[];
+    }
+  | { readonly kind: "missing" }
+  /** It was read, but holds no settings. */
+  | { readonly kind: "broken"; readonly reason: string }
+  /** It is there, but could not be read, also not after a moment: what it holds is not known. */
+  | { readonly kind: "unreadable"; readonly error: unknown };
+
+/**
+ * Why a file is of no use.
+ * @param file what was read
+ * @returns the reason for the log
+ */
+function reasonOf(file: Extract<SettingsFileContent, { kind: "broken" | "unreadable" }>): string {
+  return file.kind === "broken" ? file.reason : `it cannot be read, ${errorCode(file.error)}`;
+}
+
+/**
+ * The settings of a file; the log names the fields that were not valid (never their values).
+ * @param file what was read
+ * @param name what the log calls the file
+ * @param options the logger and what this variant cannot offer
+ * @returns the settings
+ */
+function usable(
+  file: Extract<SettingsFileContent, { kind: "ok" }>,
+  name: string,
+  options: LoadSettingsOptions,
+): LoadedSettings {
+  if (file.invalid.length > 0) {
+    options.log.warn(`${name}: defaults are used for ${file.invalid.join(", ")}.`);
+  }
+  const { settings, complete } = file;
+  return { settings: options.limits?.adjust(settings) ?? settings, complete };
+}
+
+/**
+ * Read and parse one settings file; one that is locked is tried again for a moment.
+ * @param file its path
+ * @param fs the file system
+ * @returns the settings, or why there are none
+ */
+export async function readSettingsFile(file: string, fs: SettingsFs): Promise<SettingsFileContent> {
+  let text: string;
+  try {
+    text = await retryLocked(() => fs.readFile(file, "utf8"));
+  } catch (error) {
+    return errorCode(error) === "ENOENT" ? { kind: "missing" } : { kind: "unreadable", error };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { kind: "broken", reason: "it is no valid JSON" };
+  }
+  const settings = parseSettings(raw);
+  return settings
+    ? {
+        kind: "ok",
+        settings,
+        complete: hasCompleteSettings(raw),
+        invalid: invalidSettings(raw as object),
+      }
+    : { kind: "broken", reason: "it is no JSON object" };
+}

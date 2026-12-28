@@ -3,6 +3,7 @@
 import type { GalleryFileSystem } from "../../src/core/gallery";
 import type { FetchLike } from "../../src/core/http";
 import type { KeyFileSystem } from "../../src/core/keyStore";
+import type { SettingsWriteFs } from "../../src/core/settingsStore";
 import type { StartupFs } from "../../src/core/startupConfig";
 import type { Logger } from "../../src/shared/diagnostics/logger";
 import type { DataDirFs } from "./config/dataDir";
@@ -18,8 +19,6 @@ import type { SeedFs } from "./secrets/secretSeed";
 import type { StatfsLike } from "./sensors/readers/drives";
 import type { RunForOutput } from "./sensors/readers/nvidiaSmi";
 import type { WebsiteBrowser } from "./sources/websiteSource";
-import type { SettingsFs } from "./store/settingsFile";
-import type { SettingsWriteFs } from "./store/settingsStore";
 
 /** The version of a server that was not built: it looks for updates only on request, like the app in development. */
 export const DEV_VERSION = "dev";
@@ -36,7 +35,6 @@ export interface ServerDeps {
   readonly system: string;
   /** The file system: the data folder, the settings, the simulated display's PNG and the secrets. */
   readonly fs: DataDirFs &
-    SettingsFs &
     SettingsWriteFs &
     PngFileFs &
     SeedFs &
