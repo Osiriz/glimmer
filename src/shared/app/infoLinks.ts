@@ -15,6 +15,7 @@ export const INFO_LINK_URLS = [
   "https://openrouter.ai/docs/api-reference/overview",
   "https://open-meteo.com/",
   "https://www.geonames.org/",
+  "https://www.beszel.dev/guide/user-accounts",
   "https://github.com/electron/electron",
   "https://zod.dev/",
   "https://github.com/LeagueTavern/node-windows-smtc-monitor",

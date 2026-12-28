@@ -37,6 +37,8 @@ const SET_UP: AppSettings = {
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
+  beszelUrl: "http://192.168.1.10:8090",
+  beszelSystem: "abc123def456ghi",
   customapiCards: [ownCard("main", "Solar"), HEATING],
   openrouterBudget: "25",
 };
@@ -196,6 +198,8 @@ describe("the source catalog", () => {
         calendarHue2: 8,
         uptimekumaHue: 9,
         uptimekumaHue2: 10,
+        beszelHue: 14,
+        beszelHue2: 15,
         customapiCards: [{ ...HEATING, hue: 12, hue2: 13 }],
       };
       const followed = { ...SET_UP, ...colours, ...own };
@@ -206,6 +210,7 @@ describe("the source catalog", () => {
         rssUseAppColors: false,
         calendarUseAppColors: false,
         uptimekumaUseAppColors: false,
+        beszelUseAppColors: false,
         customapiCards: [{ ...HEATING, hue: 12, hue2: 13, useAppColors: false }],
       };
       expect((await startCall("clock", followed))[0]).toEqual(["clock:start", 11, 22, followed.clockMinimal]);
@@ -218,6 +223,8 @@ describe("the source catalog", () => {
       expect((await startCall("calendar", free))[0]?.slice(2, 4)).toEqual([7, 8]);
       expect((await startCall("uptimekuma", followed))[0]?.slice(2, 4)).toEqual([11, 22]);
       expect((await startCall("uptimekuma", free))[0]?.slice(2, 4)).toEqual([9, 10]);
+      expect((await startCall("beszel", followed))[0]?.slice(3, 5)).toEqual([11, 22]);
+      expect((await startCall("beszel", free))[0]?.slice(3, 5)).toEqual([14, 15]);
       expect((await startCall("customapi", followed))[0]?.slice(3, 5)).toEqual([11, 22]);
       expect((await startCall("customapi", free))[0]?.slice(3, 5)).toEqual([12, 13]);
     });
@@ -236,6 +243,7 @@ describe("the source catalog", () => {
         expect(restyleCall("uptimekuma", settings)).toEqual([
           ["uptimekuma:setStyle", 11, 22, settings.uptimekumaTheme],
         ]);
+        expect(restyleCall("beszel", settings)).toEqual([["beszel:setStyle", 11, 22, settings.beszelTheme]]);
         expect(restyleCall("customapi", settings)).toEqual([["customapi:setStyle", 11, 22, HEATING.theme]]);
       });
 
@@ -248,15 +256,17 @@ describe("the source catalog", () => {
           rssUseAppColors: false,
           calendarUseAppColors: false,
           uptimekumaUseAppColors: false,
+          beszelUseAppColors: false,
           customapiCards: [{ ...HEATING, useAppColors: false }],
         };
-        for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "customapi"] as const)
+        for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "beszel", "customapi"] as const)
           expect(restyleCall(mode, free)).toEqual([]);
       });
 
       it("only the sources that have colours of the app have a way to be recoloured", () => {
         const recolourable = MODES.filter((mode) => catalog[mode].spec.restyle !== undefined);
         expect(recolourable.toSorted()).toEqual([
+          "beszel",
           "calendar",
           "clock",
           "customapi",
@@ -316,6 +326,23 @@ describe("the source catalog", () => {
       ]);
     });
 
+    it("Beszel with the address, the server, the theme, the cards and whether graphs are drawn", async () => {
+      expect(
+        await startCall("beszel", { ...SET_UP, beszelLayout: ["systems"], beszelHistory: false }),
+      ).toEqual([
+        [
+          "beszel:start",
+          SET_UP.beszelUrl,
+          SET_UP.beszelSystem,
+          SET_UP.appHuePrimary,
+          SET_UP.appHueSecondary,
+          SET_UP.beszelTheme,
+          ["systems"],
+          false,
+        ],
+      ]);
+    });
+
     it("the own card of the mode with its id, setup and theme, and not at all when it is gone", async () => {
       expect(await startCall("customapi", SET_UP)).toEqual([
         [
@@ -364,6 +391,7 @@ describe("the source catalog", () => {
     it("exactly the sources that keep a secret are asked for it", () => {
       const withSecret = MODES.filter((mode) => catalog[mode].secret);
       expect(withSecret.toSorted()).toEqual([
+        "beszel",
         "customapi",
         "discord",
         "openrouter",
@@ -380,7 +408,7 @@ describe("the source catalog", () => {
     it("the sources with a secret only when it is stored and their settings fit", () => {
       expect(ready("openrouter", DEFAULT_SETTINGS, true)).toBe(true);
       expect(ready("openrouter", DEFAULT_SETTINGS, false)).toBe(false);
-      for (const mode of ["steam", "unraid", "discord", "pihole"] as const) {
+      for (const mode of ["steam", "unraid", "discord", "pihole", "beszel"] as const) {
         expect(catalog[mode].secret).toBe(true);
         expect(ready(mode, SET_UP, true)).toBe(true);
         expect(ready(mode, SET_UP, false)).toBe(false);

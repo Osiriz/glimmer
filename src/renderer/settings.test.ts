@@ -95,6 +95,18 @@ vi.mock("../sources/uptimekuma/options/form", () => ({
     uptimekumaUseAppColors: false,
   }),
 }));
+vi.mock("../sources/beszel/options/form", () => ({
+  beszelCardForm: cardForm({
+    beszelUrl: "http://beszel.example:8090",
+    beszelSystem: "abc123def456ghi",
+    beszelHue: 33,
+    beszelHue2: 43,
+    beszelTheme: "light",
+    beszelLayout: ["systems", "cpu"],
+    beszelHistory: false,
+    beszelUseAppColors: false,
+  }),
+}));
 vi.mock("../sources/customapi/options/form", () => ({
   readCustomapiSettings: vi.fn(() => ({ customapiCards: OWN_CARDS })),
   showCustomapiSettings: vi.fn(),
@@ -178,6 +190,7 @@ import { lhmCardForm } from "../sources/lhm/options/form";
 import { calendarCardForm } from "../sources/calendar/options/form";
 import { showCustomapiSettings, showOwnCard } from "../sources/customapi/options/form";
 import { uptimekumaCardForm } from "../sources/uptimekuma/options/form";
+import { beszelCardForm } from "../sources/beszel/options/form";
 import { rssCardForm } from "../sources/rss/options/form";
 import { discordCardForm } from "../sources/discord/options/form";
 import { clockCardForm } from "../sources/clock/options/form";
@@ -331,6 +344,14 @@ describe("saveSettings", () => {
       uptimekumaHue2: 42,
       uptimekumaTheme: "light",
       uptimekumaUseAppColors: false,
+      beszelUrl: "http://beszel.example:8090",
+      beszelSystem: "abc123def456ghi",
+      beszelHue: 33,
+      beszelHue2: 43,
+      beszelTheme: "light",
+      beszelLayout: ["systems", "cpu"],
+      beszelHistory: false,
+      beszelUseAppColors: false,
       openrouterBudget: "25",
       clockHuePrimary: 40,
       clockHueSecondary: 200,
@@ -477,6 +498,7 @@ describe("applyScreenModeUi", () => {
     const cardForms: Partial<Record<string, HTMLElement>> = {
       clock: clockCardForm.section,
       uptimekuma: uptimekumaCardForm.section,
+      beszel: beszelCardForm.section,
       weather: weatherCardForm.section,
       calendar: calendarCardForm.section,
       discord: discordCardForm.section,
@@ -603,6 +625,7 @@ describe("applySettings", () => {
       weatherCardForm.show,
       discordCardForm.show,
       uptimekumaCardForm.show,
+      beszelCardForm.show,
       showCustomapiSettings,
       clockCardForm.show,
     ]) {

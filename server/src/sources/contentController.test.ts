@@ -143,6 +143,7 @@ describe("ContentController.applyChange", () => {
       pihole: ["piholeUrl"],
       adguardhome: ["adguardhomeUrl"],
       uptimekuma: ["uptimekumaUrl", "uptimekumaTheme"],
+      beszel: ["beszelUrl", "beszelSystem", "beszelTheme", "beszelLayout", "beszelHistory"],
       "customapi:main": ["customapiCards"],
     } as const;
     for (const [mode, keys] of Object.entries(own) as [ServerScreenMode, readonly (keyof AppSettings)[]][]) {
@@ -163,7 +164,15 @@ describe("ContentController.applyChange", () => {
   });
 
   it("starts the cards that follow the colours of the app again when the colour cycle is turned on or off", async () => {
-    for (const mode of ["clock", "lhm", "rss", "calendar", "uptimekuma", "customapi:main"] as const) {
+    for (const mode of [
+      "clock",
+      "lhm",
+      "rss",
+      "calendar",
+      "uptimekuma",
+      "beszel",
+      "customapi:main",
+    ] as const) {
       const { controller, show } = setup({}, mode);
       expect(await controller.applyChange(["appColorCycleSince"])).toEqual({ shown: mode });
       expect(show).toHaveBeenCalledWith(mode);

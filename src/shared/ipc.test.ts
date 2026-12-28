@@ -538,3 +538,38 @@ describe("adguardhome channels", () => {
     expect(tryParseIpcArgs("adguardhome:stop", ["extra"])).toBeNull();
   });
 });
+
+describe("beszel channels", () => {
+  const start: unknown[] = [
+    "http://192.168.1.10:8090",
+    "abc123def456ghi",
+    0,
+    255,
+    "dark",
+    ["cpu", "systems"],
+    true,
+  ];
+
+  it("accept a hub with a server and the look, the login and the question for the servers", () => {
+    expect(parseIpcArgs("beszel:start", start)).toEqual(start);
+    expect(parseIpcArgs("beszel:systems", ["http://hub"])).toEqual(["http://hub"]);
+    expect(parseIpcArgs("beszel:saveSecret", ["me@example.test", "a:b"])).toEqual(["me@example.test", "a:b"]);
+    expect(tryParseIpcArgs("beszel:setLayout", [["cpu", "cpu", "ram"]])).toEqual([["cpu", "ram"]]);
+    expect(tryParseIpcArgs("beszel:setHistory", [false])).toEqual([false]);
+  });
+
+  it("refuse a server ID that is none, too many cards and colours out of range", () => {
+    for (const args of [
+      start.with(0, "h".repeat(2049)),
+      start.with(1, 'x"||1=1'),
+      start.with(2, 256),
+      start.with(4, "neon"),
+      start.with(5, []),
+      start.with(5, ["cpu", "ram", "gpu", "drives", "network"]),
+      start.with(6, "yes"),
+    ]) {
+      expect(() => parseIpcArgs("beszel:start", args)).toThrow();
+    }
+    expect(tryParseIpcArgs("beszel:setLayout", [["storage"]])).toBeNull();
+  });
+});

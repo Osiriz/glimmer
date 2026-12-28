@@ -7,6 +7,7 @@
 import type { AppStyle } from "../shared/appearance/appTheme";
 import { TEMPLATE_MODES } from "../shared/settings";
 import type { AppSettings, SourceSettings, TemplateMode } from "../shared/settings";
+import { beszelCardForm } from "../sources/beszel/options/form";
 import { calendarCardForm } from "../sources/calendar/options/form";
 import { clockCardForm } from "../sources/clock/options/form";
 import { discordCardForm } from "../sources/discord/options/form";
@@ -65,6 +66,7 @@ export const SOURCE_FORMS: Readonly<Record<TemplateMode, SourceForm>> = {
   pihole: piholeCardForm,
   adguardhome: adguardhomeCardForm,
   uptimekuma: uptimekumaCardForm,
+  beszel: beszelCardForm,
   customapi: { section: customapiForm, read: readCustomapiSettings, show: showCustomapiSettings },
   mediaplayer: { section: mediaplayerForm, read: readMediaplayerSettings, show: showMediaplayerSettings },
 };

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { IpcArgsSchemas } from "../shared/ipc";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import type { AppSettings } from "../shared/settings";
+import { beszelStart, beszelStyle } from "./beszel/start";
 import { calendarStart, calendarStyle } from "./calendar/start";
 import { clockStyle } from "./clock/start";
 import { lhmStart, lhmStyle } from "./lhm/start";
@@ -38,6 +39,11 @@ const SAVED: AppSettings = {
   calendarTheme: "light",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
   uptimekumaTheme: "light",
+  beszelUrl: "http://192.168.1.10:8090",
+  beszelSystem: "abc123def456ghi",
+  beszelTheme: "light",
+  beszelLayout: ["systems", "cpu"],
+  beszelHistory: false,
 };
 
 // The order matters: two hues in the wrong places have the same type.
@@ -58,6 +64,12 @@ it.each([
     ["http://192.168.1.10:3001/status/home", 11, 22, "light"],
   ],
   ["uptimekuma:setStyle", uptimekumaStyle(SAVED, COLORS), [11, 22, "light"]],
+  [
+    "beszel:start",
+    beszelStart(SAVED, COLORS),
+    ["http://192.168.1.10:8090", "abc123def456ghi", 11, 22, "light", ["systems", "cpu"], false],
+  ],
+  ["beszel:setStyle", beszelStyle(SAVED, COLORS), [11, 22, "light"]],
 ] as const)("%s gets the saved settings in the order its channel accepts", (channel, args, expected) => {
   expect(args).toEqual(expected);
   expect(IpcArgsSchemas[channel].safeParse(args).success).toBe(true);

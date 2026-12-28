@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { type IpcChannel, IpcArgsSchemas } from "../shared/ipc";
 import { TEMPLATE_MODES } from "../sources/names";
 import { adguardhome } from "../sources/adguardhome/options/bridge";
+import { beszel } from "../sources/beszel/options/bridge";
 import { calendar } from "../sources/calendar/options/bridge";
 import { clock } from "../sources/clock/options/bridge";
 import { customapi } from "../sources/customapi/options/bridge";
@@ -33,6 +34,7 @@ const BRIDGES: Readonly<Record<string, Bridge>> = {
   pihole,
   adguardhome,
   uptimekuma,
+  beszel,
   customapi,
   mediaplayer,
 };
@@ -88,6 +90,17 @@ describe("request/response calls", () => {
       ["http://kuma.example/status/home", 78, 140, "dark"],
     ],
     ["uptimekuma", "capture", [], "uptimekuma:capture", []],
+    ["beszel", "status", [], "beszel:status", []],
+    ["beszel", "saveSecret", ["u", "p"], "beszel:saveSecret", ["u", "p"]],
+    ["beszel", "clearSecret", [], "beszel:clearSecret", []],
+    [
+      "beszel",
+      "start",
+      ["http://hub.example:8090", "abc123", 132, 5, "dark", ["cpu", "systems"], true],
+      "beszel:start",
+      ["http://hub.example:8090", "abc123", 132, 5, "dark", ["cpu", "systems"], true],
+    ],
+    ["beszel", "capture", [], "beszel:capture", []],
     ["customapi", "status", [], "customapi:status", []],
     [
       "customapi",
@@ -177,6 +190,10 @@ describe("one-way messages", () => {
     ["adguardhome", "stop", [], "adguardhome:stop", []],
     ["uptimekuma", "stop", [], "uptimekuma:stop", []],
     ["uptimekuma", "setStyle", [10, 20, "light"], "uptimekuma:setStyle", [10, 20, "light"]],
+    ["beszel", "stop", [], "beszel:stop", []],
+    ["beszel", "setStyle", [10, 20, "light"], "beszel:setStyle", [10, 20, "light"]],
+    ["beszel", "setLayout", [["gpu", "cpu"]], "beszel:setLayout", [["gpu", "cpu"]]],
+    ["beszel", "setHistory", [true], "beszel:setHistory", [true]],
     ["customapi", "stop", [], "customapi:stop", []],
     ["customapi", "setStyle", [10, 20, "light"], "customapi:setStyle", [10, 20, "light"]],
     ["mediaplayer", "stop", [], "mediaplayer:stop", []],
@@ -224,6 +241,7 @@ describe("a question of a form", () => {
     ["calendar:add", ["https://a.example/c.ics", []]],
     ["calendar:import", ["a.ics", "x", []]],
     ["calendar:remove", ["a".repeat(32)]],
+    ["beszel:systems", ["http://hub.example:8090"]],
     ["discord:guilds", []],
     ["discord:channels", ["123456789012345678"]],
   ])("goes to %s and returns the answer", async (channel, args) => {

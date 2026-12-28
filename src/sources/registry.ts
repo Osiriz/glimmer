@@ -8,6 +8,7 @@
  */
 
 import { adguardhomeSource } from "./adguardhome/source";
+import { beszelSource } from "./beszel/source";
 import { calendarSource } from "./calendar/source";
 import { clockSource } from "./clock/source";
 import { discordSource } from "./discord/source";
@@ -39,6 +40,7 @@ export const SOURCES = {
   pihole: piholeSource,
   adguardhome: adguardhomeSource,
   uptimekuma: uptimekumaSource,
+  beszel: beszelSource,
   customapi: customapiSource,
   mediaplayer: mediaplayerSource,
 } as const satisfies Readonly<Record<TemplateMode, SourceDescriptor>>;

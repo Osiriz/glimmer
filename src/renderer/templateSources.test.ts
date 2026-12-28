@@ -24,6 +24,9 @@ vi.mock("../sources/calendar/options/options", () => ({
 vi.mock("../sources/uptimekuma/options/options", () => ({
   uptimekumaActions: { autoLoad: vi.fn(), wire: vi.fn() },
 }));
+vi.mock("../sources/beszel/options/options", () => ({
+  beszelActions: { autoLoad: vi.fn(), wire: vi.fn(), refreshStatus: vi.fn() },
+}));
 vi.mock("../sources/customapi/options/options", () => ({
   autoLoadCustomapi: vi.fn(),
   wireCustomapiControls: vi.fn(),
@@ -47,6 +50,7 @@ import { TEMPLATE_MODES } from "../shared/settings";
 import { SECRET_MODES } from "../sources/registry";
 import { showMediaplayerPriority } from "../sources/mediaplayer/options/priority";
 import { adguardhomeActions } from "../sources/adguardhome/options/options";
+import { beszelActions } from "../sources/beszel/options/options";
 import { calendarActions } from "../sources/calendar/options/options";
 import { clockActions } from "../sources/clock/options/options";
 import * as customapi from "../sources/customapi/options/options";
@@ -82,6 +86,7 @@ const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   pihole: byName("Pihole", piholeActions),
   adguardhome: byName("Adguardhome", adguardhomeActions),
   uptimekuma: byName("Uptimekuma", uptimekumaActions),
+  beszel: byName("Beszel", beszelActions),
   customapi,
   mediaplayer,
 };

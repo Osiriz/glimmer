@@ -9,6 +9,7 @@
 import type { BrowserWindow } from "electron";
 import { TEMPLATE_PRELOAD_PATH, templateUrl } from "./appInfo";
 import { registerAdguardhomeIpc } from "../sources/adguardhome/host/ipc";
+import { registerBeszelIpc } from "../sources/beszel/host/ipc";
 import { registerClockIpc } from "../sources/clock/host/ipc";
 import { registerDiscordIpc } from "../sources/discord/host/ipc";
 import type { IsMainRenderer } from "../core/ipcAuth";
@@ -52,6 +53,7 @@ const REGISTER: Readonly<Record<TemplateMode, RegisterSource>> = {
   pihole: registerPiholeIpc,
   adguardhome: registerAdguardhomeIpc,
   uptimekuma: registerUptimekumaIpc,
+  beszel: registerBeszelIpc,
   customapi: registerCustomapiIpc,
   mediaplayer: registerMediaplayerIpc,
 };

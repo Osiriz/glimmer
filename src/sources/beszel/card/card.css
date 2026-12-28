@@ -1,0 +1,110 @@
+/* include: meterCard.css */
+
+/* ---- what only the Beszel card has ----
+   The name of the server in the header, the state of the server in the badge, a speed as the big figure, rows with a
+   state, and up to four lists on the screen. */
+.brand-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.badge[data-state="down"] .badge-dot {
+  background: var(--critical);
+}
+.badge[data-state="paused"] .badge-dot {
+  background: var(--subline-2);
+}
+
+/* The unit beside a big figure that is no percentage ("12.7 MB/s"). */
+.pct[data-unit]::after {
+  content: " " attr(data-unit);
+  font-size: 0.5em;
+  letter-spacing: 0;
+  color: var(--subline-2);
+}
+
+/* A container that crashed, a server that is down, a drive that fails. */
+.entry[data-alert] .entry-temp {
+  color: var(--critical);
+}
+
+/* What a row says when it is wide enough for it. */
+.entry {
+  container: entry / inline-size;
+}
+@container entry (min-width: 330px) {
+  .entry-detail[data-more]::after {
+    content: " · " attr(data-more);
+  }
+}
+
+/* ---- the 3.5" ---- */
+/* Up to four lists: they share the height like all other cards. */
+.drives {
+  min-height: 0;
+}
+.status:not([data-large]) .drives {
+  gap: 4px;
+}
+.status:not([data-large]) .drives .entry-list {
+  gap: 6px;
+}
+.status:not([data-large]) .entry-detail:empty {
+  display: none;
+}
+/* A quarter of the portrait screen: a row is one line and its bar. */
+@container (max-height: 110px) and (min-width: 240px) {
+  .status:not([data-large]) .drives .entry {
+    display: grid;
+    grid-template-columns: fit-content(48%) minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .status:not([data-large]) .drives .entry-head {
+    display: contents;
+  }
+  .status:not([data-large]) .drives .entry-temp {
+    order: 1;
+    grid-column: 3;
+  }
+  .status:not([data-large]) .drives .entry-detail {
+    font-size: 11px;
+    letter-spacing: -0.3px;
+    text-align: right;
+  }
+  .status:not([data-large]) .drives .entry .bar {
+    order: 2;
+    grid-column: 1 / -1;
+  }
+}
+/* A quarter of the landscape screen: two rows. */
+@container (max-width: 239px) {
+  .status:not([data-large]) .drives .entry-list {
+    gap: 3px;
+  }
+  .status:not([data-large]) .drives .entry {
+    gap: 1px;
+  }
+  .status .drives > header .title {
+    flex: none;
+  }
+  .status .drives > header .detail {
+    font-size: 11px;
+    letter-spacing: -0.3px;
+  }
+  .status:not([data-large]) [data-card="network"] .stat-value {
+    font-size: 10px;
+    letter-spacing: -0.4px;
+  }
+}
+/* A card alone has two rows of tiles. */
+.status[data-cards="1"]:not([data-large]) .meter .stats {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* The names keep the lower ends of their letters. */
+.status:not([data-large]) .entry-name {
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchLike, FetchResponse } from "../core/http";
 import type { SourceLog } from "../sourcekit/host/polling/outageLog";
 import { AdguardhomeService } from "./adguardhome/host/service";
+import { BeszelService } from "./beszel/host/service";
+import { BESZEL_DEFAULT_STYLE } from "./beszel/model";
 import { CustomapiService } from "./customapi/host/service";
 import { CUSTOMAPI_DEFAULT_STYLE } from "./customapi/model";
 import { pathOf, valuesSetup } from "./customapi/testData";
@@ -48,6 +50,10 @@ vi.mock("./adguardhome/model", async (original) => {
 vi.mock("./uptimekuma/host/answers", async (original) => {
   const real = await original<Exports>();
   return { ...real, buildStatus: fragile(real["buildStatus"], 2) };
+});
+vi.mock("./beszel/host/status", async (original) => {
+  const real = await original<Exports>();
+  return { ...real, buildBeszelStatus: fragile(real["buildBeszelStatus"], 1) };
 });
 vi.mock("./customapi/body", async (original) => {
   const real = await original<Exports>();
@@ -137,6 +143,23 @@ const CASES: readonly Case[] = [
     start: (environment) => {
       const service = new UptimekumaService(environment);
       service.start({ origin: "http://kuma.local", slug: "home" }, UPTIMEKUMA_DEFAULT_STYLE);
+      return service;
+    },
+  },
+  {
+    name: "Beszel",
+    answer: (url) =>
+      url.endsWith("/auth-with-password")
+        ? { token: "token" }
+        : url.includes("/systems/")
+          ? { items: [{ id: "s1", name: "homelab", status: "up", updated: "1", info: {} }] }
+          : { items: [{ created: "2026-06-17 12:34:00.000Z", stats: { cpu: 40 } }] },
+    start: (environment) => {
+      const service = new BeszelService({
+        ...environment,
+        loadLogin: () => Promise.resolve("me@example.test:pw"),
+      });
+      service.start({ origin: "http://hub.local", systemId: "s1" }, BESZEL_DEFAULT_STYLE, ["cpu"], true);
       return service;
     },
   },
