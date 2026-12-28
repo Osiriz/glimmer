@@ -107,6 +107,20 @@ describe("a wish without room", () => {
     expect(large.at(-1)).toBe(false);
   });
 
+  it("is withdrawn when a small first value would be the one that is lost", () => {
+    // A tile stands behind the bars, where the room ends.
+    const visual = { form: "bar", fill: 40, segmented: false } as const;
+    const bars = Array.from({ length: 5 }, () => field({ visual }));
+    const asked = (height: number, size?: "small"): CardPlan =>
+      only([field({ size }), ...bars], { width: 300, height });
+    expect(asked(250).dropped).toBe(0);
+    expect(asked(250, "small")).toEqual(asked(250));
+    // Also when others are lost anyway: the first one says the most.
+    expect(asked(190).dropped).toBeGreaterThan(0);
+    expect(asked(190, "small")).toEqual(asked(190));
+    expect(asked(330, "small")).not.toEqual(asked(330));
+  });
+
   it("is withdrawn when the text is too wide", () => {
     const long = field({ text: "a long message ".repeat(12), prose: true });
     expect(only([field(), { ...long, size: "large" }])).toEqual(only([field(), long]));

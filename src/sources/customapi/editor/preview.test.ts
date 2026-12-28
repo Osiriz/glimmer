@@ -11,13 +11,25 @@ const DATA = { power: 2984, rooms: [{ name: "Cellar" }, { name: "Bath" }] };
 const POWER: Field = { label: "Power", path: pathOf("power"), display: numberDisplay("figure") };
 const EMPTY: CardDraft = { type: "values", title: "", fields: [] };
 const VALUES: CardDraft = { type: "values", title: "Solar", fields: [POWER] };
+const FULL: CardDraft = { ...VALUES, fields: Array.from({ length: 8 }, () => POWER) };
 const LIST: Field = { label: "Rooms", path: pathOf("rooms"), display: entriesDisplay() };
 const ROOMS: CardDraft = { type: "values", title: "", fields: [LIST] };
+
+/**
+ * Whether the whole width was refused to the first of four sections.
+ * @param width the width of the display
+ * @param height its height
+ * @returns true when it was
+ */
+function wideOf(width: number, height: number): boolean | undefined {
+  const cards: CardDraft[] = [{ ...VALUES, wide: true }, FULL, FULL, FULL];
+  return previewOf({ ...NEW_DRAFT, cards }, DATA, { width, height }, 0, plainMatch)[0]?.refused.wide;
+}
 
 describe("previewOf", () => {
   it("has nothing to say about empty cards", () => {
     const draft = { ...NEW_DRAFT, cards: [EMPTY, EMPTY] };
-    const refused = { columns: false, wide: false, large: [] };
+    const refused = { columns: false, wide: false, sizes: [] };
     const nothing = { fields: [], missing: [], hidden: 0, refused };
     expect(previewOf(draft, DATA, SIZE, 0, plainMatch)).toEqual([nothing, nothing]);
   });
@@ -42,11 +54,23 @@ describe("previewOf", () => {
       );
     const roomy = refused(1920, 1080);
     expect(roomy.map(({ columns, wide }) => [columns, wide])).toEqual(roomy.map(() => [false, false]));
-    expect(roomy[0]?.large).toEqual(Array.from({ length: 8 }, () => false));
+    expect(roomy[0]?.sizes).toEqual(Array.from({ length: 8 }, () => false));
     const narrow = refused(320, 240);
-    expect(narrow[0]?.large).toContain(true);
+    expect(narrow[0]?.sizes).toContain(true);
     expect(narrow[2]?.columns).toBe(true);
-    expect(narrow[1]).toEqual({ columns: false, wide: false, large: [] });
+    expect(narrow[1]).toEqual({ columns: false, wide: false, sizes: [] });
+  });
+
+  it("tells the whole width and the small value that have no room", () => {
+    expect([wideOf(480, 320), wideOf(1920, 1080)]).toEqual([true, false]);
+    const bar: Field = { ...POWER, display: numberDisplay("bar") };
+    const sizesOf = (height: number): readonly boolean[] | undefined => {
+      const card: CardDraft = { ...VALUES, fields: [{ ...POWER, size: "small" }, bar, bar, bar, bar, bar] };
+      const draft = { ...NEW_DRAFT, cards: [card] };
+      return previewOf(draft, DATA, { width: 480, height }, 0, plainMatch)[0]?.refused.sizes;
+    };
+    expect(sizesOf(320)).toEqual([true, false, false, false, false, false]);
+    expect(sizesOf(1920)).toEqual([false, false, false, false, false, false]);
   });
 
   it("does not miss a second column with a single card", () => {

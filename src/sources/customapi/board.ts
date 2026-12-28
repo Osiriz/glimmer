@@ -7,7 +7,7 @@
  * in one of the possible divisions into columns. When even the smallest does not hold them all, the last values of a
  * card are left out and counted, never cut.
  *
- * What the user wishes (large values, cards over the whole width, a number of columns) counts as long as nothing gets
+ * What the user wishes (large or small values, cards over the whole width, a number of columns) counts as long as nothing gets
  * lost by it; otherwise the wish is withdrawn, and the editor says so.
  *
  * What is in a card is placed in boardCard.ts, its lists in boardLists.ts; what they have in common is in boardPlan.ts.
@@ -20,18 +20,19 @@ import { displayScale } from "../../shared/display/displayScale";
 import {
   areWishesMet,
   CARD_PAD_Y,
-  canBeLarge,
   cardHeight,
   figureWish,
   firstHeight,
   isLarge,
   isRoomy,
   isSmall,
+  keepsColumns,
   lossOf,
   placeCard,
   growthWish,
   stretchWish,
   tilesInRow,
+  wishesSize,
   wishOf,
   worthOf,
 } from "./boardCard";
@@ -159,7 +160,7 @@ const LITTLE_SHARE = 0.5;
 
 /**
  * Whether a card is wide enough for a larger text: the first value beside its whole name, some tiles in a row, a list
- * with room for its names.
+ * with room for its names or with all of its columns.
  * @param box the card
  * @param demand how much room it should have
  * @param usual its width in the smallest text size
@@ -168,6 +169,7 @@ const LITTLE_SHARE = 0.5;
 function isWideEnough(box: CardBox, demand: Width, usual: number): boolean {
   const { card, width } = box;
   if (demand === "any") return true;
+  if (!keepsColumns(card, width, usual)) return false;
   if (demand === "kept") return keepsCells(card, width, usual);
   if (!hasRoomForCells(card, width)) return false;
   if (demand === "cells") return true;
@@ -401,6 +403,13 @@ const onCard =
   (wanted) => ({ ...wanted, cards: wanted.cards.map((card, at) => (at === index ? change(card) : card)) });
 
 /**
+ * A value whose size the layout decides.
+ * @param view the value
+ * @returns the value without its wish
+ */
+const withoutSize = (view: FieldView): FieldView => ({ ...view, size: undefined });
+
+/**
  * The wishes that may be withdrawn, those for a whole card first: with them the number of columns may not be possible.
  * @param wanted the cards and the number of columns, undefined for any
  * @returns the wishes
@@ -414,7 +423,7 @@ function wishesOf(wanted: Wanted): Wish[] {
     ...(columns === undefined ? [] : [(others: Wanted): Wanted => ({ ...others, columns })]),
     ...cards.flatMap(({ fields }, index) =>
       fields.flatMap((view, field) => {
-        if (view.size !== "large" || !canBeLarge(view)) return [];
+        if (!wishesSize(view, field)) return [];
         return [onCard(index, (card) => ({ ...card, fields: card.fields.with(field, view) }))];
       }),
     ),
@@ -422,7 +431,7 @@ function wishesOf(wanted: Wanted): Wish[] {
 }
 
 /**
- * The cards without the wishes that may be withdrawn. A small value stays small: it needs no more room.
+ * The cards without their wishes.
  * @param cards the cards
  * @returns the cards
  */
@@ -430,7 +439,7 @@ const withoutWishes = (cards: readonly CardView[]): CardView[] =>
   cards.map((card) => ({
     ...card,
     wide: false,
-    fields: card.fields.map((view) => (view.size === "large" ? { ...view, size: undefined } : view)),
+    fields: card.fields.map((view) => (view.size === undefined ? view : withoutSize(view))),
   }));
 
 /**
@@ -527,7 +536,7 @@ function divide(wanted: Wanted, room: Room, landscape: boolean): BoardPlan {
     for (const scale of SCALES) {
       const { height } = at(scale);
       for (const division of order) {
-        const tried = attempt(cards, at(scale), division, "wanted", scale > 1 ? demand : "cells");
+        const tried = attempt(cards, at(scale), division, "wanted", scale > 1 ? demand : "cells", room);
         const need = tried === null ? Infinity : stacked(tried.needs, CARD_GAP);
         if (tried !== null && need <= height) return { tried, scale, share: need / height };
       }
