@@ -23,7 +23,7 @@ import {
   isSmall,
   lossOf,
   placeCard,
-  plotWish,
+  growthWish,
   stretchWish,
   tilesInRow,
   wishOf,
@@ -244,7 +244,7 @@ function rowHeights(tried: Attempt, height: number): number[] {
   for (const wish of [
     figureWish(fit),
     (box: CardBox) => wishOf(box, fit),
-    plotWish,
+    growthWish,
     (box: CardBox) => stretchWish(box, fit),
   ]) {
     const open = needs.map((_need, row) => Math.max(0, ...boxesOfRow(boxes, row).map((box) => wish(box))));

@@ -4,20 +4,22 @@ import { formatClock, PLACEHOLDER, relativeText } from "../../sourcekit/format";
 import type { UsageLevel } from "../../sourcekit/format";
 import type { CardData, CustomapiData, DotTone, EntriesReading, GraphReading, ValueReading } from "./model";
 
-/** A graph; the lines are in {@link PLOT_VIEWBOX}. */
-export interface GraphView {
-  readonly line: string;
-  readonly axis: readonly [string, string, string];
-}
+/**
+ * What is drawn for a number beside its text. How high each form is and whether it grows is in boardPlan.ts.
+ * - `bar`: its length in percent
+ * - `plot`: a graph; the line is in {@link PLOT_VIEWBOX}
+ */
+export type Visual =
+  | { readonly form: "bar"; readonly fill: number }
+  | { readonly form: "plot"; readonly line: string; readonly axis: readonly [string, string, string] };
 
 /** A value on the card. */
 export interface ValueView {
   readonly text: string;
   readonly level: UsageLevel;
   readonly dot: DotTone | null;
-  /** The length of the bar in percent, null without one. */
-  readonly fill: number | null;
-  readonly graph: GraphView | null;
+  /** Null for a text alone. In a list it is always a bar. */
+  readonly visual: Visual | null;
   /** A text of the API: it may be long and is broken into lines. */
   readonly prose: boolean;
 }
@@ -75,8 +77,7 @@ const PLAIN: ValueView = {
   text: PLACEHOLDER,
   level: "normal",
   dot: null,
-  fill: null,
-  graph: null,
+  visual: null,
   prose: false,
 };
 
@@ -126,9 +127,9 @@ export function valueView(reading: ValueReading, now: number): ValueView {
     }
     default: {
       const view = { ...PLAIN, text: withUnit(reading.text, reading.unit), level: reading.level };
-      if (reading.kind === "bar") return { ...view, fill: reading.fill };
+      if (reading.kind === "bar") return { ...view, visual: { form: "bar", fill: reading.fill } };
       if (reading.kind === "figure") return view;
-      return { ...view, graph: { line: linePath(reading.runs), axis: reading.axis } };
+      return { ...view, visual: { form: "plot", line: linePath(reading.runs), axis: reading.axis } };
     }
   }
 }
