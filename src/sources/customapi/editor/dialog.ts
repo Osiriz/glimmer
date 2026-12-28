@@ -21,7 +21,7 @@ import { drawCardTabs } from "./cardTabs";
 import { connectionFields } from "./connectionFields";
 import { EditorSession, fitOf, hidesInSample, intervalChoices } from "./dialogLogic";
 import type { SaveCheck } from "./dialogLogic";
-import { announce, button, el, labelled, labelledDropdown, newId, redraw, textField } from "./dom";
+import { announce, el, iconButton, labelled, labelledDropdown, newId, redraw, textField } from "./dom";
 import type { Draft } from "./draft";
 import { editorFooter } from "./editorFooter";
 import { editorRequests } from "./editorRequests";
@@ -202,7 +202,8 @@ export function openCustomapiEditor(host: EditorHost): void {
     ({ interval, columns } = others);
     showPreview();
   };
-  const load = button(t("customapi.loadSample"), () => void requests.loadSample());
+  const load = iconButton("refresh", t("customapi.loadSample"), () => void requests.loadSample());
+  const forAi = iconButton("sparkles", t("customapi.aiOpen"), () => files.showAi());
 
   const showConnection = (): void => connection.show(host.hasConnection(), session.storedHost);
   const readTyped = (): string | null | undefined =>
@@ -218,14 +219,14 @@ export function openCustomapiEditor(host: EditorHost): void {
     }),
     {
       toggle: (row) => toggle(row),
-      showAi: () => files.showAi(),
     },
   );
 
-  /** Draw the list of the values. */
+  /** Draw the list of the values. Only with values there is something to copy for an AI. */
   const drawTree = (): void => {
     marks = session.marks();
     values.draw();
+    forAi.disabled = session.sample === null;
   };
 
   /**
@@ -496,7 +497,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     connection.offer,
     connection.origin,
     connection.note,
-    el("div", { class: "capi-load" }, load, files.buttons),
+    el("div", { class: "capi-load" }, el("div", { class: "capi-buttons" }, load, forAi), files.buttons),
   );
   load.type = "submit";
   top.addEventListener("submit", (event) => event.preventDefault());

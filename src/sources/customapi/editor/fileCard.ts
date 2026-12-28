@@ -13,7 +13,7 @@ import type { DividedAddress, FileAddress } from "../fileAddress";
 import type { CustomapiSetup } from "../model";
 import { readSourceFile, SOURCE_FILE_MAX_BYTES, sourceFileName, sourceFileText } from "../sourceFile";
 import type { SourceFile } from "../sourceFile";
-import { announce, button, el, labelled, markInvalid, newId, textField } from "./dom";
+import { announce, button, el, iconButton, labelled, markInvalid, newId, textField } from "./dom";
 import { leftOutTexts, tellsPrivate } from "./fileTexts";
 
 /** What the card works with. */
@@ -43,37 +43,6 @@ export interface FileCard {
   /** Show the text for an AI. */
   readonly showAi: () => void;
   readonly close: () => void;
-}
-
-/** The icons: an open folder and a disk. Arrows would be read as an upload and a download, which is wrong in the app. */
-const FOLDER = [
-  "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6A2 2 0 0 1 18.45 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
-];
-const DISK = ["M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z", "M17 21v-8H7v8", "M7 3v5h8"];
-
-/**
- * A button with an icon.
- * @param paths the lines of the icon, in a box of 24 by 24
- * @param label what it does, for the tooltip and the screen reader
- * @param onClick what a click does
- * @returns the button
- */
-function iconButton(paths: readonly string[], label: string, onClick: () => void): HTMLButtonElement {
-  const space = "http://www.w3.org/2000/svg";
-  const icon = document.createElementNS(space, "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("aria-hidden", "true");
-  for (const line of paths) {
-    const path = document.createElementNS(space, "path");
-    path.setAttribute("d", line);
-    icon.append(path);
-  }
-  const node = button("", onClick, {
-    class: "btn-secondary capi-icon",
-    attrs: { "aria-label": label, title: label },
-  });
-  node.append(icon);
-  return node;
 }
 
 /**
@@ -301,10 +270,10 @@ export function fileCard(deps: FileCardDeps): FileCard {
     text.scrollTop = 0;
   };
 
-  const open = iconButton(FOLDER, t("customapi.fileOpen"), () => picker.click());
-  const save = iconButton(DISK, t("customapi.fileSave"), () => {
+  const open = iconButton("folder", t("customapi.fileOpen"), () => picker.click());
+  const save = iconButton("disk", t("customapi.fileSave"), () => {
     if (isSaving) close();
     else showSave();
   });
-  return { buttons: el("div", { class: "capi-files" }, picker, open, save), card, showAi, close };
+  return { buttons: el("div", { class: "capi-buttons" }, picker, open, save), card, showAi, close };
 }

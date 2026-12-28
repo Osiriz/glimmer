@@ -57,6 +57,47 @@ export function button(text: string, onClick: () => void, props: Props = {}): HT
 }
 
 /**
+ * The lines of the icons, in a box of 24 by 24. Loading and saving a file have no arrows: these would be read as an
+ * upload and a download, which is wrong in the app.
+ */
+const ICONS = {
+  refresh: ["M21 12a9 9 0 1 1-2.64-6.36L21 8", "M21 3v5h-5"],
+  sparkles: [
+    "M10 5l1.8 5.2L17 12l-5.2 1.8L10 19l-1.8-5.2L3 12l5.2-1.8z",
+    "M19 2.5v5",
+    "M16.5 5h5",
+    "M19 17.5v3",
+    "M17.5 19h3",
+  ],
+  folder: [
+    "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6A2 2 0 0 1 18.45 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+  ],
+  disk: ["M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z", "M17 21v-8H7v8", "M7 3v5h8"],
+} as const;
+
+/**
+ * A button with an icon in front of its text.
+ * @param icon the icon
+ * @param text the label
+ * @param onClick what a click does
+ * @returns the button
+ */
+export function iconButton(icon: keyof typeof ICONS, text: string, onClick: () => void): HTMLButtonElement {
+  const space = "http://www.w3.org/2000/svg";
+  const picture = document.createElementNS(space, "svg");
+  picture.setAttribute("viewBox", "0 0 24 24");
+  picture.setAttribute("aria-hidden", "true");
+  for (const line of ICONS[icon]) {
+    const path = document.createElementNS(space, "path");
+    path.setAttribute("d", line);
+    picture.append(path);
+  }
+  const node = button(text, onClick, { class: "btn-secondary capi-icon" });
+  node.prepend(picture);
+  return node;
+}
+
+/**
  * A small button with a sign instead of a text.
  * @param sign the sign
  * @param label what it does, for the tooltip and the screen reader

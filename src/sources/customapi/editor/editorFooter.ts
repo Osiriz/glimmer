@@ -79,8 +79,10 @@ export function editorFooter(actions: FooterActions): EditorFooter {
     );
     no.focus();
   };
-  const erase = button(t("customapi.remove"), () =>
-    ask(t("customapi.askRemove"), t("customapi.remove"), actions.remove),
+  const erase = button(
+    t("customapi.remove"),
+    () => ask(t("customapi.askRemove"), t("customapi.remove"), actions.remove),
+    { class: "btn-secondary capi-danger" },
   );
 
   return {

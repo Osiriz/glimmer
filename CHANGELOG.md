@@ -19,6 +19,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Changed
 
+- Your own content sources: the button that deletes a content source is red, and **Load sample** has an icon.
 - App: the settings are now in the file `settings.json` in the data folder, with a backup of the version before, as in the Docker variant. Your settings are taken over at the first start; passwords and keys stay where they are. An older version that you start again shows the settings from before the update.
 - App: an API of your own and its address are now saved together in one step.
 - Your own content sources: one that a newer version of Glimmer saved is no longer lost when you go back to an older version (from this one on). It stays saved, is named below **Set up your own content source…** and can be deleted there.
