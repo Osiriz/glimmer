@@ -18,6 +18,7 @@ export const TEMPLATE_MODES = [
   "pihole",
   "adguardhome",
   "uptimekuma",
+  "beszel",
   "customapi",
   "mediaplayer",
 ] as const;

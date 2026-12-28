@@ -15,6 +15,10 @@ import type { LhmCard, LhmCardId } from "../../src/sources/lhm/model";
 import { CLOCK_DEFAULT_STYLE } from "../../src/sources/clock/model";
 import type { ClockCard } from "../../src/sources/clock/model";
 import type { DiscordCard } from "../../src/sources/discord/model";
+import { buildBeszelStatus } from "../../src/sources/beszel/host/status";
+import { BESZEL_DEFAULT_LAYOUT, BESZEL_DEFAULT_STYLE } from "../../src/sources/beszel/model";
+import type { BeszelCard, BeszelCardId } from "../../src/sources/beszel/model";
+import { BESZEL_FULL } from "../../src/sources/beszel/host/testData";
 import { CALENDAR_DEFAULT_STYLE } from "../../src/sources/calendar/model";
 import type { CalendarCard, CalendarEvent } from "../../src/sources/calendar/model";
 import type { OpenrouterCard } from "../../src/sources/openrouter/model";
@@ -91,6 +95,15 @@ function lhm(layout: LhmCardId[], polls: number): LhmCard {
     });
   }
   return { style: LHM_DEFAULT_STYLE, layout, body: history.attach(status, layout) };
+}
+
+/**
+ * The card of an invented server.
+ * @param layout the cards on it
+ * @returns the card
+ */
+function beszel(layout: BeszelCardId[]): BeszelCard {
+  return { style: BESZEL_DEFAULT_STYLE, layout, body: buildBeszelStatus(BESZEL_FULL, false, layout, true) };
 }
 
 const steam: SteamCard = {
@@ -826,6 +839,8 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "pihole", mode: "pihole", card: pihole },
   { name: "adguardhome", mode: "adguardhome", card: adguardhome },
   { name: "uptimekuma", mode: "uptimekuma", card: uptimekuma },
+  { name: "beszel", mode: "beszel", card: beszel([...BESZEL_DEFAULT_LAYOUT]) },
+  { name: "beszel-lists", mode: "beszel", card: beszel(["network", "systems"]) },
   { name: "customapi", mode: "customapi", card: customapi() },
   { name: "customapi-history", mode: "customapi", card: customapiHistory() },
   { name: "customapi-looks", mode: "customapi", card: customapiLooks() },

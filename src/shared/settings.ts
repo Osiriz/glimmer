@@ -29,6 +29,8 @@ import { adguardhomeSettings } from "../sources/adguardhome/settings";
 import type { AdguardhomeSettings } from "../sources/adguardhome/settings";
 import { uptimekumaSettings } from "../sources/uptimekuma/settings";
 import type { UptimekumaSettings } from "../sources/uptimekuma/settings";
+import { beszelSettings } from "../sources/beszel/settings";
+import type { BeszelSettings } from "../sources/beszel/settings";
 import { customapiSettings } from "../sources/customapi/settings";
 import type { CustomapiSettings } from "../sources/customapi/settings";
 import {
@@ -166,6 +168,7 @@ export const AppSettingsSchema = z.object({
   ...piholeSettings,
   ...adguardhomeSettings,
   ...uptimekumaSettings,
+  ...beszelSettings,
   ...customapiSettings,
   ...mediaplayerSettings,
   // Added with the Content Source Switcher: same rule. Off by default; the rotation list starts empty.
@@ -208,6 +211,7 @@ export type SourceSettings = ClockSettings &
   PiholeSettings &
   AdguardhomeSettings &
   UptimekumaSettings &
+  BeszelSettings &
   CustomapiSettings &
   MediaplayerSettings;
 

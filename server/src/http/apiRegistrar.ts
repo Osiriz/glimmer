@@ -42,6 +42,7 @@ const QUERY_CHANNELS: readonly IpcChannel[] = [
   "calendar:remove",
   "discord:guilds",
   "discord:channels",
+  "beszel:systems",
   // The values of the API are for whoever sets up its cards; the login in the argument is never sent back.
   "customapi:sample",
 ];

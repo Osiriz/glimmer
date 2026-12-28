@@ -49,6 +49,7 @@ vi.mock("./templateSources", () => ({
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "beszel",
       "customapi",
       "mediaplayer",
       "clock",

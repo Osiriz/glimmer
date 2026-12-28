@@ -1,0 +1,283 @@
+import { describe, expect, it } from "vitest";
+import { BESZEL_CARD_IDS, BeszelStatusCardSchema } from "../model";
+import type { BeszelCardId, BeszelStatusCard } from "../model";
+import { BESZEL_FULL, BESZEL_NEWEST, statsRecord, systemRecord } from "./testData";
+import { StatsSchema, SystemRecordSchema } from "./answers";
+import type { SystemDetail } from "./answers";
+import { buildBeszelStatus, containerState, cpuTemperature, driveOf, gpusOf } from "./status";
+import type { BeszelData } from "./status";
+
+const ALL = BESZEL_CARD_IDS;
+
+/**
+ * A card of the full server with other answers.
+ * @param detail the parts that differ
+ * @param layout the cards on the screen
+ * @param history whether graphs are drawn
+ * @returns the card, checked against its schema
+ */
+function build(
+  detail: Partial<SystemDetail> = {},
+  layout: readonly BeszelCardId[] = ALL,
+  history = true,
+): BeszelStatusCard {
+  const data: BeszelData = { ...BESZEL_FULL, detail: { ...BESZEL_FULL.detail, ...detail } };
+  return BeszelStatusCardSchema.parse(buildBeszelStatus(data, false, layout, history));
+}
+
+const stats = (values: Record<string, unknown>) => ({ stats: StatsSchema.parse(values) });
+
+describe("buildBeszelStatus", () => {
+  it("shows a server with everything", () => {
+    const card = build();
+    expect(card).toMatchObject({ name: "homelab", state: "up", stale: false });
+    expect(card.cpu).toMatchObject({
+      cores: 8,
+      percent: 34,
+      tempC: 54,
+      load1: 2.31,
+      load15: 1.42,
+      user: 21.4,
+      system: 8.2,
+      ioWait: 1.3,
+      uptimeS: 1_051_200,
+    });
+    expect(card.cpu!.threads).toHaveLength(16);
+    expect(card.ram).toEqual({
+      percent: 61,
+      usedGb: 38.3,
+      totalGb: 62.7,
+      cacheGb: 17.9,
+      arcGb: 9.2,
+      swapUsedGb: 1.2,
+      swapTotalGb: 8,
+    });
+    expect(card.gpus).toEqual([
+      { name: "Example RTX", percent: 47, tempC: 61, memUsedMb: 6349, memTotalMb: 16_384, powerW: 131 },
+    ]);
+    expect(card.systems!.map(({ name }) => name)).toEqual([
+      "garden-pi",
+      "backup-nas",
+      "homelab",
+      "old-laptop",
+      "web-vps",
+    ]);
+  });
+
+  it("has only the cards on the screen, and graphs only when they are wanted", () => {
+    const card = build({}, ["ram"], false);
+    expect(card.ram).not.toBeNull();
+    expect(card).toMatchObject({ cpu: null, gpus: [], network: null, drives: null, containers: null });
+    expect(card).toMatchObject({ temperatures: null, systems: null });
+    expect(card.history).toEqual({ cpu: null, ram: null, gpu: null, network: null });
+    expect(build({}, ["ram"]).history.ram).not.toBeNull();
+    expect(build({}, ["ram"]).history.cpu).toBeNull();
+  });
+
+  it("has nothing where the hub has no values", () => {
+    const card = build({ stats: null, history: null, containers: null, details: null, smart: null });
+    expect(card).toMatchObject({ cpu: null, ram: null, network: null, drives: null, containers: null });
+    expect(card.history.network).toBeNull();
+    expect(card.systems).toHaveLength(5);
+  });
+
+  it("copes with values that are all missing", () => {
+    const card = build({ ...stats({}), details: null, smart: null, history: [] });
+    expect(card.cpu).toMatchObject({ cores: null, percent: null, tempC: null, load1: null, threads: [] });
+    expect(card.ram).toMatchObject({ usedGb: null, arcGb: null, swapUsedGb: null, swapTotalGb: null });
+    expect(card.network).toEqual({ downBps: 0, upBps: 0, peakBps: 0, trafficGb: null, interfaces: [] });
+    expect(card.drives).toMatchObject([{ percent: null, tempC: null, readBps: null, failing: false }]);
+    expect(card.temperatures).toEqual([]);
+  });
+
+  it("reads the units of an older agent", () => {
+    const card = build(stats({ m: 16, mu: 4.04, mb: 2, s: 4, ns: 0.5, nr: 2 }));
+    expect(card.ram).toMatchObject({ totalGb: 16, usedGb: 4, cacheGb: 2, swapTotalGb: 4, swapUsedGb: 0 });
+    expect(card.network).toMatchObject({ downBps: 2_097_152, upBps: 524_288 });
+  });
+
+  it("takes the cores from the summary of an older hub", () => {
+    const system = systemRecord("s1", { info: { c: 4 } });
+    const card = buildBeszelStatus(
+      { ...BESZEL_FULL, system, detail: { ...BESZEL_FULL.detail, details: null } },
+      true,
+      ALL,
+      true,
+    );
+    expect(card.cpu!.cores).toBe(4);
+    expect(card.stale).toBe(true);
+    expect(card.drives!.some(({ name }) => name === "Root")).toBe(true);
+  });
+});
+
+describe("the network", () => {
+  it("has the busiest interface first, its traffic and the highest speed of the hour", () => {
+    const { network } = build();
+    expect(network!.interfaces.map(({ name }) => name)).toEqual(["eth0", "wg0"]);
+    expect(network!.trafficGb).toBe(2317);
+    expect(network!.peakBps).toBeGreaterThan(network!.downBps);
+  });
+
+  it("orders interfaces without traffic by name", () => {
+    const { network } = build(stats({ ni: { wg1: [], wg0: [] } }));
+    expect(network!.interfaces).toEqual([
+      { name: "wg0", downBps: 0, upBps: 0 },
+      { name: "wg1", downBps: 0, upBps: 0 },
+    ]);
+  });
+});
+
+describe("the drives", () => {
+  it("start with the root file system, then the fullest, with the temperature of the disk", () => {
+    expect(build().drives!.map(({ name, percent, tempC }) => [name, percent, tempC])).toEqual([
+      ["nvme0n1p2", 59, 47],
+      ["sda1", 91, 38],
+      ["tank", 60, null],
+      ["sdb1", 33, 36],
+    ]);
+  });
+
+  it("take the share of the root file system from the hub, so that it is the one of the other cards", () => {
+    expect(build(stats({ d: 1007, du: 73.4, dp: 7.7 })).drives![0]!.percent).toBe(8);
+    expect(build(stats({ d: 1007, du: 73.4 })).drives![0]!.percent).toBe(7);
+  });
+
+  it("start with what fails: a disk by its SMART values, a pool by its health", () => {
+    const card = build({
+      ...stats({
+        d: 100,
+        du: 50,
+        efs: { sda1: { d: 10, du: 1 }, b: { d: 0, du: 0 }, a: {} },
+        z: { p: { n: "tank", d: 10, du: 1, h: "DEGRADED" }, twin: { hu: true } },
+      }),
+      smart: [{ name: "/dev/sda", state: "FAILED", temp: 0 }],
+    });
+    expect(card.drives!.map(({ name, failing }) => [name, failing])).toEqual([
+      ["sda1", true],
+      ["tank", true],
+      ["nvme0n1p2", false],
+      ["a", false],
+      ["b", false],
+    ]);
+    expect(card.drives![0]!.tempC).toBeNull();
+  });
+
+  it.each([
+    ["nvme0n1p2", "/dev/nvme0"],
+    ["nvme10n1", "/dev/nvme10"],
+    ["sda", "/dev/sda"],
+    ["sdab1", undefined],
+    ["tank", undefined],
+  ])("%s is on %s", (name, expected) => {
+    const smart = ["/dev/nvme1", "/dev/nvme0", "/dev/nvme10", "/dev/sda"].map((device) => ({
+      name: device,
+      state: "",
+      temp: null,
+    }));
+    expect(driveOf(name, smart)?.name).toBe(expected);
+  });
+});
+
+describe("the containers", () => {
+  it.each([
+    ["Up 3 days", 0, "running"],
+    ["Up 3 days (healthy)", 2, "running"],
+    ["", null, "running"],
+    ["Up 2 minutes (health: starting)", 1, "starting"],
+    ["Up 9 hours (unhealthy)", 3, "unhealthy"],
+    ["Up 9 hours (Paused)", 0, "paused"],
+    ["Exited (0) 9 hours ago", 0, "stopped"],
+    ["Exited (143) 9 hours ago", 0, "stopped"],
+    ["Created", 0, "stopped"],
+    ["Exited (137) 1 hour ago", 3, "crashed"],
+    ["Restarting (1) 5 seconds ago", 0, "crashed"],
+    ["Dead", 0, "crashed"],
+  ])("%s with health %s: %s", (status, health, state) => {
+    expect(containerState({ name: "x", status, health, cpu: 0, memory: 0 })).toBe(state);
+  });
+
+  it("show what needs attention first, then the busiest, and what is off last", () => {
+    expect(build().containers!.map(({ name }) => name)).toEqual([
+      "paperless",
+      "vaultwarden",
+      "jellyfin",
+      "immich-server",
+      "home-assistant",
+      "postgres",
+      "grafana",
+      "traefik",
+      "mosquitto",
+      "nightly-backup",
+    ]);
+    const idle = { status: "Up", health: 0, cpu: null, memory: null };
+    const card = build({
+      containers: [
+        { ...idle, name: "b" },
+        { ...idle, name: "a" },
+        { ...idle, name: "c", memory: 9 },
+      ],
+    });
+    expect(card.containers!.map(({ name }) => name)).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("the temperatures", () => {
+  it("are sorted by heat and know the range of the last hour", () => {
+    const [first, second] = build().temperatures!;
+    expect(first).toEqual({ name: "Example RTX", tempC: 61, minC: 55, maxC: 67 });
+    expect(second).toEqual({ name: "coretemp_package_id_0", tempC: 54, minC: 45, maxC: 63 });
+  });
+
+  it("leave out a sensor without a value and stay steady without a history", () => {
+    const { temperatures } = build({ ...stats({ t: { b: 30, a: 30, c: "x" } }), history: null });
+    expect(temperatures).toEqual([
+      { name: "a", tempC: 30, minC: 30, maxC: 30 },
+      { name: "b", tempC: 30, minC: 30, maxC: 30 },
+    ]);
+  });
+
+  it.each([
+    [{ acpitz: 20, coretemp_core_0: 50, coretemp_package_id_0: 55 }, 55],
+    [{ k10temp_tccd1: 50, k10temp_tctl: 60 }, 60],
+    [{ cpu_thermal: 48.6 }, 49],
+    [{ coretemp_package_id_0: null, cpu: 40 }, 40],
+    [{ nvme: 40 }, null],
+  ])("tell the CPU: %j is %s", (sensors, celsius) => {
+    expect(cpuTemperature(sensors)).toBe(celsius);
+  });
+});
+
+describe("the GPUs", () => {
+  it("have the one with the most memory first, by their number when they are alike", () => {
+    const { g } = StatsSchema.parse({ g: { 2: { n: "Big", mt: 9 }, 1: { u: 5 }, 0: { n: "Small" } } });
+    expect(gpusOf(StatsSchema.parse({ g })).map(({ name }) => name)).toEqual(["Big", "Small", "1"]);
+  });
+});
+
+describe("the graphs", () => {
+  it("have one point per minute, the newest last, and leave a gap for a missing minute", () => {
+    const { history } = build({ history: [statsRecord(0), statsRecord(2), statsRecord(60)] });
+    const { load, temp } = history.cpu!;
+    expect(load).toHaveLength(60);
+    expect(load.at(-1)).toBe(34);
+    expect(load.at(-2)).toBeNull();
+    expect(load.at(-3)).not.toBeNull();
+    expect(load[0]).toBeNull();
+    expect(temp.at(-1)).toBe(54);
+    expect(history.ram!.load.at(-1)).toBe(61);
+    expect(history.ram!.temp.every((point) => point === null)).toBe(true);
+    expect(history.gpu!.load.at(-1)).toBe(47);
+    expect(history.gpu!.temp.at(-1)).toBe(61);
+    expect(history.network!.down.at(-1)).toBeGreaterThan(history.network!.up.at(-1)!);
+  });
+
+  it("have no point for a minute in which the GPU was not there", () => {
+    const without = { created: BESZEL_NEWEST, stats: StatsSchema.parse({}) };
+    expect(build({ history: [without] }).history.gpu!.load.at(-1)).toBeNull();
+  });
+});
+
+it("knows a server that was never reached", () => {
+  const system = SystemRecordSchema.parse({ id: "s9" });
+  expect(buildBeszelStatus({ ...BESZEL_FULL, system }, false, ["systems"], true).state).toBe("pending");
+});

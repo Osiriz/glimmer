@@ -7,6 +7,7 @@ import { ADGUARDHOME_POLL_INTERVAL_MS } from "../../sources/adguardhome/interval
 import { MEDIAPLAYER_TICK_MS } from "../../sources/mediaplayer/intervals";
 import { OPENROUTER_POLL_INTERVAL_MS } from "../../sources/openrouter/intervals";
 import { PIHOLE_POLL_INTERVAL_MS } from "../../sources/pihole/intervals";
+import { BESZEL_VALUES_INTERVAL_MS } from "../../sources/beszel/intervals";
 import { CALENDAR_POLL_INTERVAL_MS } from "../../sources/calendar/intervals";
 import { RSS_POLL_INTERVAL_MS } from "../../sources/rss/intervals";
 import { UPTIMEKUMA_POLL_INTERVAL_MS } from "../../sources/uptimekuma/intervals";
@@ -73,6 +74,9 @@ describe("describeRefresh", () => {
     expect(digitGroups(describeRefresh("adguardhome", [], 30).value)).toEqual(["30"]);
     expect(describeRefresh("uptimekuma", [], 30).value).toBe(
       `every ${formatInterval(UPTIMEKUMA_POLL_INTERVAL_MS)}`,
+    );
+    expect(describeRefresh("beszel", [], 30).value).toBe(
+      `every ${formatInterval(BESZEL_VALUES_INTERVAL_MS)}`,
     );
     expect(describeRefresh("mediaplayer", [], 30).value).toContain(formatInterval(MEDIAPLAYER_TICK_MS));
     expect(digitGroups(describeRefresh("mediaplayer", [], 30).value)).toEqual(["1"]);

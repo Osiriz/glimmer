@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Beszel</title>
+    <link rel="stylesheet" href="./card.css" />
+  </head>
+  <body>
+    <main id="card" class="card">
+      <!-- Status / waiting / error card -->
+      <section id="message" class="message" hidden>
+        <span class="message-mark" aria-hidden="true">
+          <svg
+            width="40"
+            height="40"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="4" width="18" height="7" rx="2" />
+            <rect x="3" y="13" width="18" height="7" rx="2" />
+            <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
+          </svg>
+        </span>
+        <h1 id="message-title" class="message-title"></h1>
+        <p id="message-detail" class="message-detail"></p>
+        <p id="message-dots" class="message-dots" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </p>
+      </section>
+
+      <!-- Live card -->
+      <div id="status" class="status" hidden>
+        <header class="top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3" y="4" width="18" height="7" rx="2" />
+                <rect x="3" y="13" width="18" height="7" rx="2" />
+                <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
+              </svg>
+            </span>
+            <h1 id="name" class="brand-title"></h1>
+          </div>
+          <span id="badge" class="badge" role="status" data-state="live">
+            <span class="badge-dot"></span>
+            <span id="badge-text" class="badge-text"></span>
+          </span>
+        </header>
+
+        <!-- The two columns of the landscape layout (in portrait they do not exist for the layout:
+             display: contents). card.ts puts the cards of the layout into them, in order. -->
+        <div id="column-left" class="column"></div>
+        <div id="column-right" class="column"></div>
+      </div>
+
+      <!-- Every card the screen can show; card.ts moves the chosen ones into the columns. -->
+      <div id="stash" hidden>
+        <!-- include: meterPanels.html -->
+
+        <article class="panel drives" data-card="containers">
+          <header class="row">
+            <h2 class="title">
+              <svg
+                class="icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+              </svg>
+              <span class="title-text">Containers</span>
+            </h2>
+            <span id="containers-count" class="detail"></span>
+          </header>
+          <div id="containers-list" class="entry-list"></div>
+        </article>
+
+        <article class="panel drives" data-card="temperatures">
+          <header class="row">
+            <h2 class="title">
+              <svg
+                class="icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14 14.5V5a2 2 0 0 0-4 0v9.5a4 4 0 1 0 4 0z" />
+                <path d="M12 9v8" />
+              </svg>
+              <span class="title-text">Temperatures</span>
+            </h2>
+            <span id="temperatures-count" class="detail"></span>
+          </header>
+          <div id="temperatures-list" class="entry-list"></div>
+        </article>
+
+        <article class="panel drives" data-card="systems">
+          <header class="row">
+            <h2 class="title">
+              <svg
+                class="icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="7" rx="2" />
+                <rect x="3" y="13" width="18" height="7" rx="2" />
+                <path d="M7 7.5h.01M7 16.5h.01" />
+              </svg>
+              <span class="title-text">Systems</span>
+            </h2>
+            <span id="systems-count" class="detail"></span>
+          </header>
+          <div id="systems-list" class="entry-list"></div>
+        </article>
+      </div>
+    </main>
+    <!-- include: meterTemplates.html -->
+    <script src="./card.js"></script>
+  </body>
+</html>

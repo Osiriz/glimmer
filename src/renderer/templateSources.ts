@@ -6,6 +6,7 @@
  */
 
 import { adguardhomeActions } from "../sources/adguardhome/options/options";
+import { beszelActions } from "../sources/beszel/options/options";
 import { calendarActions } from "../sources/calendar/options/options";
 import { clockActions } from "../sources/clock/options/options";
 import { discordActions } from "../sources/discord/options/options";
@@ -51,6 +52,7 @@ export const TEMPLATE_SOURCES: Readonly<Record<TemplateMode, TemplateSource>> = 
   pihole: piholeActions,
   adguardhome: adguardhomeActions,
   uptimekuma: uptimekumaActions,
+  beszel: beszelActions,
   customapi: {
     autoLoad: autoLoadCustomapi,
     wire: wireCustomapiControls,

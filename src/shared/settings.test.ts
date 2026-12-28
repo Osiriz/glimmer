@@ -162,6 +162,7 @@ describe("settings schema", () => {
       "rssUseAppColors",
       "calendarUseAppColors",
       "uptimekumaUseAppColors",
+      "beszelUseAppColors",
     ] as const) {
       expect(DEFAULT_SETTINGS[key]).toBe(true);
     }
@@ -279,6 +280,7 @@ describe("select value parsers", () => {
     expect(parseScreenMode("pihole")).toBe("pihole");
     expect(parseScreenMode("adguardhome")).toBe("adguardhome");
     expect(parseScreenMode("uptimekuma")).toBe("uptimekuma");
+    expect(parseScreenMode("beszel")).toBe("beszel");
     expect(parseScreenMode("mediaplayer")).toBe("mediaplayer");
     expect(parseScreenMode("hologram")).toBe("clock");
   });
@@ -600,6 +602,41 @@ describe("hasCompleteSettings", () => {
     ).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
   });
 
+  it("settings saved before the Beszel source existed are still complete", () => {
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    for (const key of Object.keys(legacy)) if (key.startsWith("beszel")) delete legacy[key];
+    expect(hasCompleteSettings(legacy)).toBe(true);
+    expect(parseSettings(legacy)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keeps valid Beszel fields and falls back per field for invalid ones", () => {
+    const valid = {
+      beszelUrl: "http://192.168.1.10:8090",
+      beszelSystem: "abc123def456ghi",
+      beszelHue: 0,
+      beszelHue2: 255,
+      beszelTheme: "light",
+      beszelLayout: ["systems", "gpu"],
+      beszelHistory: false,
+      beszelUseAppColors: false,
+    };
+    expect(parseSettings({ ...DEFAULT_SETTINGS, ...valid })).toMatchObject(valid);
+    expect(
+      parseSettings({
+        ...DEFAULT_SETTINGS,
+        brightness: 20,
+        beszelUrl: 42,
+        beszelSystem: "a b",
+        beszelHue: 256,
+        beszelHue2: 1.5,
+        beszelTheme: "neon",
+        beszelLayout: ["storage"],
+        beszelHistory: "no",
+        beszelUseAppColors: "no",
+      }),
+    ).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
+  });
+
   it("settings saved before the Custom API source existed are still complete", () => {
     const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
     for (const key of Object.keys(legacy)) if (key.startsWith("customapi")) delete legacy[key];
@@ -747,6 +784,7 @@ describe("availableScreenModes", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "beszel",
       "mediaplayer",
       "customapi:main",
       "customapi:00000001",
@@ -796,6 +834,7 @@ describe("what the saved settings accept", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "beszel",
       "mediaplayer",
     ]);
     expect(TEMPLATE_MODES.filter((name) => name !== "customapi")).toEqual(
@@ -853,6 +892,7 @@ describe("what the saved settings accept", () => {
       ["piholeUrl", 2048],
       ["adguardhomeUrl", 2048],
       ["uptimekumaUrl", 2048],
+      ["beszelUrl", 2048],
       ["lhmHost", LHM_ADDRESS_MAX_LENGTH],
       ["openrouterBudget", OPENROUTER_BUDGET_INPUT_MAX_LENGTH],
     ];

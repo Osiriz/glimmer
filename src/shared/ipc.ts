@@ -23,6 +23,7 @@ import { mediaplayerIpc } from "../sources/mediaplayer/ipc";
 import { openrouterIpc } from "../sources/openrouter/ipc";
 import { adguardhomeIpc } from "../sources/adguardhome/ipc";
 import { uptimekumaIpc } from "../sources/uptimekuma/ipc";
+import { beszelIpc } from "../sources/beszel/ipc";
 import { customapiIpc } from "../sources/customapi/ipc";
 import { OWN_CARDS_MAX, OwnNameSchema } from "../sources/customapi/ownCards";
 import { piholeIpc } from "../sources/pihole/ipc";
@@ -127,6 +128,7 @@ export const IpcArgsSchemas = {
   ...piholeIpc,
   ...adguardhomeIpc,
   ...uptimekumaIpc,
+  ...beszelIpc,
   ...customapiIpc,
   ...mediaplayerIpc,
   // Sent by a template page itself (not the main renderer) after it painted.

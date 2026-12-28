@@ -219,7 +219,7 @@ export class FormParts {
    * @param key the setting
    * @returns the node
    */
-  theme(key: "lhmTheme" | "rssTheme" | "calendarTheme" | "uptimekumaTheme"): HTMLElement {
+  theme(key: "lhmTheme" | "rssTheme" | "calendarTheme" | "uptimekumaTheme" | "beszelTheme"): HTMLElement {
     return this.choice(key, "common.theme", themes());
   }
 

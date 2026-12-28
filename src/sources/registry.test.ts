@@ -28,6 +28,8 @@ const SET_UP: AppSettings = {
   piholeUrl: "http://192.168.1.2",
   adguardhomeUrl: "http://192.168.1.3:3000",
   uptimekumaUrl: "http://192.168.1.10:3001/status/home",
+  beszelUrl: "http://192.168.1.10:8090",
+  beszelSystem: "abc123def456ghi",
   customapiCards: [ownCard("main")],
 };
 
@@ -38,7 +40,7 @@ const SET_UP: AppSettings = {
  * @returns its origin, or null
  */
 function origin(
-  mode: "unraid" | "lhm" | "pihole" | "adguardhome",
+  mode: "unraid" | "lhm" | "pihole" | "adguardhome" | "beszel",
   patch: Partial<AppSettings>,
 ): string | null {
   return SOURCES[mode].secret.address.origin({ ...SET_UP, ...patch });
@@ -90,6 +92,7 @@ describe("the secrets", () => {
       ["discord", "discord-token.bin", "DISCORD_BOT_TOKEN", null, false],
       ["pihole", "pihole-password.bin", "PIHOLE_PASSWORD", "pihole-origin.txt", false],
       ["adguardhome", "adguardhome-login.bin", "ADGUARDHOME_LOGIN", "adguardhome-origin.txt", true],
+      ["beszel", "beszel-login.bin", "BESZEL_LOGIN", "beszel-origin.txt", false],
       ["customapi", "customapi-connection.bin", "CUSTOMAPI_CONNECTION", null, false],
     ]);
   });
@@ -113,6 +116,8 @@ describe("the secrets", () => {
       "http://192.168.1.3:3000",
     );
     expect(origin("adguardhome", { adguardhomeUrl: "" })).toBeNull();
+    expect(origin("beszel", { beszelUrl: "192.168.1.10:8090/system/x" })).toBe("http://192.168.1.10:8090");
+    expect(origin("beszel", { beszelUrl: "" })).toBeNull();
     expect(origin("lhm", { lhmHost: "192.168.1.5", lhmPort: 8086 })).toBe("http://192.168.1.5:8086");
     expect(origin("lhm", { lhmHost: "not a host!" })).toBeNull();
   });
@@ -130,6 +135,7 @@ describe("ready", () => {
     "pihole",
     "adguardhome",
     "uptimekuma",
+    "beszel",
     "customapi",
   ]);
 
@@ -146,6 +152,8 @@ describe("ready", () => {
     expect(SOURCES.unraid.ready({ ...SET_UP, unraidUrl: "not a url ::" }, true)).toBe(false);
     expect(SOURCES.pihole.ready({ ...SET_UP, piholeUrl: "not a url ::" }, true)).toBe(false);
     expect(SOURCES.adguardhome.ready({ ...SET_UP, adguardhomeUrl: "not a url ::" })).toBe(false);
+    expect(SOURCES.beszel.ready({ ...SET_UP, beszelUrl: "ftp://x" }, true)).toBe(false);
+    expect(SOURCES.beszel.ready({ ...SET_UP, beszelSystem: "" }, true)).toBe(false);
     const dashboard = "http://192.168.1.10:3001/dashboard";
     expect(SOURCES.uptimekuma.ready({ ...SET_UP, uptimekumaUrl: dashboard })).toBe(false);
     expect(SOURCES.lhm.ready({ ...SET_UP, lhmHost: "not a host!" })).toBe(false);

@@ -25,6 +25,7 @@ const { controls, saved, tray } = vi.hoisted(() => ({
     piholeUrl: "",
     adguardhomeUrl: "",
     uptimekumaUrl: "",
+    beszel: { beszelUrl: "", beszelSystem: "" },
     lhm: { lhmHost: "localhost", lhmPort: 8085, lhmConfigured: false },
     rssFeeds: [] as string[],
     weatherPlace: null as WeatherPlace | null,
@@ -57,6 +58,7 @@ vi.mock("../sources/rss/options/form", () => ({
 vi.mock("../sources/uptimekuma/options/form", () => ({
   uptimekumaCardForm: { read: () => ({ uptimekumaUrl: saved.uptimekumaUrl }) },
 }));
+vi.mock("../sources/beszel/options/form", () => ({ beszelCardForm: { read: () => saved.beszel } }));
 vi.mock("../sources/customapi/options/elements", () => ({ ...controls }));
 vi.mock("../sources/weather/options/form", () => ({
   weatherCardForm: { read: () => ({ weatherPlace: saved.weatherPlace }) },
@@ -104,6 +106,7 @@ beforeEach(() => {
   saved.piholeUrl = "";
   saved.adguardhomeUrl = "";
   saved.uptimekumaUrl = "";
+  saved.beszel = { beszelUrl: "", beszelSystem: "" };
   saved.lhm = { lhmHost: "localhost", lhmPort: 8085, lhmConfigured: false };
   saved.rssFeeds = [];
   saved.weatherPlace = null;
@@ -227,6 +230,20 @@ describe("getAvailableModes (Uptime Kuma)", () => {
     expect(getAvailableModes()).toContain("uptimekuma");
     saved.uptimekumaUrl = "http://kuma.example/dashboard";
     expect(getAvailableModes()).not.toContain("uptimekuma");
+  });
+});
+
+describe("getAvailableModes (Beszel)", () => {
+  it("offers Beszel only with a stored login, a usable address and a server", async () => {
+    const { getAvailableModes, setSecretStored } = await load();
+    saved.beszel = { beszelUrl: "http://192.168.1.10:8090", beszelSystem: "abc123" };
+    expect(getAvailableModes()).not.toContain("beszel");
+    setSecretStored("beszel", true);
+    expect(getAvailableModes()).toContain("beszel");
+    saved.beszel = { beszelUrl: "http://192.168.1.10:8090", beszelSystem: "" };
+    expect(getAvailableModes()).not.toContain("beszel");
+    saved.beszel = { beszelUrl: "ftp://x", beszelSystem: "abc123" };
+    expect(getAvailableModes()).not.toContain("beszel");
   });
 });
 

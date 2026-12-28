@@ -17,6 +17,7 @@ import { registerRssIpc } from "../../../src/sources/rss/host/ipc";
 import { registerSteamIpc } from "../../../src/sources/steam/host/ipc";
 import { registerUnraidIpc } from "../../../src/sources/unraid/host/ipc";
 import { registerUptimekumaIpc } from "../../../src/sources/uptimekuma/host/ipc";
+import { registerBeszelIpc } from "../../../src/sources/beszel/host/ipc";
 import { registerCustomapiIpc } from "../../../src/sources/customapi/host/ipc";
 import { cardOf, startableModes } from "../../../src/sources/customapi/ownCards";
 import { registerWeatherIpc } from "../../../src/sources/weather/host/ipc";
@@ -33,6 +34,8 @@ import { CALENDAR_COLORS } from "../../../src/sources/calendar/settings";
 import { calendarStart, calendarStyle } from "../../../src/sources/calendar/start";
 import { UPTIMEKUMA_COLORS } from "../../../src/sources/uptimekuma/settings";
 import { uptimekumaStart, uptimekumaStyle } from "../../../src/sources/uptimekuma/start";
+import { BESZEL_COLORS } from "../../../src/sources/beszel/settings";
+import { beszelStart, beszelStyle } from "../../../src/sources/beszel/start";
 import { openrouterStart } from "../../../src/sources/openrouter/start";
 import { weatherStart } from "../../../src/sources/weather/start";
 import type { AppSettings, TemplateMode } from "../../../src/shared/settings";
@@ -179,6 +182,11 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
       name: "Uptime Kuma card",
       register: registerUptimekumaIpc,
       ...colored("uptimekuma", UPTIMEKUMA_COLORS, uptimekumaStart, uptimekumaStyle),
+    },
+    beszel: {
+      name: "Beszel card",
+      register: registerBeszelIpc,
+      ...colored("beszel", BESZEL_COLORS, beszelStart, beszelStyle),
     },
     customapi: {
       name: "Custom API card",

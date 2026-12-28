@@ -33,6 +33,6 @@ export const SOURCE_GROUPS: readonly { readonly label: MessageKey; readonly mode
   { label: "content.groupAccounts", modes: ["steam", "discord", "openrouter"] },
   {
     label: "content.groupHomeNetwork",
-    modes: ["unraid", "pihole", "adguardhome", "uptimekuma"],
+    modes: ["unraid", "pihole", "adguardhome", "uptimekuma", "beszel"],
   },
 ];

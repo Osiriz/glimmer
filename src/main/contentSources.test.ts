@@ -30,6 +30,7 @@ for (const [name, module] of [
   ["pihole", "../sources/pihole/host/ipc"],
   ["adguardhome", "../sources/adguardhome/host/ipc"],
   ["uptimekuma", "../sources/uptimekuma/host/ipc"],
+  ["beszel", "../sources/beszel/host/ipc"],
   ["customapi", "../sources/customapi/host/ipc"],
   ["mediaplayer", "../sources/mediaplayer/hostWindows/ipc"],
   ["clock", "../sources/clock/host/ipc"],
@@ -66,7 +67,7 @@ beforeEach(() => {
 describe("registerContentSources", () => {
   it("creates one template host per source, each on its own template page", () => {
     registerContentSources(options);
-    expect(hosts).toHaveLength(14);
+    expect(hosts).toHaveLength(15);
     const pages = hosts.map((host) => String(host.options["pageUrl"]));
     expect(pages.map((page) => page.split("/").at(-2))).toEqual([
       "clock",
@@ -81,6 +82,7 @@ describe("registerContentSources", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "beszel",
       "customapi",
       "mediaplayer",
     ]);
@@ -116,6 +118,7 @@ describe("registerContentSources", () => {
       "pihole",
       "adguardhome",
       "uptimekuma",
+      "beszel",
       "customapi",
       "mediaplayer",
     ]);

@@ -13,6 +13,7 @@ import { rssForm } from "../../../src/sources/rss/form/form";
 import { steamForm } from "../../../src/sources/steam/form/form";
 import { unraidForm } from "../../../src/sources/unraid/form/form";
 import { uptimekumaForm } from "../../../src/sources/uptimekuma/form/form";
+import { beszelForm } from "../../../src/sources/beszel/form/form";
 import { customapiForm } from "../sources/customapi/form";
 import { weatherForm } from "../../../src/sources/weather/form/form";
 import { websiteForm } from "../sources/website/form";
@@ -33,5 +34,6 @@ export const SOURCE_FORMS: Readonly<Record<FormMode, BuildSourceForm>> = {
   pihole: piholeForm,
   adguardhome: adguardhomeForm,
   uptimekuma: uptimekumaForm,
+  beszel: beszelForm,
   customapi: customapiForm,
 };
