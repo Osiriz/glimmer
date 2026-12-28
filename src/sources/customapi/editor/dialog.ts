@@ -261,6 +261,11 @@ export function openCustomapiEditor(host: EditorHost): void {
       wholeOf,
       change,
       remove: takeAway,
+      duplicated: (next, place) => {
+        takeWithUndo(next, t("customapi.duplicated"));
+        // The copy looks the same and can be out of sight.
+        pane.querySelector(".capi-fields")?.children[place]?.scrollIntoView({ block: "nearest" });
+      },
       mustStay,
       patterns: session.patterns,
       formats,
@@ -346,18 +351,20 @@ export function openCustomapiEditor(host: EditorHost): void {
   };
 
   /**
-   * Take a draft in which something is missing now, and offer to undo it.
+   * Take a draft, say what is different, and offer to undo it.
    * @param next the draft
-   * @param name what was removed
+   * @param text what is said
    * @param open the card to show
    */
-  const takeAway = (next: Draft, name: string, open = session.active): void => {
+  const takeWithUndo = (next: Draft, text: string, open = session.active): void => {
     const last = session.snapshot();
     change(next, true, open);
-    say(t("customapi.removed", { name }));
+    say(text);
     session.offerUndo(last);
     footer.offerUndo();
   };
+  const takeAway = (next: Draft, name: string, open?: number): void =>
+    takeWithUndo(next, t("customapi.removed", { name }), open);
 
   // ---- the name and the picture of the display ----
   const nameField = textField({
