@@ -31,6 +31,7 @@ import {
 import type { CardDraft, Draft, ToggleResult } from "./draft";
 import type { CardPreview } from "./preview";
 import { fieldOf } from "./listSetup";
+import { rowKey } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
 /** The intervals of the dropdown, in seconds. */
@@ -406,7 +407,11 @@ export class EditorSession {
     const wasUsed = usedRows(this.current.cards[this.open], data).has(row.key);
     const result = toggleField(this.current, this.open, field, data);
     if ("problem" in result) return result;
-    if (wasUsed) return { removed: result.draft, name: field.label };
+    if (wasUsed) {
+      // It is told by the name the user gave it.
+      const now = this.current.cards[this.open]?.fields.find(({ path }) => rowKey(path, data) === row.key);
+      return { removed: result.draft, name: now?.label || field.label };
+    }
     const { fields } = result.draft.cards[this.open] as CardDraft;
     const open = field.display.kind === "entries" ? fieldKey(fields, fields.length - 1) : null;
     return { added: result.draft, open };
