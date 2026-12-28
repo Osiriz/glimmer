@@ -19,6 +19,7 @@ import { SourceApiError } from "../../../sourcekit/host/polling/sourceApiError";
 import { decodeXmlBytes } from "../../../sourcekit/xml";
 import { AnswerError, isTooWide, readAnswer } from "../answer";
 import type { Answer } from "../answer";
+import { requestAddress } from "../connection";
 import type { Connection, Login } from "../connection";
 
 /**
@@ -86,10 +87,10 @@ const HEADERS = {
 /**
  * The headers of a login.
  * @param login the login
- * @returns the headers
+ * @returns the headers, none for a token in the address
  */
 export function loginHeaders(login: Login): Readonly<Record<string, string>> {
-  if (login.type === "none") return {};
+  if (login.type === "none" || login.type === "address") return {};
   if (login.type === "header") return { [login.name]: login.value };
   return { Authorization: basicAuthHeader(`${login.user}:${login.password}`) };
 }
@@ -120,7 +121,7 @@ export async function requestAnswer(
 ): Promise<Answer> {
   let response: FetchResponse;
   try {
-    response = await fetchFn(connection.address, {
+    response = await fetchFn(requestAddress(connection), {
       method: "GET",
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),

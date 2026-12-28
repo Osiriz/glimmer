@@ -29,14 +29,18 @@ function res(status: number, body: string | Uint8Array, options: ResOptions = {}
   };
 }
 
-function ask(answer: FetchResponse | Error, signal = new AbortController().signal) {
+function ask(
+  answer: FetchResponse | Error,
+  signal = new AbortController().signal,
+  connection: Connection = CONNECTION,
+) {
   const requests: { url: string; init: FetchInit }[] = [];
   const fetchFn: FetchLike = (url, init) => {
     requests.push({ url, init });
     if (init.signal.aborted) return Promise.reject(init.signal.reason as Error);
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
   };
-  return { answer: requestAnswer(fetchFn, CONNECTION, signal), requests };
+  return { answer: requestAnswer(fetchFn, connection, signal), requests };
 }
 
 async function failureOf(answer: FetchResponse | Error, signal?: AbortSignal): Promise<CustomapiError> {
@@ -57,6 +61,17 @@ describe("requestAnswer", () => {
     expect(requests[0]?.url).toBe(CONNECTION.address);
     expect(requests[0]?.init).toMatchObject({ method: "GET", redirect: "error" });
     expect(requests[0]?.init.headers).toMatchObject({ "User-Agent": "Glimmer", "X-API-Key": "token" });
+  });
+
+  it("puts a token into the address and into no header", async () => {
+    const connection: Connection = {
+      address: "http://192.0.2.1/%7Btoken%7D/x",
+      login: { type: "address", value: "a b" },
+    };
+    const { answer, requests } = ask(res(200, "{}"), undefined, connection);
+    await answer;
+    expect(requests[0]?.url).toBe("http://192.0.2.1/a%20b/x");
+    expect(Object.keys(requests[0]?.init.headers ?? {})).toEqual(["Accept", "User-Agent"]);
   });
 
   it("reads XML in the character set it names", async () => {

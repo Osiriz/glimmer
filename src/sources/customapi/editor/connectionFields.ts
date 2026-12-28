@@ -3,12 +3,13 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH } from "../connection";
+import { findToken } from "./addressToken";
 import { connectionToSend, LOGIN_FIELDS, LOGIN_TYPES, loginView, sendsLoginOpenly } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
-import { announce, dropdown, el, labelled, markInvalid, textField } from "./dom";
+import { announce, button, dropdown, el, labelled, markInvalid, textField } from "./dom";
 
-/** The fields of all kinds of login. */
-const ALL_LOGIN_FIELDS = LOGIN_TYPES.flatMap((type) => LOGIN_FIELDS[type]);
+/** The fields of all kinds of login; two kinds have a token. */
+const ALL_LOGIN_FIELDS = [...new Set(LOGIN_TYPES.flatMap((type) => LOGIN_FIELDS[type]))];
 
 /** The controls of the address and the login. */
 export interface ConnectionFields {
@@ -16,6 +17,8 @@ export interface ConnectionFields {
   readonly boxes: readonly HTMLElement[];
   /** Says that the login is sent without encryption. */
   readonly note: HTMLElement;
+  /** Offers to move a key out of the typed address into the field for it. */
+  readonly offer: HTMLElement;
   /** @returns the typed address */
   readonly address: () => string;
   /** Show the fields of the picked login and, with a stored address, its host. */
@@ -92,7 +95,7 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       "customapi.addressInfo1",
       "customapi.addressInfo2",
     ]),
-    login: labelled(t("customapi.login"), login, ["customapi.loginStored"]),
+    login: labelled(t("customapi.login"), login, ["customapi.loginStored", "customapi.tokenPlaceInfo"]),
     user: labelled(t("common.userName"), controls.user),
     password: labelled(t("common.password"), controls.password),
     header: labelled(t("customapi.header"), controls.header, ["customapi.headerInfo"]),
@@ -110,10 +113,29 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
   });
   const names = Object.keys(controls) as ConnectionField[];
   const note = el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
+  // A key belongs to one login: with another kind picked it stays where it is.
+  const found = (): ReturnType<typeof findToken> =>
+    login.value === "none" || login.value === "address" ? findToken(address.value) : null;
+  const move = button(t("customapi.moveToken"), () => {
+    const token = found();
+    if (token === null) return;
+    address.value = token.address;
+    controls.token.value = token.value;
+    login.value = "address";
+    for (const name of ["address", "token"] as const) {
+      markInvalid(controls[name], false);
+      controls[name].removeAttribute("aria-describedby");
+    }
+    events.input();
+    controls.token.focus();
+  });
+  const offerText = el("span", { attrs: { "aria-live": "polite" } });
+  const offer = el("div", { class: "capi-offer" }, offerText, move);
 
   return {
     boxes: [boxes.address, boxes.login, ...ALL_LOGIN_FIELDS.map((name) => boxes[name])],
     note,
+    offer,
     address: () => address.value,
     stamp: () => JSON.stringify(typed()),
     show: (isStored, storedHost) => {
@@ -125,6 +147,9 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       const isOpen = sendsLoginOpenly(address.value, loginType());
       announce(note, isOpen ? t("customapi.loginOpen") : "");
       note.hidden = !isOpen;
+      const hasToken = found() !== null;
+      announce(offerText, hasToken ? t("customapi.tokenFound") : "");
+      offer.hidden = !hasToken;
       if (isStored) {
         const known = storedHost === null ? "" : `${storedHost} · `;
         address.placeholder = known + t("customapi.addressStored");

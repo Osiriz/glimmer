@@ -30,7 +30,12 @@ function check(changes: Partial<TypedConnection>): unknown {
 
 describe("LOGIN_FIELDS", () => {
   it("has the fields each kind of login needs", () => {
-    expect(LOGIN_FIELDS).toEqual({ none: [], basic: ["user", "password"], header: ["header", "token"] });
+    expect(LOGIN_FIELDS).toEqual({
+      none: [],
+      basic: ["user", "password"],
+      header: ["header", "token"],
+      address: ["token"],
+    });
   });
 });
 
@@ -42,6 +47,24 @@ describe("checkConnection", () => {
     });
     expect(check({ login: "header", header: " X-API-Key ", token: " secret " })).toMatchObject({
       login: { type: "header", name: "X-API-Key", value: "secret" },
+    });
+  });
+
+  it("wants a place for a token in the address, and takes the token also as copied from one", () => {
+    const address = "https://api.example.com/?key={token}";
+    const login = { type: "address", value: "abc:def" };
+    expect(check({ address, login: "address", token: " abc:def " })).toEqual({ address, login });
+    expect(check({ address, login: "address", token: "abc%3Adef" })).toEqual({ address, login });
+    // In a header it is sent as it is.
+    expect(check({ login: "header", header: "X-Key", token: "abc%3Adef" })).toMatchObject({
+      login: { value: "abc%3Adef" },
+    });
+    expect(check({ login: "address", token: "" })).toEqual({
+      address: "customapi.tokenPlaceMissing",
+      token: "customapi.tokenInvalid",
+    });
+    expect(check({ address: "ftp://x/{token}", login: "address", token: "x" })).toEqual({
+      address: "customapi.addressInvalid",
     });
   });
 
@@ -82,6 +105,7 @@ describe("sendsLoginOpenly", () => {
   ])("a login at %j: %s", (address, expected) => {
     expect(sendsLoginOpenly(address, "basic")).toBe(expected);
     expect(sendsLoginOpenly(address, "header")).toBe(expected);
+    expect(sendsLoginOpenly(address, "address")).toBe(expected);
     expect(sendsLoginOpenly(address, "none")).toBe(false);
   });
 });

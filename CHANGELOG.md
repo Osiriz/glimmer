@@ -12,6 +12,7 @@ version is the one in `package.json`. An entry is written together with the chan
 - Your own content sources: a number can be shown as **Graph (area)**, as a **Segmented bar** or as a **Ring**. Several rings stand side by side.
 - Your own content sources: the entries of a list can be shown as **Columns** side by side, for example a value per day.
 - Your own content sources: the layout can be adjusted. A value can be **Large** or **Small**, a section can take the **Full width**, and the sections can stand in one or two **Columns**. When the display has no room for it, the editor says so and the automatic layout stays.
+- Your own content sources: a login **Token in the address** for APIs that want their key there. The address has `{token}` in its place, and the token has a hidden field of its own. When you paste an address with a key, the editor offers to move it. In the Docker variant `CUSTOMAPI_CONNECTION` knows it too.
 
 ### Changed
 
