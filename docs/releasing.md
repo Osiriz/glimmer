@@ -62,6 +62,7 @@ Sources that need a service you cannot reach on the release day (Unraid, Pi-hole
 
 1. Add the result of the hardware test and what was not tested to the notes of the draft.
 2. Publish the draft on GitHub. From then on [releases/latest](https://github.com/Osiriz/glimmer/releases/latest), the link in the README, leads to it, and installed apps show the version within a day (D84).
+3. Take out `upcoming: true` in `site/src/sources.ts` where the version brings the source: until then the website says that it comes with the next version, because every change on `main` is published there at once.
 
 **Something is wrong with the draft:** delete the draft and the tag (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`), fix it on `main` and tag again. **A published version is never replaced:** the fix gets a new patch version.
 
