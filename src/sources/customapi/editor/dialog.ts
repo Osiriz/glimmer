@@ -413,6 +413,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     ...connection.boxes,
     interval,
     load,
+    connection.offer,
     connection.note,
   );
   load.type = "submit";

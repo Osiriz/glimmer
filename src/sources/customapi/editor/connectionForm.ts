@@ -3,7 +3,8 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { isLoopbackHostname } from "../../../sourcekit/hostAddress";
 import { BasicPasswordSchema, BasicUserSchema } from "../../../sourcekit/basicLogin";
-import { connectionText, LoginSchema, parseApiAddress } from "../connection";
+import { connectionText, hasTokenPlace, LoginSchema, parseApiAddress } from "../connection";
+import { decodedToken } from "./addressToken";
 import type { Login } from "../connection";
 
 export type LoginType = Login["type"];
@@ -24,6 +25,7 @@ export const LOGIN_FIELDS: Readonly<Record<LoginType, readonly ConnectionField[]
   none: [],
   basic: ["user", "password"],
   header: ["header", "token"],
+  address: ["token"],
 };
 export const LOGIN_TYPES = Object.keys(LOGIN_FIELDS) as readonly LoginType[];
 
@@ -58,7 +60,7 @@ export function checkConnection(
   if ("problem" in checked) {
     errors.address = checked.problem === "refused" ? "customapi.addressRefused" : "customapi.addressInvalid";
   }
-  const token = typed.token.trim();
+  const token = typed.login === "address" ? decodedToken(typed.token.trim()) : typed.token.trim();
   const name = typed.header.trim();
   if (typed.login === "basic") {
     if (!BasicUserSchema.safeParse(typed.user).success) errors.user = "customapi.userInvalid";
@@ -66,17 +68,21 @@ export function checkConnection(
   } else if (typed.login === "header") {
     if (!LoginSchema.safeParse({ type: "header", name, value: "x" }).success)
       errors.header = "customapi.headerInvalid";
-    if (!LoginSchema.safeParse({ type: "header", name: "X-Key", value: token }).success)
+  } else if (typed.login === "address" && "address" in checked && !hasTokenPlace(checked.address)) {
+    errors.address = "customapi.tokenPlaceMissing";
+  }
+  if (LOGIN_FIELDS[typed.login].includes("token")) {
+    if (!LoginSchema.safeParse({ type: "address", value: token }).success)
       errors.token = "customapi.tokenInvalid";
   }
   if ("problem" in checked || Object.keys(errors).length > 0) return { ok: false, errors };
-  const login =
-    typed.login === "basic"
-      ? { type: typed.login, user: typed.user, password: typed.password }
-      : typed.login === "header"
-        ? { type: typed.login, name, value: token }
-        : { type: typed.login };
-  return { ok: true, text: connectionText({ address: checked.address, login }) };
+  const logins: { readonly [Type in LoginType]: Extract<Login, { type: Type }> } = {
+    none: { type: "none" },
+    basic: { type: "basic", user: typed.user, password: typed.password },
+    header: { type: "header", name, value: token },
+    address: { type: "address", value: token },
+  };
+  return { ok: true, text: connectionText({ address: checked.address, login: logins[typed.login] }) };
 }
 
 /**

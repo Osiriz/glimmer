@@ -36,6 +36,13 @@ export const customapiTexts = defineTexts({
     "customapi.login.none": "None",
     "customapi.login.basic": "Username and password",
     "customapi.login.header": "Header token",
+    "customapi.login.address": "Token in the address",
+    "customapi.tokenPlaceInfo":
+      "For a token in the address, write `{token}` where it belongs, for example `https://api.example.com/data?key={token}`.",
+    "customapi.tokenPlaceMissing":
+      "Write {token} in the path or after the ? of the address, where the token belongs.",
+    "customapi.tokenFound": "The address seems to contain a key.",
+    "customapi.moveToken": "Move it to the token field",
     "customapi.loginStored":
       "The login belongs to the address, so enter the address first. A saved login is kept until you save a different address. To change only the login, enter the address again.",
     "customapi.header": "Header",
@@ -314,6 +321,13 @@ export const customapiTexts = defineTexts({
     "customapi.login.none": "Keine",
     "customapi.login.basic": "Benutzername und Passwort",
     "customapi.login.header": "Header-Token",
+    "customapi.login.address": "Token in der Adresse",
+    "customapi.tokenPlaceInfo":
+      "Bei einem Token in der Adresse steht dort `{token}` als Platzhalter, zum Beispiel `https://api.example.com/data?key={token}`.",
+    "customapi.tokenPlaceMissing":
+      "In der Adresse {token} an die Stelle schreiben, an die das Token gehört (im Pfad oder nach dem ?).",
+    "customapi.tokenFound": "Die Adresse enthält offenbar einen Schlüssel.",
+    "customapi.moveToken": "In das Token-Feld verschieben",
     "customapi.loginStored":
       "Die Anmeldung gehört zur Adresse, deshalb zuerst die Adresse eingeben. Eine gespeicherte Anmeldung bleibt erhalten, bis eine andere Adresse gespeichert wird. Um nur die Anmeldung zu ändern, die Adresse erneut eingeben.",
     "customapi.header": "Header",
@@ -600,6 +614,13 @@ export const customapiTexts = defineTexts({
     "customapi.login.none": "Aucune",
     "customapi.login.basic": "Nom d'utilisateur et mot de passe",
     "customapi.login.header": "Jeton d'en-tête",
+    "customapi.login.address": "Jeton dans l'adresse",
+    "customapi.tokenPlaceInfo":
+      "Pour un jeton dans l'adresse, écrivez `{token}` à sa place, par exemple `https://api.example.com/data?key={token}`.",
+    "customapi.tokenPlaceMissing":
+      "Écrivez {token} dans l'adresse à la place du jeton (dans le chemin ou après le ?).",
+    "customapi.tokenFound": "L'adresse semble contenir une clé.",
+    "customapi.moveToken": "La déplacer dans le champ du jeton",
     "customapi.loginStored":
       "Les identifiants sont liés à l'adresse\u00A0: saisissez d'abord celle-ci. Les identifiants enregistrés sont conservés jusqu'à l'enregistrement d'une autre adresse. Pour modifier uniquement les identifiants, saisissez à nouveau l'adresse.",
     "customapi.header": "En-tête",
@@ -891,6 +912,13 @@ export const customapiTexts = defineTexts({
     "customapi.login.none": "Ninguna",
     "customapi.login.basic": "Usuario y contraseña",
     "customapi.login.header": "Token en el encabezado",
+    "customapi.login.address": "Token en la dirección",
+    "customapi.tokenPlaceInfo":
+      "Para un token en la dirección, escribe `{token}` en su lugar, por ejemplo `https://api.example.com/data?key={token}`.",
+    "customapi.tokenPlaceMissing":
+      "Escribe {token} en la dirección, en el lugar del token (en la ruta o después de ?).",
+    "customapi.tokenFound": "La dirección parece contener una clave.",
+    "customapi.moveToken": "Moverla al campo del token",
     "customapi.loginStored":
       "Las credenciales están vinculadas a la dirección: escribe primero la dirección. Las credenciales guardadas se conservan hasta que guardes otra dirección. Para cambiar solo las credenciales, vuelve a escribir la dirección.",
     "customapi.header": "Encabezado",

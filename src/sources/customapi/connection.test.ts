@@ -5,8 +5,10 @@ import {
   CUSTOMAPI_ADDRESS_MAX_LENGTH,
   CUSTOMAPI_TOKEN_MAX_LENGTH,
   LoginSchema,
+  hasTokenPlace,
   parseApiAddress,
   readConnection,
+  requestAddress,
 } from "./connection";
 import type { Connection } from "./connection";
 
@@ -105,6 +107,63 @@ describe("LoginSchema", () => {
     ["X-Key", "a".repeat(CUSTOMAPI_TOKEN_MAX_LENGTH + 1)],
   ])("refuses the header %j with %j", (name, value) => {
     expect(header(name, value)).toBe(false);
+  });
+});
+
+// As it is stored: checking an address encodes the braces in its path, but not in its query.
+const stored = (typed: string): string => {
+  const checked = parseApiAddress(typed, false);
+  return "address" in checked ? checked.address : checked.problem;
+};
+
+const asked = (typed: string, value: string): string =>
+  requestAddress({ address: stored(typed), login: { type: "address", value } });
+
+describe("a token in the address", () => {
+  it("goes where the address says", () => {
+    expect(stored("api.example.com/bot{token}/x?a={token}")).toBe(
+      "http://api.example.com/bot%7Btoken%7D/x?a={token}",
+    );
+    expect(asked("api.example.com/bot{token}/x?a={token}", "abc")).toBe(
+      "http://api.example.com/botabc/x?a=abc",
+    );
+    expect(asked("https://api.example.com:81/?a={Token}&b=%7Btoken%7D", "abc")).toBe(
+      "https://api.example.com:81/?a=abc&b=abc",
+    );
+  });
+
+  it("is encoded, but for a colon, and cannot change the rest of the address", () => {
+    expect(asked("api.example.com/bot{token}/getMe", "123:Ab-c_d")).toBe(
+      "http://api.example.com/bot123:Ab-c_d/getMe",
+    );
+    expect(asked("api.example.com/{token}?a=1", "a/b?c&d#e f%3A+")).toBe(
+      "http://api.example.com/a%2Fb%3Fc%26d%23e%20f%253A%2B?a=1",
+    );
+    // What a replacement text could mean is not looked at.
+    expect(asked("api.example.com/?a={token}", "$&$1")).toBe("http://api.example.com/?a=%24%26%241");
+  });
+
+  it("changes nothing for another login: braces of an address stay", () => {
+    const address = stored("api.example.com/{token}?a={token}");
+    expect(requestAddress({ address, login: { type: "none" } })).toBe(address);
+  });
+
+  it("has its place in the path or the query, never in the host", () => {
+    expect(hasTokenPlace("http://api.example.com/%7Btoken%7D")).toBe(true);
+    expect(hasTokenPlace("http://api.example.com/?a={token}")).toBe(true);
+    expect(hasTokenPlace("http://api.example.com/?a={tokens}")).toBe(false);
+    expect(hasTokenPlace("http://{token}.example.com/?a={token}")).toBe(false);
+  });
+
+  it("is stored with its address, and damaged without a place in it", () => {
+    const connection: Connection = {
+      address: "http://192.0.2.1/?a={token}",
+      login: { type: "address", value: "a:b" },
+    };
+    const text = connectionText(connection);
+    expect(text).toMatch(CONNECTION_PATTERN);
+    expect(readConnection(text, false)).toEqual(connection);
+    expect(readConnection(text.replace("{token}", "x"), false)).toBe("damaged");
   });
 });
 

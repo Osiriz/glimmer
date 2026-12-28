@@ -129,6 +129,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D120. Custom API: the history in cells (2026-12-28)](#d120-custom-api-the-history-in-cells-2026-12-28)
 - [D121. Custom API: area, blocks, rings and columns (2026-12-28)](#d121-custom-api-area-blocks-rings-and-columns-2026-12-28)
 - [D122. Custom API: wishes for the layout (2026-12-28)](#d122-custom-api-wishes-for-the-layout-2026-12-28)
+- [D123. Custom API: a token in the address (2026-12-28)](#d123-custom-api-a-token-in-the-address-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1597,3 +1598,13 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not for** lists, rings (they share a row and grow with it) and dots without a text.
 - **No option to hide a name:** an empty name is not shown, and the field says so.
 - **Consequence:** the wishes are additions. An older version ignores them, shows the automatic layout and drops them with its next save.
+
+## D123. Custom API: a token in the address (2026-12-28)
+
+- **Why:** many APIs want their key in the address (`?key=...`, `/bot.../`). It worked before, but the key was readable while typing, and the address could not be shown or passed on without it.
+- **Decision:** a fourth kind of login, `{"type":"address","value":"..."}`. The address has `{token}` where the token belongs, and `requestAddress` (`connection.ts`) puts it in only for the request.
+- **`{token}` counts in the path and the query only.** In the name of the host the token would decide who is asked. Checking an address encodes braces in a path (`%7Btoken%7D`) but not in a query, so both spellings are understood. With another login braces mean nothing, so saved addresses stay as they are.
+- **The token is URL-encoded**, so it cannot add a parameter or another path. Only a colon stays, because some services document it that way in a path. A token copied from an address, where it is encoded already, is decoded when it is entered; in `CUSTOMAPI_CONNECTION` it is given as it is.
+- **The editor offers to move a key** out of a typed address (`editor/addressToken.ts`): a parameter with a usual name, or a long mixed part of the path. It is an offer, because a long part can also be an ordinary id. An address with a key in it can still be saved.
+- **One login per source:** a token in the address and one in a header at the same time are not possible.
+- **Consequence:** an older version reports such a stored connection as damaged and asks for the address and the login again.

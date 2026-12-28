@@ -53,6 +53,15 @@
   flex: 1 1 100%;
   margin: 0;
 }
+.capi-offer {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+}
 .capi-state {
   flex: none;
   min-height: 1.4em;

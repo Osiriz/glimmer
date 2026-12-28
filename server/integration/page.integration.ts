@@ -235,7 +235,8 @@ function networkAddress(): string {
  */
 async function fakeApi(): Promise<{ url: string; close: () => void }> {
   const http = createHttpServer((request, response) => {
-    const known = request.headers["x-api-key"] === PASSWORD;
+    const key = new URL(request.url ?? "/", "http://localhost").searchParams.get("key");
+    const known = request.headers["x-api-key"] === PASSWORD || key === PASSWORD;
     response.writeHead(known ? 200 : 401, { "content-type": "application/json" });
     response.end(
       known
@@ -457,6 +458,47 @@ it("keeps an own content source that a newer version saved, until it is deleted"
 });
 
 describe("the editor of the Custom API", () => {
+  it("moves a key out of the address into the hidden field and asks with it", async () => {
+    const api = await fakeApi();
+    try {
+      const { page, problems } = await openPage();
+      const dialog = page.locator(".capi-dialog");
+      await page.locator("#own-card-new").click();
+      const address = dialog.locator(".capi-address input");
+      const move = dialog.getByRole("button", { name: t("customapi.moveToken") });
+      await address.fill(api.url);
+      expect(await move.isVisible()).toBe(false);
+      await address.fill(`${api.url}?key=${PASSWORD}`);
+      await move.click();
+      expect(await move.isVisible()).toBe(false);
+      expect(await address.inputValue()).toBe(`${api.url}?key={token}`);
+      expect(await dialog.locator(".capi-source select").first().inputValue()).toBe("address");
+      const token = dialog.locator('.capi-source .field:not([hidden]) input[type="password"]');
+      expect(await token.count()).toBe(1);
+      expect(await token.inputValue()).toBe(PASSWORD);
+      expect(await dialog.getByText(t("customapi.loginOpen")).isVisible()).toBe(true);
+      await dialog.locator(".capi-source button[type=submit]").click();
+      await dialog.locator('.capi-row [data-focus^="add"]').first().click();
+      // Without the place for the token nothing is asked; it is said at the address.
+      await address.fill(api.url);
+      await dialog.locator(".capi-source button[type=submit]").click();
+      const state = dialog.locator(".capi-state.form-status-error");
+      await eventually(async () => expect(await state.textContent()).toBe(t("customapi.tokenPlaceMissing")));
+      await address.fill(`${api.url}?key={token}`);
+      await dialog.getByLabel(t("customapi.name"), { exact: true }).fill("Keyed");
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => {
+        const now = await stateOf();
+        expect(now.settings.customapiCards.map(({ setup }) => setup.title)).toEqual(["Keyed"]);
+        expect(JSON.stringify(now)).not.toMatch(/private-path|integration-test-password/);
+      });
+      expect(problems).toEqual([]);
+    } finally {
+      await removeOwnCards();
+      api.close();
+    }
+  });
+
   it("loads a sample, puts values on cards, saves them and never shows the address or the token again", async () => {
     const api = await fakeApi();
     try {
