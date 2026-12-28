@@ -429,8 +429,11 @@ img {
   font-size: 0.9375rem;
   font-weight: 500;
 }
-.switch:hover {
-  border-color: var(--secondary);
+/* A touch screen keeps :hover on what was tapped last. */
+@media (hover: hover) {
+  .switch:hover {
+    border-color: var(--secondary);
+  }
 }
 .switch[aria-pressed="true"] {
   border-color: var(--primary);
