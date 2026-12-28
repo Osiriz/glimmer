@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PLAIN_FIGURE } from "./constants";
 import type { CustomapiData, EntriesReading, HistoryTrack, ValueReading } from "./model";
 import { pageView, valueView, withUnit } from "./view";
 
@@ -95,7 +96,7 @@ describe("valueView", () => {
 });
 
 describe("the history of a value", () => {
-  const track: HistoryTrack = { points: [[NOW, null, "bad"]], end: NOW, spanMs: MINUTE };
+  const track: HistoryTrack = { points: [[NOW, null, "bad"]], end: NOW, spanMs: MINUTE, gapMs: 1 };
 
   it("is drawn beside a number and beside a state", () => {
     const axis: [string, string, string] = ["2", "1", "0"];
@@ -167,12 +168,14 @@ describe("pageView", () => {
     expect(empty?.note).not.toBe("");
     expect(none?.note).not.toBe("");
     expect(none?.note).not.toBe(empty?.note);
-    const chart = { cell: 0, axis: ["2", "1", "0"] } satisfies EntriesReading["chart"];
-    const notes = [chart, null].map((each) => {
+    const { format } = PLAIN_FIGURE;
+    const chart = { cell: 0, numbers: [7], format, min: null, max: null } satisfies EntriesReading["chart"];
+    const [drawn, nothing] = [chart, null].map((each) => {
       const field = { label: "", reading: list({ show: "chart", chart: each }) };
-      return pageView(data([{ title: "", fields: [field] }]), NOW).cards[0]?.fields[0]?.entries?.note;
+      return pageView(data([{ title: "", fields: [field] }]), NOW).cards[0]?.fields[0]?.entries;
     });
-    expect(notes[0]).toBe("");
-    expect(notes[1]).not.toBe("");
+    expect(drawn?.note).toBe("");
+    // Its entries take no room and are not counted as missing.
+    expect(nothing).toMatchObject({ rows: [], total: 0, note: expect.stringMatching(/./) });
   });
 });

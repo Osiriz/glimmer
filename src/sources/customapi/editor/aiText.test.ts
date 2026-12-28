@@ -80,6 +80,12 @@ describe("the guide", () => {
     expect(missing).toEqual([]);
   });
 
+  it("shows how every kind of display is written", () => {
+    const kinds = DisplaySchema.options.map((option) => option.shape.kind.value);
+    expect(kinds).toEqual(expect.arrayContaining(["number", "count", "entries"]));
+    for (const kind of kinds) expect(SOURCE_GUIDE, kind).toContain(`"kind": "${kind}"`);
+  });
+
   it("is the one in the docs", () => {
     const page = readFileSync(new URL("../../../../docs/source-format.md", import.meta.url), "utf8");
     expect(page.replaceAll("\r\n", "\n")).toContain(SOURCE_GUIDE);
@@ -147,6 +153,12 @@ describe("the text for an AI", () => {
     const tables = Array.from({ length: 40 }, (_, at) => [`t${at}`, row] as const);
     const largest = aiText(sampleOf(Object.fromEntries(tables)));
     expect(largest.length - aiText(sampleOf(1)).length).toBeLessThan(20_001);
+    // Still complete JSON, only with fewer names.
+    expect(Object.keys(dataIn(largest) as object)).toHaveLength(12);
+    let deep: DataValue = "word ".repeat(20);
+    for (let depth = 0; depth < 5; depth += 1)
+      deep = Object.fromEntries(Array.from({ length: 5 }, (_, at) => [`n${at}`, deep]));
+    expect(aiText(sampleOf(deep)).length - aiText(sampleOf(1)).length).toBeLessThan(20_001);
     expect(aiText(sampleOf(1, "xml"))).toContain("XML; ");
     expect(aiText(sampleOf(1))).not.toContain("XML; ");
   });

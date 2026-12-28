@@ -1,8 +1,15 @@
 /** Makes the content of the card from the answer, the setup and the history of the graphs. */
 
-import { clampPercent, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
+import { formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 import type { DataValue } from "./answer";
-import { BAR_MAX, BAR_MIN, CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, isFilledLook } from "./constants";
+import {
+  BAR_MAX,
+  BAR_MIN,
+  CUSTOMAPI_MAX_ROWS,
+  CUSTOMAPI_TEXT_MAX_LENGTH,
+  isState,
+  NUMBER_LOOKS,
+} from "./constants";
 import type {
   CustomapiData,
   CustomapiSetup,
@@ -15,12 +22,13 @@ import type {
   NumberDisplay,
   Path,
   Reading,
+  StateDisplay,
   ValueDisplay,
   ValueReading,
 } from "./model";
 import { calculate, endsOf, entriesIn, goesByTime, isListAnswer, selected } from "./entries";
 import type { BarEnds } from "./entries";
-import { axisOf, durationText, figureOf, levelOf, scaled } from "./numbers";
+import { axisOf, barFill, durationText, figureOf, filledFrom, isPercent, levelOf, scaled } from "./numbers";
 import { entriesOf, scalarText, valueAt } from "./paths";
 import { extracted, plainMatch } from "./pattern";
 import type { MatchRunner } from "./pattern";
@@ -81,19 +89,6 @@ interface GraphSource {
 }
 
 /**
- * How full a bar is.
- * @param number the number, null when it is not known
- * @param from the number of an empty bar
- * @param to the number of a full one
- * @returns the percentage; with limits that leave nothing between them the bar is empty or full
- */
-function barFill(number: number | null, from: number, to: number): number {
-  if (number === null) return 0;
-  if (to <= from) return number > from ? 100 : 0;
-  return Math.round(clampPercent(((number - from) / (to - from)) * 100) * 10) / 10;
-}
-
-/**
  * Whether all values lie beyond the same end of their bar or axis, which then shows nothing whatever they do.
  * @param values the values of the answer: one, or those of the entries of a list
  * @param display how they are shown
@@ -108,23 +103,11 @@ export function beyondEnds(
   if (display.kind !== "number" || display.show === "figure") return null;
   const numbers = values.map((value) => scaledNumber(value, display)).filter((number) => number !== null);
   if (numbers.length === 0) return null;
-  const isFixed = isFilledLook(display.show) && !inList;
+  const isFixed = NUMBER_LOOKS[display.show].filled && !inList;
   const from = display.min ?? (isFixed ? BAR_MIN : -Infinity);
   const to = display.max ?? (isFixed ? BAR_MAX : Infinity);
   if (numbers.every((number) => number < from)) return { end: "low", limit: from };
   return numbers.every((number) => number > to) ? { end: "high", limit: to } : null;
-}
-
-/**
- * The lower end of the axis of bars and areas, which start at 0: from anywhere else, small differences would look large.
- * @param numbers the known numbers
- * @param display how they are shown
- * @returns the number, null when the axis has to follow the values, because one of them is below 0
- */
-function filledFrom(numbers: readonly number[], display: NumberDisplay): number | null {
-  const { min, max } = display;
-  if (min !== null) return min;
-  return numbers.some((number) => number < 0) || (max !== null && max <= 0) ? null : 0;
 }
 
 /**
@@ -192,7 +175,8 @@ function trackOf(
     at,
     ...pointOf(value),
   ]);
-  return { points, end: graph.now, spanMs: graph.history.spanMs };
+  const { spanMs, gapMs } = graph.history;
+  return { points, end: graph.now, spanMs, gapMs };
 }
 
 /**
@@ -220,14 +204,6 @@ function historyReading(
 }
 
 /**
- * Whether a number is drawn over time.
- * @param display how it is shown
- * @returns true for a look that needs a history
- */
-const isOverTime = (display: NumberDisplay): boolean =>
-  display.show !== "figure" && !isFilledLook(display.show);
-
-/**
  * A number on the card.
  * @param value the value of the answer
  * @param display how it is shown
@@ -244,25 +220,24 @@ function numberReading(
   const { format, min, max, alert } = display;
   const number = scaledNumber(value, display);
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
-  if (display.show === "figure") return { kind: "figure", ...figure };
-  if (isOverTime(display) && graph !== null) {
-    return display.show === "history"
-      ? historyReading(display, figure, graph)
-      : graphReading(display, figure, graph);
-  }
+  const bar = { kind: "bar", ...figure, fill: barFill(number, min ?? ends.from, max ?? ends.to) } as const;
   // A list has no history and no room for rings: a bar is the nearest to both.
-  const fill = barFill(number, min ?? ends.from, max ?? ends.to);
-  const isRing = display.show === "ring" && graph !== null;
-  return {
-    kind: "bar",
-    ...figure,
-    fill,
-    look: isRing ? "ring" : display.show === "segments" ? "segments" : "bar",
-  };
+  if (graph === null && !NUMBER_LOOKS[display.show].inList) return { ...bar, look: "bar" };
+  const source = graph as GraphSource;
+  switch (display.show) {
+    case "figure":
+      return { kind: "figure", ...figure };
+    case "bar":
+    case "segments":
+    case "ring":
+      return { ...bar, look: display.show };
+    case "graph":
+    case "area":
+      return graphReading(display, figure, source);
+    case "history":
+      return historyReading(display, figure, source);
+  }
 }
-
-/** A value that is a state: a yes or no, or a text with a dot or as one. */
-type StateDisplay = Extract<ValueDisplay, { kind: "boolean" | "status" | "colors" }>;
 
 /**
  * The state of a value.
@@ -342,14 +317,6 @@ function valueReading(
 const USUAL_ENDS: BarEnds = { from: BAR_MIN, to: BAR_MAX };
 
 /**
- * Whether a number is a percentage.
- * @param format how it is written
- * @returns true for a plain number with the unit %
- */
-const isPercent = (format: NumberDisplay["format"]): boolean =>
-  format.type === "plain" && format.unit.trim() === "%";
-
-/**
  * The automatic ends of a bar of a list. A percentage ends at 100 at least: the largest value must not look like all.
  * @param ends the ends that follow the values, in the unit of the figure
  * @param format how the number is written
@@ -360,33 +327,24 @@ function listEnds(ends: BarEnds, format: NumberDisplay["format"]): BarEnds {
   return { from: ends.from, to: Math.max(100, ends.to) };
 }
 
-/** The columns of a list: which attribute they show, and how high each of them is. */
-interface Chart {
-  readonly cell: number;
-  readonly axis: readonly [string, string, string];
-  readonly fillOf: (value: DataValue | undefined) => number;
-}
-
 /**
- * The columns of a list. Their axis follows the entries that are shown, because its labels tell what it goes by.
- * @param entries the entries that are shown
+ * The columns of a list: one attribute of its entries.
+ * @param entries the entries that are carried
  * @param display how the list is shown
  * @returns the columns, null for another look and without an attribute that is a number
  */
-function chartOf(entries: readonly DataValue[], display: EntriesDisplay): Chart | null {
+function chartOf(entries: readonly DataValue[], display: EntriesDisplay): EntriesReading["chart"] {
   const cell = display.columns.findIndex((column) => column.display.kind === "number");
   const column = display.columns[cell];
   if (display.show !== "chart" || column?.display.kind !== "number") return null;
   const { path, display: shown } = column;
-  const numbers = entries
-    .map((entry) => scaledNumber(valueAt(entry, path), shown))
-    .filter((number) => number !== null);
-  const isPart = isPercent(shown.format) && numbers.every((number) => number <= 100);
-  const axis = axisOf(numbers, shown.format, filledFrom(numbers, shown), shown.max ?? (isPart ? 100 : null));
+  const { format, min, max } = shown;
   return {
     cell,
-    axis: axis.labels,
-    fillOf: (value) => barFill(scaledNumber(value, shown), axis.bottom, axis.top),
+    numbers: entries.map((entry) => scaledNumber(valueAt(entry, path), shown)),
+    format,
+    min,
+    max,
   };
 }
 
@@ -432,29 +390,20 @@ function entriesReading(
   return {
     kind: "entries",
     show,
-    chart: chart && { cell: chart.cell, axis: [...chart.axis] },
+    chart,
     labels: columns.map(({ label }) => label),
     total: all === null ? null : entries.length,
     rows: carried.map((entry) => ({
       name: valueReading(valueAt(entry, name.path), naming, USUAL_ENDS, null, match),
       cells: columns.map(({ path, shown, ends }, index): ValueReading => {
-        const own = valueAt(entry, path);
-        const reading = valueReading(own, shown, ends, null, match);
+        const reading = valueReading(valueAt(entry, path), shown, ends, null, match);
         if (chart?.cell !== index || !("level" in reading)) return reading;
         const { text, unit, level } = reading;
-        return { kind: "bar", text, unit, level, fill: chart.fillOf(own), look: "bar" };
+        return { kind: "figure", text, unit, level };
       }),
     })),
   };
 }
-
-/**
- * Whether a value is shown as a state.
- * @param display how it is shown
- * @returns true for a yes or no and for a text with a dot or as one
- */
-const isState = (display: Display): display is StateDisplay =>
-  display.kind === "boolean" || display.kind === "status" || display.kind === "colors";
 
 /**
  * The key of a graph in the history: what its values are, not how they are drawn.
@@ -463,8 +412,10 @@ const isState = (display: Display): display is StateDisplay =>
  */
 function seriesKey(field: Field): string {
   const { path, display } = field;
-  // A state is stored as it was understood, so it starts anew when that changes.
-  if (isState(display)) return JSON.stringify([path, display]);
+  // A state is stored as it was understood, so it starts anew when that changes, but not when it is drawn in another way.
+  if (isState(display)) {
+    return JSON.stringify([path, { ...display, history: undefined, withText: undefined }]);
+  }
   if (display.kind !== "entries") return JSON.stringify(path);
   const { form, filters, fn, of, number, columns } = display;
   // A number that stands for "not known" is left out of the calculation.
@@ -538,7 +489,7 @@ function graphFields(setup: CustomapiSetup): ReadonlyMap<string, Field> {
   const fields = fieldsOf(setup).filter(({ display }) => {
     if (isState(display)) return display.history === true;
     const number = display.kind === "entries" && display.show === "single" ? display.number : display;
-    return number.kind === "number" && isOverTime(number);
+    return number.kind === "number" && NUMBER_LOOKS[number.show].overTime;
   });
   return new Map(fields.map((field) => [seriesKey(field), field]));
 }

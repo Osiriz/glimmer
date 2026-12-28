@@ -23,6 +23,8 @@ One JSON object:
 
 A field has a `label` (at most 40 characters), a `path`, a `display` and optionally `"size": "large"` or `"small"`. The most important value comes first: it is shown largest.
 
+Every other text in it, such as a key, a value to compare with or a regular expression, has at most 200 characters, and the whole `setup` at most 55000 bytes.
+
 ## Paths
 
 A path leads from the answer to a value. It is a list of at most 12 steps, empty for the answer itself:
@@ -45,6 +47,7 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 - Text with a dot: `{ "kind": "status", "good": "online" }`: green for this text, otherwise red. Also takes `pattern` and `"history": true`.
 - Text as a coloured dot: `{ "kind": "colors", "colors": [{ "text": "failed", "color": "red" }, { "text": "waiting", "color": "yellow" }], "other": "gray" }`: up to 12 texts, compared as a whole and without regard to case; `other` is for every other text. Colours: `red`, `orange`, `yellow`, `purple`, `blue`, `green`, `gray`. The dot stands alone, or beside the text with `"withText": true`. Also takes `pattern`, whose result is compared, and `"history": true`.
 - Time: `{ "kind": "time", "show": "clock" }`, or `date`, or `relative` ("3 h ago")
+- Number of entries: `{ "kind": "count" }`, for a list inside an entry
 
 ## Display of a list
 

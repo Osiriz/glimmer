@@ -5,14 +5,34 @@
 
 import { isDataObject } from "../answer";
 import type { DataValue } from "../answer";
+import {
+  CUSTOMAPI_KEY_MAX_LENGTH,
+  CUSTOMAPI_MAX_CARDS,
+  CUSTOMAPI_MAX_COLORS,
+  CUSTOMAPI_MAX_COLUMNS,
+  CUSTOMAPI_MAX_FIELDS,
+  CUSTOMAPI_MAX_FILTERS,
+  CUSTOMAPI_MAX_STEPS,
+  CUSTOMAPI_NAME_MAX_LENGTH,
+  CUSTOMAPI_NOTE_MAX_LENGTH,
+  CUSTOMAPI_SETUP_MAX_BYTES,
+  CUSTOMAPI_UNIT_MAX_LENGTH,
+} from "../constants";
 import { withoutPrivate } from "../fileAddress";
+import { CUSTOMAPI_MAX_INTERVAL_S, CUSTOMAPI_MIN_INTERVAL_S } from "../intervals";
 import type { Sample } from "../sample";
 import type { DisplaySize } from "./preview";
 
-/** The most entries of a list, names of an object and characters of a text. */
-const MAX_ENTRIES = 3;
-const MAX_NAMES = 40;
+/** The most characters of a text. */
 const MAX_LENGTH = 80;
+/** The most entries of a list and names of an object: the first that make the sample short enough are taken. */
+const SHORTENED = [
+  { entries: 3, names: 40 },
+  { entries: 1, names: 40 },
+  { entries: 1, names: 12 },
+  { entries: 1, names: 5 },
+] as const;
+type Shortened = (typeof SHORTENED)[number];
 /** The longest sample in characters. */
 const MAX_SAMPLE = 20_000;
 
@@ -37,17 +57,19 @@ One JSON object:
 
 \`setup\` has:
 
-- \`title\`: the name of the source, at most 40 characters
-- \`note\` (optional): how to set the source up, at most 1000 characters of plain text
-- \`intervalS\`: seconds between two requests, 2 to 3600
+- \`title\`: the name of the source, at most ${CUSTOMAPI_NAME_MAX_LENGTH} characters
+- \`note\` (optional): how to set the source up, at most ${CUSTOMAPI_NOTE_MAX_LENGTH} characters of plain text
+- \`intervalS\`: seconds between two requests, ${CUSTOMAPI_MIN_INTERVAL_S} to ${CUSTOMAPI_MAX_INTERVAL_S}
 - \`columns\` (optional): \`1\` or \`2\`, only when the sections have to stand in that many columns
-- \`cards\`: 1 to 4 sections. Each has \`"type": "values"\`, a \`title\` (at most 40 characters, may be empty), \`fields\` (1 to 8) and, if it should go over the whole width, \`"wide": true\`
+- \`cards\`: 1 to ${CUSTOMAPI_MAX_CARDS} sections. Each has \`"type": "values"\`, a \`title\` (at most ${CUSTOMAPI_NAME_MAX_LENGTH} characters, may be empty), \`fields\` (1 to ${CUSTOMAPI_MAX_FIELDS}) and, if it should go over the whole width, \`"wide": true\`
 
-A field has a \`label\` (at most 40 characters), a \`path\`, a \`display\` and optionally \`"size": "large"\` or \`"small"\`. The most important value comes first: it is shown largest.
+A field has a \`label\` (at most ${CUSTOMAPI_NAME_MAX_LENGTH} characters), a \`path\`, a \`display\` and optionally \`"size": "large"\` or \`"small"\`. The most important value comes first: it is shown largest.
+
+Every other text in it, such as a key, a value to compare with or a regular expression, has at most ${CUSTOMAPI_KEY_MAX_LENGTH} characters, and the whole \`setup\` at most ${CUSTOMAPI_SETUP_MAX_BYTES} bytes.
 
 ## Paths
 
-A path leads from the answer to a value. It is a list of at most 12 steps, empty for the answer itself:
+A path leads from the answer to a value. It is a list of at most ${CUSTOMAPI_MAX_STEPS} steps, empty for the answer itself:
 
 - \`{ "step": "key", "key": "name" }\`: a value of an object
 - \`{ "step": "index", "index": 0 }\`: an entry of a list by its place
@@ -57,7 +79,7 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 
 - Number: \`{ "kind": "number", "show": …, "format": …, "min": null, "max": null, "alert": { "when": "above", "warn": null, "critical": null } }\`
   - \`show\`: \`figure\`, \`bar\`, \`segments\` (a bar of blocks), \`ring\`, \`graph\` (a line over time), \`area\` (a filled line) or \`history\` (bars over time). A number written as a text, such as \`"21.5"\`, is read as well.
-  - \`format\`: \`{ "type": "plain", "unit": "°C", "factor": 1, "decimals": 1 }\` (\`decimals\`: 0 to 4, or null for automatic; \`unit\`: at most 12 characters), \`{ "type": "bytes", "unit": "B", "perSecond": false }\` (\`unit\` of the answer: \`B\`, \`KB\`, \`MB\`, \`GB\`) or \`{ "type": "duration", "unit": "s" }\` (\`unit\` of the answer: \`ms\`, \`s\`, \`min\`, \`h\`)
+  - \`format\`: \`{ "type": "plain", "unit": "°C", "factor": 1, "decimals": 1 }\` (\`decimals\`: 0 to 4, or null for automatic; \`unit\`: at most ${CUSTOMAPI_UNIT_MAX_LENGTH} characters), \`{ "type": "bytes", "unit": "B", "perSecond": false }\` (\`unit\` of the answer: \`B\`, \`KB\`, \`MB\`, \`GB\`) or \`{ "type": "duration", "unit": "s" }\` (\`unit\` of the answer: \`ms\`, \`s\`, \`min\`, \`h\`)
   - \`min\`, \`max\`: the ends of a bar or a ring (null: 0 and 100) or of an axis (null: automatic)
   - \`alert\`: from \`warn\` on the number is yellow, from \`critical\` on red; \`when\`: \`above\` or \`below\`
   - \`min\`, \`max\`, \`warn\` and \`critical\` are compared with the number after \`factor\`: when 1500 m is shown as 1.5 km, a limit of 2 km is 2, not 2000. For a duration they are seconds, for bytes the number of the answer.
@@ -65,8 +87,9 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 - Yes or no: \`{ "kind": "boolean", "meaning": "good" }\`. \`good\`: true is green; \`bad\`: true is red; \`neutral\`: on or off. With \`"history": true\` it also shows the time before.
 - Text: \`{ "kind": "text" }\`. An optional \`pattern\` is a regular expression; its groups are shown.
 - Text with a dot: \`{ "kind": "status", "good": "online" }\`: green for this text, otherwise red. Also takes \`pattern\` and \`"history": true\`.
-- Text as a coloured dot: \`{ "kind": "colors", "colors": [{ "text": "failed", "color": "red" }, { "text": "waiting", "color": "yellow" }], "other": "gray" }\`: up to 12 texts, compared as a whole and without regard to case; \`other\` is for every other text. Colours: \`red\`, \`orange\`, \`yellow\`, \`purple\`, \`blue\`, \`green\`, \`gray\`. The dot stands alone, or beside the text with \`"withText": true\`. Also takes \`pattern\`, whose result is compared, and \`"history": true\`.
+- Text as a coloured dot: \`{ "kind": "colors", "colors": [{ "text": "failed", "color": "red" }, { "text": "waiting", "color": "yellow" }], "other": "gray" }\`: up to ${CUSTOMAPI_MAX_COLORS} texts, compared as a whole and without regard to case; \`other\` is for every other text. Colours: \`red\`, \`orange\`, \`yellow\`, \`purple\`, \`blue\`, \`green\`, \`gray\`. The dot stands alone, or beside the text with \`"withText": true\`. Also takes \`pattern\`, whose result is compared, and \`"history": true\`.
 - Time: \`{ "kind": "time", "show": "clock" }\`, or \`date\`, or \`relative\` ("3 h ago")
+- Number of entries: \`{ "kind": "count" }\`, for a list inside an entry
 
 ## Display of a list
 
@@ -74,10 +97,10 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 
 - \`form\`: \`list\`, \`map\` (an object of similar objects; an entry is \`{ "key": …, "value": … }\`) or \`columns\` (an object of lists of the same length, such as \`{ "day": […], "rain": […] }\`; an entry is \`{ "day": …, "rain": … }\`)
 - \`show\`: \`table\`, \`tiles\`, \`chart\` (a column per entry, of the first number in \`columns\`) or \`single\` (one number calculated from all entries)
-- \`filters\`: at most 5 conditions \`{ "path": …, "op": …, "value": "…" }\`, all of which have to be met. \`value\` is always a text. \`op\`: \`above\`, \`below\`, \`equal\`, \`unequal\` (numbers), \`is\`, \`isNot\`, \`contains\` (texts, upper and lower case are the same), \`yes\`, \`no\`, \`past\`, \`future\`, \`last\`, \`next\` (times; the latter two within \`value\` hours), \`present\`, \`missing\`
+- \`filters\`: at most ${CUSTOMAPI_MAX_FILTERS} conditions \`{ "path": …, "op": …, "value": "…" }\`, all of which have to be met. \`value\` is always a text. \`op\`: \`above\`, \`below\`, \`equal\`, \`unequal\` (numbers), \`is\`, \`isNot\`, \`contains\` (texts, upper and lower case are the same), \`yes\`, \`no\`, \`past\`, \`future\`, \`last\`, \`next\` (times; the latter two within \`value\` hours), \`present\`, \`missing\`
 - \`sort\`: null or \`{ "path": …, "descending": true }\`
 - \`name\`: \`{ "path": …, "display": … }\`, what an entry is called; not shown for \`single\`
-- \`columns\`: at most 6 of \`{ "label": …, "path": …, "display": … }\`; without \`graph\`, \`area\`, \`history\` and \`ring\`; \`[]\` for \`single\`
+- \`columns\`: at most ${CUSTOMAPI_MAX_COLUMNS} of \`{ "label": …, "path": …, "display": … }\`; without \`graph\`, \`area\`, \`history\` and \`ring\`; \`[]\` for \`single\`
 - \`fn\`: for \`single\`: \`count\`, \`max\`, \`min\`, \`avg\` or \`sum\`; otherwise \`count\`
 - \`of\`: for \`single\`: the path to the number; otherwise \`[]\`
 - \`number\`: for \`single\`: how the number is shown; otherwise a plain \`figure\`
@@ -199,23 +222,23 @@ function hiddenBelow(name: string, above: Hidden): Hidden {
 /**
  * Shorten and clean a sample.
  * @param value the sample or a part of it
- * @param entries the most entries of a list
+ * @param most how much of its lists and objects is kept
  * @param hidden what is hidden of it because of the name it has
  * @returns a copy without what looks like a key or leads to somebody
  */
-function forAi(value: DataValue, entries: number, hidden: Hidden = "nothing"): DataValue {
+function forAi(value: DataValue, most: Shortened, hidden: Hidden = "nothing"): DataValue {
   if (typeof value === "string") {
     return hidden === "nothing" ? withoutPrivate(value).slice(0, MAX_LENGTH) : "{hidden}";
   }
   if (typeof value === "number") return hidden === "all" ? "{hidden}" : value;
-  if (Array.isArray(value)) return value.slice(0, entries).map((each) => forAi(each, entries, hidden));
+  if (Array.isArray(value)) return value.slice(0, most.entries).map((each) => forAi(each, most, hidden));
   if (!isDataObject(value)) return value;
   const result = new Map<string, DataValue>();
-  for (const [name, each] of Object.entries(value).slice(0, MAX_NAMES)) {
+  for (const [name, each] of Object.entries(value).slice(0, most.names)) {
     const base = withoutPrivate(name);
     let shown = base;
     for (let count = 2; result.has(shown); count += 1) shown = `${base} ${count}`;
-    result.set(shown, forAi(each, entries, hiddenBelow(name, hidden)));
+    result.set(shown, forAi(each, most, hiddenBelow(name, hidden)));
   }
   return Object.fromEntries(result);
 }
@@ -227,13 +250,15 @@ function forAi(value: DataValue, entries: number, hidden: Hidden = "nothing"): D
  * @returns the task, the room on the display, the guide and the shortened sample
  */
 export function aiText(sample: Sample, size: DisplaySize): string {
-  const written = (entries: number): string => JSON.stringify(forAi(sample.data, entries), null, 1);
-  const full = written(MAX_ENTRIES);
-  const data = (full.length > MAX_SAMPLE ? written(1) : full).slice(0, MAX_SAMPLE);
+  const written = SHORTENED.map((most) => () => JSON.stringify(forAi(sample.data, most), null, 1));
+  const [first, ...others] = written;
+  let data = first?.() ?? "";
+  for (const shorter of others) if (data.length > MAX_SAMPLE) data = shorter();
+  data = data.slice(0, MAX_SAMPLE);
   const from = sample.format === "xml" ? " The API answers with XML; this is how Glimmer reads it." : "";
   return `${TASK}\n\n${roomText(size)}\n\n${SOURCE_GUIDE}\n\n## Sample of the API
 
-Shortened: lists have at most ${MAX_ENTRIES} entries here, and texts in braces were hidden: never use one in a path or a condition.${from}
+Shortened: lists have at most ${SHORTENED[0].entries} entries here, large objects only their first names, and texts in braces were hidden: never use one in a path or a condition.${from}
 
 \`\`\`json\n${data}\n\`\`\`\n`;
 }

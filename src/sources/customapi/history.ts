@@ -34,6 +34,11 @@ export class CustomapiHistory {
     return this.intervalMs * CUSTOMAPI_GRAPH_INTERVALS;
   }
 
+  /** @returns the longest pause between two points that is no gap, in ms */
+  get gapMs(): number {
+    return Math.max(this.intervalMs * GAP_INTERVALS, GAP_MIN_MS);
+  }
+
   /**
    * Forget the values of the graphs that are no longer shown.
    * @param keys the keys of the graphs
@@ -89,12 +94,11 @@ export class CustomapiHistory {
    * @returns the runs, oldest first, none of them empty
    */
   runs(key: string): readonly (readonly { readonly at: number; readonly value: number }[])[] {
-    const gapMs = Math.max(this.intervalMs * GAP_INTERVALS, GAP_MIN_MS);
     const runs: { at: number; value: number }[][] = [];
     let before: number | null = null;
     for (const { at, value } of this.points(key)) {
       if (typeof value === "number") {
-        if (before === null || at - before > gapMs) runs.push([]);
+        if (before === null || at - before > this.gapMs) runs.push([]);
         runs.at(-1)?.push({ at, value });
       }
       before = typeof value === "number" ? at : null;

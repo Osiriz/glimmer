@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMAPI_UNIT_MAX_LENGTH, DOT_COLORS, PLAIN_FIGURE } from "../constants";
+import { CUSTOMAPI_UNIT_MAX_LENGTH, DOT_COLORS, NUMBER_LOOKS, PLAIN_FIGURE } from "../constants";
 import { DisplaySchema } from "../model";
 import type { Alert, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { NO_ALERT, numberDisplay } from "../testData";
@@ -32,6 +32,10 @@ describe("the looks of a value", () => {
     const display = withPresentation(TEXT, look, "ok", plainMatch);
     expect(DisplaySchema.safeParse(display).success).toBe(true);
     expect(presentationOf(display)).toBe(look);
+  });
+
+  it("are all there for a number", () => {
+    expect(PRESENTATION_GROUPS[0].looks.toSorted()).toEqual(Object.keys(NUMBER_LOOKS).toSorted());
   });
 
   it("keep the format and the limits of a number", () => {

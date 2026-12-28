@@ -18,6 +18,7 @@ import { hasOwnBars } from "../boardLists";
 import type { BlockPlan } from "../boardPlan";
 import type { CustomapiCard, HistoryTrack } from "../model";
 import { historyCells, litSegments, segmentsIn } from "../cells";
+import { chartScale } from "../numbers";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
 import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView, Visual } from "../view";
 
@@ -350,18 +351,20 @@ function boxesElement(list: EntriesView, block: Extract<BlockPlan, { type: "boxe
 function chartElement(list: EntriesView, block: Extract<BlockPlan, { type: "chart" }>): HTMLElement {
   const chart = copyOf("chart");
   const axis = part(chart, ".axis");
+  if (list.chart === null) return chart;
+  const { cell } = list.chart;
+  const scale = chartScale(list.chart, block.shown);
   if (block.hasValues) axis.remove();
-  else writeAxis(axis, list.chart?.axis ?? []);
+  else writeAxis(axis, scale.axis);
   const columns = part(chart, ".chart-columns");
   chart.style.setProperty("--columns", String(block.shown));
   list.rows.slice(0, block.shown).forEach(({ name, cells }, index) => {
-    const view = cells[list.chart?.cell ?? 0];
-    if (view?.visual?.form !== "bar") return;
+    const view = cells[cell] as ValueView;
     const column = String(index + 1);
     const slot = document.createElement("span");
     slot.className = "slot";
     slot.dataset["mark"] = view.level;
-    slot.style.setProperty("--fill", `${view.visual.fill}%`);
+    slot.style.setProperty("--fill", `${scale.fills[index] ?? 0}%`);
     slot.style.gridColumn = column;
     columns.append(slot);
     if (block.hasValues) {

@@ -3,7 +3,13 @@
 import type { DataValue } from "../answer";
 import { PLACEHOLDER } from "../../../sourcekit/format";
 import { lineOf } from "../body";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, DOT_COLORS, PLAIN_FIGURE } from "../constants";
+import {
+  CUSTOMAPI_KEY_MAX_LENGTH,
+  CUSTOMAPI_UNIT_MAX_LENGTH,
+  DOT_COLORS,
+  isState,
+  PLAIN_FIGURE,
+} from "../constants";
 import type { NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { scaled } from "../numbers";
 import { scalarText } from "../paths";
@@ -29,8 +35,7 @@ export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number]
  * @returns the expression as an option of a display, nothing without one
  */
 export function patternOf(display: ValueDisplay): { readonly pattern?: string } {
-  const isText = display.kind === "text" || display.kind === "status" || display.kind === "colors";
-  return isText && display.pattern ? { pattern: display.pattern } : {};
+  return "pattern" in display && display.pattern ? { pattern: display.pattern } : {};
 }
 
 /**
@@ -39,8 +44,7 @@ export function patternOf(display: ValueDisplay): { readonly pattern?: string } 
  * @returns the option of a display, nothing without a history
  */
 export function historyOf(display: ValueDisplay): { readonly history?: true } {
-  const isState = display.kind === "boolean" || display.kind === "status" || display.kind === "colors";
-  return isState && display.history === true ? { history: true } : {};
+  return isState(display) && display.history === true ? { history: true } : {};
 }
 
 /** The formats of a number, in the order of the dropdown. */
@@ -157,8 +161,8 @@ function firstColors(
 ): Pick<Extract<ValueDisplay, { kind: "colors" }>, "colors" | "other"> {
   if (display.kind === "status") return { colors: [{ text: display.good, color: "green" }], other: "red" };
   const texts = textsWithoutColor([], values, patternOf(display).pattern, match);
-  const isState = texts.length <= MAX_FOUND && texts.every((text) => text.length <= MAX_STATE_LENGTH);
-  const start = isState && texts.length > 0 ? texts : [""];
+  const areStates = texts.length <= MAX_FOUND && texts.every((text) => text.length <= MAX_STATE_LENGTH);
+  const start = areStates && texts.length > 0 ? texts : [""];
   return { colors: start.reduce<TextColor[]>(withColor, []), other: "gray" };
 }
 

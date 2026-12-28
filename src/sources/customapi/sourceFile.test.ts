@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { LoginKindSchema } from "./connection";
+import { LOGIN_TYPES } from "./editor/connectionForm";
 import type { CustomapiSetup } from "./model";
 import { CustomapiSetupSchema } from "./model";
 import { readSourceFile, SOURCE_FILE_MAX_BYTES, sourceFileName, sourceFileText } from "./sourceFile";
@@ -44,12 +46,8 @@ describe("a file", () => {
   it("brings back what was saved", () => {
     const setup = { ...SETUP, note: "First\nsecond", columns: 2 as const };
     const address = { address: "https://example.com/?a={a}&key={token}", placeholders: ["a"] };
-    for (const login of [
-      { type: "address" },
-      { type: "none" },
-      { type: "basic" },
-      { type: "header", name: "X-API-Key" },
-    ] as const) {
+    for (const type of LOGIN_TYPES) {
+      const login = LoginKindSchema.parse({ type, name: "X-API-Key" });
       const file = readSourceFile(sourceFileText({ setup, version: "0.22.0", address, login }));
       expect(file).toEqual({ setup, savedWith: "0.22.0", address, login, leftOut: [] });
     }
@@ -76,7 +74,7 @@ describe("a file", () => {
       leftOut: [],
     });
     expect(file.setup).toEqual(CustomapiSetupSchema.parse(JSON.parse(text).setup));
-    expect(file.setup.cards.map(({ fields }) => fields.length)).toEqual([3, 1, 1]);
+    expect(file.setup.cards.map(({ fields }) => fields.length)).toEqual([8, 2, 1]);
   });
 });
 
@@ -183,6 +181,24 @@ describe("what this version does not know", () => {
       { what: "section", name: "New", place: [] },
       { what: "section", name: "Odd", place: [] },
     ]);
+  });
+
+  it("takes an option that is off as one that is not there", () => {
+    const { setup, leftOut } = good((_file, own) => {
+      const colors = [{ text: "on", color: "green" }];
+      own.cards[0].fields[0].display = {
+        kind: "colors",
+        colors,
+        other: "gray",
+        withText: false,
+        history: false,
+      };
+      own.cards[0].fields[1].display = { kind: "boolean", meaning: "good", history: false };
+    });
+    expect(leftOut).toEqual([]);
+    const displays = setup.cards[0]?.fields.map(({ display }) => display);
+    expect(displays?.[0]).toMatchObject({ kind: "colors", withText: undefined, history: undefined });
+    expect(displays?.[1]).toMatchObject({ kind: "boolean", history: undefined });
   });
 
   it("leaves out a column with another look", () => {

@@ -7,7 +7,7 @@ import { PLACEHOLDER } from "../../../sourcekit/format";
 import type { MessageKey } from "../../../shared/i18n/messages";
 import type { DataValue } from "../answer";
 import { beyondEnds, lineOf } from "../body";
-import { BAR_MAX, BAR_MIN, isFilledLook } from "../constants";
+import { BAR_MAX, BAR_MIN, NUMBER_LOOKS } from "../constants";
 import type { Alert, Display, NumberDisplay, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
 import { expressionOf, extracted } from "../pattern";
@@ -34,7 +34,8 @@ export interface Problem {
  */
 function rangeProblem(display: NumberDisplay, inList: boolean): Problem | null {
   const { show, min, max } = display;
-  if (isFilledLook(show) && (!inList || (min !== null && max !== null))) {
+  const { filled, overTime } = NUMBER_LOOKS[show];
+  if (filled && (!inList || (min !== null && max !== null))) {
     // An empty field counts as well: "empty at 150" alone leaves nothing up to 100.
     const from = min ?? BAR_MIN;
     const to = max ?? BAR_MAX;
@@ -42,7 +43,7 @@ function rangeProblem(display: NumberDisplay, inList: boolean): Problem | null {
     return from < to ? null : { text: "customapi.barRange", values: { from, to }, controls };
   }
   // The other end follows the values, so only two typed ends can contradict each other.
-  if (show === "figure" || isFilledLook(show) || min === null || max === null || min < max) return null;
+  if (!overTime || min === null || max === null || min < max) return null;
   const controls = ["customapi.axisFrom", "customapi.axisTo"] as const;
   return { text: "customapi.axisRange", values: { from: min, to: max }, controls };
 }

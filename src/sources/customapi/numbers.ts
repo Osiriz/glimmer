@@ -1,8 +1,8 @@
-/** How the Custom API card writes numbers, and the axis of its graphs. */
+/** How the Custom API card writes numbers, and the ends of its bars and graphs. Without zod, because the card page bundles it. */
 
-import { PLACEHOLDER } from "../../sourcekit/format";
+import { clampPercent, PLACEHOLDER } from "../../sourcekit/format";
 import type { UsageLevel } from "../../sourcekit/format";
-import type { Alert, NumberFormat } from "./model";
+import type { Alert, EntriesReading, NumberDisplay, NumberFormat } from "./model";
 
 /** A number as it is written, its unit apart. */
 export interface Figure {
@@ -260,4 +260,67 @@ export function axisOf(
     return number === 0 ? "0" : `${number.toLocaleString("en-US", { maximumFractionDigits: 3 })}${suffix}`;
   };
   return { bottom, top, labels: [label(top), label((top + bottom) / 2), label(bottom)] };
+}
+
+/**
+ * How full a bar is.
+ * @param number the number, null when it is not known
+ * @param from the number of an empty bar
+ * @param to the number of a full one
+ * @returns the percentage; with limits that leave nothing between them the bar is empty or full
+ */
+export function barFill(number: number | null, from: number, to: number): number {
+  if (number === null) return 0;
+  if (to <= from) return number > from ? 100 : 0;
+  return Math.round(clampPercent(((number - from) / (to - from)) * 100) * 10) / 10;
+}
+
+/**
+ * The lower end of the axis of bars and areas, which start at 0: from anywhere else, small differences would look large.
+ * @param numbers the known numbers
+ * @param display the ends the user set
+ * @returns the number, null when the axis has to follow the values, because one of them is below 0
+ */
+export function filledFrom(
+  numbers: readonly number[],
+  display: Pick<NumberDisplay, "min" | "max">,
+): number | null {
+  const { min, max } = display;
+  if (min !== null) return min;
+  return numbers.some((number) => number < 0) || (max !== null && max <= 0) ? null : 0;
+}
+
+/**
+ * Whether a number is a percentage.
+ * @param format how it is written
+ * @returns true for a plain number with the unit %
+ */
+export const isPercent = (format: NumberFormat): boolean =>
+  format.type === "plain" && format.unit.trim() === "%";
+
+/** What the columns of a list are scaled by. */
+type Chart = NonNullable<EntriesReading["chart"]>;
+
+/**
+ * The axis of the columns of a list and how high each of them is. Only those that are shown count: the others cannot be
+ * seen, and the labels of the axis tell what it goes by.
+ * @param chart the numbers and the ends
+ * @param shown how many of them have room
+ * @returns the labels of the axis and the heights in percent
+ */
+export function chartScale(
+  chart: Pick<Chart, "numbers" | "format" | "min" | "max">,
+  shown: number,
+): { readonly axis: Axis["labels"]; readonly fills: readonly number[] } {
+  const { format, max } = chart;
+  const numbers = chart.numbers.slice(0, shown);
+  const known = numbers.filter((number) => number !== null);
+  const isPart = isPercent(format) && known.every((number) => number <= 100);
+  const { bottom, top, labels } = axisOf(
+    known,
+    format,
+    filledFrom(known, chart),
+    max ?? (isPart ? 100 : null),
+  );
+  return { axis: labels, fills: numbers.map((number) => barFill(number, bottom, top)) };
 }

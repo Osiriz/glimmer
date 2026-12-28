@@ -14,6 +14,7 @@ import type {
 import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
 import { beyondEnds, buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs } from "./body";
 import { CustomapiHistory } from "./history";
+import { chartScale } from "./numbers";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 const INTERVAL = 30_000;
@@ -472,24 +473,41 @@ const chartList = (some: DataValue[], changes: Partial<NumberDisplay> = {}): Ent
     },
     { rooms: some },
   );
-const heightsOf = ({ rows }: EntriesReading): unknown[] =>
-  rows.map(({ cells }) => cells[1]?.kind === "bar" && cells[1].fill);
+/**
+ * The axis and the heights of the columns.
+ * @param reading the list
+ * @param shown how many have room
+ * @returns the scale
+ */
+function scaleOf(reading: EntriesReading, shown = CUSTOMAPI_MAX_ROWS): ReturnType<typeof chartScale> {
+  const { chart } = reading;
+  if (chart === null) throw new Error("expected columns");
+  return chartScale(chart, shown);
+}
+const axisOf = (v: number, changes: Partial<NumberDisplay> = {}): readonly string[] =>
+  scaleOf(chartList([{ v }], changes)).axis;
 const PERCENT = { type: "plain", unit: "%", factor: 1, decimals: null } as const;
 
 describe("buildBody: a list as columns", () => {
   it("draws the first number of each entry, from 0 to the top of its axis", () => {
     const reading = chartList([{ on: "a", v: 5 }, { v: 10 }, {}], { alert: { ...NO_ALERT, warn: 8 } });
-    expect(reading).toMatchObject({ show: "chart", chart: { cell: 1, axis: ["10", "5", "0"] } });
-    expect(heightsOf(reading)).toEqual([50, 100, 0]);
+    expect(reading).toMatchObject({ show: "chart", chart: { cell: 1, numbers: [5, 10, null] } });
+    expect(scaleOf(reading)).toEqual({ axis: ["10", "5", "0"], fills: [50, 100, 0] });
     expect(reading.rows[1]?.cells).toMatchObject([{ kind: "text" }, { text: "10", level: "warn" }]);
     expect(reading.rows[2]?.cells[1]).toMatchObject({ text: "—" });
   });
 
   it("keeps to typed ends, and lets a percentage end at 100", () => {
-    expect(chartList([{ v: 5 }], { min: 4, max: 8 }).chart?.axis).toEqual(["8", "6", "4"]);
-    expect(chartList([{ v: 5 }], { format: PERCENT }).chart?.axis[0]).toBe("100");
-    expect(Number(chartList([{ v: 150 }], { format: PERCENT }).chart?.axis[0])).toBeGreaterThan(100);
-    expect(Number(chartList([{ v: -5 }]).chart?.axis[2])).toBeLessThan(0);
+    expect(axisOf(5, { min: 4, max: 8 })).toEqual(["8", "6", "4"]);
+    expect(axisOf(5, { format: PERCENT })[0]).toBe("100");
+    expect(Number(axisOf(150, { format: PERCENT })[0])).toBeGreaterThan(100);
+    expect(Number(axisOf(-5)[2])).toBeLessThan(0);
+  });
+
+  it("measures its axis only by the entries that have room", () => {
+    const reading = chartList([{ v: 5 }, { v: 10 }, { v: 9000 }]);
+    expect(scaleOf(reading, 2)).toEqual({ axis: ["10", "5", "0"], fills: [50, 100] });
+    expect(scaleOf(reading).fills[1]).toBeLessThan(1);
   });
 
   it("has nothing to draw without a number and in another look", () => {
@@ -498,6 +516,11 @@ describe("buildBody: a list as columns", () => {
     expect(listOf({ columns: [column("v", numberDisplay("bar"))] }, { rooms: [{ v: 1 }] }).chart).toBeNull();
   });
 });
+
+const greenSetup = (more: { readonly withText?: true }): CustomapiSetup => {
+  const colors = [{ text: "on", color: "green" as const }];
+  return stateSetup({ kind: "colors", colors, other: "gray", history: true, ...more });
+};
 
 describe("buildBody: the history in cells", () => {
   it("has the height and the level of every number, from 0 on", () => {
@@ -547,6 +570,13 @@ describe("buildBody: the history in cells", () => {
     const history = new CustomapiHistory(INTERVAL);
     recordGraphs(history, doorSetup("good"), { x: true }, NOW);
     expect(marksOf(bodyOf(doorSetup("bad"), { x: true }, history).cards[0]?.fields[0]?.reading)).toEqual([]);
+  });
+
+  it("keeps the states when only the text beside the dot is added", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, greenSetup({}), { x: "on" }, NOW);
+    const [card] = bodyOf(greenSetup({ withText: true }), { x: "on" }, history).cards;
+    expect(marksOf(card?.fields[0]?.reading)).toHaveLength(1);
   });
 
   it("is a bar and a dot in a list", () => {

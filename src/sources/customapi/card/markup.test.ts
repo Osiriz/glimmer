@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { DOT_COLORS } from "../constants";
 
 // Only what is special about this card; what every card has to keep is in sourcekit/card/markup.test.ts.
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), "utf8");
@@ -67,6 +68,12 @@ describe("the Custom API template page", () => {
     const wanted = [...script.matchAll(/part\(\w+, "\.([\w-]+)"\)/g)].map((match) => match[1] ?? "");
     expect(wanted.length).toBeGreaterThan(10);
     for (const name of wanted) expect(markup, name).toMatch(new RegExp(`class="(?:[\\w-]+ )*${name}[" ]`));
+  });
+
+  it.each(DOT_COLORS)("draws %s dots and cells, also in the editor", (color) => {
+    expect(styles).toMatch(new RegExp(`\\.dot[^{]*\\[data-tone="${color}"\\]`));
+    expect(styles).toMatch(new RegExp(`\\.slot[^{]*\\[data-mark="${color}"\\]`));
+    expect(read("../editor/editor.css")).toMatch(new RegExp(`\\.capi-dot[^{]*\\[data-tone="${color}"\\]`));
   });
 
   it("uses every variable the page script sets", () => {

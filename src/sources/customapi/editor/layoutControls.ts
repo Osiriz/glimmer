@@ -1,6 +1,7 @@
 /** The wishes for the layout: how large a value is, how wide a section, and how many columns there are. */
 
 import { t } from "../../../shared/i18n/translate";
+import { NUMBER_LOOKS } from "../constants";
 import type { BoardColumns, Field, FieldSize } from "../model";
 import { announce, dropdown, el, labelled, newId } from "./dom";
 import type { Choice } from "./dom";
@@ -51,7 +52,7 @@ function wishControl<T extends string>(
  * @returns false for a list, for a ring, which holds its number, and for a dot without a text
  */
 function hasSize(display: Field["display"]): boolean {
-  if (display.kind === "number") return display.show !== "ring";
+  if (display.kind === "number") return NUMBER_LOOKS[display.show].hasSize;
   if (display.kind === "colors") return display.withText === true;
   return display.kind !== "entries" && display.kind !== "boolean";
 }
