@@ -9,6 +9,8 @@ export interface Source {
   readonly name: string;
   readonly shows: string;
   readonly needs: string;
+  /** The variant that needs it, when the other one does not: it is named and the sentence stands out. */
+  readonly neededBy?: string;
   /** Which card of the app it has, or what stands in for one. */
   readonly view: { readonly card: CardName } | { readonly url: string } | { readonly image: () => string };
   /** Whether the card takes the colours of the visitor. */
@@ -23,6 +25,7 @@ export const SOURCES: readonly Source[] = [
     name: "PC sensors",
     shows: "Load, temperature and power of CPU, GPU and RAM, plus drives and network.",
     needs: "LibreHardwareMonitor with its web server on.",
+    neededBy: "The Windows app",
     view: { card: "lhm" },
     colored: true,
     moves: true,
