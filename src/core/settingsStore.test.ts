@@ -1,15 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
-import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../../../src/shared/settings";
-import { ownCard } from "../../../src/sources/customapi/testData";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../shared/settings";
+import type { AppSettings } from "../shared/settings";
+import { ownCard } from "../sources/customapi/testData";
 import { loadSettings } from "./settingsFile";
 import { SETTINGS_SCHEMA_VERSION, SettingsStore } from "./settingsStore";
 import type { SettingsWriteFs } from "./settingsStore";
 
-const layout = { settingsFile: "/data/settings.json", settingsBackupFile: "/data/settings.json.bak" };
+const PATHS = { settingsFile: "/data/settings.json", settingsBackupFile: "/data/settings.json.bak" };
 
 /**
  * An in-memory file system that records the order of its calls.
- * @param failOn the call that fails ("open", "write", "sync", "rename"), if any
+ * @param failOn the call that fails ("read", "open", "write", "sync", "copy", "rename"), if any
  * @returns the files, the calls and the file system
  */
 function memoryFs(failOn?: string) {
@@ -17,6 +18,12 @@ function memoryFs(failOn?: string) {
   const calls: string[] = [];
   const flags: string[] = [];
   const fs: SettingsWriteFs = {
+    readFile: async (file) => {
+      if (failOn === "read") throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+      const content = files.get(file);
+      if (content === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      return content;
+    },
     open: async (file, openFlags, mode) => {
       flags.push(openFlags);
       calls.push(`open ${file} ${mode.toString(8)}`);
@@ -39,10 +46,8 @@ function memoryFs(failOn?: string) {
     },
     copyFile: async (from, to) => {
       calls.push(`copy ${from}`);
-      const content = files.get(from);
       if (failOn === "copy") throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
-      if (content === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-      files.set(to, content);
+      files.set(to, files.get(from) ?? "");
     },
     rename: async (from, to) => {
       calls.push(`rename ${to}`);
@@ -63,8 +68,8 @@ function setup(failOn?: string) {
   const memory = memoryFs(failOn);
   const log = { warn: vi.fn() };
   const store = new SettingsStore({
-    initial: DEFAULT_SETTINGS,
-    layout,
+    initial: { settings: DEFAULT_SETTINGS },
+    files: PATHS,
     fs: memory.fs,
     log,
     now: () => SERVER_NOW,
@@ -74,6 +79,10 @@ function setup(failOn?: string) {
 
 /** The time on the server's clock in these tests. */
 const SERVER_NOW = 1_800_000_000_000;
+
+// A locked file is tried again after a moment (lockedFile.ts): here at once.
+beforeEach(() => void vi.stubGlobal("setTimeout", (run: () => void) => queueMicrotask(run)));
+afterEach(() => void vi.unstubAllGlobals());
 
 describe("the own cards", () => {
   const solar = ownCard("main", "Solar");
@@ -108,12 +117,15 @@ describe("the own cards", () => {
 describe("SettingsStore", () => {
   it("writes a change atomically: flushed temporary file, backup of the old one, then the rename", async () => {
     const { store, files, calls } = setup();
+    await store.update({ brightness: 20 });
+    // There is nothing to keep before the first write.
+    expect(calls.map((call) => call.split(" ")[0])).toEqual(["open", "sync", "close", "rename"]);
+    calls.length = 0;
     await store.update({ orientation: "landscape" });
-    const order = calls.map((call) => call.split(" ")[0]);
-    expect(order).toEqual(["open", "sync", "close", "copy", "rename"]);
-    expect(calls[0]).toBe(`open ${layout.settingsFile}.tmp 600`);
-    expect(files.has(`${layout.settingsFile}.tmp`)).toBe(false);
-    const written = JSON.parse(files.get(layout.settingsFile) ?? "{}") as Record<string, unknown>;
+    expect(calls.map((call) => call.split(" ")[0])).toEqual(["open", "sync", "close", "copy", "rename"]);
+    expect(calls[0]).toBe(`open ${PATHS.settingsFile}.tmp 600`);
+    expect(files.has(`${PATHS.settingsFile}.tmp`)).toBe(false);
+    const written = JSON.parse(files.get(PATHS.settingsFile) ?? "{}") as Record<string, unknown>;
     expect(written.orientation).toBe("landscape");
     expect(written.schemaVersion).toBe(SETTINGS_SCHEMA_VERSION);
   });
@@ -128,7 +140,7 @@ describe("SettingsStore", () => {
     const { store, files } = setup();
     await store.update({ orientation: "landscape" });
     await store.update({ orientation: "reverse_portrait" });
-    expect(JSON.parse(files.get(layout.settingsBackupFile) ?? "{}")).toMatchObject({
+    expect(JSON.parse(files.get(PATHS.settingsBackupFile) ?? "{}")).toMatchObject({
       orientation: "landscape",
     });
   });
@@ -137,11 +149,11 @@ describe("SettingsStore", () => {
     const { store, files } = setup();
     await store.update({ brightness: 33, steamId: "76561198000000000" });
     const loaded = await loadSettings({
-      layout,
+      files: PATHS,
       fs: { readFile: async (file) => files.get(file) ?? "" },
       log: { info: vi.fn(), warn: vi.fn() },
     });
-    expect(loaded).toEqual(store.get());
+    expect(loaded).toEqual({ settings: store.get(), complete: true });
   });
 
   it("returns the settings and which fields changed", async () => {
@@ -181,7 +193,7 @@ describe("SettingsStore", () => {
       });
       expect(store.get().appColorCycleSince).toBe(SERVER_NOW);
     }
-    expect(JSON.parse(files.get(layout.settingsFile) ?? "{}")).toMatchObject({
+    expect(JSON.parse(files.get(PATHS.settingsFile) ?? "{}")).toMatchObject({
       appColorCycleSince: SERVER_NOW,
     });
   });
@@ -219,10 +231,6 @@ describe("SettingsStore", () => {
     ["a field of the prototype", { toString: "x" }, ["toString"]],
     ["a wrong type", { brightness: "bright" }, ["brightness"]],
     ["a value out of range", { galleryDurationSec: 1 }, ["galleryDurationSec"]],
-    ["a mode the server does not offer", { screenMode: "mediaplayer" }, ["screenMode"]],
-    ["the test pattern", { screenMode: "test" }, ["screenMode"]],
-    ["the Windows colours", { appUseWindowColors: true }, ["appUseWindowColors"]],
-    ["the media player priority", { mediaplayerPriority: true }, ["mediaplayerPriority"]],
     ["several wrong fields", { brightness: -1, orientation: "up" }, ["brightness", "orientation"]],
   ])("refuses %s and changes nothing", async (_name, patch, invalid) => {
     const { store, calls } = setup();
@@ -232,9 +240,37 @@ describe("SettingsStore", () => {
     expect(calls).toEqual([]);
   });
 
-  it("accepts the fixed value of an unavailable option", async () => {
+  it("refuses what this variant cannot offer", async () => {
+    const { fs } = memoryFs();
+    const accepts = vi.fn((_key: string, value: unknown) => value !== "gallery");
+    const limits = { accepts, adjust: (settings: AppSettings) => settings };
+    const initial = { settings: DEFAULT_SETTINGS };
+    const store = new SettingsStore({
+      initial,
+      files: PATHS,
+      fs,
+      limits,
+      log: { warn: vi.fn() },
+      now: Date.now,
+    });
+    expect(await store.update({ screenMode: "gallery" })).toMatchObject({ invalid: ["screenMode"] });
+    expect(await store.update({ screenMode: "rss" })).toMatchObject({ ok: true });
+    expect(accepts).toHaveBeenLastCalledWith("screenMode", "rss");
+  });
+
+  it("offers everything without limits", async () => {
     const { store } = setup();
-    expect(await store.update({ appUseWindowColors: false })).toMatchObject({ ok: true });
+    const patch = { screenMode: "mediaplayer", appUseWindowColors: true };
+    expect(await store.update(patch)).toMatchObject({ ok: true });
+  });
+
+  it("tells when the changes made so far are done", async () => {
+    const { store } = setup();
+    await store.idle();
+    void store.update({ brightness: 20 });
+    void store.update({ brightness: 21 });
+    await store.idle();
+    expect(store.get().brightness).toBe(21);
   });
 
   it.each([null, "text", 5, [1]])("refuses %j as the whole change", async (patch) => {
@@ -242,7 +278,7 @@ describe("SettingsStore", () => {
     expect(await store.update(patch)).toEqual({ ok: false, reason: "invalid", invalid: ["(body)"] });
   });
 
-  it.each(["open", "write", "sync", "rename"])(
+  it.each(["read", "open", "write", "sync", "rename"])(
     "does not take a change over when the %s of the file fails",
     async (failOn) => {
       const { store, log } = setup(failOn);
@@ -277,6 +313,47 @@ describe("SettingsStore", () => {
   });
 });
 
+describe("a file that is in the way", () => {
+  const GOOD = JSON.stringify({ orientation: "landscape" });
+
+  it("never puts a broken file over the good backup, also when the write fails then", async () => {
+    const { store, files } = setup("rename");
+    files.set(PATHS.settingsFile, "{ broken");
+    files.set(PATHS.settingsBackupFile, GOOD);
+    expect(await store.update({ brightness: 20 })).toMatchObject({ reason: "writeFailed" });
+    expect(files.get(PATHS.settingsBackupFile)).toBe(GOOD);
+  });
+
+  it("replaces a broken file, and keeps its successor as the backup later", async () => {
+    const { store, files } = setup();
+    files.set(PATHS.settingsFile, "{ broken");
+    files.set(PATHS.settingsBackupFile, GOOD);
+    await store.update({ brightness: 20 });
+    expect(files.get(PATHS.settingsBackupFile)).toBe(GOOD);
+    await store.update({ brightness: 21 });
+    expect(JSON.parse(files.get(PATHS.settingsBackupFile) ?? "")).toMatchObject({ brightness: 20 });
+  });
+
+  it("is not replaced while it cannot be read", async () => {
+    const { store, files, calls } = setup("read");
+    files.set(PATHS.settingsFile, GOOD);
+    expect(await store.update({ brightness: 20 })).toMatchObject({ reason: "writeFailed" });
+    expect(calls).toEqual([]);
+    expect([...files.keys()]).toEqual([PATHS.settingsFile]);
+  });
+
+  it("is waited for while another program holds it", async () => {
+    const { store, fs, log } = setup();
+    const locked = Object.assign(new Error("EPERM"), { code: "EPERM" });
+    await store.update({ brightness: 20 });
+    for (const name of ["readFile", "open", "copyFile", "rename"] as const) {
+      vi.spyOn(fs, name).mockRejectedValueOnce(locked);
+    }
+    expect(await store.update({ brightness: 21 })).toMatchObject({ ok: true });
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+});
+
 describe("what the log says about the files", () => {
   it("names the cause of a failed write", async () => {
     const { store, log } = setup("open");
@@ -298,6 +375,7 @@ describe("what the log says about the files", () => {
 
   it("says again that backups fail after one that worked", async () => {
     const { store, log, fs } = setup();
+    await store.update({ brightness: 19 });
     const full = Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
     const copy = vi.spyOn(fs, "copyFile").mockRejectedValueOnce(full);
     await store.update({ brightness: 20 });

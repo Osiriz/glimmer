@@ -17,7 +17,7 @@ import {
 import type { OwnCard } from "../../../src/sources/customapi/ownCards";
 import type { ContentController } from "../sources/contentController";
 import type { ServerScreenMode } from "../sources/sourceTable";
-import type { SettingsStore } from "../store/settingsStore";
+import type { SettingsStore } from "../../../src/core/settingsStore";
 import type { ApiResult } from "./apiRegistrar";
 import { OwnCardChangeSchema } from "./ownCardChange";
 import type { OwnCardChange } from "./ownCardChange";
