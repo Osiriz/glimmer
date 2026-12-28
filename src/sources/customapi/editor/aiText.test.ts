@@ -4,7 +4,7 @@ import type { DataValue } from "../answer";
 import { DisplaySchema, NumberFormatSchema } from "../model";
 import type { Sample } from "../sample";
 import { readSourceFile } from "../sourceFile";
-import { aiText, SOURCE_GUIDE } from "./aiText";
+import { aiText as textFor, SOURCE_GUIDE } from "./aiText";
 
 const KEY = "a1B2c3D4e5F6g7H8i9J0k1L2m3";
 const sampleOf = (data: DataValue, format: Sample["format"] = "json"): Sample => ({
@@ -15,6 +15,26 @@ const sampleOf = (data: DataValue, format: Sample["format"] = "json"): Sample =>
   cut: false,
   slow: [],
 });
+
+const aiText = (sample: Sample, width = 480, height = 320): string => textFor(sample, { width, height });
+
+/**
+ * The part about the display.
+ * @param width its width
+ * @param height its height
+ * @returns the text
+ */
+const room = (width: number, height: number): string =>
+  aiText(sampleOf(1), width, height).split("## Room")[1]!.split("## The file")[0]!;
+
+/**
+ * The same without the size.
+ * @param width its width
+ * @param height its height
+ * @returns the text
+ */
+const shape = (width: number, height: number): string =>
+  room(width, height).replace(`${width} x ${height}`, "");
 
 /**
  * The sample in a text.
@@ -72,6 +92,14 @@ describe("the text for an AI", () => {
     expect(text).toContain(SOURCE_GUIDE);
     expect(text).not.toContain("secret-host");
     expect(dataIn(text)).toEqual({ list: [1, 2, 3], text: "t".repeat(80), on: true });
+  });
+
+  it("tells the size of the display, and that a very wide one has more room", () => {
+    expect(room(480, 320)).toContain("480 x 320");
+    expect(shape(1920, 1080)).toBe(shape(320, 480));
+    expect(shape(480, 1920)).toBe(shape(1920, 480));
+    expect(shape(1920, 480)).not.toBe(shape(480, 320));
+    expect(shape(960, 320)).toBe(shape(1920, 480));
   });
 
   it("hides keys and private addresses", () => {

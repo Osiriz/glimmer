@@ -418,7 +418,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     },
     login: () => connection.kind() ?? session.storedLogin,
     checked: () => requests.checked(),
-    aiText: () => (session.sample === null ? "" : aiText(session.sample)),
+    aiText: () => (session.sample === null ? "" : aiText(session.sample, host.displaySize())),
     take: takeFile,
     fail: (text) => say(text, true),
   });
