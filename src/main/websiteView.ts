@@ -100,15 +100,19 @@ function createPageProblems(log: WebsiteViewOptions["log"]): PageProblems {
 }
 
 /**
- * Log a page that cannot be loaded, also later: when it refreshes itself or is loaded again after a crash. Only
- * Chromium's code goes to the log, never the address (it may carry a token).
+ * Log a page that cannot be loaded or is answered with an error, also later: when it refreshes itself or is loaded again
+ * after a crash. Only Chromium's code or the HTTP status goes to the log, never the address (it may carry a token).
  * @param webContents the page
  * @param problems where a failure is reported
  * @param isReported whether somebody else reports the failure of the load that is running
  */
 function watchLoads(webContents: WebContents, problems: PageProblems, isReported: () => boolean): void {
-  // Chromium shows an error page of its own after a failure, and that one finishes loading too.
+  // Chromium shows an error page of its own after a failure, and that one finishes loading too, like that of a server.
   let errorPage = false;
+  webContents.on("did-navigate", (_event, _url, status) => {
+    errorPage = status >= 400;
+    if (errorPage) problems.report(`The webpage answered with the HTTP status ${status}.`);
+  });
   webContents.on("did-finish-load", () => {
     if (!errorPage) problems.loaded();
     errorPage = false;

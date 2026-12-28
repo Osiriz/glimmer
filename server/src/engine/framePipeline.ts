@@ -24,6 +24,8 @@ export interface FramePipelineOptions {
   readonly history: TransferHistory;
   /** The send loop gave up (fatal serial error, or too many retries): the connection is lost. */
   readonly onFatalError: (error: Error) => void;
+  /** A transfer failed and is tried again (told once, until one succeeds). */
+  readonly onRetry?: (error: Error) => void;
   /** A frame of another size was dropped. */
   readonly onWrongSize?: (width: number, height: number) => void;
   /** The clock of the transfer times (`performance.now` and `Date.now` by default). */
@@ -50,6 +52,9 @@ export class FramePipeline {
     this.diff = createPanelDiff(lcd.capabilities, width, height);
     this.loop = new SendLoop((frame) => this.transfer(frame), {
       onFatalError: options.onFatalError,
+      onRetry: (error, retry) => {
+        if (retry === 1) options.onRetry?.(error);
+      },
       ...(options.retryBaseDelayMs === undefined ? {} : { retryBaseDelayMs: options.retryBaseDelayMs }),
     });
   }

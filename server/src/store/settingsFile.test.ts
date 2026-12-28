@@ -42,6 +42,29 @@ describe("loadSettings", () => {
     expect(settings.clockMinimal).toBe(DEFAULT_SETTINGS.clockMinimal);
   });
 
+  it("names the invalid fields of the file and of the backup, but no value, and says nothing about a valid file", async () => {
+    const content = JSON.stringify({ orientation: "landscape", clockMinimal: "secret", rssTheme: 5 });
+    const main = log();
+    await loadSettings({ layout, fs: filesystem({ [layout.settingsFile]: content }), log: main });
+    expect(main.warn).toHaveBeenCalledTimes(1);
+    const text = String(main.warn.mock.calls[0]?.[0]);
+    expect(text).toContain("clockMinimal");
+    expect(text).toContain("rssTheme");
+    expect(text).not.toContain("orientation");
+    expect(text).not.toContain("secret");
+
+    const backup = log();
+    const files = { [layout.settingsFile]: "{ broken", [layout.settingsBackupFile]: content };
+    await loadSettings({ layout, fs: filesystem(files), log: backup });
+    expect(backup.warn).toHaveBeenCalledTimes(2);
+    expect(backup.warn).toHaveBeenLastCalledWith(expect.stringContaining("clockMinimal"));
+
+    const valid = log();
+    const fine = JSON.stringify({ schemaVersion: 1, ...DEFAULT_SETTINGS });
+    await loadSettings({ layout, fs: filesystem({ [layout.settingsFile]: fine }), log: valid });
+    expect(valid.warn).not.toHaveBeenCalled();
+  });
+
   it("keeps the options the server cannot offer off, whatever the file says", async () => {
     const settings = await loadSettings({
       layout,

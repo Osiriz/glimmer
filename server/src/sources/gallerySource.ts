@@ -14,6 +14,7 @@ import * as z from "zod";
 import { GalleryAccess } from "../../../src/core/gallery";
 import type { GalleryFileSystem } from "../../../src/core/gallery";
 import { errorCode, isUncPath } from "../../../src/core/security";
+import { GALLERY_MAX_TRIES } from "../../../src/shared/content/galleryLogic";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { CardBrowser } from "../render/chromiumCardHost";
 import { createCardView } from "./cardView";
@@ -103,24 +104,28 @@ export function createGallerySource(options: GallerySourceOptions): ManagedSourc
    * @param access the folder's access rules
    * @param files the images of the folder
    * @param start the index to try first
+   * @param tries how many images to try at most
    * @param cover whether the image fills the display
    * @param mine the generation this belongs to
-   * @returns the index of the image that is shown, or null when none could be read or the source was hidden meanwhile
+   * @returns the index of the last image that was tried, and whether it is shown: not when none could be read or the
+   *   source was hidden meanwhile
    */
   const present = async (
     access: GalleryAccess,
     files: readonly string[],
     start: number,
+    tries: number,
     cover: boolean,
     mine: number,
-  ): Promise<number | null> => {
-    for (let step = 0; step < files.length; step++) {
-      const index = (start + step) % files.length;
+  ): Promise<{ readonly index: number; readonly shown: boolean }> => {
+    let index = start;
+    for (let step = 0; step < tries; step++) {
+      index = (start + step) % files.length;
       try {
         const src = await access.readImage(files[index] as string);
-        if (mine !== generation) return null;
+        if (mine !== generation) return { index, shown: false };
         host.sendCard({ src, cover });
-        return index;
+        return { index, shown: true };
       } catch (error) {
         if (!loadFailedLogged) {
           loadFailedLogged = true;
@@ -128,29 +133,30 @@ export function createGallerySource(options: GallerySourceOptions): ManagedSourc
         }
       }
     }
-    return null;
+    return { index, shown: false };
   };
 
   /**
    * Arm the timer of the next image.
    * @param access the folder's access rules
    * @param files the images of the folder
-   * @param shownIndex the index of the image on the display
+   * @param last the index of the last image that was tried
    * @param settings the settings (the time per image and the scaling)
    * @param mine the generation this belongs to
    */
   const schedule = (
     access: GalleryAccess,
     files: readonly string[],
-    shownIndex: number,
+    last: number,
     settings: AppSettings,
     mine: number,
   ): void => {
     timer = setTimeout(() => {
       void (async () => {
-        const next = await present(access, files, shownIndex + 1, settings.galleryCover, mine);
+        const tries = Math.min(files.length, GALLERY_MAX_TRIES);
+        const next = await present(access, files, last + 1, tries, settings.galleryCover, mine);
         if (mine !== generation) return;
-        schedule(access, files, next ?? shownIndex, settings, mine);
+        schedule(access, files, next.index, settings, mine);
       })();
     }, settings.galleryDurationSec * 1000);
   };
@@ -187,10 +193,11 @@ export function createGallerySource(options: GallerySourceOptions): ManagedSourc
       try {
         await host.open();
         // The manager runs a hide only after a show has ended, so the source is still the same here.
-        const first = await present(access, files, 0, settings.galleryCover, mine);
+        // All of them: a gallery that finds nothing does not start.
+        const first = await present(access, files, 0, files.length, settings.galleryCover, mine);
         if (mine !== generation) return;
-        if (first === null) throw new Error("No image of the gallery folder could be read.");
-        schedule(access, files, first, settings, mine);
+        if (!first.shown) throw new Error("No image of the gallery folder could be read.");
+        schedule(access, files, first.index, settings, mine);
       } catch (error) {
         await hide();
         throw error;

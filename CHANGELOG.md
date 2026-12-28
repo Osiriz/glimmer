@@ -18,6 +18,10 @@ version is the one in `package.json`. An entry is written together with the chan
 - App: a content source without any content (a calendar card without calendars, for example) left the display black and said nothing. It now says what is missing and starts with the first calendar, feed or server you pick.
 - App: switching away from a content source and quickly back while it was still starting could leave it selected but not running.
 - App: a brightness picked while the display was being reset after a lost connection was shown in the window but not sent to the display.
+- App: a brightness picked while no display is connected is now saved.
+- App: the log says when a webpage is answered with an error such as 404.
+- Docker: the log names the fields of `settings.json` that are not valid and says when a picture has to be sent to the display again.
+- Docker: when the images of the gallery can no longer be read, a switch tries 10 of them instead of the whole folder.
 
 ### Security
 

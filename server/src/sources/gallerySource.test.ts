@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
+import { GALLERY_MAX_TRIES } from "../../../src/shared/content/galleryLogic";
 import type { CardBrowser, CardPage, CardPageEvents } from "../render/chromiumCardHost";
 import { encodePng } from "../render/pngFrame";
 import { createGallerySource, GalleryCardSchema, isAllowedGalleryFolder } from "./gallerySource";
@@ -409,6 +410,60 @@ describe("createGallerySource: order and timing", () => {
     await expect(source.show(settings({ galleryFolder: dir }), "gallery")).rejects.toThrow();
     expect(vi.getTimerCount()).toBe(0);
     expect(asked.filter((target) => target.endsWith(".png"))).toHaveLength(2);
+    await source.hide();
+  });
+
+  it("starts with the first readable image, however many before it are broken", async () => {
+    const dir = await distinctFolder("brokenstart", [10]);
+    await fs.rename(path.join(dir, "a.png"), path.join(dir, "z.png"));
+    for (let file = 0; file < GALLERY_MAX_TRIES + 1; file++) {
+      await fs.mkdir(path.join(dir, `${String.fromCharCode(97 + file)}.png`));
+    }
+    const { source, pages } = setup();
+    await source.show(settings({ galleryFolder: dir }), "gallery");
+    await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
+    await source.hide();
+  });
+
+  it("tries a limited number of images per switch, and goes on behind them with the next one", async () => {
+    const count = GALLERY_MAX_TRIES + 3;
+    const dir = await distinctFolder(
+      "vanishing",
+      Array.from({ length: count }, (_, index) => index),
+    );
+    const names = Array.from({ length: count }, (_, index) => `${String.fromCharCode(97 + index)}.png`);
+    let broken = false;
+    const asked: string[] = [];
+    const flaky = {
+      ...fs,
+      realpath: async (target: string) => {
+        if (broken && target.endsWith(".png")) {
+          asked.push(path.basename(target));
+          throw new Error("EIO");
+        }
+        return fs.realpath(target);
+      },
+    } as unknown as typeof fs;
+    const { browser, pages } = fakeBrowser();
+    const source = createGallerySource({
+      browser,
+      templatesDir: "/app/dist/templates",
+      display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },
+      log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+      fs: flaky,
+      roots: [root],
+    });
+    await source.show(settings({ galleryFolder: dir }), "gallery");
+    await vi.waitFor(() => expect(pages[0]!.cards).toHaveLength(1));
+    broken = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle(() => vi.getTimerCount() > 0);
+    expect(asked).toEqual(names.slice(1, 1 + GALLERY_MAX_TRIES));
+    asked.length = 0;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle(() => vi.getTimerCount() > 0);
+    expect(asked.slice(0, 3)).toEqual([...names.slice(1 + GALLERY_MAX_TRIES), names[0]]);
+    expect(asked).toHaveLength(GALLERY_MAX_TRIES);
     await source.hide();
   });
 

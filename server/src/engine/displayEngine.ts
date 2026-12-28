@@ -351,6 +351,9 @@ export class DisplayEngine {
       onFatalError: (error) => {
         this.lifecycle.lost(error instanceof FatalSerialError ? error : new FatalSerialError(error));
       },
+      onRetry: (error) => {
+        this.options.log.warn(`Display: sending failed, trying again (${errorMessage(error)}).`);
+      },
       onWrongSize: (width, height) => {
         if (this.wrongSizeLogged) return;
         this.wrongSizeLogged = true;

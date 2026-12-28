@@ -9,7 +9,7 @@
 
 import { errorCode } from "../../../src/core/security";
 import type { AppSettings } from "../../../src/shared/settings";
-import { DEFAULT_SETTINGS, parseSettings } from "../../../src/shared/settings";
+import { DEFAULT_SETTINGS, invalidSettings, parseSettings } from "../../../src/shared/settings";
 import type { DataLayout } from "../config/dataDir";
 import { withUnavailableOptions } from "../sources/unavailableOptions";
 
@@ -33,22 +33,39 @@ export interface LoadSettingsOptions {
 export async function loadSettings(options: LoadSettingsOptions): Promise<AppSettings> {
   const { layout, log } = options;
   const main = await readSettingsFile(layout.settingsFile, options.fs);
-  if (main.kind === "ok") return main.settings;
+  if (main.kind === "ok") return usable(main, "settings.json", log);
   if (main.kind === "missing") {
     log.info("No settings.json yet: the defaults apply.");
     return DEFAULT_SETTINGS;
   }
   log.warn(`settings.json cannot be used (${main.reason}); trying the backup.`);
   const backup = await readSettingsFile(layout.settingsBackupFile, options.fs);
-  if (backup.kind === "ok") return backup.settings;
+  if (backup.kind === "ok") return usable(backup, "The backup", log);
   log.warn("The backup cannot be used either: the defaults apply.");
   return DEFAULT_SETTINGS;
 }
 
 type ReadResult =
-  | { readonly kind: "ok"; readonly settings: AppSettings }
+  /** `invalid`: the names of the fields whose default applies because the saved value is not valid. */
+  | { readonly kind: "ok"; readonly settings: AppSettings; readonly invalid: readonly string[] }
   | { readonly kind: "missing" }
   | { readonly kind: "broken"; readonly reason: string };
+
+/**
+ * The settings of a file; the log names the fields that were not valid (never their values).
+ * @param file what was read
+ * @param name what the log calls the file
+ * @param log the logger
+ * @returns the settings
+ */
+function usable(
+  file: Extract<ReadResult, { kind: "ok" }>,
+  name: string,
+  log: LoadSettingsOptions["log"],
+): AppSettings {
+  if (file.invalid.length > 0) log.warn(`${name}: defaults are used for ${file.invalid.join(", ")}.`);
+  return file.settings;
+}
 
 /**
  * Read and parse one settings file.
@@ -72,6 +89,6 @@ async function readSettingsFile(file: string, fs: SettingsFs): Promise<ReadResul
   }
   const settings = parseSettings(raw);
   return settings
-    ? { kind: "ok", settings: withUnavailableOptions(settings) }
+    ? { kind: "ok", settings: withUnavailableOptions(settings), invalid: invalidSettings(raw as object) }
     : { kind: "broken", reason: "it is no JSON object" };
 }

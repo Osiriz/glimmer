@@ -6,7 +6,7 @@
 
 import { t } from "../shared/i18n/translate";
 import { gallery, galleryFolderLabel, galleryStatus, logger } from "./elements";
-import { fitImage } from "../shared/content/galleryLogic";
+import { fitImage, GALLERY_MAX_TRIES } from "../shared/content/galleryLogic";
 import { ipcErrorMessage } from "./ipcErrors";
 import { drawPreview, frameSize, prepareWebsiteScene } from "./scene";
 import { galleryState, type GalleryPicture } from "./galleryState";
@@ -129,9 +129,6 @@ export async function loadGalleryImage(index: number): Promise<GalleryPicture | 
   }
 }
 
-/** How many files one switch tries: in a folder that is gone, every file fails. The next switch goes on behind them. */
-const MAX_TRIES = 10;
-
 /** Tell the user and the log when images cannot be read any more, and take it back when they can.
  *  @param tried how many files failed, 0 when an image is shown */
 function noteReadable(tried: number): void {
@@ -152,7 +149,7 @@ function noteReadable(tried: number): void {
  *  @param keepShown whether the shown image stays when none of the tried files can be read */
 async function showReadableImage(start: number, own: number, keepShown: boolean): Promise<void> {
   const files = galleryState.files;
-  const tries = Math.min(files.length, MAX_TRIES);
+  const tries = Math.min(files.length, GALLERY_MAX_TRIES);
   let picture: GalleryPicture | null = null;
   let index = start;
   for (let step = 0; step < tries && !picture; step++) {

@@ -3,7 +3,7 @@ import { Orientation } from "../../../src/shared/display/panelDriver";
 import type { PanelDriver, SerialWriter } from "../../../src/shared/display/panelDriver";
 import { createSerialDriver } from "../../../src/shared/display/panelDrivers";
 import { FakePort } from "../../../src/testContracts/fakePort";
-import { Cmd } from "../../../src/shared/display/drivers/lcdRevA";
+import { Cmd, LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
 import { DARK_WHITE, darkenedCopy } from "../../../src/shared/display/darkMode";
 import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../../src/shared/display/imageRetention";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
@@ -124,6 +124,21 @@ describe("frameSizeOf", () => {
 });
 
 describe("DisplayEngine", () => {
+  it("warns when a picture has to be sent again", async () => {
+    const send = vi.spyOn(LcdCommRevA.prototype, "displayPilImage").mockRejectedValueOnce(new Error("busy"));
+    try {
+      const { engine, options } = setup();
+      engine.submit(picture(10));
+      engine.start();
+      await until(() => send.mock.calls.length >= 2 && !engine.busy);
+      expect(options.log.warn).toHaveBeenCalledTimes(1);
+      expect(options.log.warn).toHaveBeenCalledWith(expect.stringContaining("busy"));
+      await engine.stop();
+    } finally {
+      send.mockRestore();
+    }
+  });
+
   it("sends a picture handed over before the connection in full once connected, with the settings", async () => {
     const { engine, link, options } = setup({ brightness: 100 as number, orientation: "portrait" });
     engine.submit(picture(200));
