@@ -277,7 +277,7 @@ const CONTAINER_ORDER: readonly BeszelContainer["state"][] = [
 
 /**
  * The containers: problems first, then the busiest. An agent only reports the containers that run (unless it is told
- * otherwise), and the hub keeps the last report of the others for ten minutes. They must not look as if they ran (D129).
+ * otherwise), and the hub keeps the last report of the others for up to 70 minutes. They must not look as if they ran (D129).
  * @param records the containers of the server
  * @param system the server
  * @returns the rows

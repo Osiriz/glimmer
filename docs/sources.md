@@ -323,7 +323,7 @@ More about users is in the [Beszel guide](https://www.beszel.dev/guide/user-acco
 - **Containers:** problems come first, then the busiest containers, so a problem is visible even when not all of them fit.
   - _Crashed_: Docker restarts the container again and again.
   - _Unhealthy_: the container runs, but its own health check fails.
-  - _Not reported_: the agent of Beszel no longer reports the container. The agents up to 0.21.2 only report containers that run, so this is what a container looks like that crashed and stayed down, and also one you stopped yourself. It appears after about two minutes. The hub forgets such a container after about ten minutes; then it is gone from the card too.
+  - _Not reported_: the agent of Beszel no longer reports the container. The agents up to 0.21.2 only report containers that run, so this is what a container looks like that crashed and stayed down, and also one you stopped or removed yourself. It appears after about two minutes. The hub clears such containers once an hour; then, 10 to 70 minutes after the last report, it is gone from the card too.
   - _Stopped_, and _Crashed_ for a container that stayed down, need an agent that reports stopped containers. The development version of Beszel has the setting `DOCKER_STOPPED_CONTAINERS=true` for its agent; it was not in a release when this was written, and it has not been tested with Glimmer.
   - To be warned about an outage for as long as it lasts, use the Uptime Kuma card.
 - Tested with Beszel 0.17.0 and 0.21.2. The names in its answers are not promised to stay, so a later version may change them. What an older hub does not have (for example containers or drive health) is left out.
