@@ -17,7 +17,7 @@ import { hasOwnBars } from "../boardLists";
 import type { BlockPlan } from "../boardPlan";
 import type { CustomapiCard } from "../model";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
-import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView } from "../view";
+import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView, Visual } from "../view";
 
 type TableBlock = Extract<BlockPlan, { type: "table" }>;
 
@@ -80,32 +80,50 @@ function writeValue(target: Element, view: ValueView): void {
 }
 
 /**
- * The bar of a value.
- * @param view the value
+ * A bar.
+ * @param fill its length in percent
+ * @param level the color
  * @returns the bar
  */
-function barElement(view: ValueView): HTMLElement {
+function barElement(fill: number, level: ValueView["level"]): HTMLElement {
   const bar = copyOf("bar");
-  bar.dataset["level"] = view.level;
-  bar.style.setProperty("--fill", `${view.fill ?? 0}%`);
+  bar.dataset["level"] = level;
+  bar.style.setProperty("--fill", `${fill}%`);
   return bar;
 }
 
 /**
- * The graph of a value.
- * @param view the value
+ * A graph.
+ * @param graph its line and the names of its axis
  * @returns the graph
  */
-function plotElement(view: FieldView): HTMLElement {
+function plotElement(graph: Extract<Visual, { form: "plot" }>): HTMLElement {
   const plot = copyOf("plot");
   part(plot, ".plot-lines").setAttribute("viewBox", PLOT_VIEWBOX);
   part(plot, ".plot-grid").setAttribute("d", PLOT_GRID);
   part(plot, ".plot-midline").setAttribute("d", PLOT_MIDLINE);
-  part(plot, ".plot-line").setAttribute("d", view.graph?.line ?? "");
+  part(plot, ".plot-line").setAttribute("d", graph.line);
   [...part(plot, ".axis").children].forEach((label, index) => {
-    label.textContent = view.graph?.axis[index] ?? "";
+    label.textContent = graph.axis[index] ?? "";
   });
   return plot;
+}
+
+/**
+ * What is drawn for a value beside its text.
+ * @param view the value
+ * @returns nothing for a text alone
+ */
+function visualElements(view: ValueView): HTMLElement[] {
+  const { visual, level } = view;
+  switch (visual?.form) {
+    case undefined:
+      return [];
+    case "bar":
+      return [barElement(visual.fill, level)];
+    case "plot":
+      return [plotElement(visual)];
+  }
 }
 
 /**
@@ -136,7 +154,7 @@ function rowElement(entry: EntryView, block: TableBlock, ownBars: boolean): HTML
     cell.dataset["level"] = view.level;
     writeValue(part(cell, ".value"), view);
     cells.append(cell);
-    if (view.fill !== null) (ownBars ? cell : row).append(barElement(view));
+    (ownBars ? cell : row).append(...visualElements(view));
   }
   return row;
 }
@@ -204,7 +222,7 @@ function boxesElement(list: EntriesView, block: Extract<BlockPlan, { type: "boxe
       else label.remove();
       writeValue(part(line, ".value"), view);
       box.append(line);
-      if (view.fill !== null) box.append(barElement(view));
+      box.append(...visualElements(view));
     });
     boxes.append(box);
   }
@@ -300,9 +318,8 @@ function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLEleme
     case "boxes":
       return view.entries && boxesElement(view.entries, block);
     case "bar":
-      return barElement(view);
     case "plot":
-      return plotElement(view);
+      return visualElements(view)[0] ?? null;
     default:
       return namedElement(view, block);
   }

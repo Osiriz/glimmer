@@ -16,7 +16,7 @@ import {
   columnsIn,
   section,
   stackedSections,
-  hasPlot,
+  hasGrowing,
 } from "./boardPlan";
 import type { BlockPlan, SectionPlan, Fit, Section } from "./boardPlan";
 import type { CardView, EntriesView, ValueView } from "./view";
@@ -113,7 +113,7 @@ function measureCells(list: EntriesView): CellSize[] {
   const ownBars = hasOwnBars(list);
   return list.labels.map((label, index) => {
     const cells = list.rows.flatMap(({ cells: each }) => each.slice(index, index + 1));
-    const bar = ownBars && cells.some(({ fill }) => fill !== null) ? CELL_BAR_WIDTH : 0;
+    const bar = ownBars && cells.some(({ visual }) => visual !== null) ? CELL_BAR_WIDTH : 0;
     const widest = Math.max(bar, label.length * CHAR.head, ...cells.map(cellWidth));
     const full = Math.ceil(widest);
     return { full, least: Math.min(full, CELL_WIDTH) };
@@ -129,7 +129,7 @@ const cellSizes = (list: EntriesView): readonly CellSize[] => once(sizesOf, list
  */
 const barColumns = (list: EntriesView): readonly boolean[] =>
   once(barsOf, list, ({ labels, rows }) =>
-    labels.map((_label, index) => rows.some(({ cells }) => cells[index]?.fill != null)),
+    labels.map((_label, index) => rows.some(({ cells }) => cells[index]?.visual != null)),
   );
 
 /**
@@ -422,7 +422,7 @@ export function growLists(
     })
     .toSorted((a, b) => a.wish - b.wish);
   // Rows are only made higher when no graph can use the height.
-  const stretched = !sections.some(hasPlot);
+  const stretched = !sections.some(hasGrowing);
   let spare = Math.max(0, room - stackedSections(sections));
   const grown = new Map<Section, Section>();
   // First more entries for all of them, then higher rows: a short list must not take the room of a long one.

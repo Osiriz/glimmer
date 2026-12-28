@@ -27,9 +27,9 @@ describe("withUnit", () => {
 
 describe("valueView", () => {
   it("keeps the level, the bar and the dot", () => {
-    expect(valueView(figure("5", "A"), NOW)).toMatchObject({ text: "5 A", level: "warn", fill: null });
+    expect(valueView(figure("5", "A"), NOW)).toMatchObject({ text: "5 A", level: "warn", visual: null });
     const bar: ValueReading = { kind: "bar", text: "76", unit: "%", level: "normal", fill: 76 };
-    expect(valueView(bar, NOW)).toMatchObject({ text: "76%", fill: 76 });
+    expect(valueView(bar, NOW)).toMatchObject({ text: "76%", visual: { form: "bar", fill: 76 } });
     expect(valueView({ kind: "dot", tone: "bad", text: "" }, NOW)).toMatchObject({ dot: "bad", text: "" });
     expect(valueView({ kind: "text", text: "eco" }, NOW)).toMatchObject({ text: "eco", prose: true });
   });
@@ -62,7 +62,11 @@ describe("valueView", () => {
       axis: ["2", "1", "0"],
       span: "1 h",
     };
-    expect(valueView(graph, NOW).graph).toEqual({ line: "M0 1000L500 0M1000 750h0", axis: ["2", "1", "0"] });
+    expect(valueView(graph, NOW).visual).toEqual({
+      form: "plot",
+      line: "M0 1000L500 0M1000 750h0",
+      axis: ["2", "1", "0"],
+    });
   });
 });
 

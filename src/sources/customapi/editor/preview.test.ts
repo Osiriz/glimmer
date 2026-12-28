@@ -29,7 +29,10 @@ describe("previewOf", () => {
   it("draws the value of now in a graph", () => {
     const card: CardDraft = { ...VALUES, fields: [{ ...POWER, display: numberDisplay("graph") }] };
     const [shown] = previewOf({ ...NEW_DRAFT, cards: [card] }, DATA, SIZE, 0);
-    expect(shown?.fields[0]?.graph?.line).toMatch(/^M1000 /);
+    expect(shown?.fields[0]?.visual).toMatchObject({
+      form: "plot",
+      line: expect.stringMatching(/^M1000 /),
+    });
     expect(shown?.fields[0]?.label).toBe("Power · 1 h");
   });
 

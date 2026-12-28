@@ -3,6 +3,8 @@
  * values (boardCard.ts) and the lists (boardLists.ts) have in common. Without zod, because the card page bundles this file.
  */
 
+import type { Visual } from "./view";
+
 /** A small box with a value; `span` is how many columns it covers. */
 export interface TilePlan {
   readonly field: number;
@@ -111,6 +113,30 @@ export const CHAR = {
  */
 export type Fit = "all" | "wanted" | "least" | "compact";
 
+/** The room a form of {@link Visual} takes below its value. */
+interface VisualLayout {
+  /** The least height, by how large the card is drawn. */
+  readonly height: Readonly<Record<Fit, number>>;
+  /** Whether it takes the height that is left. */
+  readonly grows: boolean;
+}
+
+const BAR_HEIGHT = 9;
+/** The height a form that grows should have. */
+export const GROWN_HEIGHT = 64;
+
+/** Every form with its room. The sizes of a new one belong here, not into the modules that place it. */
+export const VISUALS: Readonly<Record<Visual["form"], VisualLayout>> = {
+  bar: {
+    height: { all: BAR_HEIGHT, wanted: BAR_HEIGHT, least: BAR_HEIGHT, compact: BAR_HEIGHT },
+    grows: false,
+  },
+  plot: { height: { all: GROWN_HEIGHT, wanted: GROWN_HEIGHT, least: 40, compact: 28 }, grows: true },
+};
+
+/** The same for any part of a card: most of them are no form. */
+const LAYOUTS: Readonly<Partial<Record<BlockPlan["type"], VisualLayout>>> = VISUALS;
+
 /** A section that is being planned. */
 export interface Section {
   readonly blocks: BlockPlan[];
@@ -163,11 +189,18 @@ export function section(blocks: BlockPlan[], fields = 1): Section {
 }
 
 /**
- * Whether there is a graph in a section.
- * @param part the section
- * @returns true for a graph
+ * Whether a part of a card takes the height that is left, as a graph does.
+ * @param block the part
+ * @returns true when it does
  */
-export const hasPlot = (part: SectionPlan): boolean => part.blocks.some(({ type }) => type === "plot");
+export const isGrowing = (block: BlockPlan): boolean => LAYOUTS[block.type]?.grows === true;
+
+/**
+ * Whether anything in a section takes the height that is left.
+ * @param part the section
+ * @returns true when something does
+ */
+export const hasGrowing = (part: SectionPlan): boolean => part.blocks.some(isGrowing);
 
 /**
  * The height of sections below each other.

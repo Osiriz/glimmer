@@ -15,7 +15,9 @@ import {
   CHAR,
   COLUMN_GAP,
   columnsIn,
-  hasPlot,
+  GROWN_HEIGHT,
+  hasGrowing,
+  isGrowing,
   LINE_HEIGHT,
   section,
   SECTION_GAP,
@@ -23,6 +25,7 @@ import {
   stackedSections,
   sum,
   TILE_GAP,
+  VISUALS,
 } from "./boardPlan";
 import type { BlockPlan, Fit, Section, SectionPlan } from "./boardPlan";
 import type { CardView, FieldView } from "./view";
@@ -47,8 +50,8 @@ export interface CardPlan {
 /** What the padding and the border of a card take from its height. */
 export const CARD_PAD_Y = 20;
 
-/** The highest a graph gets, as a share of the width of its card. */
-const PLOT_MAX_SHARE = 2;
+/** How much higher a graph gets at most, as a share of the width of its card. */
+const GROWTH_MAX_SHARE = 2;
 
 /** From this width on the sections of a card stand in two columns, with this space between them. */
 const TWO_COLUMNS_FROM = 460;
@@ -67,10 +70,6 @@ const ALONE_HEIGHT = 60;
 const ALONE_MAX_SIZE = 110;
 /** The size of its text as a share of the height. */
 const ALONE_SHARE = 0.7;
-const BAR_HEIGHT = 9;
-
-/** The least height of a graph, and the one it should have. */
-const PLOT_HEIGHT = { all: 64, wanted: 64, least: 40, compact: 28 } as const;
 const PROSE_LABEL = 14;
 const PROSE_LINE = 17;
 const PROSE_MAX_LINES = 3;
@@ -125,7 +124,7 @@ export function isRoomy(view: FieldView, width: number): boolean {
 }
 
 /**
- * A value with its bar or its graph.
+ * A value with what is drawn below it.
  * @param field the index of the value
  * @param view the value
  * @param head how the value is written
@@ -133,11 +132,9 @@ export function isRoomy(view: FieldView, width: number): boolean {
  * @returns the section
  */
 function numberSection(field: number, view: FieldView, head: BlockPlan, fit: Fit): Section {
-  return section([
-    head,
-    ...(view.fill === null ? [] : [{ type: "bar", field, height: BAR_HEIGHT } as const]),
-    ...(view.graph === null ? [] : [{ type: "plot", field, height: PLOT_HEIGHT[fit] } as const]),
-  ]);
+  if (view.visual === null) return section([head]);
+  const { form } = view.visual;
+  return section([head, { type: form, field, height: VISUALS[form].height[fit] }]);
 }
 
 /**
@@ -182,8 +179,7 @@ export const tilesInRow = (width: number): number =>
  * @param view the value
  * @returns true without a graph and a bar
  */
-export const isSmall = (view: FieldView): boolean =>
-  view.graph === null && view.fill === null && view.entries === null;
+export const isSmall = (view: FieldView): boolean => view.visual === null && view.entries === null;
 
 /**
  * Whether a value is nothing but a dot, which stands beside its name.
@@ -247,7 +243,7 @@ function valueSections(fields: readonly FieldView[], width: number, fit: Fit): S
     if (view.entries !== null) {
       sections.push(entriesSection({ field, label: view.label, list: view.entries, width }, fit));
     } else if (field === 0 && view.dot === null) sections.push(firstSection(view, width, fit));
-    else if (view.graph !== null || view.fill !== null) {
+    else if (view.visual !== null) {
       sections.push(numberSection(field, view, { type: "line", field, height: LINE_HEIGHT }, fit));
     } else if (view.prose && view.text.length * CHAR.tile + TILE_PAD_X > width) {
       sections.push(proseSection(field, view, width));
@@ -282,7 +278,7 @@ function intoColumns(
       part.map((each) => {
         const list = listIn(each, lists);
         if (list !== undefined) return entriesSection(list, "wanted").height;
-        return each.height + (hasPlot(each) ? PLOT_HEIGHT.wanted : 0);
+        return each.height + (hasGrowing(each) ? GROWN_HEIGHT : 0);
       }),
       SECTION_GAP,
     );
@@ -361,8 +357,8 @@ export const wishOf = (box: CardBox, fit: Fit): number =>
  * @param box the card
  * @returns any height for a graph, nothing for the others
  */
-export const plotWish = (box: CardBox): number =>
-  box.card.fields.some(({ graph }) => graph !== null) ? Infinity : 0;
+export const growthWish = (box: CardBox): number =>
+  box.card.fields.some(({ visual }) => visual !== null && VISUALS[visual.form].grows) ? Infinity : 0;
 
 /**
  * How much higher a card has to be for a large first value, which comes before more entries of a list.
@@ -429,15 +425,16 @@ function enlarge(sections: readonly Section[], card: CardView, width: number, ro
  * @returns the sections with their final heights
  */
 function stretch(sections: readonly Section[], width: number, room: number): Section[] {
-  const type = sections.some(hasPlot) ? "plot" : "tiles";
-  const blocks = sections.flatMap((each) => each.blocks).filter((block) => block.type === type);
+  const grows = sections.some(hasGrowing);
+  const isHigher = grows ? isGrowing : (block: BlockPlan): boolean => block.type === "tiles";
+  const blocks = sections.flatMap((each) => each.blocks).filter(isHigher);
   if (blocks.length === 0) return [...sections];
   const spare = Math.max(0, room - stackedSections(sections));
   const share = Math.floor(spare / blocks.length);
-  const more = Math.min(share, type === "plot" ? Math.floor(width * PLOT_MAX_SHARE) : TILE_STRETCH);
+  const more = Math.min(share, grows ? Math.floor(width * GROWTH_MAX_SHARE) : TILE_STRETCH);
   return sections.map((each) =>
     section(
-      each.blocks.map((block) => (block.type === type ? { ...block, height: block.height + more } : block)),
+      each.blocks.map((block) => (isHigher(block) ? { ...block, height: block.height + more } : block)),
       each.fields,
     ),
   );
@@ -471,7 +468,7 @@ function placeValues(card: CardView, width: number, height: number, fit: Fit): C
     if (count > 1 && grown.some((sections) => stackedSections(sections) > room)) continue;
     const entries = missingEntries(grown, lists);
     const stretched = grown.map((sections) =>
-      stretch(sections.some(hasPlot) ? sections : enlarge(sections, card, columnWidth, room), width, room),
+      stretch(sections.some(hasGrowing) ? sections : enlarge(sections, card, columnWidth, room), width, room),
     );
     const gaps = stretched
       .filter((sections) => sections.length > 1)

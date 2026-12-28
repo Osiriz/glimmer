@@ -330,8 +330,7 @@ describe("the controls", () => {
       text: "",
       level: "normal",
       dot: null,
-      fill: null,
-      graph: null,
+      visual: null,
       prose: false,
       entries: null,
     } as const;
