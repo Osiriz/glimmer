@@ -259,8 +259,7 @@ function historyControl(editing: DisplayEditing): HTMLElement[] {
   const pick = (choice: "on" | "off"): void => {
     const latest = editing.latest();
     if (latest.kind !== "boolean" && latest.kind !== "status") return;
-    const { history: _history, ...plain } = latest;
-    editing.onChange(choice === "on" ? { ...plain, history: true } : plain, true);
+    editing.onChange({ ...latest, history: choice === "on" ? true : undefined }, true);
   };
   return [
     labelledDropdown(
