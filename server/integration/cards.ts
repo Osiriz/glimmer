@@ -840,6 +840,7 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "adguardhome", mode: "adguardhome", card: adguardhome },
   { name: "uptimekuma", mode: "uptimekuma", card: uptimekuma },
   { name: "beszel", mode: "beszel", card: beszel([...BESZEL_DEFAULT_LAYOUT]) },
+  { name: "beszel-three", mode: "beszel", card: beszel(["ram", "containers", "network"]) },
   { name: "beszel-lists", mode: "beszel", card: beszel(["network", "systems"]) },
   { name: "customapi", mode: "customapi", card: customapi() },
   { name: "customapi-history", mode: "customapi", card: customapiHistory() },

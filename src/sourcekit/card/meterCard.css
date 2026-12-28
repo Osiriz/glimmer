@@ -1,8 +1,8 @@
 /* The sensor cards (LibreHardwareMonitor, Beszel), designed for the 320x480 smart screen (portrait) with a
    landscape variant. The builds put this file in front of the card.css of a source that asks for it (D126).
    The cards of the layout (up to four, in the user's order) share the
-   height equally; each one shows more the taller it is (see "Heights" below; a larger display has its
-   own rules, see "data-large"). Static page: no animations and no transitions (every changed pixel
+   height equally, except three with a list among them (below "Heights"); each one shows more the taller it is (see
+   "Heights" below; a larger display has its own rules, see "data-large"). Static page: no animations and no transitions (every changed pixel
    costs serial bandwidth). Fonts fall back to system fonts because the template view
    has no network access. The colours are set by meterCard.ts from the accent slider and the
    theme (cardPalette.ts); the values below are the dark default (cyan) until the first card.
@@ -691,6 +691,20 @@ body {
   .status:not([data-large]) .meter[data-graph][data-card="gpu"] .stats,
   .status:not([data-large]) .meter[data-graph][data-card="ram"] .stats {
     display: none;
+  }
+}
+
+/* Three cards on top of each other, one of them a list: the others take the height of what they show, the list gets the
+   rest and shows more rows. (Four cards are as low as they can be, two have a graph.) */
+@media (orientation: portrait) {
+  .status:not([data-large])[data-cards="3"]:has(.column > .drives) .column > .meter {
+    flex: none;
+  }
+  /* The height of level M above (104 px) with the padding and the border. */
+  .status:not([data-large])[data-cards="3"]:has(.column > .drives)
+    .column
+    > .meter:has(> .from-m:not([hidden])) {
+    min-height: calc(124px + var(--air, 0px) * 0.1);
   }
 }
 

@@ -134,6 +134,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D125. Custom API: a text as a coloured dot (2026-12-28)](#d125-custom-api-a-text-as-a-coloured-dot-2026-12-28)
 - [D126. The page of the sensor cards is shared (2026-12-28)](#d126-the-page-of-the-sensor-cards-is-shared-2026-12-28)
 - [D127. Beszel: the login of a user, renewed by the app (2026-12-28)](#d127-beszel-the-login-of-a-user-renewed-by-the-app-2026-12-28)
+- [D128. Sensor cards on the 3.5": a list gets the room the others do not need (2026-12-29)](#d128-sensor-cards-on-the-35-a-list-gets-the-room-the-others-do-not-need-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1660,3 +1661,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The look and the layout rules are those of LibreHardwareMonitor** (D126), with containers and systems as cards of its own.
 - **Lenient answers:** the fields have short names that a new version may change. Every value may be missing, and a part an older hub does not have (404) is empty.
 - **Left out:** Proxmox, systemd services, network monitors, hubs under a path, and logins with a second factor or only through OAuth. For the last ones API keys of Beszel would be the way, once it has them.
+
+## D128. Sensor cards on the 3.5": a list gets the room the others do not need (2026-12-29)
+
+- **Why:** three cards on top of each other had a third of the display each. The network card needs much less, and the list next to it (containers, drives) was cut after two rows.
+- **Decision:** when one of three cards in portrait is a list, the others take the height of what they show and the list gets the rest. It is a rule in `meterCard.css`, so it counts for LibreHardwareMonitor and Beszel.
+- **Only there:** four cards are as low as they can be already, two have a graph that fills the room, cards side by side keep the same height (D102), and larger displays have their own plan (`meterPlan.ts`).
+- **Not done:** a calculation of the best height for every card. It would be much code for little more.
+- **Consequence:** without a list the room stays free, because no other card could use it.

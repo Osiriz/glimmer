@@ -42,6 +42,15 @@ describe("the style sheet of the sensor cards", () => {
     );
   });
 
+  it("keeps the second block of a card that makes room for a list (3.5 inch)", () => {
+    const level = /@container \(min-height: (\d+)px\) \{[^@]*?\.from-m \{\s*display: flex/.exec(styles)?.[1];
+    const height = /\.meter:has\(> \.from-m:not\(\[hidden\]\)\) \{\s*min-height: calc\((\d+)px/.exec(
+      styles,
+    )?.[1];
+    // 18 px padding and 2 px border: .panel.
+    expect(Number(height)).toBe(Number(level) + 20);
+  });
+
   it("draws the grid lines at 25 and 75 % fainter than the middle line", () => {
     expect(styles).toMatch(/\.graph-grid,\s*\.graph-midline \{\s*stroke: var\(--track\)/);
     expect(styles).toMatch(/\.graph-grid \{\s*stroke-opacity: 0\.\d+/);
