@@ -374,7 +374,7 @@ function takeAnswer(): void {
   apiScreen.refresh();
 }
 
-/** What the buttons below the text field do with the answer. */
+/** What the buttons above the text field do with the answer. */
 const TRIES: Readonly<Record<string, (value: SolarAnswer) => SolarAnswer>> = {
   sun: (value) => ({ ...value, power: 5480 }),
   battery: (value) => ({ ...value, battery: 7 }),
