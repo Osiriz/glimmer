@@ -42,6 +42,9 @@ describe("the address of a file", () => {
     ["http://192.168.1.10:8080/api", "http://{host}:8080/api", ["host"]],
     ["http://[fd00::1]/api", "http://{host}/api", ["host"]],
     ["http://nas/api", "http://{host}/api", ["host"]],
+    ["http://nas.lan/api", "http://{host}/api", ["host"]],
+    ["http://nas.localdomain/api", "http://{host}/api", ["host"]],
+    ["https://my-home.duckdns.org/api", "https://{host}/api", ["host"]],
     ["http://nas.fritz.box/api", "http://{host}/api", ["host"]],
     [`https://${KEY.toLowerCase()}.example.com/api`, "https://{host}/api", ["host"]],
   ])("hides what may be private: %s", (typed, address, placeholders) => {
@@ -93,6 +96,17 @@ describe("a text without what may be private", () => {
     ["https://user:secret@example.com/a", "{address}"],
     [`key ${KEY}!`, "key {key}!"],
     [`eyJ.${KEY}.x`, "{key}"],
+    ["rtsp://user:secret@192.168.1.10:554/live, ok", "{address}, ok"],
+    ["admin:secret@nas or me@example.org.", "{login} or {mail}."],
+    ["at 192.168.1.10:8080, 10.0.0.1.", "at {ip}:8080, {ip}."],
+    ["fd00::1 and ::1 and 2001:db8:0:0:0:0:0:1", "{ip} and {ip} and {ip}"],
+    ["AA:bb:cc:dd:ee:0f, aa-bb-cc-dd-ee-0f", "{mac}, {mac}"],
+    ["0f8fad5b-d9cb-469f-a165-70867728950e", "{key}"],
+    ["tower.local, my.nas.fritz.box and a.duckdns.org", "{host}, {host} and {host}"],
+    // Times, versions, names of things and long words stay.
+    ["15:45:58 (0:12), 2026-12-28T15:45:58+01:00", "15:45:58 (0:12), 2026-12-28T15:45:58+01:00"],
+    ["1.2.3, 300.1.1.1, a::b::c, std::max", "1.2.3, 300.1.1.1, a::b::c, std::max"],
+    ["sensor.living_room_temperature_2, zone.home", "sensor.living_room_temperature_2, zone.home"],
   ])("%s", (text, result) => {
     expect(withoutPrivate(text)).toBe(result);
   });

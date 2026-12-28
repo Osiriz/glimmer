@@ -4,7 +4,7 @@ import type { MessageKey } from "../../../shared/i18n/messages";
 import { isLoopbackHostname } from "../../../sourcekit/hostAddress";
 import { BasicPasswordSchema, BasicUserSchema } from "../../../sourcekit/basicLogin";
 import { connectionText, hasTokenPlace, LoginSchema, parseApiAddress } from "../connection";
-import { decodedToken } from "./addressToken";
+import { decodedToken } from "../addressToken";
 import type { Login } from "../connection";
 
 export type LoginType = Login["type"];
