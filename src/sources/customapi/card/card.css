@@ -41,6 +41,11 @@
   --critical: #ff5247;
   --critical-end: #ff9a7a;
   --good: #3ddc84;
+  --orange: #ff8c1a;
+  --yellow: #ffdd33;
+  --blue: #4da3ff;
+  --purple: #b67cff;
+  --gray: #9aa3ad;
   --neutral: rgba(255, 255, 255, 0.34);
 
   --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -60,6 +65,11 @@
   --critical: #c62828;
   --critical-end: #ef5350;
   --good: #15803d;
+  --orange: #e8650a;
+  --yellow: #e0b000;
+  --blue: #1d6fd8;
+  --purple: #7c3aed;
+  --gray: #757d87;
   --neutral: rgba(0, 0, 0, 0.34);
 }
 
@@ -326,11 +336,26 @@ body {
   border-radius: 50%;
   background: var(--neutral);
 }
-.dot[data-tone="good"] {
+.dot:is([data-tone="good"], [data-tone="green"]) {
   background: var(--good);
 }
-.dot[data-tone="bad"] {
+.dot:is([data-tone="bad"], [data-tone="red"]) {
   background: var(--critical);
+}
+.dot[data-tone="orange"] {
+  background: var(--orange);
+}
+.dot[data-tone="yellow"] {
+  background: var(--yellow);
+}
+.dot[data-tone="blue"] {
+  background: var(--blue);
+}
+.dot[data-tone="purple"] {
+  background: var(--purple);
+}
+.dot[data-tone="gray"] {
+  background: var(--gray);
 }
 .dot[data-tone="on"] {
   background: var(--accent);
@@ -588,15 +613,30 @@ body {
   --mark: var(--warn);
   --mark-end: var(--warn-end);
 }
-.slot:is([data-mark="critical"], [data-mark="bad"]) {
+.slot:is([data-mark="critical"], [data-mark="bad"], [data-mark="red"]) {
   --mark: var(--critical);
   --mark-end: var(--critical-end);
 }
 .states .slot {
   background: var(--mark);
 }
-.slot[data-mark="good"] {
+.slot:is([data-mark="good"], [data-mark="green"]) {
   --mark: var(--good);
+}
+.slot[data-mark="orange"] {
+  --mark: var(--orange);
+}
+.slot[data-mark="yellow"] {
+  --mark: var(--yellow);
+}
+.slot[data-mark="blue"] {
+  --mark: var(--blue);
+}
+.slot[data-mark="purple"] {
+  --mark: var(--purple);
+}
+.slot[data-mark="gray"] {
+  --mark: var(--gray);
 }
 .slot[data-mark="off"] {
   --mark: var(--track);

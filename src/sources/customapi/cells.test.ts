@@ -41,6 +41,7 @@ describe("historyCells", () => {
     ["on", ["off", "on", "unknown"]],
     ["unknown", ["off", "unknown"]],
     ["critical", ["normal", "critical", "warn"]],
+    ["orange", ["yellow", "green", "orange", "gray"]],
   ])("shows %s for %j", (mark, marks) => {
     expect(historyCells(track(marks.map((each) => at(20, null, each))), 5).at(-1)?.mark).toBe(mark);
   });

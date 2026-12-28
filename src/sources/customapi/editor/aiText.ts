@@ -61,6 +61,7 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 - Yes or no: \`{ "kind": "boolean", "meaning": "good" }\`. \`good\`: true is green; \`bad\`: true is red; \`neutral\`: on or off. With \`"history": true\` it also shows the time before.
 - Text: \`{ "kind": "text" }\`. An optional \`pattern\` is a regular expression; its groups are shown.
 - Text with a dot: \`{ "kind": "status", "good": "online" }\`: green for this text, otherwise red. Also takes \`pattern\` and \`"history": true\`.
+- Text as a coloured dot: \`{ "kind": "colors", "colors": [{ "text": "failed", "color": "red" }, { "text": "waiting", "color": "yellow" }], "other": "gray" }\`: up to 12 texts, compared as a whole and without regard to case; \`other\` is for every other text. Colours: \`red\`, \`orange\`, \`yellow\`, \`purple\`, \`blue\`, \`green\`, \`gray\`. The dot stands alone, or beside the text with \`"withText": true\`. Also takes \`pattern\`, whose result is compared, and \`"history": true\`.
 - Time: \`{ "kind": "time", "show": "clock" }\`, or \`date\`, or \`relative\` ("3 h ago")
 
 ## Display of a list

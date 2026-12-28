@@ -3,9 +3,10 @@
  * them, but it would show nonsense.
  */
 
+import { PLACEHOLDER } from "../../../sourcekit/format";
 import type { MessageKey } from "../../../shared/i18n/messages";
 import type { DataValue } from "../answer";
-import { beyondEnds } from "../body";
+import { beyondEnds, lineOf } from "../body";
 import { BAR_MAX, BAR_MIN, isFilledLook } from "../constants";
 import type { Alert, Display, NumberDisplay, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
@@ -14,12 +15,13 @@ import type { MatchRunner } from "../pattern";
 import { columnKey, fieldKey } from "./draft";
 import type { Draft } from "./draft";
 import { mixedUnits, patternOf, thousandsIn } from "./presentations";
+import type { TextColor } from "./presentations";
 
 /** Options that do not go together. */
 export interface Problem {
   readonly text: MessageKey;
   /** The numbers the text names. */
-  readonly values: Readonly<Record<string, number>>;
+  readonly values: Readonly<Record<string, string | number>>;
   /** The labels of the controls that have to change. */
   readonly controls: readonly MessageKey[];
 }
@@ -73,6 +75,21 @@ function patternProblem(display: ValueDisplay): Problem | null {
 }
 
 /**
+ * Whether the texts with a colour make no sense: there is none, or one is there twice, so its second colour is never used.
+ * @param colors the texts and their colours
+ * @returns the problem, null when there is none
+ */
+function colorsProblem(colors: readonly TextColor[]): Problem | null {
+  const texts = colors.map(({ text }) => lineOf(text)).filter((text) => text !== PLACEHOLDER);
+  const controls: MessageKey[] = ["customapi.colorText"];
+  if (texts.length === 0) return { text: "customapi.colorsMissing", values: {}, controls };
+  const twice = texts.find((text, at) =>
+    texts.slice(0, at).some((each) => each.toLowerCase() === text.toLowerCase()),
+  );
+  return twice === undefined ? null : { text: "customapi.colorsTwice", values: { text: twice }, controls };
+}
+
+/**
  * Whether the expression of a text finds nothing in any of its values.
  * @param values the value of the sample, or those of the entries of a list
  * @param display how they are shown
@@ -96,6 +113,9 @@ export function findsNothing(
  * @returns the problems, in the order of the controls
  */
 export function problemsOf(display: Display, inList = false): Problem[] {
+  if (display.kind === "colors") {
+    return [patternProblem(display), colorsProblem(display.colors)].filter((problem) => problem !== null);
+  }
   if (display.kind === "text" || display.kind === "status") {
     // An empty text of the answer is shown as unknown, so the dot could never be green.
     const goodMissing: Problem | null =

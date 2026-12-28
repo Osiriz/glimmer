@@ -1,7 +1,9 @@
 /** How the user picks the look of a value: one list of looks, and for a number one list of formats. */
 
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../constants";
+import { PLACEHOLDER } from "../../../sourcekit/format";
+import { lineOf } from "../body";
+import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, DOT_COLORS, PLAIN_FIGURE } from "../constants";
 import type { NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { scaled } from "../numbers";
 import { scalarText } from "../paths";
@@ -13,7 +15,7 @@ import { numberOf } from "../values";
 export const PRESENTATION_GROUPS = [
   { type: "number", looks: ["figure", "bar", "segments", "ring", "graph", "area", "history"] },
   { type: "boolean", looks: ["good", "bad", "neutral"] },
-  { type: "text", looks: ["text", "status"] },
+  { type: "text", looks: ["text", "status", "colors"] },
   { type: "time", looks: ["relative", "clock", "date"] },
 ] as const;
 /** The looks of a list. */
@@ -27,7 +29,7 @@ export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number]
  * @returns the expression as an option of a display, nothing without one
  */
 export function patternOf(display: ValueDisplay): { readonly pattern?: string } {
-  const isText = display.kind === "text" || display.kind === "status";
+  const isText = display.kind === "text" || display.kind === "status" || display.kind === "colors";
   return isText && display.pattern ? { pattern: display.pattern } : {};
 }
 
@@ -37,7 +39,7 @@ export function patternOf(display: ValueDisplay): { readonly pattern?: string } 
  * @returns the option of a display, nothing without a history
  */
 export function historyOf(display: ValueDisplay): { readonly history?: true } {
-  const isState = display.kind === "boolean" || display.kind === "status";
+  const isState = display.kind === "boolean" || display.kind === "status" || display.kind === "colors";
   return isState && display.history === true ? { history: true } : {};
 }
 
@@ -99,12 +101,74 @@ export function mixedUnits(values: readonly (DataValue | undefined)[]): readonly
   return units.size > 1 ? [...units] : [];
 }
 
+/** A text and the colour of its dot. */
+export type TextColor = Extract<ValueDisplay, { kind: "colors" }>["colors"][number];
+/** So many texts are taken from the sample at once, and only short ones: others are no states. */
+const MAX_FOUND = 6;
+const MAX_STATE_LENGTH = 24;
+
+/**
+ * The texts of the sample that have no colour yet, as the card writes them.
+ * @param colors the texts with a colour
+ * @param values the values of the sample
+ * @param pattern the expression that takes a part out of them
+ * @param match runs the expression
+ * @returns the texts, each once
+ */
+export function textsWithoutColor(
+  colors: readonly TextColor[],
+  values: readonly (DataValue | undefined)[],
+  pattern: string | undefined,
+  match: MatchRunner,
+): readonly string[] {
+  const known = new Set(["", PLACEHOLDER, ...colors.map(({ text }) => lineOf(text).toLowerCase())]);
+  return values
+    .map((value) => lineOf(value, pattern, match))
+    .filter((text) => {
+      const isNew = !known.has(text.toLowerCase());
+      known.add(text.toLowerCase());
+      return isNew;
+    });
+}
+
+/**
+ * Give a text a colour that is not used yet.
+ * @param colors the texts with a colour
+ * @param text the text
+ * @returns the texts with the new one at the end
+ */
+export function withColor(colors: readonly TextColor[], text: string): TextColor[] {
+  const free = DOT_COLORS.find((color) => colors.every((each) => each.color !== color)) ?? "gray";
+  return [...colors, { text, color: free }];
+}
+
+/**
+ * The colours a text starts with: those of its status dot, or one for each text of the sample. The user knows what they
+ * mean, so they are only a start.
+ * @param display the display now
+ * @param values the values of the sample
+ * @param match runs the expression of a text
+ * @returns the texts with their colours and the colour of all others
+ */
+function firstColors(
+  display: ValueDisplay,
+  values: readonly (DataValue | undefined)[],
+  match: MatchRunner,
+): Pick<Extract<ValueDisplay, { kind: "colors" }>, "colors" | "other"> {
+  if (display.kind === "status") return { colors: [{ text: display.good, color: "green" }], other: "red" };
+  const texts = textsWithoutColor([], values, patternOf(display).pattern, match);
+  const isState = texts.length <= MAX_FOUND && texts.every((text) => text.length <= MAX_STATE_LENGTH);
+  const start = isState && texts.length > 0 ? texts : [""];
+  return { colors: start.reduce<TextColor[]>(withColor, []), other: "gray" };
+}
+
 /**
  * Give a value another look. A number keeps its format and its limits, a text its expression, a state its history.
  * @param display the display now
  * @param look the picked look
  * @param value the value of the sample
  * @param match runs the expression of a text
+ * @param values all values of the sample, when there is more than one
  * @returns the new display
  */
 export function withPresentation(
@@ -112,6 +176,7 @@ export function withPresentation(
   look: Presentation,
   value: DataValue | undefined,
   match: MatchRunner,
+  values: readonly (DataValue | undefined)[] = [value],
 ): ValueDisplay {
   switch (look) {
     case "figure":
@@ -144,6 +209,14 @@ export function withPresentation(
         ...historyOf(display),
       };
     }
+    case "colors":
+      if (display.kind === "colors") return display;
+      return {
+        kind: "colors",
+        ...firstColors(display, values, match),
+        ...patternOf(display),
+        ...historyOf(display),
+      };
     case "text":
       return { kind: "text", ...patternOf(display) };
     case "count":

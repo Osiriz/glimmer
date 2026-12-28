@@ -14,6 +14,10 @@ export const CUSTOMAPI_MAX_COLUMNS = 6;
 /** The most expressions: one for each value, and for the name and the attributes of each list. */
 export const CUSTOMAPI_MAX_PATTERNS =
   CUSTOMAPI_MAX_CARDS * CUSTOMAPI_MAX_FIELDS * (1 + CUSTOMAPI_MAX_COLUMNS);
+/** The colours a text can be shown as, the most alarming first. */
+export const DOT_COLORS = ["red", "orange", "yellow", "purple", "blue", "green", "gray"] as const;
+/** The most texts with a colour of their own. */
+export const CUSTOMAPI_MAX_COLORS = 12;
 /** The most conditions for the entries of a list. */
 export const CUSTOMAPI_MAX_FILTERS = 5;
 /** The most rows of a list the card carries; the page shows as many as its size holds. */

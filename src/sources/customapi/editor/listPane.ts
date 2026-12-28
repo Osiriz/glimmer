@@ -455,6 +455,7 @@ function columnsGroup(context: ListContext): ListPart {
       display: column.display,
       latest: () => latest().columns[index]?.display ?? column.display,
       value: attributeAt(attributes, column.path)?.value,
+      values: entries.map((entry) => valueAt(entry, column.path)),
       role: "column",
       focusKey: `field ${own} `,
       match: deps.patterns.match,

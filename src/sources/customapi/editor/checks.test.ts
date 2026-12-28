@@ -366,3 +366,32 @@ describe("hintOf", () => {
     expect(hint({ values: [2], entries: ["900 MB", "2 GB"] })?.text).toBe("customapi.mixedUnits");
   });
 });
+
+/**
+ * Texts that are all red.
+ * @param texts the texts
+ * @returns the display
+ */
+const colorsOf = (...texts: string[]): ValueDisplay => ({
+  kind: "colors",
+  colors: texts.map((text) => ({ text, color: "red" })),
+  other: "gray",
+});
+
+describe("the colours of a text", () => {
+  const controls = ["customapi.colorText"];
+
+  it("needs a text", () => {
+    const missing = [{ text: "customapi.colorsMissing", values: {}, controls }];
+    expect([problemsOf(colorsOf()), problemsOf(colorsOf("", " "))]).toEqual([missing, missing]);
+    expect(problemsOf(colorsOf("", "high", "low"))).toEqual([]);
+  });
+
+  it("refuses a text that is there twice, and an expression that is not valid", () => {
+    expect(problemsOf(colorsOf("high", " HIGH"))).toEqual([
+      { text: "customapi.colorsTwice", values: { text: "HIGH" }, controls },
+    ]);
+    const wrong = { ...colorsOf("high"), pattern: "(" } as ValueDisplay;
+    expect(problemsOf(wrong)).toMatchObject([{ text: "customapi.patternInvalid" }]);
+  });
+});

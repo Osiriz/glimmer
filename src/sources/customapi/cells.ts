@@ -15,9 +15,13 @@ export interface CellView {
 
 /**
  * The marks, the one that wins in a cell first: a short outage must stay visible. A number that is not known only counts
- * without any other; a state that is not known is worse than a good one, and "on" is seen before anything else.
+ * without any other; a state that is not known is worse than a good one, and "on" is seen before anything else. Colours the
+ * user picked are ranked by how alarming they look.
  */
-const RANKING: readonly CellMark[] = ["bad", "critical", "warn", "normal", "on", "unknown", "good", "off"];
+const RANKING: readonly CellMark[] = [
+  ...(["bad", "critical", "red", "orange", "warn", "yellow", "normal", "on", "purple", "blue"] as const),
+  ...(["unknown", "gray", "good", "green", "off"] as const),
+];
 
 /** A value at the lower end of the axis is still a value. */
 const MIN_FILL = 4;

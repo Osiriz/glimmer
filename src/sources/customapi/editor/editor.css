@@ -375,11 +375,26 @@
   border-radius: 50%;
   background: var(--outline);
 }
-.capi-dot[data-tone="good"] {
+.capi-dot:is([data-tone="good"], [data-tone="green"]) {
   background: #3ddc84;
 }
-.capi-dot[data-tone="bad"] {
+.capi-dot:is([data-tone="bad"], [data-tone="red"]) {
   background: #ff5247;
+}
+.capi-dot[data-tone="orange"] {
+  background: #ff8c1a;
+}
+.capi-dot[data-tone="yellow"] {
+  background: #ffdd33;
+}
+.capi-dot[data-tone="blue"] {
+  background: #4da3ff;
+}
+.capi-dot[data-tone="purple"] {
+  background: #b67cff;
+}
+.capi-dot[data-tone="gray"] {
+  background: #9aa3ad;
 }
 .capi-dot[data-tone="on"] {
   background: var(--primary);
@@ -486,6 +501,29 @@
 }
 .capi-filter > .capi-hint {
   grid-column: 1 / -1;
+}
+/* The colours of a text: a row for each text, and one for all others. */
+.capi-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.capi-color {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 12px minmax(0, 1fr) var(--sign);
+  gap: 6px;
+  align-items: center;
+}
+.capi-color .capi-dot {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+.capi-colors + .capi-add {
+  margin-top: 6px;
 }
 .capi-add-row {
   display: flex;

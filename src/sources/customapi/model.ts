@@ -15,6 +15,7 @@ import { MessageCardSchema } from "../../sourcekit/messageCard";
 import {
   CUSTOMAPI_MAX_CARDS,
   CUSTOMAPI_MAX_FIELDS,
+  CUSTOMAPI_MAX_COLORS,
   CUSTOMAPI_MAX_COLUMNS,
   CUSTOMAPI_MAX_FILTERS,
   CUSTOMAPI_MAX_ROWS,
@@ -27,6 +28,7 @@ import {
   BAR_MAX,
   CALCULATIONS,
   CUSTOMAPI_TEXT_MAX_LENGTH,
+  DOT_COLORS,
   PLAIN_ENTRIES,
 } from "./constants";
 import {
@@ -119,6 +121,9 @@ const pattern = Key.optional();
 /** Whether a state also has a strip with its history. In a list there is none. */
 const history = z.literal(true).optional();
 
+const DotColorSchema = z.enum(DOT_COLORS);
+export type DotColor = z.infer<typeof DotColorSchema>;
+
 /** How a single value is shown, which also says what type it has to have. */
 const ValueDisplaySchema = z.discriminatedUnion("kind", [
   NumberDisplaySchema,
@@ -127,6 +132,16 @@ const ValueDisplaySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), pattern }),
   /** The text with a dot: green when it is `good`, else red. */
   z.object({ kind: z.literal("status"), good: Key, pattern, history }),
+  /** A dot in the colour of its text. A text that is not in `colors` has the colour `other`; an empty one is ignored. */
+  z.object({
+    kind: z.literal("colors"),
+    colors: z.array(z.object({ text: Key, color: DotColorSchema })).max(CUSTOMAPI_MAX_COLORS),
+    other: DotColorSchema,
+    /** Whether the text stands beside the dot. */
+    withText: z.literal(true).optional(),
+    pattern,
+    history,
+  }),
   z.object({ kind: z.literal("time"), show: z.enum(["clock", "date", "relative"]) }),
   /** The number of entries of a list that is itself in an entry. */
   z.object({ kind: z.literal("count") }),
@@ -289,8 +304,8 @@ const figure = { text: Text, unit: Text, level: LevelSchema };
 /** A place in the graph in thousandths of its width and height, from the lower left. */
 const PointSchema = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)]);
 
-/** The colour of a dot: a state that is good or bad, on or off, or not known. */
-export const DotToneSchema = z.enum(["good", "bad", "on", "off", "unknown"]);
+/** The colour of a dot: a state that is good or bad, on or off, or not known, or a colour the user picked. */
+export const DotToneSchema = z.enum(["good", "bad", "on", "off", "unknown", ...DOT_COLORS]);
 export type DotTone = z.infer<typeof DotToneSchema>;
 
 /** What was read over time, for a strip of cells. */
