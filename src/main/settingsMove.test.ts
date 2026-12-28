@@ -80,7 +80,7 @@ describe("moveSettings", () => {
     expect(window.options).toMatchObject({
       show: false,
       // Without this a packaged app cannot read the storage of file:// (tried in a packaged build).
-      webPreferences: { sandbox: true, webSecurity: false },
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: false },
     });
     expect(flush).toHaveBeenCalledTimes(1);
     expect(updateStartupConfig).toHaveBeenCalledWith(FILE, { settingsMoved: true });
@@ -103,6 +103,8 @@ describe("moveSettings", () => {
     log.notice.mockClear();
     await run();
     expect(page.stores.current.get(SETTINGS_KEY)).toBe("changed since");
+    // The name is written on the computers of the users: another one would copy the old settings over the new ones.
+    expect(SETTINGS_MOVED_KEY).toBe("glimmer-settings-moved");
     expect(page.stores.current.has(SETTINGS_MOVED_KEY)).toBe(true);
     expect(log.notice).not.toHaveBeenCalled();
   });

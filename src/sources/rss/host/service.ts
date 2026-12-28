@@ -143,11 +143,7 @@ export class RssService {
     run.abort.abort();
     for (const feed of run.feeds) {
       feed.loop.stop();
-      if (feed.feed) {
-        this.memo.set(feed.url, { feed: feed.feed, poll: feed.loop.snapshot() });
-      } else {
-        this.memo.delete(feed.url);
-      }
+      if (feed.feed) this.memo.set(feed.url, { feed: feed.feed, poll: feed.loop.snapshot() });
     }
   }
 

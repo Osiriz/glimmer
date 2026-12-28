@@ -873,6 +873,30 @@ describe("a page that cannot be loaded", () => {
     ]);
   });
 
+  it("is not tried again while a new load takes its time, nor in another mode", async () => {
+    await failingLoad();
+    load.mockImplementation(() => new Promise(() => undefined));
+    void loadWebsiteUrl(new URL("https://example.org/"));
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS * 2);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    await failingLoad();
+    state.screenMode = "clock";
+    await vi.advanceTimersByTimeAsync(WEBSITE_RETRY_BASE_MS * 2);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it("is not reported as loaded when a newer load began before its first picture", async () => {
+    load.mockResolvedValueOnce("").mockImplementation(() => new Promise(() => undefined));
+    const older = loadWebsiteUrl(new URL("https://example.com/"));
+    await vi.advanceTimersByTimeAsync(500);
+    void loadWebsiteUrl(new URL("https://example.org/"));
+    await vi.advanceTimersByTimeAsync(5000);
+    await older;
+    expect(logger.info).not.toHaveBeenCalled();
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
   it("does not take an older load for the newer one that is still running", async () => {
     const finish: Array<(value: string) => void> = [];
     load.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));

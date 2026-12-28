@@ -170,42 +170,31 @@ export interface RssFeedSnapshot {
  *   when the feeds have no entry at all
  */
 export function buildRssBody(feeds: readonly RssFeedSnapshot[], now: number): RssListBody | null {
-  interface Ranked {
-    readonly entry: RssEntry;
-    readonly feedIndex: number;
-    readonly position: number;
-  }
-  const ranked: Ranked[] = [];
-  const byDate = (a: Ranked, b: Ranked): number =>
-    (b.entry.published ?? Number.NEGATIVE_INFINITY) - (a.entry.published ?? Number.NEGATIVE_INFINITY) ||
-    a.feedIndex - b.feedIndex ||
-    a.position - b.position;
-  feeds.forEach((feed, feedIndex) => {
+  const merged: RssEntry[] = [];
+  // Sorting is stable: entries of the same time keep the order of the feeds, and in a feed their own.
+  const byDate = (a: RssEntry, b: RssEntry): number =>
+    (b.published ?? Number.NEGATIVE_INFINITY) - (a.published ?? Number.NEGATIVE_INFINITY) || 0;
+  for (const feed of feeds) {
     const seen = new Set<string>();
-    const own: Ranked[] = [];
+    const own: RssEntry[] = [];
     for (const entry of feed.entries) {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
       own.push({
-        entry: {
-          feed: feed.name.slice(0, RSS_FEED_NAME_MAX_LENGTH),
-          title: entry.title,
-          text: entry.text,
-          // A date in the future (a wrong clock in the feed) counts as now, so it cannot pin the entry on top.
-          published: entry.published === null ? null : Math.min(entry.published, now),
-        },
-        feedIndex,
-        position: own.length,
+        feed: feed.name.slice(0, RSS_FEED_NAME_MAX_LENGTH),
+        title: entry.title,
+        text: entry.text,
+        // A date in the future (a wrong clock in the feed) counts as now, so it cannot pin the entry on top.
+        published: entry.published === null ? null : Math.min(entry.published, now),
       });
     }
-    ranked.push(...own.toSorted(byDate).slice(0, RSS_PER_FEED_ENTRIES));
-  });
-  ranked.sort(byDate);
-  if (ranked.length === 0) return null;
+    merged.push(...own.toSorted(byDate).slice(0, RSS_PER_FEED_ENTRIES));
+  }
+  if (merged.length === 0) return null;
   return {
     kind: "feed",
     feeds: feeds.length,
-    entries: ranked.slice(0, RSS_MAX_ENTRIES).map((item) => item.entry),
+    entries: merged.toSorted(byDate).slice(0, RSS_MAX_ENTRIES),
     stale: feeds.every((feed) => feed.failing),
   };
 }

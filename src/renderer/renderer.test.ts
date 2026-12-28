@@ -247,6 +247,8 @@ describe("start-up", () => {
       "wirePreviewControls",
       "wireSettingsDialog",
       "wireRenderingMode",
+      "wireUpdateCheck",
+      "wireLanguageSelect",
       "wireAboutDialog",
       "wireReportButton",
       "wireSwitcherSettings",

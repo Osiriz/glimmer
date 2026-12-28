@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WEBSITE_RETRY_BASE_MS } from "../../../src/shared/content/websiteRetry";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
+import type { DisplayState } from "../engine/connectionLifecycle";
 import { ContentRuntime } from "./contentRuntime";
 import type { ManagedSource } from "./sourceManager";
 import type { ServerScreenMode, ServerSource } from "./sourceTable";
@@ -26,16 +27,18 @@ function setup(change: Partial<AppSettings> = {}) {
   };
   const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const onSwitched = vi.fn();
+  const display: { state: DisplayState; busy: boolean } = { state: "connected", busy: false };
   const content = new ContentRuntime({
     onSwitched,
     settings: () => settings,
-    display: { state: "connected", busy: false },
+    display,
     wallClock: () => Date.now(),
     log,
   });
   return {
     content,
     onSwitched,
+    display,
     sources,
     log,
     map: new Map<ServerSource, ManagedSource>(Object.entries(sources) as [ServerSource, ManagedSource][]),
@@ -183,6 +186,22 @@ describe("the running content", () => {
     expect(content.current).toBeNull();
     expect(sources.clock.shutdown).toHaveBeenCalledTimes(1);
     expect(sources.weather.shutdown).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not rotate while the display is not connected", async () => {
+    const { content, map, display } = setup({
+      switcherEnabled: true,
+      switcherIntervalMin: 1,
+      switcherOrder: ["clock", "weather"],
+    });
+    await content.start(map);
+    display.state = "missing";
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(content.current).toBe("clock");
+    display.state = "connected";
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(content.current).toBe("weather");
+    await content.stop();
   });
 
   it("starts nothing when it was stopped before the sources existed", async () => {
@@ -368,18 +387,19 @@ describe("the setup of the webpage", () => {
   });
 
   it("keeps the rotation waiting until everyone who holds it lets go", async () => {
-    const { content, map } = setup({
+    const { content, map, onSwitched } = setup({
       screenMode: "website",
       switcherEnabled: true,
       switcherIntervalMin: 1,
       switcherOrder: ["website", "clock"],
     });
     await content.start(map);
+    onSwitched.mockClear();
     content.holdRotation(true);
     content.holdRotation(true, "editor");
     content.holdRotation(false);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(content.current).toBe("website");
+    expect(onSwitched).not.toHaveBeenCalled();
     content.holdRotation(false, "editor");
     await vi.advanceTimersByTimeAsync(61_000);
     expect(content.current).toBe("clock");
@@ -387,17 +407,18 @@ describe("the setup of the webpage", () => {
   });
 
   it("keeps the rotation from going on until it ends, also after a change of the settings", async () => {
-    const { content, map } = setup({
+    const { content, map, onSwitched } = setup({
       screenMode: "website",
       switcherEnabled: true,
       switcherIntervalMin: 1,
       switcherOrder: ["website", "clock"],
     });
     await content.start(map);
+    onSwitched.mockClear();
     content.holdRotation(true);
     content.restartSwitcher();
     await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(content.current).toBe("website");
+    expect(onSwitched).not.toHaveBeenCalled();
     content.holdRotation(false);
     await vi.advanceTimersByTimeAsync(61_000);
     expect(content.current).toBe("clock");

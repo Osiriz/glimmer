@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FetchLike, FetchResponse } from "../../../core/http";
-import { CALENDAR_MAX, CALENDAR_NAME_MAX_LENGTH, CalendarAddedSchema } from "../model";
+import {
+  CALENDAR_FILE_MAX_BYTES,
+  CALENDAR_MAX,
+  CALENDAR_NAME_MAX_LENGTH,
+  CalendarAddedSchema,
+} from "../model";
 import { addAddress, addFile } from "./add";
 import type { AddDeps } from "./add";
 import type { StoredCalendar } from "./store";
@@ -70,6 +75,11 @@ describe("addAddress", () => {
     expect(added).toMatchObject({ ok: true, entry: { name: "example.org" }, upcoming: 0 });
   });
 
+  it("takes only a leading www. off the host", async () => {
+    const added = await addAddress(setup(calendar(null)).deps, "https://dav.www.example.org/a.ics", []);
+    expect(added).toMatchObject({ entry: { name: "dav.www.example.org" } });
+  });
+
   it("asks nothing for an address that is none", async () => {
     const s = setup();
     expect(reasonOf(await addAddress(s.deps, "example.org", []))).toBe("invalid-url");
@@ -81,6 +91,7 @@ describe("addAddress", () => {
     ["", 404, "http-error"],
     ["", 429, "http-error"],
     ["<html></html>", 200, "not-calendar"],
+    [" ".repeat(8 * CALENDAR_FILE_MAX_BYTES), 200, "too-large"],
   ])("stores nothing after a failure (%#)", async (body, status, reason) => {
     const s = setup(body, status);
     expect(reasonOf(await addAddress(s.deps, ADDRESS, []))).toBe(reason);
@@ -129,6 +140,11 @@ describe("addFile", () => {
   it.each(["", ".ics", "   .ics"])("always finds a name (%j)", async (fileName) => {
     const added = CalendarAddedSchema.parse(await addFile(setup().deps, fileName, calendar(null), []));
     expect(added.ok && added.entry.name.length).toBeGreaterThan(0);
+  });
+
+  it("takes only the ending off the name of the file", async () => {
+    const added = await addFile(setup().deps, "Team.Berlin 2027.ics", calendar(null), []);
+    expect(added).toMatchObject({ entry: { name: "Team.Berlin 2027" } });
   });
 
   it("cuts a long name", async () => {

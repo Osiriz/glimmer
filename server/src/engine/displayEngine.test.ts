@@ -223,6 +223,18 @@ describe("DisplayEngine", () => {
     await engine.stop();
   });
 
+  it("tells whether the connected display is a USB device without a serial port", async () => {
+    for (const usb of [true, false]) {
+      const { engine, link, options } = setup();
+      vi.mocked(options.openLink).mockResolvedValue(Object.assign(link, usb ? { usb } : {}));
+      expect(engine.usb).toBe(false);
+      engine.start();
+      await until(() => engine.state === "connected");
+      expect(engine.usb).toBe(usb);
+      await engine.stop();
+    }
+  });
+
   it("sends only what changed while connected", async () => {
     const { engine, options } = setup();
     engine.start();
@@ -734,7 +746,8 @@ describe("a run against image retention", () => {
     const before = options.history.list().length;
     link.holdCommand = Cmd.DISPLAY_BITMAP;
     engine.startRetention();
-    await vi.advanceTimersByTimeAsync(4 * RETENTION_TICK_MS);
+    // An odd number of ticks: black would be waiting now.
+    await vi.advanceTimersByTimeAsync(3 * RETENTION_TICK_MS);
     expect(link.held).toBe(true);
     link.release();
     await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS / 2);

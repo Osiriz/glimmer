@@ -954,6 +954,42 @@ describe("what the server hands to its parts", () => {
     }
   });
 
+  it("speaks to a display whose identity fits two models as the settings say", async () => {
+    const device = "/sys/class/tty/ttyACM0";
+    const ids: Record<string, string> = { idVendor: "1a86", idProduct: "5722" };
+    const sysfs: ServerDeps["sysfs"] = {
+      readText: (file) => ids[file.replace(`${device}/device/../`, "")] ?? null,
+      list: (folder) => (folder === "/sys/class/tty" ? ["ttyACM0"] : []),
+      exists: (file) => file === device || file === "/dev/ttyACM0",
+      realpath: () => null,
+    };
+    for (const [displayModel, bytes] of [
+      ["turing-3.5", 6],
+      ["xuanfang-3.5", 10],
+    ] as const) {
+      const { value } = deps(
+        { DISPLAY_PATH: "/dev/ttyACM0", RESET_ON_STARTUP: "false" },
+        { files: { [path.join(DATA, "settings.json")]: JSON.stringify({ displayModel }) }, sysfs },
+      );
+      const written: number[] = [];
+      const portFactory: ServerDeps["portFactory"] = () => ({
+        isOpen: true,
+        open: (callback) => callback(null),
+        write: (data, callback) => {
+          written.push(data.length);
+          callback(null);
+          return true;
+        },
+        drain: (callback) => callback(null),
+        close: (callback) => callback(null),
+        on: () => undefined,
+      });
+      const server = await openServer({ ...value, portFactory });
+      await eventually(() => expect(written[0]).toBe(bytes));
+      await server.stop();
+    }
+  });
+
   it("reports the gallery folders, which sources can start and the transfers to the page", async () => {
     const { value, browser } = deps({});
     running = await openServer(value);

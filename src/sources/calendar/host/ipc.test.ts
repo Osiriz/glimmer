@@ -217,7 +217,10 @@ describe("registerCalendarIpc", () => {
 
   it("words a failure of the store without a path, and goes on after it", async () => {
     encryption.mockResolvedValueOnce(false);
-    await expect(call("calendar:import", "a.ics", TEXT, [])).rejects.toThrow();
+    const unsaved = await call("calendar:import", "a.ics", TEXT, []).catch((error: unknown) => String(error));
+    // It has no code, but a text of its own.
+    expect(unsaved).toMatch(/^Error: .+/);
+    expect(unsaved).not.toContain("unknown");
     // A folder in place of the file cannot be deleted like one.
     const id = "a".repeat(32);
     await fs.mkdir(path.join(dataDir, `calendar-${id}.bin`));
@@ -259,7 +262,8 @@ describe("registerCalendarIpc", () => {
     const entry = await imported();
     const orphan = path.join(dataDir, `calendar-${"0".repeat(32)}.bin`);
     await fs.writeFile(orphan, "file:x");
-    await fs.utimes(orphan, 1, 1);
+    // Both are old enough to be deleted: only the list decides.
+    for (const file of await fs.readdir(dataDir)) await fs.utimes(path.join(dataDir, file), 1, 1);
     await call("calendar:start", [entry], ...style);
     await vi.waitFor(async () => expect(await fs.readdir(dataDir)).toEqual([`calendar-${entry.id}.bin`]));
   });

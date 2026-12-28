@@ -68,6 +68,19 @@ it("ends a session 12 hours after its last use, and tells it soon even when nobo
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it("does not accept a session that ran out since the last check", () => {
+  const { sessions, ended } = setup();
+  sessions.begin();
+  vi.advanceTimersByTime(SESSION_CHECK_MS / 2);
+  const session = sessions.begin();
+  vi.advanceTimersByTime(SESSION_IDLE_MS - 1);
+  expect(sessions.find(`glimmer_a=${session}`, "a")).toBe(session);
+  vi.advanceTimersByTime(1);
+  expect(ended).not.toContain(session);
+  expect(sessions.find(`glimmer_a=${session}`, "a")).toBeNull();
+  sessions.endAll();
+});
+
 it("ends one session or all of them", () => {
   const { sessions, ended } = setup();
   const [one, two, three] = [sessions.begin(), sessions.begin(), sessions.begin()];

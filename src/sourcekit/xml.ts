@@ -70,7 +70,7 @@ const ENTITY_PATTERN = /&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,10});/gi;
 function codePointText(code: number): string {
   const isControl = code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d;
   const isSurrogate = code >= 0xd800 && code <= 0xdfff;
-  return code === 0 || isControl || isSurrogate || code > 0x10ffff ? "" : String.fromCodePoint(code);
+  return isControl || isSurrogate || code > 0x10ffff ? "" : String.fromCodePoint(code);
 }
 
 /**

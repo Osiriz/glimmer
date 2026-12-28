@@ -106,6 +106,14 @@ describe("agendaView", () => {
     expect(rows.map(({ day }) => day)).toEqual(["28", "28"]);
   });
 
+  it("has room for the end of an event on the large panel only", () => {
+    const { hero, rows } = view([sameDay, sameDay]);
+    expect([hero.when, rows[0]?.when]).toEqual([
+      whenText(sameDay, TODAY, true),
+      whenText(sameDay, TODAY, false),
+    ]);
+  });
+
   it("names the day of the large event relative to today, and by its date later", () => {
     const labels = [event(TODAY), event("2026-12-26"), event("2026-12-27")].map(label);
     expect(new Set(labels).size).toBe(3);
@@ -201,6 +209,10 @@ describe("listHeight", () => {
 
   it("gives the rows a little more than their text and the large panel the rest", () => {
     expect(listHeight(layout, 380, 300, 6)).toBe(4 * ROW_HEIGHT * 1.25 + 18);
+  });
+
+  it("counts the rows at the size of their text", () => {
+    expect(listHeight({ ...layout, rows: 2, scale: 2 }, 380, 300, 6)).toBe(2 * ROW_HEIGHT * 2 * 1.25 + 6);
   });
 
   it("stays below the room it may take", () => {

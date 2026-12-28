@@ -58,6 +58,8 @@ describe("findAppFile", () => {
     ["an escaped separator", "glimmer://app/renderer/..%2f..%2fpackage.json"],
     ["a backslash", "glimmer://app/renderer/..%5c..%5cmain.js"],
     ["a folder too deep", "glimmer://app/templates/a/b/card.js"],
+    ["a page folder below another one", "glimmer://app/assets/renderer/sub/index.html"],
+    ["something after the type", "glimmer://app/renderer/index.html.bak"],
     ["another type of file", "glimmer://app/renderer/notes.txt"],
     ["a property every object has", "glimmer://app/renderer/index.constructor"],
     ["a folder", "glimmer://app/renderer/"],

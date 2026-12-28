@@ -418,8 +418,10 @@ describe("the sources of the catalog as managed sources", () => {
   });
 
   it("ask the module whether it holds a secret", async () => {
-    const stored = managed(async () => ({ hasKey: true, encryptionAvailable: true }));
+    const status = vi.fn(async () => ({ hasKey: true, encryptionAvailable: true }));
+    const stored = managed(status);
     expect(await stored.get("openrouter")?.usableModes(DEFAULT_SETTINGS)).toEqual(["openrouter"]);
+    expect(status).toHaveBeenCalledExactlyOnceWith("openrouter:status");
     const empty = managed(async () => ({ hasKey: false, encryptionAvailable: true }));
     expect(await empty.get("openrouter")?.usableModes(DEFAULT_SETTINGS)).toEqual([]);
   });

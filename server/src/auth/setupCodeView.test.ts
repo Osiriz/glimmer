@@ -57,10 +57,11 @@ describe("the setup code on the display", () => {
   });
 
   it("waits for Chromium", async () => {
-    const { view, browser, cards } = setup();
+    const { view, browser, cards, log } = setup();
     view.show("482913");
     view.start(browser);
     await eventually(() => expect(cards).toHaveLength(1));
+    expect(log.warn).not.toHaveBeenCalled();
   });
 
   it("does not come back through a picture that was being taken when it was withdrawn", async () => {

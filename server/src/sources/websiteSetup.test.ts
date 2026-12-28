@@ -113,6 +113,9 @@ describe("WebsiteSetup", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(setup.open()).toBe("busy");
     expect(await setup.look(id)).toBe("ended");
+    // Nobody looks at it any more, and it still ends only once.
+    await vi.advanceTimersByTimeAsync(SETUP_GONE_MS);
+    expect(leave).toHaveBeenCalledTimes(1);
     loaded();
     await closing;
     expect(setup.open()).toEqual({ id: "id-2" });

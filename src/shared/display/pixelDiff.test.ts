@@ -400,8 +400,23 @@ describe("PixelDiff tiles merge, exact limits and state", () => {
     patchRect(first, 16, 100, 16, 16, 0xffff);
     expect(regionRects(d.update(first)).length).toBe(1);
     const second = new Uint8Array(first);
+    // Two places, so that tiles are cheaper than one band; a third one would be left over from the first update.
     patchRect(second, 200, 200, 16, 16, 0xffff);
-    expect(plainRects(d.update(second))).toEqual([{ x: 200, y: 200, w: 16, h: 16 }]);
+    patchRect(second, 16, 200, 16, 16, 0xffff);
+    expect(plainRects(d.update(second))).toEqual([
+      { x: 16, y: 200, w: 16, h: 16 },
+      { x: 200, y: 200, w: 16, h: 16 },
+    ]);
+  });
+
+  it("does not take a change at the left edge for one at the right edge of the row above", () => {
+    const next = frameFromGlyph(0);
+    patchRect(next, 0, 5, 8, 1, 0xffff);
+    patchRect(next, W - 8, 5, 8, 1, 0xffff);
+    expect(plainRects(syncedTiles().update(next))).toEqual([
+      { x: 0, y: 5, w: 8, h: 1 },
+      { x: W - 8, y: 5, w: 8, h: 1 },
+    ]);
   });
 
   it("finds a tile whose only change is in the second pixel of a row", () => {

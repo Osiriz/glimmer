@@ -48,6 +48,7 @@ describe("figureOf", () => {
     [1.5e18, plain(), "1.50e+18", ""],
     [null, plain("kW"), "—", ""],
     [512, BYTES, "512", "B"],
+    [12.4, RATE, "12", "B/s"],
     [1536, BYTES, "1.5", "KB"],
     [1_048_200, BYTES, "1.0", "MB"],
     [150 * 1024 ** 2, RATE, "150", "MB/s"],
@@ -72,6 +73,7 @@ describe("durationText", () => {
     [60, "1 min"],
     [3599, "59 min"],
     [86_399, "23 h 59 min"],
+    [86_400, "1 d"],
     [0, "0 s"],
     [720, "12 min"],
     [3600, "1 h"],
@@ -199,8 +201,13 @@ describe("axisOf", () => {
   });
 
   it("does not trust ends in the wrong order", () => {
-    const { bottom, top } = axis([20], plain(), 30, 10);
+    expect(axis([20], plain(), 50, 40)).toMatchObject({ bottom: 20, top: 40 });
+    const { bottom, top } = axis([20], plain(), 10, 10);
     expect(top).toBeGreaterThan(bottom);
+  });
+
+  it("has round labels in the unit of the end that is further from zero", () => {
+    expect(axis([-3 * 3600, 60], SECONDS).labels).toEqual(["5h", "0", "-5h"]);
   });
 
   it("holds every value, whatever its size", () => {
@@ -243,6 +250,7 @@ describe("axisOf with one typed end", () => {
   it("starts below a typed top at 0 only when the values are not far above it or below", () => {
     expect(typedAxis([], null, 100).bottom).toBe(0);
     expect(typedAxis([55], null, 100).bottom).toBe(0);
+    expect(typedAxis([60], null, 100).bottom).toBe(60);
     expect(typedAxis([65], null, 100).bottom).toBeGreaterThan(0);
     expect(typedAxis([-5, 50], null, 100).bottom).toBeLessThanOrEqual(-5);
   });

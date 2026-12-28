@@ -964,6 +964,10 @@ describe("boardOf", () => {
     expect(board.room.height).toBeCloseTo(roomHeight);
     expect(board.landscape).toBe(landscape);
   });
+
+  it("puts cards side by side only from a display on that is a quarter wider than high", () => {
+    expect([480, 599, 600].map((width) => boardOf(width, 480).landscape)).toEqual([false, false, true]);
+  });
 });
 
 /**

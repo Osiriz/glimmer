@@ -8,5 +8,5 @@ import { state } from "./state";
  * @returns true while the page of the active mode is open
  */
 export function isViewOpen(): boolean {
-  return state.activeView !== null && state.activeView === state.screenMode;
+  return state.activeView === state.screenMode;
 }

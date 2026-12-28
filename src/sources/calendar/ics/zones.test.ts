@@ -142,6 +142,18 @@ describe("definedZone", () => {
     expect(july).toEqual([HOUR, HOUR, 0]);
   });
 
+  it("takes a change exactly at the UNTIL, which is in UTC", () => {
+    const summer = observance("2000-04-01T00:00:00", "FREQ=YEARLY", 0, HOUR);
+    const lastChange = Date.UTC(2002, 9, 1) - HOUR;
+    const december = [lastChange, lastChange - 1].map((until) => {
+      const winter = { ...observance("2000-10-01T00:00:00", "FREQ=YEARLY", HOUR, 0), until };
+      return definedZone({ id: "x", observances: [summer, winter] }, plenty())?.offsetAt(
+        Date.UTC(2002, 11, 1),
+      );
+    });
+    expect(december).toEqual([0, HOUR]);
+  });
+
   it("is nothing without observances", () => {
     expect(definedZone({ id: "x", observances: [] }, plenty())).toBeNull();
   });
@@ -155,6 +167,9 @@ describe("ZoneBook", () => {
     expect(book.zoneOf("Europe/Berlin")).toBe(zone("Europe/Berlin"));
     expect(book.zoneOf("/mozilla.org/20050126_1/Europe/Berlin")).toBe(zone("Europe/Berlin"));
     expect(book.zoneOf("/mozilla.org/20050126_1/America/Argentina/Buenos_Aires")).toBe(
+      zone("America/Argentina/Buenos_Aires"),
+    );
+    expect(book.zoneOf("program/America/Argentina/Buenos_Aires")).toBe(
       zone("America/Argentina/Buenos_Aires"),
     );
     expect(book.zoneOf("UTC")).toBe(zone("UTC"));
@@ -187,6 +202,15 @@ describe("ZoneBook", () => {
     expect(book.zoneOf("Customized Time Zone")).toBeNull();
     expect(book.zoneOf("Empty")).toBeNull();
     expect(book.zoneOf("x/".repeat(100_000))).toBeNull();
+  });
+
+  it("takes a name of up to 128 characters", () => {
+    const ids = ["x".repeat(128), "x".repeat(129)];
+    const book = new ZoneBook(
+      ids.map((id) => ({ id, observances: GERMANY })),
+      plenty(),
+    );
+    expect(ids.map((id) => book.zoneOf(id) !== null)).toEqual([true, false]);
   });
 
   it("looks up a limited number of names", () => {

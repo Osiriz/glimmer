@@ -77,6 +77,14 @@ describe("treeRows", () => {
     ]);
   });
 
+  it("goes by the name of a value for its type", () => {
+    const types = treeRows({ updated_at: 1_798_200_000, energy: 1_798_200_000 }, new Map(), "").map(
+      ({ name, type }) => [name, type],
+    );
+    expect(types).toContainEqual(["updated_at", "time"]);
+    expect(types).toContainEqual(["energy", "number"]);
+  });
+
   it("opens and closes what the user toggled", () => {
     const toggled = new Map([
       [rowOf(DATA, "inverter").key, false],

@@ -78,6 +78,7 @@ describe("buildBody: numbers", () => {
       alert: { when: "above", warn: 2, critical: 5 },
     });
     expect(readingOf(display, 2840)).toEqual({ kind: "figure", text: "2.84", unit: "kW", level: "warn" });
+    expect(readingOf(display, 5001)).toMatchObject({ level: "critical" });
   });
 
   it("fills a bar between its limits", () => {
@@ -173,6 +174,8 @@ describe("buildBody: other values", () => {
     expect(readingOf(display, -1)).toMatchObject({ text: "—", fill: 0 });
     expect(readingOf(display, "-1.0")).toMatchObject({ text: "—" });
     expect(readingOf(display, 1)).toMatchObject({ text: "1" });
+    // Neither is a value that is not there at all a 0.
+    expect(readingOf(display)).toMatchObject({ text: "—", fill: 0 });
   });
 
   it("counts the entries of a list", () => {
@@ -189,6 +192,8 @@ describe("buildBody: other values", () => {
   it("passes a time on", () => {
     expect(readingOf({ kind: "time", show: "date" }, "2026-12-25T12:00:00Z")).toMatchObject({ at: NOW });
     expect(readingOf({ kind: "time", show: "date" }, "soon")).toMatchObject({ at: null });
+    for (const show of ["clock", "relative"] as const)
+      expect(readingOf({ kind: "time", show }, "2026-12-25T12:00:00Z")).toMatchObject({ show, at: NOW });
   });
 
   it("writes a text in one line, cut without half a character", () => {
@@ -198,6 +203,7 @@ describe("buildBody: other values", () => {
     expect(textOf("<img src=x>")).toBe("<img src=x>");
     const cut = textOf(`${"a".repeat(CUSTOMAPI_TEXT_MAX_LENGTH - 1)}😀`);
     expect(cut).toBe("a".repeat(CUSTOMAPI_TEXT_MAX_LENGTH - 1));
+    expect(textOf("😀 on")).toBe("😀 on");
   });
 });
 
@@ -477,6 +483,9 @@ describe("hasPickedValues", () => {
     const whole = valuesSetup([{ label: "", path: [], display: entriesDisplay() }]);
     expect(hasPickedValues(whole, [{ name: "a" }])).toBe(true);
     expect(hasPickedValues(whole, { error: 1 })).toBe(false);
+    // An answer that is nothing but a value.
+    const single = valuesSetup([{ label: "", path: [], display: { kind: "text" } }]);
+    expect(hasPickedValues(single, 42)).toBe(true);
   });
 });
 

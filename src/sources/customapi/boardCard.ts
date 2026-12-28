@@ -209,13 +209,10 @@ function tileSections(
   const rows: { used: number; tiles: { field: number; span: number }[] }[] = [];
   for (const { field, view } of fields) {
     const dot = view.dot === null ? 0 : 14;
-    const name = view.label.length * CHAR.tileLabel + (isDot(view) ? dot : 0);
-    const text = Math.max(view.text.length * CHAR.tile + dot, name) + TILE_PAD_X;
+    const value = view.text.length * CHAR.tile + dot + TILE_PAD_X;
+    const name = view.label.length * CHAR.tileLabel + (isDot(view) ? dot : 0) + TILE_PAD_X;
     // The name may be cut, but only a little; the value decides how wide the tile is.
-    const wanted = Math.max(
-      view.text.length * CHAR.tile + dot + TILE_PAD_X,
-      Math.min(text, TILE_MIN_WIDTH * 1.5),
-    );
+    const wanted = Math.max(value, Math.min(name, TILE_MIN_WIDTH * 1.5));
     const span = Math.min(columns, Math.max(1, Math.ceil((wanted + TILE_GAP) / pitch)));
     const row = rows.at(-1);
     if (row && row.used + span <= columns) {
@@ -596,7 +593,7 @@ export function worthOf(box: CardBox, height: number): number {
 export function firstHeight(box: CardBox): number {
   const { card, width } = box;
   const first = cardHeight(box, "compact", 1);
-  const isAlone = card.title !== "" || cardHeight(box, "compact") === first;
+  const isAlone = cardHeight(box, "compact") === first;
   // A title line that is counted already tells about the other values as well.
   return isAlone || hasTitleLine(card, sectionColumns(card, width, "compact", 1), width)
     ? first

@@ -122,6 +122,25 @@ describe("one event", () => {
     expect(starts([...events, ...zone])).toEqual(expected);
   });
 
+  it("changes to the offset of a described zone at the time the old offset tells", () => {
+    const zone = [
+      "BEGIN:VTIMEZONE",
+      "TZID:Own",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:19700101T000000",
+      "TZOFFSETTO:+0200",
+      "END:DAYLIGHT",
+      "BEGIN:STANDARD",
+      "DTSTART:20260601T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "END:STANDARD",
+      "END:VTIMEZONE",
+    ];
+    const events = ["0130", "0330"].flatMap((time) => event(`DTSTART;TZID=Own:20260601T${time}00`));
+    expect(starts([...zone, ...events])).toEqual(["2026-05-31T23:30", "2026-06-01T02:30"]);
+  });
+
   it("takes whole days, one without a usable end", () => {
     const day = "2026-07-04T22:00/2026-07-05T22:00";
     expect(spans(event("DTSTART;VALUE=DATE:20260705"))).toEqual([day]);
@@ -188,6 +207,14 @@ describe("the asked span", () => {
     expect(expand(reminder, at("2026-01-05T09:01", "2026-01-06T00:00"))).toHaveLength(0);
   });
 
+  it("has a long event that began before it, however its length is written", () => {
+    for (const length of ["DURATION:PT240H", "DURATION:P10D", "DTEND:20260115T090000Z"]) {
+      const long = event("DTSTART:20260105T090000Z", length);
+      expect(expand(long, at("2026-01-14T00:00", "2026-01-16T00:00")), length).toHaveLength(1);
+      expect(expand(long, at("2026-01-15T09:00", "2026-01-16T00:00")), length).toHaveLength(0);
+    }
+  });
+
   it("has a repetition that began long before it", () => {
     const camp = event("DTSTART:20250601", "DTEND:20250801", "RRULE:FREQ=YEARLY");
     expect(starts(camp, at("2026-07-20T00:00", "2026-07-21T00:00"))).toEqual(["2026-05-31T22:00"]);
@@ -195,19 +222,19 @@ describe("the asked span", () => {
 
   it("is sorted by the beginning, whole days first, then by title and end", () => {
     const lines = [
-      ...event("DTSTART:20260105T000000", "SUMMARY:timed"),
+      ...event("DTSTART:20260105T000000", "SUMMARY:Timed"),
       ...event("DTSTART:20260105", "SUMMARY:b"),
       ...event("DTSTART:20260105", "SUMMARY:a", "DTEND:20260107"),
       ...event("DTSTART:20260105", "SUMMARY:a"),
       ...event("DTSTART:20260104", "SUMMARY:z"),
     ];
-    expect(titles(lines)).toEqual(["z", "a", "a", "b", "timed"]);
+    expect(titles(lines)).toEqual(["z", "a", "a", "b", "Timed"]);
     const reversed = [
       ...event("DTSTART:20260105", "SUMMARY:a"),
       ...event("DTSTART:20260105", "SUMMARY:b"),
-      ...event("DTSTART:20260105T000000", "SUMMARY:timed"),
+      ...event("DTSTART:20260105T000000", "SUMMARY:Timed"),
     ];
-    expect(titles(reversed)).toEqual(["a", "b", "timed"]);
+    expect(titles(reversed)).toEqual(["a", "b", "Timed"]);
     const [, first, second] = expand(lines);
     expect(Number(first?.end)).toBeLessThan(Number(second?.end));
   });
@@ -217,6 +244,8 @@ describe("the asked span", () => {
     const early = event("DTSTART:20260101T110000Z", "SUMMARY:early");
     const lines = [...Array.from({ length: 20 }, () => daily).flat(), ...early];
     expect(titles(lines, { limit: 3 })).toEqual(["early", "daily", "daily"]);
+    const atTheSameTime = event("DTSTART:20260101T120000Z", "SUMMARY:also");
+    expect(titles([...lines, ...atTheSameTime], { limit: 3 })).toEqual(["early", "also", "daily"]);
     expect(expand(lines, { limit: 0 })).toEqual([]);
     expect(expand(lines, { limit: 1e6 })).toHaveLength(20 * 365 + 1);
   });
@@ -317,6 +346,10 @@ describe("a series", () => {
   });
 });
 
+// A change of one date of the series "s".
+const changeOf = (id: string, title: string): string[] =>
+  event("UID:s", `RECURRENCE-ID${id}`, "DTSTART:20260113T150000Z", `SUMMARY:${title}`);
+
 describe("versions of an event", () => {
   const series = event(
     "UID:s",
@@ -346,8 +379,8 @@ describe("versions of an event", () => {
 
   it("knows a moved date by its instant, its local time or its day", () => {
     for (const id of [":20260112T090000Z", ":20260112T100000", ";VALUE=DATE:20260112"]) {
-      const moved = event("UID:s", `RECURRENCE-ID${id}`, "DTSTART:20260113T150000Z", "SUMMARY:moved");
-      expect(titles([...series, ...moved])).toEqual(["series", "moved", "series"]);
+      const other = changeOf(id, "moved");
+      expect(titles([...series, ...other])).toEqual(["series", "moved", "series"]);
     }
   });
 
@@ -374,6 +407,19 @@ describe("versions of an event", () => {
     const old = change("20260112", "SEQUENCE:3", "DTSTART:20260113T150000Z", "SUMMARY:newest");
     const older = change("20260112", "SEQUENCE:2", "DTSTART:20260114T150000Z", "SUMMARY:older");
     expect(titles([...series, ...old, ...older])).toEqual(["series", "newest", "series"]);
+    expect(titles([...series, ...older, ...old])).toEqual(["series", "newest", "series"]);
+    const again = change("20260112", "SEQUENCE:3", "DTSTART:20260113T150000Z", "SUMMARY:again");
+    expect(titles([...series, ...old, ...again])).toEqual(["series", "again", "series"]);
+  });
+
+  it("knows two changes of the same date by its instant, and those of different dates apart", () => {
+    const same = [
+      ...changeOf(";TZID=Europe/Berlin:20260112T100000", "first"),
+      ...changeOf(":20260112T090000Z", "second"),
+    ];
+    expect(titles([...series, ...same])).toEqual(["series", "second", "series"]);
+    const others = [...changeOf(":20260112T100000", "a"), ...changeOf(":20260119T100000", "b")];
+    expect(titles([...series, ...others])).toEqual(["series", "a", "b"]);
   });
 
   it("drops a cancelled series with its changed dates", () => {

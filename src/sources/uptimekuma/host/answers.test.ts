@@ -126,6 +126,12 @@ describe("PageResponseSchema", () => {
       page(group(entry(1, fits), entry(2, `${fits}b`), entry(3, `${fits.slice(1)}😀`))),
     ).map(({ name }) => name);
     expect(names).toEqual([fits, fits, fits.slice(1)]);
+    // White space around the name does not count, and the cut leaves none.
+    const spaced = [`  ${fits}`, `${fits.slice(1)} b`].map((raw) => entry(1, raw));
+    expect(spaced.map((raw) => PageResponseSchema.parse(page(group(raw)))[0]?.name)).toEqual([
+      fits,
+      fits.slice(1),
+    ]);
   });
 });
 
@@ -278,12 +284,12 @@ describe("buildStatus", () => {
 
   it("carries the latest checks only, without their time", () => {
     const { checks, pingMs } = monitor(
-      Array.from({ length: 100 }, (_, index) => beat(UP, (99 - index) * MINUTE, index)),
+      Array.from({ length: 120 }, (_, index) => beat(UP, (119 - index) * MINUTE, index)),
     );
     expect(checks).toHaveLength(UPTIMEKUMA_MAX_CHECKS);
-    expect(checks[0]).toEqual({ state: "up", pingMs: 50 });
-    expect(checks.at(-1)).toEqual({ state: "up", pingMs: 99 });
-    expect(pingMs).toBe(99);
+    expect(checks[0]).toEqual({ state: "up", pingMs: 70 });
+    expect(checks.at(-1)).toEqual({ state: "up", pingMs: 119 });
+    expect(pingMs).toBe(119);
   });
 });
 
@@ -439,5 +445,6 @@ describe("how long the state has lasted", () => {
       sinceMinutes: 2,
       sinceAtLeast: false,
     });
+    expect(monitor([beat(9, 2 * MINUTE)])).toMatchObject({ sinceMinutes: 2, sinceAtLeast: false });
   });
 });

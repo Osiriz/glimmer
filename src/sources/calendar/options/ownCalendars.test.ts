@@ -66,9 +66,10 @@ describe("adding a calendar", () => {
 
 describe("removing a calendar", () => {
   it("takes it off the list before its address is deleted", async () => {
-    const { parts, store } = setup();
+    const { draft, parts, store } = setup();
+    draft.calendarList = [FAMILY, WASTE];
     expect(await store.remove(FAMILY.id)).toEqual({ ok: true, text: "" });
-    expect(store.list()).toEqual([]);
+    expect(store.list()).toEqual([WASTE]);
     expect(answer).toHaveBeenCalledWith("calendar:remove", [FAMILY.id]);
     expect(parts.set.mock.invocationCallOrder[0]).toBeLessThan(parts.ask.mock.invocationCallOrder[0]!);
   });

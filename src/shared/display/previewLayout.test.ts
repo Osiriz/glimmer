@@ -64,6 +64,8 @@ describe("previewDivisor", () => {
 
   it("takes the first of several divisors when the screen is too small for all of them", () => {
     expect(previewDivisor(1920, 480, 500)).toBe(Math.ceil(1920 / PREVIEW_MAX_SIDE));
+    // 1206 / 800 rounded up is 2, which would leave half pixels.
+    expect(previewDivisor(603, 1206, 500)).toBe(3);
   });
 
   it("still scales a size down that shares no divisor with the limit", () => {

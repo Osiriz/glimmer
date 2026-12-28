@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CALENDAR_FILE_MAX_BYTES } from "../../../src/sources/calendar/model";
 import type { LoginAnswer } from "../auth/pageLogin";
 import type { ApiResult } from "./apiRegistrar";
 import { EventHub, MAX_LISTENERS } from "./eventHub";
@@ -402,7 +403,9 @@ describe("the login route", () => {
     expect((await post(port, "/login", "{}", { Origin: "http://evil.example" })).status).toBe(403);
     expect((await post(port, "/login", "{}", { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
     expect((await send(port, "POST", "/login", { "Content-Type": "text/plain" }, "{}")).status).toBe(415);
-    expect((await post(port, "/login", "{ nope")).status).toBe(400);
+    const refused = await post(port, "/login", "{ nope");
+    expect(refused.status).toBe(400);
+    expect(JSON.parse(refused.text)).toEqual({ ok: false, error: "invalidBody" });
     expect(login.answer).not.toHaveBeenCalled();
   });
 
@@ -672,6 +675,7 @@ describe("changing", () => {
 
   it("takes a calendar file up to its own limit, but not from another page", async () => {
     const port = await start();
+    expect(MAX_IMPORT_BODY_BYTES).toBeGreaterThan(2 * CALENDAR_FILE_MAX_BYTES);
     const body = `["${"x".repeat(MAX_IMPORT_BODY_BYTES - 4)}"]`;
     expect(Buffer.byteLength(body)).toBe(MAX_IMPORT_BODY_BYTES);
     expect((await post(port, "/api/calendar:import", body)).status).toBe(200);
@@ -691,7 +695,9 @@ describe("changing", () => {
     );
     const first = post(port, "/api/calendar:import", "[]");
     await eventually(() => expect(call).toHaveBeenCalledTimes(1));
-    expect((await post(port, "/api/calendar:import", "[]")).status).toBe(503);
+    const second = await post(port, "/api/calendar:import", "[]");
+    expect(second.status).toBe(503);
+    expect(JSON.parse(second.text)).toEqual({ ok: false, error: "busy" });
     expect((await post(port, "/api/calendar:add", "[]")).status).toBe(200);
     fail(new Error("boom"));
     expect((await first).status).toBe(500);

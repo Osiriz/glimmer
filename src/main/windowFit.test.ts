@@ -385,9 +385,13 @@ describe("registerWindowFit", () => {
     });
 
     it("ignores a sender that is not the main renderer", async () => {
-      registerWindowFit({ isMainRenderer: () => false, getWindow: () => window, log });
+      let isMain = true;
+      registerWindowFit({ isMainRenderer: () => isMain, getWindow: () => window, log });
+      ipc.listeners.get("app:settings-ready")!(event, true);
+      await vi.waitFor(() => expect(setContentSize).toHaveBeenCalledTimes(1));
+      isMain = false;
       ipc.listeners.get("view:fitWindow")!(event, 1470);
-      expect(setContentSize).not.toHaveBeenCalled();
+      expect(setContentSize).toHaveBeenCalledTimes(1);
     });
 
     it.each([["a text", "1470"], ["nothing"], ["a width of 0", 0], ["a width beyond all limits", 100000]])(

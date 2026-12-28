@@ -25,7 +25,7 @@ it("sends the colours of the form only: the editor saves the rest", () => {
 });
 
 describe("afterExists", () => {
-  const cards = [ownCard("main", "Solar")];
+  const cards = [ownCard("other", "Heating"), ownCard("main", "Solar")];
 
   it("updates the card when the answer to its own save was lost", () => {
     expect(afterExists(cards, "main", "Solar", "typed")).toBe("update");

@@ -35,6 +35,7 @@ describe("parseMoment", () => {
     "20261225T093061",
     "20261225T",
     "20261225Z",
+    "120261225",
     "today",
   ])("refuses %j", (text) => {
     expect(read(text)).toBeNull();
@@ -48,11 +49,12 @@ describe("parseDuration", () => {
     ["+PT90M", 0, 5_400_000],
     ["pt15m", 0, 900_000],
     ["-P1D", 0, 0],
+    [" P10W12DT24H1440M86400S ", 82, 259_200_000],
   ])("reads %s", (text, days, ms) => {
     expect(parseDuration(text)).toEqual({ days, ms });
   });
 
-  it.each(["", "1D", "P1H", "PT1D", "P99999999999D"])("refuses %j", (text) => {
+  it.each(["", "1D", "P1H", "PT1D", "P99999999999D", "XP1D"])("refuses %j", (text) => {
     expect(parseDuration(text)).toBeNull();
   });
 });
@@ -66,6 +68,6 @@ describe("parseOffset", () => {
 
   it("refuses anything else", () => {
     expect(parseOffset("")).toBeNull();
-    expect(parseOffset("0100")).toBeNull();
+    for (const text of ["0100", "x+0100", "+0100x"]) expect(parseOffset(text)).toBeNull();
   });
 });

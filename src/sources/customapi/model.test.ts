@@ -82,10 +82,11 @@ describe("CustomapiSetupSchema", () => {
 
   it("keeps all that is set up for a list, whichever look is picked", () => {
     const ops: Filter["op"][] = ["above", "is", "yes", "next", "missing"];
+    const looks = { table: "map", tiles: "columns", single: "list" } as const;
     for (const show of ["table", "tiles", "single"] as const) {
       const display = entriesDisplay({
         show,
-        form: "map",
+        form: looks[show],
         filters: ops.map((op) => ({ path: pathOf("a"), op, value: "1" })),
         sort: { path: pathOf("a"), descending: true },
         columns: [{ label: "Tags", path: pathOf("tags"), display: { kind: "count" } }],
@@ -95,6 +96,9 @@ describe("CustomapiSetupSchema", () => {
       const setup = valuesSetup([{ ...FIELD, display }]);
       expect(CustomapiSetupSchema.parse(setup)).toEqual(setup);
     }
+    // What a new list starts with.
+    const fresh = valuesSetup([{ ...FIELD, display: PLAIN_ENTRIES }]);
+    expect(CustomapiSetupSchema.parse(fresh)).toEqual(fresh);
   });
 
   it("has a limit for the conditions and the attributes of a list", () => {

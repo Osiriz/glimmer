@@ -627,6 +627,15 @@ function tiles(box: Parameters<typeof planLhmCards>[0][number], history: boolean
   return planLhmCards([box], box.height, history, Infinity).cards[0]?.tiles;
 }
 
+const columnsAt = (width: number) =>
+  planLhmCards([{ ...CPU_BOX, width, tiles: 2 }], 326, false, Infinity).cards[0]?.columns;
+const graphAt = (height: number) =>
+  planLhmCards([{ ...RAM_BOX, height }], height, true, Infinity).cards[0]?.graphHeight;
+const graphsOf = (boxes: Parameters<typeof planLhmCards>[0]) => {
+  const { cards } = planLhmCards(boxes, 326, true, Infinity);
+  return cards.map((card) => card.graphHeight);
+};
+
 describe("planLhmCards", () => {
   it("takes the size of the head from the lowest card, not from each card", () => {
     const low = { ...RAM_BOX, height: 150 };
@@ -650,6 +659,44 @@ describe("planLhmCards", () => {
     expect(step(326, 220, false)).toBe("l");
     expect(step(326, 190, false)).toBe("m");
     expect(step(60, 270, false)).toBe("s");
+  });
+
+  it.each([
+    [700, 270, false, "xxl", "xl"],
+    [300, 264, false, "xl", "l"],
+    [200, 200, false, "l", "m"],
+    [114, 270, false, "m", "s"],
+    // Below 94 nothing stands under the head: the larger one may take the room.
+    [68, 270, false, "m", "s"],
+    [520, 264, true, "xl", "l"],
+    [300, 200, true, "l", "m"],
+  ])(
+    "changes the head exactly at %i px (width %i, graph %s): %s, before it %s",
+    (height, width, graph, from, below) => {
+      expect(step(height, width, graph)).toBe(from);
+      expect(step(height - 1, width, graph)).toBe(below);
+    },
+  );
+
+  it("needs the exact width for the larger heads", () => {
+    expect([264, 263].map((width) => step(326, width, false))).toEqual(["xl", "l"]);
+    expect([200, 199].map((width) => step(246, width, false))).toEqual(["l", "m"]);
+  });
+
+  it("uses the room to the last pixel", () => {
+    // Head 64, second block 30.
+    const [exact, less] = [94, 93].map((height) =>
+      planLhmCards([{ ...RAM_BOX, height }], height, false, Infinity),
+    );
+    expect(exact).toMatchObject({ step: "s", headOnly: false, cards: [{ second: true }] });
+    expect(less).toMatchObject({ step: "m", headOnly: true, cards: [{ second: false }] });
+    // Head 68, second block 30, one row of tiles 40; two tiles of 76 with one gap of 6 less.
+    expect(tiles({ ...GPU_BOX, width: 146, height: 138 }, false)).toBe(2);
+    expect(tiles({ ...GPU_BOX, width: 145, height: 138 }, false)).toBe(1);
+    expect(tiles({ ...GPU_BOX, width: 146, height: 137 }, false)).toBe(0);
+    expect([146, 145].map(columnsAt)).toEqual([2, 1]);
+    // Head 68, legend 21, plot 46.
+    expect([135, 134].map(graphAt)).toEqual([67, 0]);
   });
 
   it("reports cards without room for anything below the head", () => {
@@ -681,6 +728,22 @@ describe("planLhmCards", () => {
     const high = [GPU_BOX, RAM_BOX].map((box) => ({ ...box, height: 600 }));
     const plans = planLhmCards(high, 600, true, Infinity).cards;
     expect(plans[1]?.graphHeight).toBeGreaterThan(plans[0]?.graphHeight ?? 0);
+  });
+
+  it("does so only for cards of the same height, and only when the blocks below differ by 48 px at most", () => {
+    const bare = { ...RAM_BOX, tiles: 0 };
+    const [tiled, plain] = graphsOf([RAM_BOX, bare]);
+    expect(plain).toBe(tiled);
+    // One pixel higher is another height.
+    expect(graphsOf([{ ...RAM_BOX, height: 327 }, bare])).toEqual([(tiled ?? 0) + 1, (tiled ?? 0) + 40]);
+    // The thread strip takes 78 px, the memory bar 30 px.
+    const high = [{ ...CPU_BOX, tiles: 0 }, bare].map((box) => ({ ...box, height: 780 }));
+    expect(new Set(graphsOf(high)).size).toBe(1);
+  });
+
+  it("keeps the tiles beside a card of the same height that has none", () => {
+    const { cards } = planLhmCards([RAM_BOX, { ...RAM_BOX, tiles: 0 }], 326, true, Infinity);
+    expect(cards.map((card) => card.tiles)).toEqual([2, 0]);
   });
 
   it("shows the tiles of cards of the same height together or not at all beside a graph", () => {
@@ -717,6 +780,15 @@ describe("planLhmCards", () => {
       rows: 1,
     });
     expect(planLhmCards([CPU_BOX], tall, false, Infinity).cards[0]).toMatchObject({ columns: 3, rows: 1 });
+    // The rows of the other GPUs take their part first.
+    expect(planLhmCards([{ ...GPU_BOX, height: 340 }], 340, false, Infinity).cards[0]).toMatchObject({
+      columns: 3,
+      rows: 2,
+      others: 2,
+    });
+    // One tile stays one row, however high it gets.
+    const single = { ...NETWORK_BOX, tiles: 1, others: 0, height: 800 };
+    expect(planLhmCards([single], 800, false, Infinity).cards[0]).toMatchObject({ columns: 1, rows: 1 });
   });
 
   it("shows one row of tiles in a narrow GPU card without a graph", () => {
@@ -776,6 +848,11 @@ describe("planLhmDrives", () => {
     expect(zoom(590, true)).toBeGreaterThan(zoom(590, false));
     expect(zoom(590, false)).toBeGreaterThan(zoom(200, false));
     expect(zoom(150, false)).toBe(1);
+    // Two columns: each row has half of the width for its name.
+    expect(planLhmDrives(8, { width: 540, height: 326 }, "l", true)).toMatchObject({
+      columns: 2,
+      zoom: 540 / 2 / 190,
+    });
   });
 
   it("never needs more room than there is, and fills it unless the gaps get too large", () => {
@@ -823,6 +900,7 @@ describe("lhmPlotLimit", () => {
 
   it("has no limit from a short side of 640 or a long side of 1280 on", () => {
     expect(lhmPlotLimit(1024, 768, 1.92)).toBe(Infinity);
+    expect(lhmPlotLimit(640, 640, 1.6)).toBe(Infinity);
     expect(lhmPlotLimit(480, 1280, 1.5)).toBe(Infinity);
   });
 });

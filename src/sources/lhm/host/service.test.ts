@@ -480,7 +480,8 @@ describe("LhmService failures", () => {
     t.service.start(ORIGIN, DARK, ALL, false);
     await settle();
     expect(reason(t.last())).toBe("unauthorized");
-    expect(t.last()).not.toEqual(rejected);
+    // Not the other way round: the one asks for another login, the other for the first one.
+    expect(JSON.stringify([rejected, t.last()])).toMatch(/rejected.*required/);
   });
 
   it("ends the run at a refused login: a resume or a new layout starts no request and shows no card", async () => {

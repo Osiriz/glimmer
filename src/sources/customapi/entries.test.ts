@@ -19,6 +19,7 @@ describe("the form of a value", () => {
     ["empty lists", { a: [], b: [] }, null],
     ["a single list", { a: [1] }, null],
     ["lists of objects", { a: [{}], b: [{}] }, null],
+    ["a list with an object among its values", { a: [1, {}], b: [2, 3] }, null],
     ["a value", 5, null],
     ["nothing", null, null],
   ])("is known for %s", (_name, value, form) => {
@@ -40,6 +41,10 @@ describe("entriesIn", () => {
       { time: 2, rain: null },
     ]);
     expect(entriesIn({ unit: "mm" }, "columns")).toEqual([]);
+    expect(entriesIn({ time: [1, 2], unit: "mm", place: "Berlin" }, "columns")).toEqual([
+      { time: 1 },
+      { time: 2 },
+    ]);
   });
 
   it("tells nothing from no entries", () => {
@@ -149,6 +154,10 @@ describe("the order", () => {
     const entries = [{ v: 0 }, { v: 5 }, { v: -1 }];
     const display = entriesDisplay({ columns, sort: { path: pathOf("v"), descending: false } });
     expect(selected(entries, display, NOW)).toEqual([{ v: -1 }, { v: 5 }, { v: 0 }]);
+    // What the calculated number says about unknown does not count while the entries are shown.
+    const number = numberDisplay("figure", { unknown: 0 });
+    const table = entriesDisplay({ show: "table", of: pathOf("v"), number, sort: display.sort });
+    expect(selected(entries, table, NOW)).toEqual([{ v: -1 }, { v: 0 }, { v: 5 }]);
   });
 });
 
@@ -197,7 +206,7 @@ const filtersOf = (...ops: Filter["op"][]): Filter[] =>
 
 describe("what a later answer can look like", () => {
   it("reads lists side by side that have one element each, as XML writes them", () => {
-    const answer = { "@id": "7", time: "10:00", rain: "1", note: "" };
+    const answer = { "@id": "7", time: "10:00", rain: "1", note: "", more: { x: 1 } };
     expect(entriesIn(answer, "columns")).toEqual([{ time: "10:00", rain: "1" }]);
   });
 

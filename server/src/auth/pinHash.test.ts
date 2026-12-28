@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createPinRecord, isPin, parsePinRecord, PIN_HASH_COST, PIN_RECORD_PATTERN } from "./pinHash";
 import { CODE_PATTERN, PIN_PATTERN } from "./pinRules";
@@ -30,6 +30,14 @@ describe("the record of a PIN", () => {
     expect(record.digits).toBe(6);
     expect(isPin(record, "471108")).toBe(true);
     for (const wrong of ["471109", "4711", "4711080"]) expect(isPin(record, wrong)).toBe(false);
+  });
+
+  it("holds a hash of exactly the cost it names, so that every later version can read it", () => {
+    const salt = Buffer.alloc(16, 7);
+    const hash = scryptSync("4711", salt, 32, { N: 2 ** 3, r: 8, p: 1 });
+    expect(createPinRecord("4711", () => salt, 3).text).toBe(
+      `1:3:4:${salt.toString("hex")}:${hash.toString("hex")}`,
+    );
   });
 
   it("is another one for the same PIN every time, and so is its id", () => {
