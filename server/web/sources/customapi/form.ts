@@ -8,6 +8,8 @@ import { openCustomapiEditor } from "../../../../src/sources/customapi/editor/di
 import { editedCard } from "../../../../src/sources/customapi/editor/editedCard";
 import { cardOf, NEW_CARD_LOOK, newCardId, ownMode } from "../../../../src/sources/customapi/ownCards";
 import type { OwnCard, OwnCardLook } from "../../../../src/sources/customapi/ownCards";
+import { mountKeptCards } from "../../../../src/sources/customapi/form/form";
+import type { KeptName } from "../../../../src/sources/customapi/keptCards";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import type { Context } from "../../ui/context";
 import { dropdown } from "../../../../src/sourcekit/form/controls";
@@ -15,6 +17,7 @@ import { button, el } from "../../../../src/sourcekit/form/dom";
 import { themes } from "../../../../src/sourcekit/form/formParts";
 import { byId } from "../../ui/dom";
 import { failure, type FormKit, type SourceForm } from "../../ui/formKit";
+import type { PageState } from "../../state";
 import { afterExists, cardLook, savedCard } from "./check";
 
 /** The id of the button that opens the editor. */
@@ -45,6 +48,28 @@ function mountPicture(place: HTMLElement): () => void {
 }
 
 /**
+ * The own cards the server cannot read.
+ * @param state what the server said
+ * @returns their ids and names
+ */
+export const keptCards = (state: PageState): readonly KeptName[] => state.secrets["customapi"]?.kept ?? [];
+
+/**
+ * Prepare the list of these cards.
+ * @param ctx the shared parts of the page
+ * @returns shows them
+ */
+export function keptCardList(ctx: Context): (kept: readonly KeptName[]) => void {
+  const remove = async (id: string): Promise<string | null> => {
+    const answer = await ctx.api.ownCard({ action: "remove", id });
+    if (!answer.ok) return failure(answer.problem);
+    await ctx.refresh();
+    return null;
+  };
+  return mountKeptCards(byId("own-cards-kept"), remove, byId("own-card-new"));
+}
+
+/**
  * Open the editor.
  * @param ctx the shared parts of the page
  * @param card the card, undefined for a new one
@@ -53,7 +78,8 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
   let timer: ReturnType<typeof setInterval> | undefined;
   const cards = (): readonly OwnCard[] => ctx.state().settings.customapiCards;
   const stored = (): readonly string[] => ctx.state().secrets["customapi"]?.stored ?? [];
-  let id = card?.id ?? newCardId(cards(), stored());
+  const newId = (): string => newCardId([...cards(), ...keptCards(ctx.state())], stored());
+  let id = card?.id ?? newId();
   let isNew = card === undefined;
   openCustomapiEditor({
     // Others can open this page: the server never asks itself.
@@ -73,7 +99,7 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
         await ctx.refresh();
         const way = afterExists(cards(), id, setup.title, connection);
         if (way === "update") isNew = false;
-        else if (way === "newId") id = newCardId(cards(), stored());
+        else if (way === "newId") id = newId();
         if (way !== null) answer = await send();
       }
       if (answer.ok) {

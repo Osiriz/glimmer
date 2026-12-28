@@ -16,7 +16,7 @@ import { type FetchFn, type Result, createApi } from "../api";
 import { createLoginApi } from "../login";
 import { OWN_CARDS_MAX, ownModes, ownNames } from "../../../src/sources/customapi/ownCards";
 import { type PageMode, readPageMode, SOURCE_GROUPS } from "../formModes";
-import { openOwnCard } from "../sources/customapi/form";
+import { keptCardList, keptCards, openOwnCard } from "../sources/customapi/form";
 import { LANGUAGE_STORAGE_KEY, pageLanguage, readLanguagePreference } from "../pageLanguage";
 import type { PageState } from "../state";
 import { displayNeedsAttention, displayText, formSource, problemText } from "../view";
@@ -235,6 +235,7 @@ function build(
   const formHost = byId("source-form");
   const newCard = byId<HTMLButtonElement>("own-card-new");
   newCard.addEventListener("click", () => openOwnCard(ctx));
+  const showKeptCards = keptCardList(ctx);
 
   const drawSource = (): void => {
     const offered = modes();
@@ -320,7 +321,9 @@ function build(
     transfers.show(state);
     settings.show(state);
     updates.show(state);
-    newCard.disabled = state.settings.customapiCards.length >= OWN_CARDS_MAX;
+    const kept = keptCards(state);
+    showKeptCards(kept);
+    newCard.disabled = state.settings.customapiCards.length + kept.length >= OWN_CARDS_MAX;
     const entries = JSON.stringify([modes(), ownNames(state.settings.customapiCards)]);
     if (entries !== listed) {
       listed = entries;

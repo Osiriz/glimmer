@@ -4,6 +4,7 @@ import { mustGet } from "../../../renderer/dom";
 
 export const ownCardsGroup = mustGet("own-cards", HTMLOptGroupElement);
 export const ownCardNewBtn = mustGet("own-card-new", HTMLButtonElement);
+export const ownCardsKept = mustGet("own-cards-kept", HTMLUListElement);
 export const customapiForm = mustGet("customapi-form", HTMLFormElement);
 export const customapiEditBtn = mustGet("customapi-edit", HTMLButtonElement);
 export const customapiThemeSelect = mustGet("customapi-theme", HTMLSelectElement);

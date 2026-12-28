@@ -21,7 +21,7 @@ beforeEach(() => {
   isMainRenderer.mockReturnValue(true);
   failWrite = false;
   store = new SettingsStore({
-    initial: { settings: DEFAULT_SETTINGS },
+    initial: { settings: DEFAULT_SETTINGS, kept: [] },
     files: { settingsFile: "a", settingsBackupFile: "b" },
     fs: {
       readFile: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })),

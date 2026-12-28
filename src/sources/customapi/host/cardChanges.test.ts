@@ -3,7 +3,8 @@ import type { ScreenModeSetting } from "../../../shared/settings";
 import { OwnCardOutcomeSchema } from "../cardChange";
 import type { OwnCardChange } from "../cardChange";
 import { NEW_CARD_LOOK, OWN_CARDS_MAX } from "../ownCards";
-import { ownCard } from "../testData";
+import { takeOutKeptCards } from "../keptCards";
+import { newerCard, ownCard } from "../testData";
 import { memorySettings } from "./testSettings";
 import { createCardChanges } from "./cardChanges";
 
@@ -160,6 +161,50 @@ describe("deleting a card", () => {
     deleteAddress.mockRejectedValueOnce(new Error("disk"));
     expect(await change(remove)).toMatchObject({ error: "address" });
     expect(world.settings.customapiCards).toEqual([SOLAR, HEATING]);
+  });
+});
+
+describe("a card this version cannot read", () => {
+  const { kept } = takeOutKeptCards({ customapiCards: [newerCard("0000000a")] });
+  /**
+   * The changes with such a card.
+   * @param cards the other cards
+   * @returns the function and its fakes
+   */
+  const withKept = (cards = [SOLAR]) => {
+    const settings = memorySettings(cards, {}, kept);
+    const deleteAddress = vi.fn((_id: string) => Promise.resolve());
+    const saveAddress = vi.fn((_id: string, _connection: string) => Promise.resolve());
+    const change = createCardChanges({ settings, saveAddress, deleteAddress });
+    return { change, world: settings.world, deleteAddress, saveAddress };
+  };
+
+  it("keeps its id, its address and its room", async () => {
+    const { change, saveAddress } = withKept();
+    expect(await change(added())).toEqual(refused("ownCardExists"));
+    expect(await change(added({ isNew: false }))).toEqual(refused("ownCardGone"));
+    const seven = Array.from({ length: OWN_CARDS_MAX - 1 }, (_, i) => ownCard(`0000000${i}`, `${i}`));
+    const full = withKept(seven);
+    expect(await full.change(added({ id: "0000000b" }))).toEqual(refused("ownCardsFull"));
+    expect(saveAddress).not.toHaveBeenCalled();
+  });
+
+  it("is deleted with its address", async () => {
+    const { change, world, deleteAddress } = withKept();
+    const outcome = await change({ action: "remove", id: "0000000a" });
+    expect(outcome).toMatchObject({ ok: true, changed: [], settings: { customapiCards: [SOLAR] } });
+    expect(OwnCardOutcomeSchema.parse(outcome)).toEqual(outcome);
+    expect(deleteAddress).toHaveBeenCalledWith("0000000a");
+    expect(world.kept).toEqual([]);
+  });
+
+  it("stays when it could not be deleted", async () => {
+    const { change, world, deleteAddress } = withKept();
+    world.failWrite = true;
+    expect(await change({ action: "remove", id: "0000000a" })).toEqual(refused("writeFailed"));
+    deleteAddress.mockRejectedValueOnce(new Error("disk"));
+    expect(await change({ action: "remove", id: "0000000a" })).toMatchObject({ error: "address" });
+    expect(world.kept).toBe(kept);
   });
 });
 

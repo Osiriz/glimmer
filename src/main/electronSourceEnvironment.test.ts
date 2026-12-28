@@ -22,7 +22,7 @@ vi.mock("electron", () => electron);
 import { electronSourceEnvironment } from "./electronSourceEnvironment";
 
 let window: { isDestroyed: () => boolean } | null;
-const settings = { get: vi.fn(), update: vi.fn() };
+const settings = { get: vi.fn(), update: vi.fn(), kept: vi.fn(), dropKept: vi.fn() };
 const getMainWindow = vi.fn(() => window as never);
 
 /**

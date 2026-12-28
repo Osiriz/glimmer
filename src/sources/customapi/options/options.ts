@@ -30,7 +30,8 @@ import type { OwnCardChange, OwnCardOutcome } from "../cardChange";
 import { openCustomapiEditor } from "../editor/dialog";
 import type { SaveResult } from "../editor/dialogLogic";
 import { editedCard } from "../editor/editedCard";
-import { CustomapiStatusSchema } from "../model";
+import { mountKeptCards } from "../form/form";
+import { CustomapiStatusSchema } from "../keptCards";
 import type { CustomapiSetup } from "../model";
 import { cardOf, newCardId, ownMode } from "../ownCards";
 import type { OwnCard } from "../ownCards";
@@ -43,8 +44,9 @@ import {
   customapiLoadBtn,
   customapiStatus,
   ownCardNewBtn,
+  ownCardsKept,
 } from "./elements";
-import { customapiColors, listOwnCards } from "./form";
+import { customapiColors, listOwnCards, offerNewCard } from "./form";
 import { mountDisplayPicture } from "./picture";
 import { customapiState } from "./state";
 
@@ -73,10 +75,13 @@ export function onOwnCardShown(show: (mode: ScreenModeSetting) => Promise<void>)
   showMode = show;
 }
 
-/** Ask the main process which cards have a stored address. */
+/** Ask the main process which cards have a stored address, and which ones it could not read. */
 export async function refreshCustomapiStatus(): Promise<void> {
   try {
-    customapiState.stored = CustomapiStatusSchema.parse(await customapi.status()).stored;
+    const { stored, kept } = CustomapiStatusSchema.parse(await customapi.status());
+    Object.assign(customapiState, { stored, kept });
+    showKeptCards(kept);
+    offerNewCard();
     syncTrayModes();
   } catch (error) {
     logger.warn(`Custom API status unreadable: ${ipcErrorMessage(error)}`);
@@ -202,17 +207,23 @@ async function removeCard(id: string): Promise<string | null> {
   const failure = await changeCard({ action: "remove", id });
   if (failure !== null) return failure;
   customapiState.stored = customapiState.stored.filter((stored) => stored !== id);
+  customapiState.kept = customapiState.kept.filter((card) => card.id !== id);
+  showKeptCards(customapiState.kept);
+  offerNewCard();
   if (state.screenMode === ownMode(id)) await showMode?.("clock");
   return null;
 }
+
+/** Lists the cards that this version cannot read. */
+const showKeptCards = mountKeptCards(ownCardsKept, removeCard, ownCardNewBtn);
 
 /**
  * Open the editor.
  * @param card the card, undefined for a new one
  */
 function openEditor(card: OwnCard | undefined): void {
-  const { cards, stored } = customapiState;
-  const id = card?.id ?? newCardId(cards, stored);
+  const { cards, kept, stored } = customapiState;
+  const id = card?.id ?? newCardId([...cards, ...kept], stored);
   openCustomapiEditor({
     allowLoopback: true,
     ...editedCard(

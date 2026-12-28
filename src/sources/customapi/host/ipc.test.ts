@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectionText } from "../connection";
 import type { Connection } from "../connection";
 import type { CustomapiCard } from "../model";
-import { numberDisplay, pathOf, valuesSetup } from "../testData";
+import { CustomapiStatusSchema, takeOutKeptCards } from "../keptCards";
+import { newerCard, numberDisplay, pathOf, valuesSetup } from "../testData";
 import { memorySettings } from "./testSettings";
 import { registerCustomapiIpc } from "./ipc";
 
@@ -119,6 +120,7 @@ describe("the stored connection", () => {
       hasKey: true,
       encryptionAvailable: true,
       stored: ["main"],
+      kept: [],
     });
     expect(readdirSync(dataDir)).toEqual(["customapi-connection.bin"]);
     await remove("main");
@@ -301,6 +303,13 @@ describe("the card", () => {
     listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
     expect(cards).toHaveLength(1);
   });
+});
+
+it("the status names the cards this version cannot read, and nothing else of them", async () => {
+  settings = memorySettings([], {}, takeOutKeptCards({ customapiCards: [newerCard("0000000a")] }).kept);
+  register(false);
+  expect(await call("customapi:status")).toMatchObject({ kept: [{ id: "0000000a", name: "Newer" }] });
+  expect(CustomapiStatusSchema.parse(await call("customapi:status"))).toEqual(await call("customapi:status"));
 });
 
 describe("two cards", () => {

@@ -31,6 +31,9 @@ export interface PathPickRequest {
   readonly filters?: readonly PathPickFilter[];
 }
 
+/** What a source module may do with the settings: read them, and change the own cards. */
+export type SourceSettings = Pick<SettingsStore, "get" | "update" | "kept" | "dropKept">;
+
 /** What a source module needs from its platform. */
 export interface SourceEnvironment {
   /** Where the channels are registered (`ipcMain` in the exe). */
@@ -44,7 +47,7 @@ export interface SourceEnvironment {
   /** Absolute path of the folder the secrets are stored in (`userData` in the exe). */
   readonly dataDir: string;
   /** The settings, for the own cards: they are saved together with their address. */
-  readonly settings: Pick<SettingsStore, "get" | "update">;
+  readonly settings: SourceSettings;
   /**
    * Whether a source may ask this machine itself at an address the user typed: yes in the exe, where the user sits at
    * it, no on a server whose page others can open.

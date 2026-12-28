@@ -240,14 +240,6 @@ export const CustomapiSetupSchema = z.object({
 });
 export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;
 
-/** Which cards have a stored address (never the address itself). */
-export const CustomapiStatusSchema = z.object({
-  hasKey: z.boolean(),
-  encryptionAvailable: z.boolean(),
-  stored: z.array(z.string()),
-});
-export type CustomapiStatus = z.infer<typeof CustomapiStatusSchema>;
-
 /**
  * The largest setup in bytes: with its address it has to fit into one request of the configuration page. One of 0.19.0
  * grows when it is converted (up to 40,000 bytes before), and it still has to start and to be saved.

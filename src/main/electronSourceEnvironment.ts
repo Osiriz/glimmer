@@ -6,8 +6,7 @@
 import { app, dialog, ipcMain, net, safeStorage } from "electron";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { FetchInit, FetchResponse } from "../core/http";
-import type { SettingsStore } from "../core/settingsStore";
-import type { PathPickRequest, SourceEnvironment } from "../sourcekit/host/sourceEnvironment";
+import type { PathPickRequest, SourceEnvironment, SourceSettings } from "../sourcekit/host/sourceEnvironment";
 
 /**
  * Translate a pick request into the options of Electron's open dialog.
@@ -76,7 +75,7 @@ async function fetchThroughChromium(url: string, init: FetchInit): Promise<Fetch
  */
 export function electronSourceEnvironment(
   getMainWindow: () => BrowserWindow | null,
-  settings: Pick<SettingsStore, "get" | "update">,
+  settings: SourceSettings,
 ): SourceEnvironment {
   return {
     ipc: ipcMain,

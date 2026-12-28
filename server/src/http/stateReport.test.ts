@@ -79,7 +79,13 @@ describe("buildState", () => {
 
   it("lists every own card, and says which ones have an address", async () => {
     const customapiCards = [ownCard("main"), ownCard("00000001")];
-    const status = { hasKey: true, encryptionAvailable: true, stored: ["00000001"], path: "/data" };
+    const status = {
+      hasKey: true,
+      encryptionAvailable: true,
+      stored: ["00000001"],
+      kept: [{ id: "main", name: "Solar", value: {} }],
+      path: "/data",
+    };
     const state = await buildState({
       ...deps({ "customapi:status": status }),
       settings: () => ({ ...DEFAULT_SETTINGS, customapiCards }),
@@ -93,6 +99,7 @@ describe("buildState", () => {
       hasKey: true,
       encryptionAvailable: true,
       stored: ["00000001"],
+      kept: [{ id: "main", name: "Solar" }],
     });
   });
 

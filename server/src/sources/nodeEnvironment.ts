@@ -7,8 +7,7 @@
  */
 
 import type { SafeStorageLike } from "../../../src/core/keyStore";
-import type { SettingsStore } from "../../../src/core/settingsStore";
-import type { SourceEnvironment } from "../../../src/sourcekit/host/sourceEnvironment";
+import type { SourceEnvironment, SourceSettings } from "../../../src/sourcekit/host/sourceEnvironment";
 import type { InProcessIpc } from "./inProcessIpc";
 
 /** What the environment is built from. */
@@ -18,7 +17,7 @@ export interface NodeEnvironmentOptions {
   readonly dataDir: string;
   /** The encryption of the stored secrets (the file-based one, D67). */
   readonly safeStorage: SafeStorageLike;
-  readonly settings: Pick<SettingsStore, "get" | "update">;
+  readonly settings: SourceSettings;
 }
 
 /**

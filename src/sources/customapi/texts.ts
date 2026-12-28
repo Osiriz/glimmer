@@ -178,6 +178,8 @@ export const customapiTexts = defineTexts({
     "customapi.savedNotShown": "Saved, but the content source couldn't be started: {reason}",
     "customapi.remove": "Delete content source",
     "customapi.askRemove": "Delete this content source with its address and login?",
+    "customapi.kept": "{name}: this content source needs a newer version of Glimmer. It stays saved.",
+    "customapi.keep": "Keep",
     "customapi.askDiscard": "Close without saving the changes?",
     "customapi.discard": "Discard changes",
     "customapi.login.unchanged": "Unchanged",
@@ -438,6 +440,9 @@ export const customapiTexts = defineTexts({
     "customapi.savedNotShown": "Gespeichert, aber die Inhaltsquelle konnte nicht gestartet werden: {reason}",
     "customapi.remove": "Inhaltsquelle löschen",
     "customapi.askRemove": "Diese Inhaltsquelle mit Adresse und Anmeldung löschen?",
+    "customapi.kept":
+      "{name}: Diese Inhaltsquelle braucht eine neuere Version von Glimmer. Sie bleibt gespeichert.",
+    "customapi.keep": "Behalten",
     "customapi.askDiscard": "Schließen, ohne die Änderungen zu speichern?",
     "customapi.discard": "Änderungen verwerfen",
     "customapi.login.unchanged": "Unverändert",
@@ -705,6 +710,9 @@ export const customapiTexts = defineTexts({
     "customapi.savedNotShown": "Enregistré, mais la source de contenu n'a pas pu démarrer\u00A0: {reason}",
     "customapi.remove": "Supprimer la source de contenu",
     "customapi.askRemove": "Supprimer cette source de contenu avec son adresse et ses identifiants\u00A0?",
+    "customapi.kept":
+      "{name}\u00A0: cette source de contenu nécessite une version plus récente de Glimmer. Elle reste enregistrée.",
+    "customapi.keep": "Conserver",
     "customapi.askDiscard": "Fermer sans enregistrer les modifications\u00A0?",
     "customapi.discard": "Abandonner les modifications",
     "customapi.login.unchanged": "Inchangée",
@@ -964,6 +972,9 @@ export const customapiTexts = defineTexts({
     "customapi.savedNotShown": "Guardado, pero no se pudo iniciar la fuente de contenido: {reason}",
     "customapi.remove": "Eliminar fuente de contenido",
     "customapi.askRemove": "¿Eliminar esta fuente de contenido con su dirección y sus credenciales?",
+    "customapi.kept":
+      "{name}: esta fuente de contenido necesita una versión más reciente de Glimmer. Se conserva guardada.",
+    "customapi.keep": "Conservar",
     "customapi.askDiscard": "¿Cerrar sin guardar los cambios?",
     "customapi.discard": "Descartar los cambios",
     "customapi.login.unchanged": "Sin cambios",
