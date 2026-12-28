@@ -52,6 +52,7 @@ function wishControl<T extends string>(
  */
 function hasSize(display: Field["display"]): boolean {
   if (display.kind === "number") return display.show !== "ring";
+  if (display.kind === "colors") return display.withText === true;
   return display.kind !== "entries" && display.kind !== "boolean";
 }
 

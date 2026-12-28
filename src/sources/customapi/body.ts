@@ -37,7 +37,7 @@ const LARGEST = 1e300;
  * @param match runs the expression
  * @returns the text, cut at the limit of the card; the placeholder when there is none
  */
-function lineOf(
+export function lineOf(
   value: DataValue | undefined,
   pattern: string | undefined = undefined,
   match: MatchRunner = plainMatch,
@@ -261,15 +261,15 @@ function numberReading(
   };
 }
 
-/** A value that is a state: a yes or no, or a text with a dot. */
-type StateDisplay = Extract<ValueDisplay, { kind: "boolean" | "status" }>;
+/** A value that is a state: a yes or no, or a text with a dot or as one. */
+type StateDisplay = Extract<ValueDisplay, { kind: "boolean" | "status" | "colors" }>;
 
 /**
  * The state of a value.
  * @param value the value of the answer
  * @param display how it is shown
  * @param match runs the expressions of texts
- * @returns the colour of its dot and its text, empty for a yes or no
+ * @returns the colour of its dot and its text, empty for a dot alone
  */
 function stateOf(
   value: DataValue | undefined,
@@ -283,10 +283,15 @@ function stateOf(
     return { tone: state === (display.meaning === "good") ? "good" : "bad", text: "" };
   }
   const text = lineOf(value, display.pattern, match);
-  if (text === PLACEHOLDER) return { tone: "unknown", text };
+  const isNamed = display.kind === "status" || display.withText === true;
+  if (text === PLACEHOLDER) return { tone: "unknown", text: isNamed ? text : "" };
   // Cleaned like the text of the answer, or two spaces in it could never match.
-  const isGood = text.toLowerCase() === lineOf(display.good).toLowerCase();
-  return { tone: isGood ? "good" : "bad", text };
+  const isText = (wanted: string): boolean => text.toLowerCase() === lineOf(wanted).toLowerCase();
+  if (display.kind === "colors") {
+    const tone = display.colors.find((each) => isText(each.text))?.color ?? display.other;
+    return { tone, text: isNamed ? text : "" };
+  }
+  return { tone: isText(display.good) ? "good" : "bad", text };
 }
 
 /**
@@ -309,7 +314,8 @@ function valueReading(
     case "number":
       return numberReading(value, display, ends, graph);
     case "boolean":
-    case "status": {
+    case "status":
+    case "colors": {
       const state = stateOf(value, display, match);
       if (display.history !== true || graph === null) return { kind: "dot", ...state };
       // Only states are stored below the key of a state.
@@ -418,6 +424,9 @@ function entriesReading(
     };
   });
   const { name } = display;
+  // An entry needs a name to be told apart.
+  const naming: ValueDisplay =
+    name.display.kind === "colors" ? { ...name.display, withText: true } : name.display;
   const carried = entries.slice(0, CUSTOMAPI_MAX_ROWS);
   const chart = chartOf(carried, display);
   return {
@@ -427,7 +436,7 @@ function entriesReading(
     labels: columns.map(({ label }) => label),
     total: all === null ? null : entries.length,
     rows: carried.map((entry) => ({
-      name: valueReading(valueAt(entry, name.path), name.display, USUAL_ENDS, null, match),
+      name: valueReading(valueAt(entry, name.path), naming, USUAL_ENDS, null, match),
       cells: columns.map(({ path, shown, ends }, index): ValueReading => {
         const own = valueAt(entry, path);
         const reading = valueReading(own, shown, ends, null, match);
@@ -442,10 +451,10 @@ function entriesReading(
 /**
  * Whether a value is shown as a state.
  * @param display how it is shown
- * @returns true for a yes or no and for a text with a dot
+ * @returns true for a yes or no and for a text with a dot or as one
  */
 const isState = (display: Display): display is StateDisplay =>
-  display.kind === "boolean" || display.kind === "status";
+  display.kind === "boolean" || display.kind === "status" || display.kind === "colors";
 
 /**
  * The key of a graph in the history: what its values are, not how they are drawn.

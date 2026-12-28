@@ -37,6 +37,7 @@ function textOf(value?: DataValue): string | null {
   const reading = readingOf({ kind: "text" }, value);
   return reading.kind === "text" ? reading.text : null;
 }
+const readingText = (reading: Reading): string => ("text" in reading ? reading.text : "");
 const column = (name: string, display: Column["display"]): Column => ({
   label: name,
   path: pathOf(name),
@@ -682,5 +683,61 @@ describe("buildBody: graphs of one list", () => {
       ({ reading }) => reading.kind === "graph" && reading.runs[0]?.[0]?.[1],
     );
     expect(heights).toEqual([100, 75, 750, 25, 100, 25]);
+  });
+});
+
+describe("a text as a coloured dot", () => {
+  const LEVELS = {
+    kind: "colors",
+    colors: [
+      { text: "", color: "blue" },
+      { text: " Critical ", color: "red" },
+      { text: "high", color: "orange" },
+    ],
+    other: "gray",
+    pattern: "\\[\\w+\\] \\[(\\w+)\\]",
+  } as const satisfies Display;
+
+  it.each<[DataValue | undefined, string]>([
+    ["[NEW] [CRITICAL] Some title", "red"],
+    ["[NEW] [high] Some title", "orange"],
+    ["[NEW] [low] Some title", "gray"],
+    ["Some title", "unknown"],
+    [undefined, "unknown"],
+  ])("takes the colour of the part that was found in %j", (value, tone) => {
+    expect(readingOf(LEVELS, value)).toEqual({ kind: "dot", tone, text: "" });
+  });
+
+  it("can have its text beside it", () => {
+    const display = { ...LEVELS, withText: true } as const;
+    expect(readingOf(display, "[NEW] [HIGH] x")).toEqual({ kind: "dot", tone: "orange", text: "HIGH" });
+    expect(readingOf(display, "x")).toMatchObject({ tone: "unknown", text: readingText(readingOf(display)) });
+  });
+
+  it("stands in a list, where the name of an entry always has its text", () => {
+    const rows = [{ name: "[A] [high] x", level: "[A] [critical] y" }];
+    const changes = {
+      name: { path: pathOf("name"), display: LEVELS },
+      columns: [column("level", { ...LEVELS, history: true })],
+    };
+    expect(listOf(changes, { rooms: rows }).rows).toEqual([
+      {
+        name: { kind: "dot", tone: "orange", text: "high" },
+        cells: [{ kind: "dot", tone: "red", text: "" }],
+      },
+    ]);
+  });
+
+  it("keeps its colours in the history", () => {
+    const setup = valuesSetup([
+      { label: "x", path: pathOf("x"), display: { ...LEVELS, pattern: undefined, history: true } },
+    ]);
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, setup, { x: "high" }, NOW - INTERVAL);
+    recordGraphs(history, setup, { x: "critical" }, NOW);
+    const reading = bodyOf(setup, { x: "critical" }, history).cards[0]?.fields[0]?.reading;
+    expect(reading).toMatchObject({ kind: "states", tone: "red" });
+    if (reading?.kind !== "states") throw new Error("expected states");
+    expect(reading.track.points.map(([, , mark]) => mark)).toEqual(["orange", "red"]);
   });
 });

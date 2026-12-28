@@ -22,7 +22,7 @@ import type { PiholeCard } from "../../src/sources/pihole/model";
 import { buildBody, recordGraphs } from "../../src/sources/customapi/body";
 import { CustomapiHistory } from "../../src/sources/customapi/history";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../../src/sources/customapi/model";
-import type { CustomapiCard, CustomapiSetup } from "../../src/sources/customapi/model";
+import type { CustomapiCard, CustomapiSetup, ValueDisplay } from "../../src/sources/customapi/model";
 import { entriesDisplay, numberDisplay, pathOf } from "../../src/sources/customapi/testData";
 import { RSS_DEFAULT_STYLE } from "../../src/sources/rss/model";
 import type { RssCard } from "../../src/sources/rss/model";
@@ -674,6 +674,71 @@ function customapiLooks(): CustomapiCard {
   };
 }
 
+const level: Extract<ValueDisplay, { kind: "colors" }> = {
+  kind: "colors",
+  colors: [
+    { text: "critical", color: "red" },
+    { text: "high", color: "orange" },
+    { text: "medium", color: "yellow" },
+    { text: "low", color: "green" },
+    { text: "info", color: "blue" },
+    { text: "test", color: "purple" },
+  ],
+  other: "gray",
+  pattern: "^\\[\\w+\\] \\[(\\w+)\\]",
+};
+const colorsSetup: CustomapiSetup = {
+  title: "Colours",
+  intervalS: 30,
+  cards: [
+    {
+      type: "values",
+      title: "Reports",
+      fields: [
+        {
+          label: "Newest",
+          path: [...pathOf("reports"), { step: "index", index: 0 }, ...pathOf("title")],
+          display: { ...level, withText: true, history: true },
+        },
+        {
+          label: "All",
+          path: pathOf("reports"),
+          display: entriesDisplay({
+            name: { path: pathOf("title"), display: { kind: "text", pattern: "\\w+$" } },
+            columns: [{ label: "Level", path: pathOf("title"), display: level }],
+          }),
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * An answer of the invented reports.
+ * @param step its number
+ * @returns the answer
+ */
+const reportsAnswer = (step: number) => {
+  const levels = ["CRITICAL", "High", "medium", "low", "info", "test", "other"];
+  const now = step < 60 ? levels.toSpliced(0, 1, levels[Math.floor(step / 10) + 1] as string) : levels;
+  const names = ["Alder", "Birch", "Cedar", "Elm", "Fir", "Hazel", "Larch"];
+  return { reports: now.map((each, index) => ({ title: `[NEW] [${each}] Report ${names[index]}` })) };
+};
+
+/**
+ * The card of an invented API with texts as dots in every colour.
+ * @returns the card
+ */
+function customapiColors(): CustomapiCard {
+  const history = new CustomapiHistory(colorsSetup.intervalS * 1000);
+  for (let step = 0; step < 120; step += 1)
+    recordGraphs(history, colorsSetup, reportsAnswer(step), NOW - (119 - step) * 30_000);
+  return {
+    style: CUSTOMAPI_DEFAULT_STYLE,
+    body: buildBody(colorsSetup, reportsAnswer(119), history, NOW, false),
+  };
+}
+
 const celsius = { type: "plain", unit: "°C", factor: 1, decimals: null } as const;
 const small = { kind: "text" } as const;
 const layoutSetup: CustomapiSetup = {
@@ -765,4 +830,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "customapi-history", mode: "customapi", card: customapiHistory() },
   { name: "customapi-looks", mode: "customapi", card: customapiLooks() },
   { name: "customapi-layout", mode: "customapi", card: customapiLayout() },
+  { name: "customapi-colors", mode: "customapi", card: customapiColors() },
 ];

@@ -7,11 +7,23 @@ import {
   BAR_MAX,
   BAR_MIN,
   CUSTOMAPI_KEY_MAX_LENGTH,
+  CUSTOMAPI_MAX_COLORS,
   CUSTOMAPI_UNIT_MAX_LENGTH,
+  DOT_COLORS,
   isFilledLook,
 } from "../constants";
-import type { NumberDisplay, ValueDisplay } from "../model";
-import { dropdown, labelled, labelledDropdown, labelledText, textField } from "./dom";
+import type { DotColor, NumberDisplay, ValueDisplay } from "../model";
+import {
+  button,
+  dropdown,
+  el,
+  labelled,
+  labelledDropdown,
+  labelledText,
+  newId,
+  signButton,
+  textField,
+} from "./dom";
 import type { Choice } from "./dom";
 import type { MatchRunner } from "../pattern";
 import {
@@ -24,10 +36,14 @@ import {
   PRESENTATION_GROUPS,
   presentationOf,
   switchFormat,
+  textsWithoutColor,
   typedNumber,
+  withColor,
   withPresentation,
 } from "./presentations";
-import type { FormatMemory, FormatName, Presentation } from "./presentations";
+import type { FormatMemory, FormatName, Presentation, TextColor } from "./presentations";
+
+type ColorsDisplay = Extract<ValueDisplay, { kind: "colors" }>;
 
 /** A display and how it is changed. */
 export interface DisplayEditing {
@@ -36,6 +52,8 @@ export interface DisplayEditing {
   readonly latest: () => ValueDisplay;
   /** The value of the sample. */
   readonly value: DataValue | undefined;
+  /** The values of all entries, for an attribute of a list. */
+  readonly values?: readonly (DataValue | undefined)[];
   /**
    * Where the value stands: on a card, in the entries of a list (which have no graphs), or calculated from a list (it is
    * always a number). In and from a list, the ends of a bar follow its values.
@@ -101,7 +119,10 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     // A list in an entry can only be counted.
     display.kind === "count" ? [{ choices: [{ value: "count", text: t("customapi.look.count") }] }] : groups,
     presentationOf(editing.display),
-    (look) => editing.onChange(withPresentation(editing.latest(), look, editing.value, editing.match), true),
+    (look) => {
+      const { value, values, match } = editing;
+      editing.onChange(withPresentation(editing.latest(), look, value, match, values), true);
+    },
     `${editing.focusKey}look`,
   );
 }
@@ -270,7 +291,7 @@ function historyControl(editing: DisplayEditing): HTMLElement[] {
   const now = historyOf(editing.display).history === true ? "on" : "off";
   const pick = (choice: "on" | "off"): void => {
     const latest = editing.latest();
-    if (latest.kind !== "boolean" && latest.kind !== "status") return;
+    if (latest.kind !== "boolean" && latest.kind !== "status" && latest.kind !== "colors") return;
     editing.onChange({ ...latest, history: choice === "on" ? true : undefined }, true);
   };
   return [
@@ -285,6 +306,102 @@ function historyControl(editing: DisplayEditing): HTMLElement[] {
 }
 
 /**
+ * The texts and their colours.
+ * @param display the display
+ * @param editing how it is changed
+ * @returns the list with a row for each text and one for all others, and whether the text is shown
+ */
+function colorControls(display: ColorsDisplay, editing: DisplayEditing): HTMLElement[] {
+  const { focusKey, match } = editing;
+  const change = (changes: (latest: ColorsDisplay) => Partial<ColorsDisplay>, redraw: boolean): void => {
+    const latest = editing.latest();
+    if (latest.kind === "colors") editing.onChange({ ...latest, ...changes(latest) }, redraw);
+  };
+  const missing = ({ colors, pattern }: ColorsDisplay): readonly string[] =>
+    textsWithoutColor(colors, editing.values ?? [editing.value], pattern, match);
+  const colorPicker = (name: string, color: DotColor, key: string, pick: (color: DotColor) => void) => [
+    el("i", { class: "capi-dot", attrs: { "data-tone": color } }),
+    dropdown(
+      `${name}: ${t("customapi.color")}`,
+      [{ choices: DOT_COLORS.map((each) => ({ value: each, text: t(`customapi.color.${each}`) })) }],
+      color,
+      pick,
+      `${focusKey}${key} customapi.color`,
+    ),
+  ];
+  const texts = el(
+    "datalist",
+    { attrs: { id: newId() } },
+    ...missing(display).map((text) => el("option", { attrs: { value: text } })),
+  );
+  const rows = display.colors.map(({ text, color }, index) => {
+    const update = (changes: Partial<TextColor>, redraw: boolean): void =>
+      change(
+        ({ colors }) => ({
+          colors: colors.map((each, at) => (at === index ? { ...each, ...changes } : each)),
+        }),
+        redraw,
+      );
+    const label = t("customapi.colorText");
+    const input = textField({
+      label: `${label} ${index + 1}`,
+      value: text,
+      maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
+      placeholder: label,
+      focusKey: `${focusKey}color${index} customapi.colorText`,
+      onInput: (typed) => update({ text: typed }, false),
+    });
+    input.setAttribute("list", texts.id);
+    return el(
+      "li",
+      { class: "capi-color" },
+      input,
+      ...colorPicker(text || label, color, `color${index}`, (picked) => update({ color: picked }, true)),
+      signButton(
+        "×",
+        t("customapi.removeField", { name: text || label }),
+        () => change(({ colors }) => ({ colors: colors.filter((_, at) => at !== index) }), true),
+        `${focusKey}color${index} remove`,
+      ),
+    );
+  });
+  const others = t("customapi.colorOther");
+  const list = el(
+    "ul",
+    { class: "capi-colors" },
+    ...rows,
+    el(
+      "li",
+      { class: "capi-color" },
+      el("span", { class: "field-label", text: others }),
+      ...colorPicker(others, display.other, "other", (other) => change(() => ({ other }), true)),
+    ),
+  );
+  const add = button(
+    t("customapi.colorAdd"),
+    // The next text of the sample saves typing it.
+    () => change((latest) => ({ colors: withColor(latest.colors, missing(latest)[0] ?? "") }), true),
+    { class: "capi-add", attrs: { "data-focus": `${focusKey}addColor` } },
+  );
+  add.hidden = display.colors.length >= CUSTOMAPI_MAX_COLORS;
+  const shown = labelledDropdown(
+    t("customapi.colorShow"),
+    [
+      {
+        choices: [
+          { value: "dot", text: t("customapi.colorDot") },
+          { value: "text", text: t("customapi.colorDotText") },
+        ],
+      },
+    ],
+    display.withText === true ? "text" : "dot",
+    (pick) => change(() => ({ withText: pick === "text" ? true : undefined }), true),
+    `${focusKey}customapi.colorShow`,
+  );
+  return [el("div", { class: "capi-wide" }, list, add, texts), shown];
+}
+
+/**
  * The controls only some looks have.
  * @param editing the display
  * @returns the controls, none for a look without any
@@ -293,7 +410,7 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
   const { display } = editing;
   if (display.kind === "number") return numberControls(display, editing);
   if (display.kind === "boolean") return historyControl(editing);
-  if (display.kind !== "text" && display.kind !== "status") return [];
+  if (display.kind !== "text" && display.kind !== "status" && display.kind !== "colors") return [];
   const pattern = labelledText(
     {
       label: t("customapi.pattern"),
@@ -302,7 +419,7 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
       focusKey: `${editing.focusKey}customapi.pattern`,
       onInput: (typed) => {
         const latest = editing.latest();
-        if (latest.kind !== "text" && latest.kind !== "status") return;
+        if (latest.kind !== "text" && latest.kind !== "status" && latest.kind !== "colors") return;
         editing.onChange({ ...latest, pattern: typed === "" ? undefined : typed }, false);
       },
     },
@@ -310,6 +427,8 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
   );
   pattern.classList.add("capi-wide");
   if (display.kind === "text") return [pattern];
+  if (display.kind === "colors")
+    return [pattern, ...colorControls(display, editing), ...historyControl(editing)];
   return [
     pattern,
     labelledText({

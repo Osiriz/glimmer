@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../constants";
+import { CUSTOMAPI_UNIT_MAX_LENGTH, DOT_COLORS, PLAIN_FIGURE } from "../constants";
 import { DisplaySchema } from "../model";
 import type { Alert, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { NO_ALERT, numberDisplay } from "../testData";
@@ -15,8 +15,10 @@ import {
   mixedUnits,
   patternOf,
   switchFormat,
+  textsWithoutColor,
   thousandsIn,
   typedNumber,
+  withColor,
   withPresentation,
 } from "./presentations";
 import { plainMatch } from "../pattern";
@@ -254,5 +256,54 @@ describe("noteLimits", () => {
     expect(typedFor.get("a")).toEqual(PLAIN_FIGURE.format);
     noteLimits(number({ alert, format: formatOf("gigabytes") }), formatOf("plain"), typedFor, "a");
     expect(typedFor.has("a")).toBe(false);
+  });
+});
+
+describe("a text as a coloured dot", () => {
+  const pattern = "\\[(\\w+)\\]";
+  const VALUES = ["[HIGH] a", "[high] b", "no level", undefined, "[low] c"];
+
+  it("starts with the texts of the sample, each in a colour of its own", () => {
+    const display = withPresentation({ kind: "text", pattern }, "colors", VALUES[0], plainMatch, VALUES);
+    expect(display).toEqual({
+      kind: "colors",
+      colors: [
+        { text: "HIGH", color: "red" },
+        { text: "low", color: "orange" },
+      ],
+      other: "gray",
+      pattern,
+    });
+    expect(DisplaySchema.safeParse(display).success).toBe(true);
+    expect(withPresentation(display, "colors", "x", plainMatch)).toBe(display);
+    expect(withPresentation(display, "text", "x", plainMatch)).toEqual({ kind: "text", pattern });
+  });
+
+  it.each([
+    [["a title that is much too long to be a state"]],
+    [["a", "b", "c", "d", "e", "f", "g"]],
+    [[undefined]],
+  ])("starts empty for %j", (values) => {
+    expect(withPresentation(TEXT, "colors", values[0], plainMatch, values)).toEqual({
+      kind: "colors",
+      colors: [{ text: "", color: "red" }],
+      other: "gray",
+    });
+  });
+
+  it("takes over a status dot and its history", () => {
+    const status = { kind: "status", good: "ok", history: true } as const;
+    const colors = { colors: [{ text: "ok", color: "green" }], other: "red", history: true };
+    expect(withPresentation(status, "colors", "ok", plainMatch)).toEqual({ kind: "colors", ...colors });
+  });
+
+  it("offers the texts that have no colour yet", () => {
+    const colors = [{ text: " High ", color: "red" }] as const;
+    expect(textsWithoutColor(colors, VALUES, pattern, plainMatch)).toEqual(["low"]);
+  });
+
+  it("is gray when every colour is used", () => {
+    const all = DOT_COLORS.map((color) => ({ text: color, color }));
+    expect(withColor(all, "x").at(-1)).toEqual({ text: "x", color: "gray" });
   });
 });

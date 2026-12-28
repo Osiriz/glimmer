@@ -131,6 +131,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D122. Custom API: wishes for the layout (2026-12-28)](#d122-custom-api-wishes-for-the-layout-2026-12-28)
 - [D123. Custom API: a token in the address (2026-12-28)](#d123-custom-api-a-token-in-the-address-2026-12-28)
 - [D124. Custom API: a source as a file (2026-12-28)](#d124-custom-api-a-source-as-a-file-2026-12-28)
+- [D125. Custom API: a text as a coloured dot (2026-12-28)](#d125-custom-api-a-text-as-a-coloured-dot-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1623,3 +1624,15 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Regular expressions of others:** the editor has no time limit of its own. So the host tries every expression of the source on the whole shortened sample (100 ms each, 500 ms together) and names the slow ones. The editor runs an expression that was not typed in it only after that check, and the functions that need a runner have no default for it.
 - **For an AI** there is only a text to copy, with the format, the size of the display with what about fits on it, and a short sample in which likely keys and private addresses are hidden. It can be read and changed before it is copied. Nothing is sent by Glimmer.
 - **Consequence:** a new option of a source needs a line in the guide (a test compares its words with the schema), and each format version keeps an example file as a test.
+
+## D125. Custom API: a text as a coloured dot (2026-12-28)
+
+- **Why:** a text with a dot only knows green for one text and red for all others. Levels such as low, high and critical need more colours, and in a table a dot takes much less room than the word.
+- **Decision:** a look of its own, `{"kind":"colors"}`, with up to 12 texts and their colours, and one colour for all other texts. The dot stands alone or beside its text.
+- **The whole text is compared**, without regard to case, after the regular expression. Looking for a part would find "high" in "highway"; for a part there is the expression.
+- **Seven named colours** instead of a free choice: each has a shade for the dark and one for the light theme, and they can be told apart as small dots on the display.
+- **The editor knows no words.** It fills in the texts of the sample with colours in a fixed order, as a start. What they mean is for the user to say.
+- **A text without a match** of the expression is not known and gets the empty ring, not the colour of the other texts.
+- **In a history** the most alarming colour of a cell wins, in the order of `RANKING` in `cells.ts`.
+- **The name of an entry** always keeps its text, because the dot alone would not tell the entries apart.
+- **Consequence:** a version before this one keeps such a source but cannot show it (D119).

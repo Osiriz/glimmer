@@ -231,16 +231,22 @@ function networkAddress(): string {
 
 /**
  * An API that wants a token in a header.
+ * @param more what its answer has besides the usual
  * @returns its address and how to end it
  */
-async function fakeApi(): Promise<{ url: string; close: () => void }> {
+async function fakeApi(more = {}): Promise<{ url: string; close: () => void }> {
   const http = createHttpServer((request, response) => {
     const key = new URL(request.url ?? "/", "http://localhost").searchParams.get("key");
     const known = request.headers["x-api-key"] === PASSWORD || key === PASSWORD;
     response.writeHead(known ? 200 : 401, { "content-type": "application/json" });
     response.end(
       known
-        ? '{"battery":{"level":76},"rooms":[{"name":"Cellar","humidity":71}],"step":"Phase Rinse, 12 min"}'
+        ? JSON.stringify({
+            battery: { level: 76 },
+            rooms: [{ name: "Cellar", humidity: 71 }],
+            step: "Phase Rinse, 12 min",
+            ...more,
+          })
         : "{}",
     );
   });
@@ -491,6 +497,51 @@ describe("the editor of the Custom API", () => {
         const now = await stateOf();
         expect(now.settings.customapiCards.map(({ setup }) => setup.title)).toEqual(["Keyed"]);
         expect(JSON.stringify(now)).not.toMatch(/private-path|integration-test-password/);
+      });
+      expect(problems).toEqual([]);
+    } finally {
+      await removeOwnCards();
+      api.close();
+    }
+  });
+
+  it("turns the texts of a list into coloured dots, also behind an expression", async () => {
+    const titles = ["[NEW] [HIGH] a", "[NEW] [CRITICAL] b", "[NEW] [HIGH] c", "[NEW] [LOW] d"];
+    const api = await fakeApi({ reports: titles.map((title, index) => ({ name: `R${index}`, title })) });
+    try {
+      const { page, problems } = await openPage();
+      const dialog = page.locator(".capi-dialog");
+      await page.locator("#own-card-new").click();
+      await dialog.getByLabel(t("customapi.name"), { exact: true }).fill("Reports");
+      await dialog.locator(".capi-address input").fill(`${api.url}?key=${PASSWORD}`);
+      await dialog.locator(".capi-source button[type=submit]").click();
+      await dialog.locator(".capi-row", { hasText: "reports" }).locator('[data-focus^="add"]').click();
+      const list = dialog.locator(".capi-field.is-list");
+      if ((await list.locator(".capi-part").count()) === 0)
+        await list.locator('[data-focus$="more"]').first().click();
+      const column = list.locator(".capi-field").first();
+      await column.locator('[data-focus$=" look"]').selectOption("colors");
+      if ((await column.locator(".capi-colors").count()) === 0)
+        await column.locator('[data-focus$="more"]').click();
+      const texts = column.locator('[data-focus$="customapi.colorText"]');
+      await column.locator('[data-focus$="customapi.pattern"]').fill("\\] \\[(\\w+)");
+      // What was filled in are the whole titles; they are of no use any more.
+      while ((await texts.count()) > 0) await column.locator('[data-focus$="0 remove"]').click();
+      expect(await dialog.locator(".capi-hint.is-error").count()).toBeGreaterThan(0);
+      for (let index = 0; index < 3; index += 1) await column.locator('[data-focus$="addColor"]').click();
+      const found = await Promise.all([0, 1, 2].map((index) => texts.nth(index).inputValue()));
+      expect(found).toEqual(["HIGH", "CRITICAL", "LOW"]);
+      const pick = (at: number, color: string) =>
+        column.locator('[data-focus$="customapi.color"]').nth(at).selectOption(color);
+      await pick(0, "orange");
+      await pick(1, "red");
+      await pick(2, "green");
+      expect(await column.locator(".capi-now .capi-dot").getAttribute("data-tone")).toBe("orange");
+      expect(await dialog.locator(".capi-hint.is-error").count()).toBe(0);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () => {
+        const [saved] = (await stateOf()).settings.customapiCards;
+        expect(JSON.stringify(saved?.setup)).toContain('{"text":"CRITICAL","color":"red"}');
       });
       expect(problems).toEqual([]);
     } finally {

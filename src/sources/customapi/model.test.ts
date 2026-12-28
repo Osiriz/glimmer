@@ -80,6 +80,8 @@ describe("CustomapiSetupSchema", () => {
     { kind: "text" },
     { kind: "text", pattern: "(\\d+)" },
     { kind: "status", good: "ok", pattern: "(\\w+)$" },
+    { kind: "colors", colors: [{ text: "high", color: "orange" }], other: "gray" },
+    { kind: "colors", colors: [], other: "blue", withText: true, pattern: "x", history: true },
   ])("keeps the display %j, for a value and in a list", (each) => {
     const setup = valuesSetup([{ ...FIELD, display: each }]);
     expect(CustomapiSetupSchema.parse(setup)).toEqual(setup);
