@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { planBoard } from "./board";
 import { placeCard } from "./boardCard";
 import { isChart } from "./boardChart";
 import { entriesSection, listsOf, missingEntries } from "./boardLists";
@@ -32,6 +33,17 @@ const chartOf = (list: EntriesView, width: number, label = ""): BlockPlan | unde
 const cardOf = (entries: EntriesView, label = ""): CardView => ({
   title: "",
   fields: [{ ...column(""), visual: null, label, entries } satisfies FieldView],
+});
+
+describe("a larger text", () => {
+  it("does not cost a list its columns", () => {
+    const { cards, scale } = planBoard([cardOf(listOf(24, 2, 9))], { width: 300, height: 400 }, false);
+    expect(cards[0]?.hidden).toBe(0);
+    expect(scale).toBeLessThan(1.35);
+    // With fewer of them there is room for a larger one.
+    const few = planBoard([cardOf(listOf(8, 2, 9))], { width: 300, height: 400 }, false);
+    expect(few.scale).toBeGreaterThan(scale);
+  });
 });
 
 describe("a list as columns", () => {

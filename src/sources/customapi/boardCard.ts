@@ -215,6 +215,36 @@ export const isShownLarge = (content: Pick<CardPlan, "columns">, field: number):
     );
 
 /**
+ * Whether the size of a value is a wish that makes a difference.
+ * @param view the value
+ * @param field its index
+ * @returns false without a wish, for what has no size, and for a small value that is not large anyway
+ */
+export function wishesSize(view: FieldView, field: number): boolean {
+  if (view.size === "large") return canBeLarge(view);
+  return view.size === "small" && isLarge({ ...view, size: undefined }, field);
+}
+
+/**
+ * Whether the wish for the size of a value was granted.
+ * @param view the value
+ * @param field its index
+ * @param content its card as it was placed
+ * @returns false when it should be large and is not, or small and has the place of a first value or none; true without
+ *   a wish
+ */
+export function hasWantedSize(view: FieldView, field: number, content: Pick<CardPlan, "columns">): boolean {
+  if (!wishesSize(view, field)) return true;
+  if (view.size === "large") return isShownLarge(content, field);
+  const blocks = content.columns.flat().flatMap((each) => each.blocks);
+  return blocks.some((block) =>
+    block.type === "tiles"
+      ? block.tiles.some((tile) => tile.field === field)
+      : block.type !== "figure" && "field" in block && block.field === field,
+  );
+}
+
+/**
  * A large value, no larger than the others when the card is compact and nobody asked for it.
  * @param field the index of the value
  * @param view the value
@@ -398,6 +428,30 @@ function sectionColumns(
   if (wide.length >= 2) return intoColumns(wide, listsOf(card, half));
   return [valueSections(card.fields, width, fit).slice(0, count)];
 }
+
+/**
+ * How many columns the lists of a card show that are drawn as columns.
+ * @param card the card
+ * @param width its width inside
+ * @returns their number, 0 without such a list
+ */
+function chartColumns(card: CardView, width: number): number {
+  if (!card.fields.some(({ entries }) => entries !== null && isChart(entries))) return 0;
+  const blocks = sectionColumns(card, width, "wanted")
+    .flat()
+    .flatMap((each) => each.blocks);
+  return sum(blocks.map((block) => (block.type === "chart" ? block.shown : 0)));
+}
+
+/**
+ * Whether a larger text costs a card none of the columns its lists are drawn as.
+ * @param card the card
+ * @param width its width inside in the larger size
+ * @param usual its width inside in the usual size
+ * @returns true when as many are shown
+ */
+export const keepsColumns = (card: CardView, width: number, usual: number): boolean =>
+  width === usual || chartColumns(card, width) >= chartColumns(card, usual);
 
 /**
  * The height a card needs, with its padding.
@@ -651,7 +705,7 @@ export function areWishesMet(card: CardView, content: CardContent, plain: CardCo
   if (content.dropped > plain.dropped || cutOf(content) > cutOf(plain)) return false;
   return card.fields.every((view, field) => {
     if (view.entries !== null) return shownOf(content, field) >= shownOf(plain, field) * LEAST_ENTRIES_SHARE;
-    return view.size !== "large" || !canBeLarge(view) || isShownLarge(content, field);
+    return hasWantedSize(view, field, content);
   });
 }
 

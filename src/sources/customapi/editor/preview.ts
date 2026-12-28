@@ -2,7 +2,7 @@
 
 import type { DataValue } from "../answer";
 import { boardOf, planBoard } from "../board";
-import { canBeLarge, isShownLarge } from "../boardCard";
+import { hasWantedSize } from "../boardCard";
 import type { CardPlan } from "../boardCard";
 import type { BlockPlan } from "../boardPlan";
 import { buildBody, recordGraphs } from "../body";
@@ -31,8 +31,8 @@ export interface Refused {
   readonly columns: boolean;
   /** The whole width for this card. */
   readonly wide: boolean;
-  /** The large values, in the order of the fields. */
-  readonly large: readonly boolean[];
+  /** The sizes of the values, in the order of the fields. */
+  readonly sizes: readonly boolean[];
 }
 
 /** What a list has no place for. */
@@ -46,7 +46,7 @@ const NOTHING: CardPreview = {
   fields: [],
   missing: [],
   hidden: 0,
-  refused: { columns: false, wide: false, large: [] },
+  refused: { columns: false, wide: false, sizes: [] },
 };
 
 /**
@@ -107,10 +107,8 @@ export function previewOf(
     const blocks = content.columns.flat().flatMap((section) => section.blocks);
     const missing = fields.map((view, field) => missingOf(view, blocks, field));
     const attributes = missing.reduce((total, each) => total + (each?.columns.length ?? 0), 0);
-    const large = fields.map(
-      (view, field) => view.size === "large" && canBeLarge(view) && !isShownLarge(content, field),
-    );
-    const refused = { columns: isOther, wide: wide === true && columnSpan < plan.columns, large };
+    const sizes = fields.map((view, field) => !hasWantedSize(view, field, content));
+    const refused = { columns: isOther, wide: wide === true && columnSpan < plan.columns, sizes };
     return { fields, missing, hidden: hidden + attributes, refused };
   });
   const next = shown.values();

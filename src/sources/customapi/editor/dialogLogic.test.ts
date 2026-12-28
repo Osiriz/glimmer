@@ -15,7 +15,7 @@ import { treeRows } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
 const NOTHING_TYPED = NO_CONNECTION.typed;
-const GRANTED = { columns: false, wide: false, large: [] };
+const GRANTED = { columns: false, wide: false, sizes: [] };
 
 const FIELD = { label: "Power", path: pathOf("power"), display: numberDisplay("figure") };
 const SETUP = valuesSetup([FIELD]);

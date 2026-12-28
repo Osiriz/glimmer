@@ -1594,7 +1594,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **They are wishes, not positions.** One setup is shown on displays from 320 x 480 to 1920 x 480, and the length of its values changes with every answer. Coordinates, sizes in pixels or own CSS would only fit the display they were made on.
 - **When a wish counts** (`planBoard`): the page is planned without and with the wishes. They count when no value and no attribute gets lost by them and each list keeps at least half of the entries it would show. Entries may give way, because a long list never has room for all of them, and next to one no wish would ever count otherwise. When they do not all go together, they are added one after another: the whole width first, then the columns, then the sizes in their order.
 - **The text may get smaller** by a wish: that costs nothing but size, and the user asked for it.
-- **Small is always kept**, since it takes no more room.
+- **Small can be withdrawn as well:** a small first value moves behind the bars and the graphs, where the room ends, so it could be the very value that is lost. The first value says the most and stays.
 - **The editor says which wish was withdrawn**, right at the choice, and goes by the same plan as the display. Otherwise it would look like an error.
 - **A single section between two wide ones** gets the whole width as well, instead of leaving a hole beside it. The order of the sections stays.
 - **Not for** lists, rings (they share a row and grow with it) and dots without a text.

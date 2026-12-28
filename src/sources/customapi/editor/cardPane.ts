@@ -285,7 +285,7 @@ export function cardPane(deps: CardPaneDeps): Part {
     show: ({ fields, missing, refused }) => {
       width?.show(refused.wide);
       rows.forEach(({ show }, index) =>
-        show(fields[index], missing[index] ?? null, refused.large[index] === true),
+        show(fields[index], missing[index] ?? null, refused.sizes[index] === true),
       );
     },
     check: () => rows.forEach(({ check }) => check()),
