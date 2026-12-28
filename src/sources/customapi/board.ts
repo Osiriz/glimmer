@@ -7,6 +7,9 @@
  * in one of the possible divisions into columns. When even the smallest does not hold them all, the last values of a
  * card are left out and counted, never cut.
  *
+ * What the user wishes (large values, cards over the whole width, a number of columns) counts as long as nothing gets
+ * lost by it; otherwise the wish is withdrawn, and the editor says so.
+ *
  * What is in a card is placed in boardCard.ts, its lists in boardLists.ts; what they have in common is in boardPlan.ts.
  *
  * All sizes are layout pixels of the 3.5" display at text size 1; the page enlarges them by {@link BoardPlan.scale}.
@@ -15,12 +18,14 @@
 
 import { displayScale } from "../../shared/display/displayScale";
 import {
+  areWishesMet,
   CARD_PAD_Y,
+  canBeLarge,
   cardHeight,
   figureWish,
   firstHeight,
+  isLarge,
   isRoomy,
-  isRing,
   isSmall,
   lossOf,
   placeCard,
@@ -34,7 +39,7 @@ import type { CardBox, CardPlan, Place } from "./boardCard";
 import { hasRoomForCells, keepsCells, ROW_MIN_WIDTH } from "./boardLists";
 import { stacked, sum } from "./boardPlan";
 import type { Fit } from "./boardPlan";
-import type { CardView } from "./view";
+import type { CardView, FieldView } from "./view";
 
 /** A room in layout pixels. */
 export interface Room {
@@ -67,23 +72,71 @@ const CARD_MIN_WIDTH = 150;
 /** The least width of a card with a list when a larger text squeezes it. */
 const ROW_LEAST_WIDTH = 150;
 
-/** The divisions into columns by the number of cards; the first of three cards is as high as the other two. */
-const COLUMNS = [[1], [1, 2], [1, 2, 3], [1, 2, 4]] as const;
+/**
+ * How many cards stand together: those between two cards over the whole width.
+ * @param cards the cards
+ * @returns the numbers, 1 for a card over the whole width
+ */
+function groupsOf(cards: readonly CardView[]): number[] {
+  const groups: number[] = [];
+  cards.forEach(({ wide }, index) => {
+    const isNew = index === 0 || wide === true || cards[index - 1]?.wide === true;
+    if (isNew) groups.push(1);
+    else groups[groups.length - 1] = (groups.at(-1) as number) + 1;
+  });
+  return groups;
+}
 
 /**
- * Where a card stands: down the first column, then the next one. Of three cards in two columns the first is as high
- * as the other two together.
- * @param index the card
+ * Where the cards of a group stand: down the first column, then the next one. Of three cards in two columns the first
+ * is as high as the other two together, and a single card has the whole width.
  * @param count the number of cards
  * @param columns the number of columns
- * @returns the place
+ * @param top the first row
+ * @returns the places, null when the cards do not fill the columns
  */
-function placeOf(index: number, count: number, columns: number): Place {
+function placesOf(count: number, columns: number, top: number): readonly Place[] | null {
+  if (count === 1) return [{ column: 0, row: top, rowSpan: 1, columnSpan: columns }];
   if (count === 3 && columns === 2) {
-    return index === 0 ? { column: 0, row: 0, rowSpan: 2 } : { column: 1, row: index - 1, rowSpan: 1 };
+    return [
+      { column: 0, row: top, rowSpan: 2, columnSpan: 1 },
+      { column: 1, row: top, rowSpan: 1, columnSpan: 1 },
+      { column: 1, row: top + 1, rowSpan: 1, columnSpan: 1 },
+    ];
   }
   const rows = count / columns;
-  return { column: Math.floor(index / rows), row: index % rows, rowSpan: 1 };
+  if (!Number.isInteger(rows)) return null;
+  return Array.from({ length: count }, (_value, index) => ({
+    column: Math.floor(index / rows),
+    row: top + (index % rows),
+    rowSpan: 1,
+    columnSpan: 1,
+  }));
+}
+
+/** A division of the display: where each card stands. */
+interface Division {
+  readonly columns: number;
+  readonly places: readonly Place[];
+}
+
+/**
+ * The possible divisions, the one with the fewest columns first.
+ * @param cards the cards
+ * @returns the divisions
+ */
+function divisionsOf(cards: readonly CardView[]): Division[] {
+  const groups = groupsOf(cards);
+  return Array.from({ length: Math.max(1, ...groups) }, (_value, index) => index + 1).flatMap((columns) => {
+    const places: Place[] = [];
+    for (const count of groups) {
+      const top = Math.max(0, ...places.map(({ row, rowSpan }) => row + rowSpan));
+      const own = placesOf(count, columns, top);
+      if (own === null) return [];
+      places.push(...own);
+    }
+    return [{ columns, places }];
+  });
 }
 
 /** A division of the display that is being tried. */
@@ -120,10 +173,12 @@ function isWideEnough(box: CardBox, demand: Width, usual: number): boolean {
   if (demand === "cells") return true;
   const hasList = card.fields.some(({ entries }) => entries !== null);
   if (hasList && width < (demand === "roomy" ? ROW_MIN_WIDTH : ROW_LEAST_WIDTH)) return false;
-  const [first] = card.fields;
-  const isLarge = first?.entries === null && first.dot === null && !first.prose && !isRing(first);
-  if (first && isLarge && !isRoomy(first, width)) return false;
-  const tiles = card.fields.filter((view, index) => view.dot !== null || (index > 0 && isSmall(view))).length;
+  const isSqueezed = (view: FieldView, index: number): boolean =>
+    isLarge(view, index) && (!view.prose || view.size === "large") && !isRoomy(view, width);
+  if (card.fields.some(isSqueezed)) return false;
+  const tiles = card.fields.filter(
+    (view, index) => !isLarge(view, index) && (view.dot !== null || isSmall(view)),
+  ).length;
   return tilesInRow(width) >= Math.min(demand === "roomy" ? 3 : 2, tiles);
 }
 
@@ -137,10 +192,29 @@ const boxesOfRow = (boxes: readonly CardBox[], row: number): CardBox[] =>
   boxes.filter((box) => box.row === row && box.rowSpan === 1);
 
 /**
- * Try a number of columns.
+ * The width inside a card.
+ * @param room the room
+ * @param columns the number of columns
+ * @param span how many of them the card covers
+ * @returns the width
+ */
+const widthIn = (room: Room, columns: number, span = 1): number =>
+  ((room.width + CARD_GAP) * span) / columns - CARD_GAP - CARD_PAD_X;
+
+/**
+ * Whether a card is wide enough at all.
+ * @param room the room
+ * @param columns the number of columns
+ * @returns true when it is; a single column always is
+ */
+const hasRoomForColumns = (room: Room, columns: number): boolean =>
+  columns === 1 || widthIn(room, columns) >= CARD_MIN_WIDTH;
+
+/**
+ * Try a division.
  * @param cards the cards
  * @param room the room, at the text size that is tried
- * @param columns the number of columns
+ * @param division where the cards stand
  * @param fit how large the cards are drawn
  * @param demand how wide the cards have to be
  * @param usualRoom the room at the smallest text size
@@ -149,24 +223,30 @@ const boxesOfRow = (boxes: readonly CardBox[], row: number): CardBox[] =>
 function attempt(
   cards: readonly CardView[],
   room: Room,
-  columns: number,
+  division: Division,
   fit: Fit,
   demand: Width,
   usualRoom = room,
 ): Attempt | null {
-  const width = (room.width + CARD_GAP) / columns - CARD_GAP - CARD_PAD_X;
-  const usual = (usualRoom.width + CARD_GAP) / columns - CARD_GAP - CARD_PAD_X;
-  if (width < CARD_MIN_WIDTH && columns > 1) return null;
-  const boxes = cards.map((card, index) => ({ card, width, ...placeOf(index, cards.length, columns) }));
-  if (!boxes.every((box) => isWideEnough(box, demand, usual))) return null;
+  const { columns, places } = division;
+  if (!hasRoomForColumns(room, columns)) return null;
+  const boxes = cards.map((card, index) => {
+    const place = places[index] as Place;
+    return { card, width: widthIn(room, columns, place.columnSpan), ...place };
+  });
+  if (!boxes.every((box) => isWideEnough(box, demand, widthIn(usualRoom, columns, box.columnSpan))))
+    return null;
   const needs = Array.from(
     { length: Math.max(0, ...boxes.map(({ row, rowSpan }) => row + rowSpan)) },
     (_value, row) => Math.max(0, ...boxesOfRow(boxes, row).map((box) => cardHeight(box, fit))),
   );
   // Last, when the rows it covers are known.
   for (const box of boxes.filter(({ rowSpan }) => rowSpan > 1)) {
-    const missing = cardHeight(box, fit) - stacked(needs, CARD_GAP);
-    if (missing > 0) needs.forEach((need, row) => (needs[row] = need + missing / box.rowSpan));
+    const { row: top, rowSpan } = box;
+    const missing = cardHeight(box, fit) - stacked(needs.slice(top, top + rowSpan), CARD_GAP);
+    if (missing <= 0) continue;
+    for (let row = top; row < top + rowSpan; row += 1)
+      needs[row] = (needs[row] as number) + missing / rowSpan;
   }
   return { columns, boxes, fit, needs };
 }
@@ -296,23 +376,108 @@ const FIT_LOSS = { wanted: 0, least: 1, compact: 4 } as const;
  * @param plans the plans with what they lose, one or more
  * @returns the plan
  */
-function leastLoss(plans: readonly { readonly plan: BoardPlan; readonly loss: number }[]): BoardPlan {
+function leastLoss<T extends { readonly loss: number }>(plans: readonly T[]): T {
   const least = Math.min(...plans.map(({ loss }) => loss));
-  return (plans.find(({ loss }) => loss === least) as (typeof plans)[number]).plan;
+  return plans.find(({ loss }) => loss === least) as T;
+}
+
+/** The cards with those wishes that are tried. */
+interface Wanted {
+  readonly cards: readonly CardView[];
+  readonly columns?: number | undefined;
+}
+
+/** Adds one wish. */
+type Wish = (wanted: Wanted) => Wanted;
+
+/**
+ * A wish for one card.
+ * @param index the card
+ * @param change adds it to the card
+ * @returns the wish
+ */
+const onCard =
+  (index: number, change: (card: CardView) => CardView): Wish =>
+  (wanted) => ({ ...wanted, cards: wanted.cards.map((card, at) => (at === index ? change(card) : card)) });
+
+/**
+ * The wishes that may be withdrawn, those for a whole card first: with them the number of columns may not be possible.
+ * @param wanted the cards and the number of columns, undefined for any
+ * @returns the wishes
+ */
+function wishesOf(wanted: Wanted): Wish[] {
+  const { cards, columns } = wanted;
+  return [
+    ...cards.flatMap(({ wide }, index) =>
+      wide === true ? [onCard(index, (card) => ({ ...card, wide }))] : [],
+    ),
+    ...(columns === undefined ? [] : [(others: Wanted): Wanted => ({ ...others, columns })]),
+    ...cards.flatMap(({ fields }, index) =>
+      fields.flatMap((view, field) => {
+        if (view.size !== "large" || !canBeLarge(view)) return [];
+        return [onCard(index, (card) => ({ ...card, fields: card.fields.with(field, view) }))];
+      }),
+    ),
+  ];
 }
 
 /**
- * Divide the page below the header.
+ * The cards without the wishes that may be withdrawn. A small value stays small: it needs no more room.
+ * @param cards the cards
+ * @returns the cards
+ */
+const withoutWishes = (cards: readonly CardView[]): CardView[] =>
+  cards.map((card) => ({
+    ...card,
+    wide: false,
+    fields: card.fields.map((view) => (view.size === "large" ? { ...view, size: undefined } : view)),
+  }));
+
+/**
+ * Divide the page below the header. A wish that would cost a value is withdrawn: the first ones that go together stay.
  * @param cards the cards
  * @param room the room
  * @param landscape whether cards rather stand side by side
+ * @param columns in how many columns the cards should stand, undefined for any
  * @returns the plan
  */
-export function planBoard(cards: readonly CardView[], room: Room, landscape: boolean): BoardPlan {
-  const plan = divide(cards, room, landscape);
-  if (stacked(plan.rows, CARD_GAP) <= room.height) return plan;
-  // Too high even with one value each: the lists of the cards with a title give up the lines with their names.
-  return divide(cards.map(withoutListNames), room, landscape);
+export function planBoard(
+  cards: readonly CardView[],
+  room: Room,
+  landscape: boolean,
+  columns?: number,
+): BoardPlan {
+  const planOf = (wanted: Wanted): BoardPlan => {
+    const plan = divide(wanted, room, landscape);
+    if (stacked(plan.rows, CARD_GAP) <= room.height) return plan;
+    // Too high even with one value each: the lists of the cards with a title give up the lines with their names.
+    return divide({ ...wanted, cards: wanted.cards.map(withoutListNames) }, room, landscape);
+  };
+  const plain: Wanted = { cards: withoutWishes(cards) };
+  const usual = planOf(plain);
+  const wishes = wishesOf({ cards, columns });
+  if (wishes.length === 0) return usual;
+  const tooHigh = ({ rows, scale }: BoardPlan): number =>
+    Math.max(0, stacked(rows, CARD_GAP) - room.height / scale);
+  const tried = (wanted: Wanted): BoardPlan | null => {
+    const plan = planOf(wanted);
+    const isMet =
+      tooHigh(plan) <= tooHigh(usual) &&
+      (wanted.columns === undefined || plan.columns === wanted.columns) &&
+      wanted.cards.every((card, index) =>
+        areWishesMet(card, plan.cards[index] as CardPlan, usual.cards[index] as CardPlan),
+      );
+    return isMet ? plan : null;
+  };
+  const all = tried({ cards, columns });
+  if (all !== null) return all;
+  let best = { wanted: plain, plan: usual };
+  for (const wish of wishes) {
+    const wanted = wish(best.wanted);
+    const plan = tried(wanted);
+    if (plan !== null) best = { wanted, plan };
+  }
+  return best.plan;
 }
 
 /**
@@ -330,21 +495,26 @@ function withoutListNames(card: CardView): CardView {
 
 /**
  * Find the best division of the page.
- * @param cards the cards
+ * @param wanted the cards and the number of columns; any number when that one is not possible
  * @param room the room
  * @param landscape whether cards rather stand side by side
  * @returns the plan
  */
-function divide(cards: readonly CardView[], room: Room, landscape: boolean): BoardPlan {
-  const options: readonly number[] = COLUMNS[Math.min(cards.length, COLUMNS.length) - 1] ?? [1];
+function divide(wanted: Wanted, room: Room, landscape: boolean): BoardPlan {
+  const { cards } = wanted;
+  const possible = divisionsOf(cards);
+  const wished = possible.filter(
+    ({ columns }) => columns === wanted.columns && hasRoomForColumns(room, columns),
+  );
+  const options = wished.length > 0 ? wished : possible;
   const order = landscape ? options.toReversed() : options;
   const at = (scale: number): Room => ({ width: room.width / scale, height: room.height / scale });
   const finish = (tried: Attempt, scale: number): BoardPlan => {
     const rows = rowHeights(tried, at(scale).height);
     const plans = tried.boxes.map((box) => {
-      const { column, row, rowSpan } = box;
+      const { column, row, rowSpan, columnSpan } = box;
       const own = stacked(rows.slice(row, row + rowSpan), CARD_GAP);
-      return { column, row, rowSpan, ...placeCard(box, own - CARD_PAD_Y) };
+      return { column, row, rowSpan, columnSpan, ...placeCard(box, own - CARD_PAD_Y) };
     });
     return { scale, columns: tried.columns, rows, cards: plans };
   };
@@ -356,8 +526,8 @@ function divide(cards: readonly CardView[], room: Room, landscape: boolean): Boa
   const largest = (demand: Width): Fitting | null => {
     for (const scale of SCALES) {
       const { height } = at(scale);
-      for (const columns of order) {
-        const tried = attempt(cards, at(scale), columns, "wanted", scale > 1 ? demand : "cells");
+      for (const division of order) {
+        const tried = attempt(cards, at(scale), division, "wanted", scale > 1 ? demand : "cells");
         const need = tried === null ? Infinity : stacked(tried.needs, CARD_GAP);
         if (tried !== null && need <= height) return { tried, scale, share: need / height };
       }
@@ -370,20 +540,20 @@ function divide(cards: readonly CardView[], room: Room, landscape: boolean): Boa
 
   // Not everything fits: the division that leaves out the least, as long as its cards have room at all.
   const plans = (["wanted", "least", "compact"] as const).flatMap((fit) =>
-    order.flatMap((columns) => {
-      const tried = attempt(cards, room, columns, fit, "any");
+    order.flatMap((division) => {
+      const tried = attempt(cards, room, division, fit, "any");
       // Without room for all, the heights come out the same however large the cards should be: once is enough.
       const isScarce = tried !== null && stacked(tried.needs, CARD_GAP) > room.height;
       if (tried === null || (isScarce && fit !== "wanted")) return [];
       const each = finish(tried, 1);
-      return [{ plan: each, loss: planLoss(each) + FIT_LOSS[fit] }];
+      return [{ plan: each, division, loss: planLoss(each) + FIT_LOSS[fit] }];
     }),
   );
   const usable = plans.filter(({ plan }) => stacked(plan.rows, CARD_GAP) <= room.height);
-  const best = leastLoss(usable.length > 0 ? usable : plans);
+  const { plan: best, division } = leastLoss(usable.length > 0 ? usable : plans);
   // A larger text when that costs nothing more.
   for (const scale of SCALES) {
-    const tried = scale > 1 ? attempt(cards, at(scale), best.columns, "wanted", "kept", room) : null;
+    const tried = scale > 1 ? attempt(cards, at(scale), division, "wanted", "kept", room) : null;
     if (tried === null || stacked(tried.needs, CARD_GAP) > at(scale).height) continue;
     const larger = finish(tried, scale);
     if (planLoss(larger) <= planLoss(best)) return larger;

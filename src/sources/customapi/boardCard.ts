@@ -36,6 +36,7 @@ export interface CardPlan {
   readonly column: number;
   readonly row: number;
   readonly rowSpan: number;
+  readonly columnSpan: number;
   /** The sections, in one column or in two side by side. */
   readonly columns: readonly (readonly SectionPlan[])[];
   /** The space between two sections. */
@@ -95,6 +96,9 @@ const FIGURE_MAX_SIZE = 44;
 /** What the padding and the border of a tile take. */
 const TILE_PAD_X = 14;
 
+/** What the dot of a state takes beside its text in a tile. */
+const DOT_WIDTH = 14;
+
 /**
  * A longer text below its name.
  * @param field the index of the value
@@ -120,13 +124,21 @@ const labelWidth = (view: FieldView): number =>
   view.label === "" ? 0 : view.label.length * CHAR.label + FIGURE_LABEL_GAP;
 
 /**
- * Whether the first value of a card stands beside its name in full size.
+ * The width of a value in full size.
+ * @param view the value
+ * @returns the width with its dot
+ */
+const largeWidth = (view: FieldView): number =>
+  view.text.length * CHAR.large + (view.dot === null ? 0 : CHAR.large);
+
+/**
+ * Whether a value stands beside its name in full size.
  * @param view the value
  * @param width the width of the card
  * @returns true when there is room for both
  */
 export function isRoomy(view: FieldView, width: number): boolean {
-  return view.text.length * CHAR.large + labelWidth(view) <= width;
+  return largeWidth(view) + labelWidth(view) <= width;
 }
 
 /**
@@ -171,26 +183,60 @@ function ringSections(fields: readonly FieldView[], width: number, fit: Fit): Se
 }
 
 /**
- * The first value of a card, large unless the card is compact.
+ * Whether a value can be written large at all.
+ * @param view the value
+ * @returns false for a list, for a ring, which holds its number, and for a dot without a text
+ */
+export const canBeLarge = (view: FieldView): boolean =>
+  view.entries === null && !isRing(view) && view.text !== "";
+
+/**
+ * Whether a value is to be written large: as the user wishes, otherwise the first one unless it is a state.
+ * @param view the value
+ * @param field its index
+ * @returns true when it is
+ */
+export function isLarge(view: FieldView, field: number): boolean {
+  if (!canBeLarge(view) || view.size === "small") return false;
+  return view.size === "large" || (field === 0 && view.dot === null);
+}
+
+/**
+ * Whether a value got the full size.
+ * @param content its card as it was placed
+ * @param field the index of the value
+ * @returns true when it is written large
+ */
+export const isShownLarge = (content: Pick<CardPlan, "columns">, field: number): boolean =>
+  content.columns
+    .flat()
+    .some(({ blocks }) =>
+      blocks.some((block) => block.type === "figure" && block.field === field && block.size >= FIGURE_SIZE),
+    );
+
+/**
+ * A large value, no larger than the others when the card is compact and nobody asked for it.
+ * @param field the index of the value
  * @param view the value
  * @param width the width of the card
  * @param fit how large it is drawn
  * @returns the section
  */
-function firstSection(view: FieldView, width: number, fit: Fit): Section {
+function largeSection(field: number, view: FieldView, width: number, fit: Fit): Section {
   const large = isRoomy(
     { ...view, label: view.label.slice(0, Math.floor((width * 0.35) / CHAR.label)) },
     width,
   );
   if (view.prose && !large && view.text.length * CHAR.medium > width * 0.65)
-    return proseSection(0, view, width);
-  if (fit === "compact") return numberSection(0, view, { type: "line", field: 0, height: LINE_HEIGHT }, fit);
+    return proseSection(field, view, width);
+  if (fit === "compact" && view.size !== "large")
+    return numberSection(field, view, { type: "line", field, height: LINE_HEIGHT }, fit);
   return numberSection(
-    0,
+    field,
     view,
     {
       type: "figure",
-      field: 0,
+      field,
       height: FIGURE_HEIGHT,
       size: large ? FIGURE_SIZE : FIGURE_SMALL_SIZE,
       alone: false,
@@ -237,7 +283,7 @@ function tileSections(
   const pitch = (width + TILE_GAP) / columns;
   const rows: { used: number; tiles: { field: number; span: number }[] }[] = [];
   for (const { field, view } of fields) {
-    const dot = view.dot === null ? 0 : 14;
+    const dot = view.dot === null ? 0 : DOT_WIDTH;
     const value = view.text.length * CHAR.tile + dot + TILE_PAD_X;
     const name = view.label.length * CHAR.tileLabel + (isDot(view) ? dot : 0) + TILE_PAD_X;
     // The name may be cut, but only a little; the value decides how wide the tile is.
@@ -263,7 +309,7 @@ function tileSections(
 }
 
 /**
- * The sections of a card: the first value large, then graphs, bars, longer texts and lists, then the others as tiles.
+ * The sections of a card: large values, graphs, bars, longer texts and lists in their order, then the others as tiles.
  * All rings stand where the first one is.
  * @param fields the values
  * @param width the width of the card
@@ -278,7 +324,7 @@ function valueSections(fields: readonly FieldView[], width: number, fit: Fit): S
       if (fields.findIndex(isRing) === field) sections.push(...ringSections(fields, width, fit));
     } else if (view.entries !== null) {
       sections.push(entriesSection({ field, label: view.label, list: view.entries, width }, fit));
-    } else if (field === 0 && view.dot === null) sections.push(firstSection(view, width, fit));
+    } else if (isLarge(view, field)) sections.push(largeSection(field, view, width, fit));
     else if (view.visual !== null) {
       sections.push(numberSection(field, view, { type: "line", field, height: LINE_HEIGHT }, fit));
     } else if (view.prose && view.text.length * CHAR.tile + TILE_PAD_X > width) {
@@ -289,7 +335,7 @@ function valueSections(fields: readonly FieldView[], width: number, fit: Fit): S
 }
 
 /** Where a card stands. */
-export type Place = Pick<CardPlan, "column" | "row" | "rowSpan">;
+export type Place = Pick<CardPlan, "column" | "row" | "rowSpan" | "columnSpan">;
 
 /** A card that is being placed. */
 export interface CardBox extends Place {
@@ -436,7 +482,7 @@ export function stretchWish(box: CardBox, fit: Fit): number {
 type CardContent = Pick<CardPlan, "columns" | "gap" | "hidden" | "more" | "dropped">;
 
 /**
- * Write the first value of a card larger when there is height left.
+ * Write the large values of a card larger when there is height left, each with an equal share of it.
  * @param sections the sections of a column
  * @param card the card
  * @param width the width of the column
@@ -444,14 +490,19 @@ type CardContent = Pick<CardPlan, "columns" | "gap" | "hidden" | "more" | "dropp
  * @returns the sections
  */
 function enlarge(sections: readonly Section[], card: CardView, width: number, room: number): Section[] {
-  const spare = room - stackedSections(sections);
+  const viewOf = (block: BlockPlan | undefined): FieldView | null => {
+    if (block?.type !== "figure" || block.size < FIGURE_SIZE) return null;
+    const view = card.fields[block.field] as FieldView;
+    // A large dash says no more than a small one.
+    return view.text === PLACEHOLDER ? null : view;
+  };
+  const count = sections.filter(({ blocks }) => viewOf(blocks[0]) !== null).length;
+  const spare = (room - stackedSections(sections)) / Math.max(1, count);
   return sections.map((each) => {
     const [head, ...others] = each.blocks;
-    if (head?.type !== "figure" || head.size < FIGURE_SIZE) return each;
-    const view = card.fields[head.field] as FieldView;
-    // A large dash says no more than a small one.
-    if (view.text === PLACEHOLDER) return each;
-    const widest = ((width - labelWidth(view)) / (view.text.length * CHAR.large)) * FIGURE_SIZE;
+    const view = viewOf(head);
+    if (head?.type !== "figure" || view === null) return each;
+    const widest = ((width - labelWidth(view)) / largeWidth(view)) * FIGURE_SIZE;
     const highest = ((FIGURE_HEIGHT + spare) / FIGURE_HEIGHT) * FIGURE_SIZE;
     const size = Math.floor(Math.max(FIGURE_SIZE, Math.min(FIGURE_MAX_SIZE, widest, highest)));
     const height = Math.floor((size * FIGURE_HEIGHT) / FIGURE_SIZE);
@@ -546,7 +597,8 @@ function placeValues(card: CardView, width: number, height: number, fit: Fit): C
 function placeAlone(view: FieldView, width: number, room: number): CardContent {
   const label = view.label === "" ? 0 : PROSE_LABEL + BLOCK_GAP;
   // A percent sign and an M are much wider than a digit; that adds up at this size.
-  const characters = [...view.text].reduce((total, each) => total + (/[%MW@]/.test(each) ? 1.7 : 1), 0);
+  const dot = view.dot === null ? 0 : 1;
+  const characters = [...view.text].reduce((total, each) => total + (/[%MW@]/.test(each) ? 1.7 : 1), dot);
   const widest = (width / (characters * CHAR.large)) * FIGURE_SIZE;
   const size = Math.floor(Math.min(ALONE_MAX_SIZE, widest, (room - label) * ALONE_SHARE));
   const block: BlockPlan = { type: "figure", field: 0, height: room, size, alone: true };
@@ -560,16 +612,57 @@ const DROPPED_LOSS = 1e6;
 const CUT_LOSS = 3;
 
 /**
+ * How many attributes of the lists of a card have no room.
+ * @param content the content of the card
+ * @returns their number
+ */
+const cutOf = (content: Pick<CardPlan, "columns">): number =>
+  sum(
+    content.columns.flat().map(({ blocks }) => sum(blocks.map((block) => ("cut" in block ? block.cut : 0)))),
+  );
+
+/**
+ * The entries each list of a card shows.
+ * @param content the content of the card
+ * @param field the index of the list
+ * @returns their number, 0 without the list
+ */
+const shownOf = (content: Pick<CardPlan, "columns">, field: number): number =>
+  sum(
+    content.columns
+      .flat()
+      .flatMap(({ blocks }) =>
+        blocks.map((block) => ("shown" in block && block.field === field ? block.shown : 0)),
+      ),
+  );
+
+/** The least share of the entries of a list that is left when a wish takes their room. */
+const LEAST_ENTRIES_SHARE = 0.5;
+
+/**
+ * Whether the wishes for a card are worth what they cost: every value and attribute stays, of the entries of each list
+ * at least half, and the values are as large as they should be.
+ * @param card the card with its wishes
+ * @param content its content with them
+ * @param plain its content without them
+ * @returns true when they are
+ */
+export function areWishesMet(card: CardView, content: CardContent, plain: CardContent): boolean {
+  if (content.dropped > plain.dropped || cutOf(content) > cutOf(plain)) return false;
+  return card.fields.every((view, field) => {
+    if (view.entries !== null) return shownOf(content, field) >= shownOf(plain, field) * LEAST_ENTRIES_SHARE;
+    return view.size !== "large" || !canBeLarge(view) || isShownLarge(content, field);
+  });
+}
+
+/**
  * How much of a card is lost.
  * @param content the content of the card
  * @returns a number to compare it with another content
  */
 export const lossOf = (content: Pick<CardPlan, "columns" | "dropped" | "hidden">): number => {
-  const { columns, dropped, hidden } = content;
-  const cut = sum(
-    columns.flat().map(({ blocks }) => sum(blocks.map((block) => ("cut" in block ? block.cut : 0)))),
-  );
-  return dropped * DROPPED_LOSS + hidden + cut * CUT_LOSS;
+  const { dropped, hidden } = content;
+  return dropped * DROPPED_LOSS + hidden + cutOf(content) * CUT_LOSS;
 };
 
 /**
@@ -604,7 +697,8 @@ export function placeCard(box: CardBox, height: number): CardContent {
   const { card, width } = box;
   const [only, second] = card.fields;
   const room = height - (card.title === "" ? 0 : TITLE_LINE);
-  if (only && !second && only.dot === null && !only.prose && isSmall(only) && room >= ALONE_HEIGHT) {
+  const isAlone = only && !second && isSmall(only) && isLarge(only, 0);
+  if (isAlone && (!only.prose || only.size === "large") && room >= ALONE_HEIGHT) {
     return placeAlone(only, width, room);
   }
   const usual = placeValues(card, width, height, "least");

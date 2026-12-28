@@ -128,6 +128,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D119. Own content sources of a newer version are kept (2026-12-28)](#d119-own-content-sources-of-a-newer-version-are-kept-2026-12-28)
 - [D120. Custom API: the history in cells (2026-12-28)](#d120-custom-api-the-history-in-cells-2026-12-28)
 - [D121. Custom API: area, blocks, rings and columns (2026-12-28)](#d121-custom-api-area-blocks-rings-and-columns-2026-12-28)
+- [D122. Custom API: wishes for the layout (2026-12-28)](#d122-custom-api-wishes-for-the-layout-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1583,3 +1584,16 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The words of the ends** ("Empty at", "Full at") no longer name the bar, because a ring has them too.
 - **Not done:** a half circle, which needs as much width for less, and rings in lists.
 - **Consequence:** as in D120, a version before this one keeps such a card but cannot show it.
+
+## D122. Custom API: wishes for the layout (2026-12-28)
+
+- **Decision:** a value can be asked to be large or small (`size`), a section to go over the whole width (`wide`), and all sections to stand in one or two columns (`columns`). Without any of them the layout is exactly the one from before.
+- **They are wishes, not positions.** One setup is shown on displays from 320 x 480 to 1920 x 480, and the length of its values changes with every answer. Coordinates, sizes in pixels or own CSS would only fit the display they were made on.
+- **When a wish counts** (`planBoard`): the page is planned without and with the wishes. They count when no value and no attribute gets lost by them and each list keeps at least half of the entries it would show. Entries may give way, because a long list never has room for all of them, and next to one no wish would ever count otherwise. When they do not all go together, they are added one after another: the whole width first, then the columns, then the sizes in their order.
+- **The text may get smaller** by a wish: that costs nothing but size, and the user asked for it.
+- **Small is always kept**, since it takes no more room.
+- **The editor says which wish was withdrawn**, right at the choice, and goes by the same plan as the display. Otherwise it would look like an error.
+- **A single section between two wide ones** gets the whole width as well, instead of leaving a hole beside it. The order of the sections stays.
+- **Not for** lists, rings (they share a row and grow with it) and dots without a text.
+- **No option to hide a name:** an empty name is not shown, and the field says so.
+- **Consequence:** the wishes are additions. An older version ignores them, shows the automatic layout and drops them with its next save.

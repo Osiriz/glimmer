@@ -635,10 +635,13 @@ export function buildBody(
     kind: "data",
     title: setup.title,
     stale,
+    columns: setup.columns,
     cards: setup.cards.map((card) => ({
       title: card.title,
+      wide: card.wide,
       fields: card.fields.map((field) => ({
         label: field.label,
+        size: field.size,
         reading: readingOf(field, data, history, now, match),
       })),
     })),

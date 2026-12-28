@@ -275,6 +275,12 @@
   color: #fbbf24;
   font-size: var(--text-xs);
 }
+.capi-card-head {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.capi-pane-display > .capi-hint,
 .capi-card > .capi-hint {
   margin-left: 0;
 }

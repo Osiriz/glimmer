@@ -65,7 +65,10 @@ describe("a list as columns", () => {
 
   it("takes the height that is left, and counts what has no room", () => {
     const card = cardOf(listOf(40, 1, 9));
-    const { columns, more } = placeCard({ column: 0, row: 0, rowSpan: 1, card, width: 220 }, 300);
+    const { columns, more } = placeCard(
+      { column: 0, row: 0, rowSpan: 1, columnSpan: 1, card, width: 220 },
+      300,
+    );
     // The line with the title tells about the missing entries.
     expect(columns[0]?.[0]?.blocks[0]?.height).toBe(276);
     expect(more).toBe(20);
@@ -77,7 +80,14 @@ describe("a list as columns", () => {
     expect(isChart(listOf(0, 1, 1, { note: "No entries" }))).toBe(false);
     expect(isChart(listOf(1, 1, 1, { chart: null }))).toBe(false);
     const { columns } = placeCard(
-      { column: 0, row: 0, rowSpan: 1, card: cardOf(listOf(0, 1, 1, { note: "No entries" })), width: 220 },
+      {
+        column: 0,
+        row: 0,
+        rowSpan: 1,
+        columnSpan: 1,
+        card: cardOf(listOf(0, 1, 1, { note: "No entries" })),
+        width: 220,
+      },
       300,
     );
     expect(columns[0]?.[0]?.blocks[0]?.type).toBe("table");

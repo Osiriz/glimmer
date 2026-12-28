@@ -2,6 +2,7 @@
 
 import type { DataValue } from "../answer";
 import { boardOf, planBoard } from "../board";
+import { canBeLarge, isShownLarge } from "../boardCard";
 import type { CardPlan } from "../boardCard";
 import type { BlockPlan } from "../boardPlan";
 import { buildBody, recordGraphs } from "../body";
@@ -19,6 +20,18 @@ export interface CardPreview {
   readonly missing: readonly (Missing | null)[];
   /** How many values, entries and attributes have no place on the display. */
   readonly hidden: number;
+  /** The wishes that were withdrawn, because the display has no room for them. */
+  readonly refused: Refused;
+}
+
+/** The wishes that were withdrawn. */
+export interface Refused {
+  /** The number of columns, the same for all cards. */
+  readonly columns: boolean;
+  /** The whole width for this card. */
+  readonly wide: boolean;
+  /** The large values, in the order of the fields. */
+  readonly large: readonly boolean[];
 }
 
 /** What a list has no place for. */
@@ -28,7 +41,12 @@ export interface Missing {
   readonly columns: readonly string[];
 }
 
-const NOTHING: CardPreview = { fields: [], missing: [], hidden: 0 };
+const NOTHING: CardPreview = {
+  fields: [],
+  missing: [],
+  hidden: 0,
+  refused: { columns: false, wide: false, large: [] },
+};
 
 /**
  * What a list has no place for.
@@ -73,18 +91,24 @@ export function previewOf(
 ): readonly CardPreview[] {
   const cards = filledCards(draft);
   if (cards.length === 0) return draft.cards.map(() => NOTHING);
-  const setup = { title: draft.title, intervalS: draft.intervalS, cards };
+  const setup = { ...draft, cards };
   const history = new CustomapiHistory(draft.intervalS * 1000);
   recordGraphs(history, setup, data, now);
-  const { cards: views } = pageView(buildBody(setup, data, history, now, false), now);
+  const { cards: views, columns } = pageView(buildBody(setup, data, history, now, false), now);
   const { room, landscape } = boardOf(size.width, size.height);
-  const plan = planBoard(views, room, landscape);
-  const shown = views.map(({ fields }, index): CardPreview => {
-    const { columns, hidden } = plan.cards[index] as CardPlan;
-    const blocks = columns.flat().flatMap((section) => section.blocks);
+  const plan = planBoard(views, room, landscape, columns);
+  const isOther = views.length > 1 && columns !== undefined && plan.columns !== columns;
+  const shown = views.map(({ fields, wide }, index): CardPreview => {
+    const content = plan.cards[index] as CardPlan;
+    const { hidden, columnSpan } = content;
+    const blocks = content.columns.flat().flatMap((section) => section.blocks);
     const missing = fields.map((view, field) => missingOf(view, blocks, field));
     const attributes = missing.reduce((total, each) => total + (each?.columns.length ?? 0), 0);
-    return { fields, missing, hidden: hidden + attributes };
+    const large = fields.map(
+      (view, field) => view.size === "large" && canBeLarge(view) && !isShownLarge(content, field),
+    );
+    const refused = { columns: isOther, wide: wide === true && columnSpan < plan.columns, large };
+    return { fields, missing, hidden: hidden + attributes, refused };
   });
   const next = shown.values();
   return draft.cards.map((card) => (isFilled(card) ? next.next().value : undefined) ?? NOTHING);

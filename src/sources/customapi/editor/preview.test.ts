@@ -16,7 +16,8 @@ const ROOMS: CardDraft = { type: "values", title: "", fields: [LIST] };
 describe("previewOf", () => {
   it("has nothing to say about empty cards", () => {
     const draft = { ...NEW_DRAFT, cards: [EMPTY, EMPTY] };
-    const nothing = { fields: [], missing: [], hidden: 0 };
+    const refused = { columns: false, wide: false, large: [] };
+    const nothing = { fields: [], missing: [], hidden: 0, refused };
     expect(previewOf(draft, DATA, SIZE, 0)).toEqual([nothing, nothing]);
   });
 
@@ -24,6 +25,30 @@ describe("previewOf", () => {
     const cards = previewOf({ ...NEW_DRAFT, cards: [VALUES, EMPTY, ROOMS] }, DATA, SIZE, 0);
     expect(cards.map(({ fields }) => fields.map(({ label }) => label))).toEqual([["Power"], [], ["Rooms"]]);
     expect(cards.every(({ hidden }) => hidden === 0)).toBe(true);
+  });
+
+  it("tells which wishes the display has no room for", () => {
+    const large: Field = { ...POWER, size: "large" };
+    const cards: CardDraft[] = [
+      { ...VALUES, wide: true, fields: Array.from({ length: 8 }, () => large) },
+      EMPTY,
+      VALUES,
+      VALUES,
+    ];
+    const refused = (width: number, height: number) =>
+      previewOf({ ...NEW_DRAFT, columns: 2, cards }, DATA, { width, height }, 0).map((each) => each.refused);
+    const roomy = refused(1920, 1080);
+    expect(roomy.map(({ columns, wide }) => [columns, wide])).toEqual(roomy.map(() => [false, false]));
+    expect(roomy[0]?.large).toEqual(Array.from({ length: 8 }, () => false));
+    const narrow = refused(320, 240);
+    expect(narrow[0]?.large).toContain(true);
+    expect(narrow[2]?.columns).toBe(true);
+    expect(narrow[1]).toEqual({ columns: false, wide: false, large: [] });
+  });
+
+  it("does not miss a second column with a single card", () => {
+    const [shown] = previewOf({ ...NEW_DRAFT, columns: 2, cards: [VALUES] }, DATA, SIZE, 0);
+    expect(shown?.refused.columns).toBe(false);
   });
 
   it("draws the value of now in a graph", () => {

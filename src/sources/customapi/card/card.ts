@@ -60,18 +60,25 @@ function part(parent: HTMLElement, selector: string): Element {
 }
 
 /**
+ * The dot of a state.
+ * @param tone its colour
+ * @returns the dot
+ */
+function dotElement(tone: string): HTMLElement {
+  const dot = document.createElement("span");
+  dot.className = "dot";
+  dot.dataset["tone"] = tone;
+  return dot;
+}
+
+/**
  * Write a value with its dot.
  * @param target the element for it
  * @param view the value
  */
 function writeValue(target: Element, view: ValueView): void {
   const parts: HTMLElement[] = [];
-  if (view.dot !== null) {
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    dot.dataset["tone"] = view.dot;
-    parts.push(dot);
-  }
+  if (view.dot !== null) parts.push(dotElement(view.dot));
   if (view.text !== "") {
     const text = document.createElement("span");
     text.className = "value-text";
@@ -440,7 +447,10 @@ function namedElement(
       element.toggleAttribute("data-alone", block.alone);
       element.style.setProperty("--size", `${block.size}px`);
       element.style.setProperty("--line", `${block.height}px`);
-      part(element, ".figure-value").textContent = view.text;
+      part(element, ".figure-value").replaceChildren(
+        ...(view.dot === null ? [] : [dotElement(view.dot)]),
+        view.text,
+      );
       return element;
     case "prose":
       element.style.setProperty("--lines", String(block.lines));
@@ -487,7 +497,7 @@ function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLEleme
  */
 function panelElement(card: CardView, plan: CardPlan): HTMLElement {
   const panel = copyOf("panel");
-  panel.style.gridColumn = String(plan.column + 1);
+  panel.style.gridColumn = `${plan.column + 1} / span ${plan.columnSpan}`;
   panel.style.gridRow = `${plan.row + 1} / span ${plan.rowSpan}`;
   panel.style.setProperty("--gap", `${plan.gap}px`);
   part(panel, ".panel-title").textContent = card.title;
@@ -529,7 +539,7 @@ function draw(view: PageView): void {
   el("badge-text").textContent = view.badge;
   const board = el("board");
   const { room, landscape } = boardOf(window.innerWidth, window.innerHeight);
-  const plan = planBoard(view.cards, room, landscape);
+  const plan = planBoard(view.cards, room, landscape, view.columns);
   board.style.setProperty("--s", String(plan.scale));
   const grid = document.createElement("div");
   grid.className = "grid";
