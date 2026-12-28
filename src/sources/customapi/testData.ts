@@ -77,3 +77,18 @@ export function ownCard(id: string, title = "Home", changes: Partial<OwnCard> = 
   const setup = valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]);
   return { id, setup: { ...setup, title }, ...NEW_CARD_LOOK, ...changes };
 }
+
+/**
+ * An own card as a newer version could save it: one of its values is shown in a way this version does not know.
+ * @param id its id
+ * @param title its name
+ * @returns what is in the settings file
+ */
+export function newerCard(id: string, title = "Newer"): object {
+  const card = ownCard(id, title);
+  const field = { label: "Load", path: pathOf("load"), display: { kind: "number", visual: "bars" } };
+  return {
+    ...card,
+    setup: { ...card.setup, note: "x", cards: [{ type: "values", title: "", fields: [field] }] },
+  };
+}

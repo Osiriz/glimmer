@@ -10,8 +10,14 @@
 import * as path from "node:path";
 import { errorCode } from "./security";
 import { retryLocked } from "./lockedFile";
-import type { AppSettings } from "../shared/settings";
-import { DEFAULT_SETTINGS, hasCompleteSettings, invalidSettings, parseSettings } from "../shared/settings";
+import type { AppSettings, KeptCard } from "../shared/settings";
+import {
+  DEFAULT_SETTINGS,
+  hasCompleteSettings,
+  invalidSettings,
+  parseSettings,
+  takeOutKeptCards,
+} from "../shared/settings";
 
 /** Where the settings are. */
 export interface SettingsFiles {
@@ -76,10 +82,12 @@ export interface LoadedSettings {
   readonly settings: AppSettings;
   /** Whether somebody has set the app up before: a file was there, with every field a version always had. */
   readonly complete: boolean;
+  /** The own cards this version cannot read. They are written again with every change. */
+  readonly kept: readonly KeptCard[];
 }
 
 /** The start of a new installation. */
-const NEW_INSTALLATION: LoadedSettings = { settings: DEFAULT_SETTINGS, complete: false };
+const NEW_INSTALLATION: LoadedSettings = { settings: DEFAULT_SETTINGS, complete: false, kept: [] };
 
 /**
  * Read the settings: the file, else its backup, else the defaults.
@@ -109,6 +117,7 @@ export type SettingsFileContent =
       readonly settings: AppSettings;
       readonly complete: boolean;
       readonly invalid: readonly string[];
+      readonly kept: readonly KeptCard[];
     }
   | { readonly kind: "missing" }
   /** It was read, but holds no settings. */
@@ -140,8 +149,13 @@ function usable(
   if (file.invalid.length > 0) {
     options.log.warn(`${name}: defaults are used for ${file.invalid.join(", ")}.`);
   }
-  const { settings, complete } = file;
-  return { settings: options.limits?.adjust(settings) ?? settings, complete };
+  const { settings, complete, kept } = file;
+  if (kept.length > 0) {
+    options.log.warn(
+      `${name}: ${kept.length} of the own content sources cannot be read by this version. They are kept as they are.`,
+    );
+  }
+  return { settings: options.limits?.adjust(settings) ?? settings, complete, kept };
 }
 
 /**
@@ -163,13 +177,16 @@ export async function readSettingsFile(file: string, fs: SettingsFs): Promise<Se
   } catch {
     return { kind: "broken", reason: "it is no valid JSON" };
   }
-  const settings = parseSettings(raw);
+  if (typeof raw !== "object" || raw === null) return { kind: "broken", reason: "it is no JSON object" };
+  const { readable, kept } = takeOutKeptCards(raw);
+  const settings = parseSettings(readable);
   return settings
     ? {
         kind: "ok",
         settings,
-        complete: hasCompleteSettings(raw),
-        invalid: invalidSettings(raw as object),
+        complete: hasCompleteSettings(readable),
+        invalid: invalidSettings(readable),
+        kept,
       }
     : { kind: "broken", reason: "it is no JSON object" };
 }

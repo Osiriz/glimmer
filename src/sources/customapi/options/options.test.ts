@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { controls, bridge, order } = vi.hoisted(() => {
+const { controls, bridge, order, showKept } = vi.hoisted(() => {
   /** Minimal stand-in for a DOM control that can fire events. */
   class FakeControl extends EventTarget {
     textContent = "";
@@ -13,7 +13,9 @@ const { controls, bridge, order } = vi.hoisted(() => {
       customapiLoadBtn: new FakeControl(),
       customapiStatus: new FakeControl(),
       ownCardNewBtn: new FakeControl(),
+      ownCardsKept: {},
     },
+    showKept: vi.fn(),
     bridge: {
       status: vi.fn(),
       change: vi.fn(),
@@ -29,7 +31,9 @@ vi.mock("./bridge", () => ({ customapi: bridge }));
 vi.mock("./form", () => ({
   customapiColors: { shown: () => ({ hue: 1, hue2: 2, theme: "dark" }) },
   listOwnCards: vi.fn(),
+  offerNewCard: vi.fn(),
 }));
+vi.mock("../form/form", () => ({ mountKeptCards: vi.fn(() => showKept) }));
 vi.mock("./picture", () => ({ mountDisplayPicture: vi.fn() }));
 vi.mock("../editor/dialog", () => ({ openCustomapiEditor: vi.fn() }));
 vi.mock("../../../renderer/contentHold", () => ({ holdContent: vi.fn(), releaseContent: vi.fn() }));
@@ -69,18 +73,26 @@ import {
 import { openCustomapiEditor } from "../editor/dialog";
 import type { OwnCardChange } from "../cardChange";
 import { createCardChanges } from "../host/cardChanges";
+import { mountKeptCards } from "../form/form";
+import { takeOutKeptCards } from "../keptCards";
+import type { KeptName } from "../keptCards";
 import { NEW_CARD_LOOK } from "../ownCards";
 import type { OwnCard } from "../ownCards";
-import { ownCard } from "../testData";
+import { newerCard, ownCard } from "../testData";
 import { memorySettings } from "../host/testSettings";
-import { listOwnCards } from "./form";
+import { listOwnCards, offerNewCard } from "./form";
 import { autoLoadCustomapi, onOwnCardShown, refreshCustomapiStatus, wireCustomapiControls } from "./options";
 import { mountDisplayPicture } from "./picture";
 import { customapiState } from "./state";
 
 const SOLAR = ownCard("main", "Solar", { hue: 9 });
 const HEATING = ownCard("00000001", "Heating");
-const statusOf = (...stored: string[]) => ({ hasKey: stored.length > 0, encryptionAvailable: true, stored });
+const statusOf = (...stored: string[]) => ({
+  hasKey: stored.length > 0,
+  encryptionAvailable: true,
+  stored,
+  kept: [] as KeptName[],
+});
 
 /** Let pending promises finish. */
 async function settle(): Promise<void> {
@@ -120,6 +132,7 @@ const showMode = vi.fn(async (mode: ScreenModeSetting) => {
 wireCustomapiControls();
 onOwnCardShown(showMode);
 const signals = [...vi.mocked(wireCardSignals).mock.calls];
+const removeKept = vi.mocked(mountKeptCards).mock.calls[0]![1];
 
 /** The main process: its settings and the addresses it stores. */
 let main = memorySettings();
@@ -143,7 +156,7 @@ function saved(cards: OwnCard[], chosen: ScreenModeSetting = "clock"): void {
 }
 
 beforeEach(async () => {
-  Object.assign(customapiState, { cards: [], stored: [], inForm: null });
+  Object.assign(customapiState, { cards: [], stored: [], kept: [], inForm: null });
   state.screenMode = "clock";
   switcherState.order = [];
   bridge.status.mockResolvedValue(statusOf("main", "00000001"));
@@ -169,6 +182,40 @@ describe("refreshCustomapiStatus", () => {
     await refreshCustomapiStatus();
     expect(logger.warn).toHaveBeenCalledTimes(2);
     expect(customapiState.stored).toEqual(["main"]);
+  });
+});
+
+describe("the cards this version cannot read", () => {
+  const GARDEN = { id: "0000000a", name: "Garden" };
+
+  it("are listed, and leave less room for new ones", async () => {
+    bridge.status.mockResolvedValueOnce({ ...statusOf(), kept: [GARDEN] });
+    await refreshCustomapiStatus();
+    expect(customapiState.kept).toEqual([GARDEN]);
+    expect(showKept).toHaveBeenLastCalledWith([GARDEN]);
+    expect(offerNewCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("keep their id: a new card gets another one", async () => {
+    customapiState.kept = [{ id: "main", name: "" }];
+    // The address of the kept card is stored; without the card it would wait for a new one.
+    customapiState.stored = ["main"];
+    await create().save(SOLAR.setup, "address");
+    expect(saveAddress.mock.calls[0]![0]).not.toBe("main");
+  });
+
+  it("can be deleted, and leave the source on the display alone", async () => {
+    saved([SOLAR], "customapi:main");
+    main.world.kept = takeOutKeptCards({ customapiCards: [newerCard(GARDEN.id)] }).kept;
+    Object.assign(customapiState, { kept: [GARDEN], stored: ["main", GARDEN.id] });
+    deleteAddress.mockRejectedValueOnce(new Error("disk"));
+    expect(await removeKept(GARDEN.id)).toContain("disk");
+    expect(customapiState.kept).toEqual([GARDEN]);
+    expect(await removeKept(GARDEN.id)).toBeNull();
+    expect(customapiState).toMatchObject({ kept: [], stored: ["main"], cards: [SOLAR] });
+    expect(showKept).toHaveBeenLastCalledWith([]);
+    expect(main.world.kept).toEqual([]);
+    expect(showMode).not.toHaveBeenCalled();
   });
 });
 

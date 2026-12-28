@@ -125,6 +125,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D116. What a card starts with is worked out once (2026-12-28)](#d116-what-a-card-starts-with-is-worked-out-once-2026-12-28)
 - [D117. One rotation and one webpage retry; one owner of the content mode in the app (2026-12-28)](#d117-one-rotation-and-one-webpage-retry-one-owner-of-the-content-mode-in-the-app-2026-12-28)
 - [D118. One settings storage for both variants (2026-12-28)](#d118-one-settings-storage-for-both-variants-2026-12-28)
+- [D119. Own content sources of a newer version are kept (2026-12-28)](#d119-own-content-sources-of-a-newer-version-are-kept-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1549,3 +1550,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The move** (`main/settingsMove.ts`) runs once per data folder, before the window opens. It takes the settings of 0.21.0 from `glimmer://`, or those of 0.20.0 and older from `file://`. The old ones stay where they are: an older version that is started again shows the settings of the day of the move. Marks in `startup.json` (`settingsInFile`) and next to the old settings say that it is done; one of them is enough.
 - **Errors found on the way, corrected for both:** the backup was overwritten with a damaged `settings.json` before the new one was written, so a write that then failed lost all settings. A file that another program holds for a moment (a virus scanner) counted as damaged; now it is tried again for about 0.8 s, and nothing is written over a file that still cannot be read.
 - **Not done:** settings are not carried from one variant to the other. Secrets are encrypted for the computer they are on, and folders and addresses differ.
+
+## D119. Own content sources of a newer version are kept (2026-12-28)
+
+- **Why:** an own card with a detail that a version does not know, a new kind of display for example, was dropped when the settings were read, and the next save removed it from the file. Going back one version cost the card for good.
+- **Decision:** `takeOutKeptCards` (`src/sources/customapi/keptCards.ts`) takes such a card out before the settings are checked, and `withKeptCards` puts it back with every save: unchanged, at its place in the list and in the rotation. The settings store of both variants does this (D118), so nothing else can lose one.
+- **Always the whole card.** Showing what can be read of it was rejected: the next change would save the card without the rest.
+- **What counts:** a card with a valid id of its own, and a readable one beyond the limit of 8. A kept card counts towards that limit, and its id is taken: it can neither be overwritten nor recoloured. Something without a valid id cannot be found again and is dropped, as before.
+- **On both pages** a line below the button for a new content source names the card and says that it needs a newer version; it can only be deleted there, with its address and login. The dropdown, the rotation and the tray menu do not offer it. The log has the number, never the name.
+- **Consequence:** this only helps when the version that is gone back to has it. It is released before the setup of a card gets anything new.

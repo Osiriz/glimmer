@@ -1273,6 +1273,40 @@ dialog::backdrop {
   margin: 0;
 }
 
+/* The own content sources this version cannot read, below the button for a new one. */
+.kept-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kept-cards[hidden] {
+  display: none;
+}
+.kept-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xs);
+  padding: 12px;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.kept-card p {
+  margin: 0;
+}
+.kept-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gutter-xs);
+}
+.kept-card-actions p {
+  flex-basis: 100%;
+}
 /* The feed list of the RSS form: one row per address with a remove button (reuses .badge-remove). */
 .feed-list {
   display: flex;

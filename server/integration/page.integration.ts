@@ -21,7 +21,7 @@ import type { MessageKey } from "../../src/shared/i18n/messages";
 import { DEFAULT_STARTUP_CONFIG, serializeStartupConfig } from "../../src/shared/app/startupConfig";
 import { setLanguage, t } from "../../src/shared/i18n/translate";
 import { connectionText } from "../../src/sources/customapi/connection";
-import { ownCard } from "../../src/sources/customapi/testData";
+import { newerCard, ownCard } from "../../src/sources/customapi/testData";
 import type { StateReport } from "../src/http/stateReport";
 import { isBlockedWebsiteHost } from "../src/sources/websiteAddress";
 import { eventually } from "../src/testUtils";
@@ -60,6 +60,11 @@ async function freePort(): Promise<number> {
 function ask(route: string, init: RequestInit = {}): Promise<Response> {
   const headers = { "content-type": "application/json", cookie: `${cookie.name}=${cookie.value}` };
   return fetch(`${origin}${route}`, { ...init, headers });
+}
+
+/** @returns the text of the settings file */
+function settingsFile(): Promise<string> {
+  return readFile(path.join(dataDir, "settings.json"), "utf8");
 }
 
 /** @returns the state the server reports */
@@ -379,6 +384,10 @@ beforeAll(async () => {
     path.join(dataDir, "startup.json"),
     serializeStartupConfig({ ...DEFAULT_STARTUP_CONFIG, updateCheck: false }),
   );
+  await writeFile(
+    path.join(dataDir, "settings.json"),
+    JSON.stringify({ customapiCards: [newerCard("0000000e", "Garden")] }),
+  );
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["dist/server.mjs"], {
@@ -426,6 +435,25 @@ beforeEach(async () => {
     switcherEnabled: false,
   });
   await callChannel("pihole:clearSecret", []);
+});
+
+it("keeps an own content source that a newer version saved, until it is deleted", async () => {
+  const { page, problems } = await openPage();
+  const kept = page.locator(".kept-card");
+  await kept.waitFor();
+  expect(await kept.textContent()).toContain("Garden");
+  const erase = kept.getByRole("button", { name: t("customapi.remove") });
+  await erase.click();
+  await kept.getByRole("button", { name: t("customapi.keep") }).click();
+  await saveSettings({ clockMinimal: true });
+  // As it was saved, with what this version does not know.
+  expect(await settingsFile()).toContain('"visual": "bars"');
+  await erase.click();
+  // The question has a button of the same name.
+  await erase.click();
+  await eventually(async () => expect(await kept.count()).toBe(0));
+  expect(await settingsFile()).not.toContain("Garden");
+  expect(problems).toEqual([]);
 });
 
 describe("the editor of the Custom API", () => {

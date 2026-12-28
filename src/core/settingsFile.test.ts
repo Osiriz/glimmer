@@ -23,7 +23,7 @@ function filesystem(files: Record<string, string | Error>): SettingsFs {
 }
 
 /** What a new installation starts with. */
-const NEW = { settings: DEFAULT_SETTINGS, complete: false };
+const NEW = { settings: DEFAULT_SETTINGS, complete: false, kept: [] };
 
 /** @returns a logger that records */
 const log = () => ({ info: vi.fn(), warn: vi.fn() });
@@ -122,6 +122,7 @@ describe("loadSettings", () => {
   it.each([
     ["no valid JSON", "{ broken"],
     ["no JSON object", "[1, 2]"],
+    ["only a number", "5"],
     ["unreadable", Object.assign(new Error("EACCES"), { code: "EACCES" })],
   ])("falls back to the backup when the file is %s", async (_name, content) => {
     const logger = log();

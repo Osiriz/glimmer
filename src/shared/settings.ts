@@ -39,6 +39,8 @@ import {
   withOwnCards,
 } from "../sources/customapi/ownCards";
 import type { OwnCard, OwnMode, OwnName } from "../sources/customapi/ownCards";
+import { takeOutKeptCards, withKeptCards } from "../sources/customapi/keptCards";
+import type { KeptCard } from "../sources/customapi/keptCards";
 import { piholeSettings } from "../sources/pihole/settings";
 import type { PiholeSettings } from "../sources/pihole/settings";
 import { calendarSettings } from "../sources/calendar/settings";
@@ -52,8 +54,8 @@ import type { UnraidSettings } from "../sources/unraid/settings";
 import { weatherSettings } from "../sources/weather/settings";
 import type { WeatherSettings } from "../sources/weather/settings";
 
-export { TEMPLATE_MODES };
-export type { TemplateMode };
+export { takeOutKeptCards, TEMPLATE_MODES, withKeptCards };
+export type { KeptCard, TemplateMode };
 
 /** Brightness cap: the panel can overheat above this level. */
 export const BRIGHTNESS_DEFAULT = 15;

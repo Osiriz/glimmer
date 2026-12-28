@@ -47,6 +47,8 @@ async function run(): Promise<boolean> {
   const { fetchFn, safeStorage: safe } = electronSourceEnvironment(() => null, {
     get: () => DEFAULT_SETTINGS,
     update: () => Promise.resolve({ ok: false, reason: "refused" }),
+    kept: () => [],
+    dropKept: () => Promise.resolve(false),
   });
   let passed = true;
   for (const entry of FETCH_CONTRACT) {

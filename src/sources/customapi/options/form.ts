@@ -44,6 +44,12 @@ function keepColors(): void {
   );
 }
 
+/** Offer to set up a card as long as there is room for one. */
+export function offerNewCard(): void {
+  const { cards, kept } = customapiState;
+  ownCardNewBtn.disabled = cards.length + kept.length >= OWN_CARDS_MAX;
+}
+
 /** List the cards in the dropdown; the chosen source stays chosen. */
 export function listOwnCards(): void {
   const chosen = screenModeSelect.value;
@@ -56,7 +62,7 @@ export function listOwnCards(): void {
     }),
   );
   ownCardsGroup.hidden = customapiState.cards.length === 0;
-  ownCardNewBtn.disabled = customapiState.cards.length >= OWN_CARDS_MAX;
+  offerNewCard();
   screenModeSelect.value = chosen;
 }
 

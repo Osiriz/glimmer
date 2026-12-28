@@ -8,8 +8,8 @@
 import { errorCode } from "./security";
 import { writeSettingsFile } from "./settingsFile";
 import type { LoadedSettings, SettingsFiles, SettingsLimits, SettingsWriteFs } from "./settingsFile";
-import { AppSettingsSchema, modeExists, withoutGoneCards } from "../shared/settings";
-import type { AppSettings } from "../shared/settings";
+import { AppSettingsSchema, modeExists, withKeptCards, withoutGoneCards } from "../shared/settings";
+import type { AppSettings, KeptCard } from "../shared/settings";
 
 /** The names of the settings. */
 export type SettingKey = keyof AppSettings;
@@ -34,7 +34,7 @@ export type AllowChange = (previous: AppSettings, next: AppSettings) => boolean;
 /** What the store needs. */
 export interface SettingsStoreOptions {
   /** The settings read at the start. */
-  readonly initial: Pick<LoadedSettings, "settings">;
+  readonly initial: Pick<LoadedSettings, "settings" | "kept">;
   readonly files: SettingsFiles;
   readonly fs: SettingsWriteFs;
   /** What this variant of the app cannot offer; nothing when it is left out. */
@@ -47,6 +47,7 @@ export interface SettingsStoreOptions {
 /** The settings and their changes. */
 export class SettingsStore {
   private current: AppSettings;
+  private keptCards: readonly KeptCard[];
   private queue: Promise<unknown> = Promise.resolve();
   private readonly options: SettingsStoreOptions;
   /** Whether the last backup failed (it was reported then). */
@@ -56,11 +57,33 @@ export class SettingsStore {
   constructor(options: SettingsStoreOptions) {
     this.options = options;
     this.current = options.initial.settings;
+    this.keptCards = options.initial.kept;
   }
 
   /** @returns the settings now */
   get(): AppSettings {
     return this.current;
+  }
+
+  /** @returns the own cards this version cannot read */
+  kept(): readonly KeptCard[] {
+    return this.keptCards;
+  }
+
+  /**
+   * Delete one of the own cards this version cannot read, also from the file.
+   * @param id its id
+   * @returns false when the file could not be written; the card is still there then
+   */
+  dropKept(id: string): Promise<boolean> {
+    const result = this.queue.then(() =>
+      this.write(
+        this.current,
+        this.keptCards.filter((card) => card.id !== id),
+      ),
+    );
+    this.queue = result;
+    return result;
   }
 
   /**
@@ -124,29 +147,31 @@ export class SettingsStore {
     const previous = this.current;
     if (changed.length === 0) return { ok: true, settings: previous, previous, changed };
     if (!allowed(previous, settings)) return { ok: false, reason: "refused" };
-    try {
-      await this.write(settings);
-    } catch (error) {
-      this.options.log.warn(
-        `settings.json could not be written (${errorCode(error)}); the change was not saved.`,
-      );
-      return { ok: false, reason: "writeFailed" };
-    }
-    this.current = settings;
+    if (!(await this.write(settings, this.keptCards))) return { ok: false, reason: "writeFailed" };
     return { ok: true, settings, previous, changed };
   }
 
   /**
-   * Write the file. A backup that could not be kept is logged once, and the write counts.
-   * @param settings what to write
-   * @throws Error when it could not be written; the settings on the disk are then the old ones
+   * Write the file and take over what is in it now. A backup that could not be kept is logged once, and the write counts.
+   * @param settings the settings
+   * @param kept the own cards this version cannot read
+   * @returns false when it could not be written: nothing has changed then, here and on the disk
    */
-  private async write(settings: AppSettings): Promise<void> {
+  private async write(settings: AppSettings, kept: readonly KeptCard[]): Promise<boolean> {
     const { files, fs, log } = this.options;
-    const backupProblem = await writeSettingsFile(files, fs, settings);
+    let backupProblem: string | null;
+    try {
+      backupProblem = await writeSettingsFile(files, fs, withKeptCards(settings, kept));
+    } catch (error) {
+      log.warn(`settings.json could not be written (${errorCode(error)}); the change was not saved.`);
+      return false;
+    }
+    this.current = settings;
+    this.keptCards = kept;
     if (backupProblem !== null && !this.backupFailed) {
       log.warn(`The backup of settings.json could not be written (${backupProblem}).`);
     }
     this.backupFailed = backupProblem !== null;
+    return true;
   }
 }

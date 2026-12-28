@@ -17,7 +17,7 @@ import { TemplateSourceIpc } from "../../../sourcekit/host/templateSourceIpc";
 import type { TemplateSourceHandle, TemplateSourceOptions } from "../../../sourcekit/host/templateSourceIpc";
 import { readConnection } from "../connection";
 import type { Connection, ConnectionProblem } from "../connection";
-import type { CustomapiStatus } from "../model";
+import type { CustomapiStatus } from "../keptCards";
 import { shortened } from "../sample";
 import type { SampleAnswer, SampleProblem } from "../sample";
 import { CustomapiError, requestAnswer } from "./api";
@@ -78,6 +78,7 @@ export function registerCustomapiIpc(
       hasKey: ids.length > 0,
       encryptionAvailable: await env.safeStorage.isAsyncEncryptionAvailable(),
       stored: ids,
+      kept: env.settings.kept().map(({ id, name }) => ({ id, name })),
     };
   });
   const saveAddress = async (id: string, text: string): Promise<void> => {

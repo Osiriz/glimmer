@@ -127,11 +127,11 @@ export function cardOf(cards: readonly OwnCard[], mode: string | null): OwnCard 
 
 /**
  * The id of a new card.
- * @param cards the cards there are
+ * @param cards the cards there are, also the ones this version cannot read
  * @param stored the ids an address is stored for
  * @returns the id of an address that is waiting for its card (the container can bring one), else a new one
  */
-export function newCardId(cards: readonly OwnCard[], stored: readonly string[]): string {
+export function newCardId(cards: readonly Pick<OwnCard, "id">[], stored: readonly string[]): string {
   const isFree = (id: string): boolean => cards.every((card) => card.id !== id);
   if (stored.includes(FIRST_CARD_ID) && isFree(FIRST_CARD_ID)) return FIRST_CARD_ID;
   for (;;) {

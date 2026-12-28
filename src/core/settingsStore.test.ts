@@ -94,7 +94,7 @@ function setup(failOn?: string) {
   const memory = memoryFs(failOn);
   const log = { warn: vi.fn() };
   const store = new SettingsStore({
-    initial: { settings: DEFAULT_SETTINGS },
+    initial: { settings: DEFAULT_SETTINGS, kept: [] },
     files: PATHS,
     fs: memory.fs,
     log,
@@ -113,6 +113,59 @@ afterEach(() => void vi.unstubAllGlobals());
 describe("the own cards", () => {
   const solar = card("main", "Solar");
   const heating = card("00000001", "Heating");
+
+  it("stay in the file as they are when this version cannot read them, until they are deleted", async () => {
+    const newer = { ...solar, id: "0000000a", setup: { title: "Garden", newer: [1, { x: 2 }] } };
+    const memory = memoryFs();
+    const saved = {
+      ...DEFAULT_SETTINGS,
+      customapiCards: [newer, solar],
+      switcherOrder: ["customapi:0000000a", "clock"],
+      screenMode: "customapi:0000000a",
+    };
+    memory.files.set(PATHS.settingsFile, JSON.stringify(saved));
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const { fs } = memory;
+    const initial = await loadSettings({ files: PATHS, fs, log });
+    expect(initial.settings).toMatchObject({
+      customapiCards: [solar],
+      switcherOrder: ["clock"],
+      screenMode: "clock",
+    });
+    // Nobody has to set the app up again, and the log names no card.
+    expect(initial.complete).toBe(true);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn.mock.calls[0]![0]).not.toMatch(/Garden|0000000a|customapiCards/);
+
+    const store = new SettingsStore({ initial, files: PATHS, fs, log, now: Date.now });
+    const onDisk = () => JSON.parse(memory.files.get(PATHS.settingsFile)!) as object;
+    await store.update({ customapiCards: [solar, heating], switcherOrder: ["clock", "rss"] });
+    expect(onDisk()).toMatchObject({
+      customapiCards: [newer, solar, heating],
+      switcherOrder: ["customapi:0000000a", "clock", "rss"],
+    });
+    expect(store.kept()).toMatchObject([{ id: "0000000a", name: "Garden" }]);
+
+    void store.update({ brightness: 20 });
+    expect(await store.dropKept("0000000a")).toBe(true);
+    expect(store.kept()).toEqual([]);
+    expect(onDisk()).toMatchObject({
+      customapiCards: [solar, heating],
+      switcherOrder: ["clock", "rss"],
+      brightness: 20,
+    });
+  });
+
+  it("are still there when the file could not be written without them", async () => {
+    const { fs } = memoryFs("open");
+    const kept = [{ id: "0000000a", name: "", value: {}, place: 0, turn: null }];
+    const log = { warn: vi.fn() };
+    const initial = { settings: DEFAULT_SETTINGS, kept };
+    const store = new SettingsStore({ initial, files: PATHS, fs, log, now: Date.now });
+    expect(await store.dropKept("0000000a")).toBe(false);
+    expect(store.kept()).toBe(kept);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+  });
 
   it("can be chosen only while they are there", async () => {
     const { store } = setup();
@@ -179,7 +232,7 @@ describe("SettingsStore", () => {
       fs: { readFile: async (file) => files.get(file) ?? "" },
       log: { info: vi.fn(), warn: vi.fn() },
     });
-    expect(loaded).toEqual({ settings: store.get(), complete: true });
+    expect(loaded).toEqual({ settings: store.get(), complete: true, kept: [] });
   });
 
   it("returns the settings and which fields changed", async () => {
@@ -270,7 +323,7 @@ describe("SettingsStore", () => {
     const { fs } = memoryFs();
     const accepts = vi.fn((_key: string, value: unknown) => value !== "gallery");
     const limits = { accepts, adjust: (settings: AppSettings) => settings };
-    const initial = { settings: DEFAULT_SETTINGS };
+    const initial = { settings: DEFAULT_SETTINGS, kept: [] };
     const store = new SettingsStore({
       initial,
       files: PATHS,

@@ -92,7 +92,7 @@ All state is in the volume mounted at `/data`:
 | `startup.json`                                      | Whether the server looks for updates.                                       |
 
 `settings.json` can still be edited by hand while the container is stopped. A field the server cannot use falls back to its default on
-its own; a file that cannot be read at all is replaced by the `.bak`, and then by the defaults. The server always starts.
+its own; an own content source it cannot read stays in the file and is named on the page, where it can be deleted; a file that cannot be read at all is replaced by the `.bak`, and then by the defaults. The server always starts.
 
 ### Secrets: the page, variables or files
 

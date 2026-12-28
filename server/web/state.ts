@@ -5,6 +5,7 @@
  */
 
 import * as z from "zod";
+import { KeptNameSchema } from "../../src/sources/customapi/keptCards";
 import { MAX_TRANSFERS } from "../../src/shared/display/transferHistory";
 import { UpdateStatusSchema } from "../../src/shared/app/update";
 import { LanguageSchema } from "../../src/shared/i18n/languages";
@@ -63,6 +64,7 @@ export const StateSchema = z.object({
       hasKey: z.boolean(),
       encryptionAvailable: z.boolean(),
       stored: z.array(z.string()).optional(),
+      kept: z.array(KeptNameSchema).optional(),
     }),
   ),
   settings: AppSettingsSchema,
