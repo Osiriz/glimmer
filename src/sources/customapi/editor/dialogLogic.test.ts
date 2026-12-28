@@ -682,20 +682,20 @@ describe("a file", () => {
   });
 
   it("does not run an edited version of an expression that takes too long before it was tried", () => {
-    const session = new EditorSession("main", withPattern("(a+)+$"));
+    const session = new EditorSession("main", withPattern("a+$"));
     const request = session.ask(null);
-    session.loaded({ ...sampleOf("api.example"), slow: ["(a+)+$"] }, request);
-    expect(session.patterns.stateOf("(a+)+$")).toBe("slow");
-    for (const typed of ["(a+)+", "(a+)+:"]) {
+    session.loaded({ ...sampleOf("api.example"), slow: ["a+$"] }, request);
+    expect(session.patterns.stateOf("a+$")).toBe("slow");
+    for (const typed of ["a+", "a+:"]) {
       session.change(withPattern(typed));
       expect(session.patterns.stateOf(typed)).toBe("untried");
       expect(session.patterns.match(new RegExp(typed), "aaa:")).toBeNull();
     }
     session.loaded(sampleOf("api.example"), session.ask(null));
-    expect(session.patterns.stateOf("(a+)+:")).toBe("fine");
+    expect(session.patterns.stateOf("a+:")).toBe("fine");
     // One that is typed from the start, or in place of a good one, is run at once.
-    session.change(withPattern("(a+):"));
-    expect(session.patterns.stateOf("(a+):")).toBe("fine");
+    session.change(withPattern("a:"));
+    expect(session.patterns.stateOf("a:")).toBe("fine");
   });
 });
 
