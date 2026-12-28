@@ -154,7 +154,7 @@ let cycleFrom = look.hue;
 function showHint(): void {
   el("look-hint").textContent =
     source && !source.colored
-      ? `${source.name} keeps its own colors. The sensors, the clock, Uptime Kuma, the calendar, RSS and your own APIs take yours.`
+      ? `${source.name} keeps its own colors. The sensors, the clock, Beszel, Uptime Kuma, the calendar, RSS and your own APIs take yours.`
       : "";
 }
 
