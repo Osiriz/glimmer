@@ -182,6 +182,12 @@ describe("the login", () => {
     expect(service.secretChanged).toHaveBeenCalledTimes(1);
   });
 
+  it("stops the card before it is stored, so that a new login cannot go to the old address", async () => {
+    await call("beszel:saveSecret", "me@example.test", "s3cret");
+    expect(shared.halt).toHaveBeenCalledTimes(1);
+    expect(shared.halt.mock.invocationCallOrder[0]).toBeLessThan(keyStore.save.mock.invocationCallOrder[0]!);
+  });
+
   it("stops the card when it is deleted", async () => {
     await call("beszel:clearSecret");
     expect(shared.halt).toHaveBeenCalledTimes(1);

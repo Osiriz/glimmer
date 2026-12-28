@@ -59,6 +59,12 @@ export interface BeszelServiceDeps {
   readonly now?: () => number;
 }
 
+/** A good answer and the parts of the server it was asked for. */
+interface Answer {
+  readonly data: BeszelData;
+  readonly asked: DetailRequest;
+}
+
 interface Run {
   readonly origin: string;
   readonly systemId: string;
@@ -66,9 +72,11 @@ interface Run {
   readonly loop: PollLoop;
   readonly output: CardOutput<BeszelCard>;
   /** The last good answers (kept to show them as outdated on failures). */
-  last: BeszelData | null;
-  /** Which values and parts the details in `last` are. */
+  last: Answer | null;
+  /** Which values and parts the details in `last` are, null when a part of them could not be read. */
   detailKey: string | null;
+  /** What is wrong since the last answer. */
+  failure: MessageCard | null;
   /** The content of the last published card (republished with a new style). */
   body: BeszelBody | null;
 }
@@ -133,6 +141,7 @@ export class BeszelService {
       output: new CardOutput(this.deps.onCard),
       last: null,
       detailKey: null,
+      failure: null,
       body: null,
     };
     this.run = run;
@@ -216,8 +225,7 @@ export class BeszelService {
     const run = this.run;
     if (!run?.body) return;
     const { body, last } = run;
-    const stale = body.kind === "status" && body.stale;
-    this.publish(run, last === null ? body : this.bodyOf(last, stale));
+    this.publish(run, last === null ? body : this.olderBody(run, last));
     run.loop.refreshSoon(0);
   }
 
@@ -250,20 +258,24 @@ export class BeszelService {
       const request = this.request();
       const key = JSON.stringify([system.status, system.updated, request]);
       let detail: SystemDetail;
+      let complete = true;
       if (run.last !== null && run.detailKey === key) {
-        ({ detail } = run.last);
+        ({ detail } = run.last.data);
       } else {
         detail = await api.detail(run.systemId, request);
         if (this.run !== run) return;
         this.sections.report(api.missing);
+        complete = api.missing.length === 0;
       }
-      const data = { system, systems, detail };
+      const answer = { data: { system, systems, detail }, asked: request };
       // Built first: only an answer that makes a card is a success and may be shown again later.
-      const body = this.bodyOf(data, false);
-      run.last = data;
-      run.detailKey = key;
+      const body = this.bodyOf(answer, false, null);
+      run.last = answer;
+      run.detailKey = complete ? key : null;
       this.answered(run);
       this.publish(run, body);
+      // The cards were changed while the hub answered: ask for what they need now.
+      if (JSON.stringify(this.request()) !== JSON.stringify(request)) run.loop.schedule(0);
     } catch (error) {
       if (this.run !== run) return;
       this.handleFailure(run, error);
@@ -275,6 +287,7 @@ export class BeszelService {
    * @param run the run
    */
   private answered(run: Run): void {
+    run.failure = null;
     run.loop.succeeded();
     this.outage.answered();
     run.loop.schedule(POLL_INTERVAL_MS);
@@ -295,19 +308,34 @@ export class BeszelService {
   }
 
   /**
+   * What the card shows for the last answer, which may be older than a failure.
+   * @param run the run
+   * @param last its last answer
+   * @returns the numbers, or what is wrong when no card on the screen has any
+   */
+  private olderBody(run: Run, last: Answer): BeszelBody {
+    return this.bodyOf(last, run.loop.failures >= STALE_AFTER_FAILURES, run.failure);
+  }
+
+  /**
    * What the card shows for an answer.
-   * @param data the answers
-   * @param stale whether they are outdated
+   * @param answer the answer
+   * @param stale whether it is outdated
+   * @param failure what is wrong since then
    * @returns the numbers, or a message when no card on the screen has any
    */
-  private bodyOf(data: BeszelData, stale: boolean): BeszelBody {
+  private bodyOf(answer: Answer, stale: boolean, failure: MessageCard | null): BeszelBody {
+    const { data, asked } = answer;
     const status = buildBeszelStatus(data, stale, this.layout, this.historyOn);
     const empty =
       this.request().stats &&
       data.detail.stats === null &&
       status.systems === null &&
       (status.containers === null || status.containers.length === 0);
-    return empty ? NO_VALUES[data.system.status] : status;
+    if (!empty) return status;
+    if (failure !== null) return failure;
+    // Values nobody has asked for yet are no values the hub lacks: they are on their way.
+    return asked.stats ? NO_VALUES[data.system.status] : status;
   }
 
   private handleFailure(run: Run, error: unknown): void {
@@ -332,10 +360,11 @@ export class BeszelService {
     // Planned before the card: nothing that goes wrong with it can end the retries.
     const base = kind === "rate" || kind === "disabled" ? LOGIN_RETRY_BASE_MS : RETRY_BASE_MS;
     run.loop.backOff(backoffDelay(base, RETRY_MAX_MS, run.loop.kindFailures));
+    run.failure = failureMessage(kind, error);
     if (run.last === null) {
-      this.publish(run, failureMessage(kind, error));
+      this.publish(run, run.failure);
     } else if (run.loop.failures >= STALE_AFTER_FAILURES) {
-      this.publish(run, this.bodyOf(run.last, true));
+      this.publish(run, this.olderBody(run, run.last));
     }
   }
 }

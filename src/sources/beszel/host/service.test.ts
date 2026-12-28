@@ -194,6 +194,37 @@ describe("polling", () => {
     expect(s.log.warn).toHaveBeenCalledTimes(1);
   });
 
+  it("asks again for a part that was missing, also when the server has no new values", async () => {
+    s.hub.status = "down";
+    s.hub.containers = [{ name: "db", status: "Up" }];
+    s.hub.fail = (path) => (path.includes("/containers/") ? reply(500) : null);
+    s.start(["cpu", "containers"]);
+    await wait(0);
+    expect(s.status().containers).toBeNull();
+    s.hub.fail = null;
+    await wait(POLL_INTERVAL_MS);
+    expect(s.status().containers).toHaveLength(1);
+    await wait(POLL_INTERVAL_MS);
+    expect(s.count("/containers/")).toBe(2);
+  });
+
+  it("asks at once for what cards need that were changed while the hub answered", async () => {
+    s.start(["containers"]);
+    let changed = false;
+    s.hub.fail = (path) => {
+      if (path.includes("/containers/") && !changed) {
+        changed = true;
+        s.service.setLayout(["cpu"]);
+      }
+      return null;
+    };
+    await wait(0);
+    await wait(1);
+    expect(s.status().cpu!.percent).toBe(40);
+    // Not even for a moment does it say that the hub has no values.
+    expect(s.cards.every(({ body }) => body.kind === "status")).toBe(true);
+  });
+
   it("refreshes soon after the computer woke up", async () => {
     s.service.refreshSoon();
     s.start();
@@ -337,6 +368,18 @@ describe("failures", () => {
     s.hub.fail = null;
     await wait(RETRY_MAX_MS);
     expect(s.status().stale).toBe(false);
+  });
+
+  it("says what is wrong, not that there are no values, when other cards are picked during an outage", async () => {
+    s.start(["containers"]);
+    await wait(0);
+    s.hub.fail = () => new Error("refused");
+    await wait(POLL_INTERVAL_MS);
+    s.service.setLayout(["cpu"]);
+    expect(s.reason()).toBe("offline");
+    s.hub.fail = null;
+    await wait(RETRY_MAX_MS);
+    expect(s.status().cpu!.percent).toBe(40);
   });
 
   it("writes one line per outage, without the login, the token or an address", async () => {

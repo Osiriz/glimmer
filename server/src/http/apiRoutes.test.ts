@@ -305,6 +305,18 @@ describe("the routes of the page", () => {
     expect(invoke).toHaveBeenCalledWith("pihole:saveSecret", "typed");
   });
 
+  it("takes the login of Beszel to no other address than the saved one", async () => {
+    const { routes, store, invoke } = setup();
+    store.get.mockReturnValue({ ...DEFAULT_SETTINGS, beszelUrl: "http://192.168.1.10:8090" });
+    expect(await routes.call("beszel:systems", ["http://evil.example"])).toEqual({
+      status: 409,
+      body: { ok: false, error: "addressChanged" },
+    });
+    expect(invoke).not.toHaveBeenCalled();
+    await routes.call("beszel:systems", ["http://192.168.1.10:8090"]);
+    expect(invoke).toHaveBeenCalledWith("beszel:systems", "http://192.168.1.10:8090");
+  });
+
   it("leaves the start to the form that stores a secret, and starts the source otherwise", async () => {
     const { routes, controller, publish } = setup();
     const settings = { piholeUrl: DEFAULT_SETTINGS.piholeUrl };
