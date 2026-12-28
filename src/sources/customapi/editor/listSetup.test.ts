@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import { entriesIn } from "../entries";
-import { CUSTOMAPI_MAX_COLUMNS, DisplaySchema, PLAIN_ENTRIES } from "../model";
+import { CUSTOMAPI_MAX_COLUMNS, PLAIN_ENTRIES } from "../constants";
+import { DisplaySchema } from "../model";
 import type { EntriesDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
 import {

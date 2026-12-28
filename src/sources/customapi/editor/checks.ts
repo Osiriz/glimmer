@@ -6,7 +6,7 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import type { DataValue } from "../answer";
 import { beyondEnds } from "../body";
-import { BAR_MAX, BAR_MIN } from "../model";
+import { BAR_MAX, BAR_MIN } from "../constants";
 import type { Alert, Display, NumberDisplay, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
 import { expressionOf, extracted, plainMatch } from "../pattern";

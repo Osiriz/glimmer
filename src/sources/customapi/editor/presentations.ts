@@ -1,7 +1,7 @@
 /** How the user picks the look of a value: one list of looks, and for a number one list of formats. */
 
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../model";
+import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../constants";
 import type { NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { scaled } from "../numbers";
 import { scalarText } from "../paths";

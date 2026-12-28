@@ -2,7 +2,7 @@
 
 import { clampPercent, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 import type { DataValue } from "./answer";
-import { BAR_MAX, BAR_MIN, CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
+import { BAR_MAX, BAR_MIN, CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./constants";
 import type {
   CustomapiData,
   CustomapiSetup,

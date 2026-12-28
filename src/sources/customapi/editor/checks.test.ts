@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAIN_FIGURE } from "../model";
+import { PLAIN_FIGURE } from "../constants";
 import type { Alert, Display, EntriesDisplay, NumberDisplay, ValueDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
 import { findsNothing, firstProblem, hintOf, problemsOf } from "./checks";

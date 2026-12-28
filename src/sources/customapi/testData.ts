@@ -1,6 +1,6 @@
 /** Invented setups for the tests of the Custom API source. */
 
-import { PLAIN_ENTRIES } from "./model";
+import { PLAIN_ENTRIES } from "./constants";
 import { NEW_CARD_LOOK } from "./ownCards";
 import type { OwnCard } from "./ownCards";
 import type {

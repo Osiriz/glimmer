@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DataValue } from "./answer";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_STEPS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
+import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_STEPS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./constants";
 import { SAMPLE_MAX_ENTRIES, SAMPLE_MAX_VALUES, SampleAnswerSchema, shortened, wholeEntries } from "./sample";
 import type { Sample } from "./sample";
 

@@ -1,7 +1,8 @@
 /** What the user is setting up: like a setup, but a card may still be empty. Every change makes a new draft. */
 
 import { CUSTOMAPI_DEFAULT_INTERVAL_S } from "../intervals";
-import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS, fitsSettings } from "../model";
+import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS } from "../constants";
+import { fitsSettings } from "../model";
 import type { Column, CustomapiSetup, Field } from "../model";
 import type { DataValue } from "../answer";
 import { rowKey } from "./sampleTree";

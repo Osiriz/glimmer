@@ -1,0 +1,56 @@
+/**
+ * The limits of the Custom API source and the displays a new value starts with. Without the schemas, so that who only
+ * reads an answer (the website) does not bundle Zod.
+ */
+
+import type { EntriesDisplay, NumberDisplay } from "./model";
+
+/** The most cards on the display. */
+export const CUSTOMAPI_MAX_CARDS = 4;
+/** The most fields of a card. */
+export const CUSTOMAPI_MAX_FIELDS = 8;
+/** The most attributes of an entry a list shows beside its name. */
+export const CUSTOMAPI_MAX_COLUMNS = 6;
+/** The most conditions for the entries of a list. */
+export const CUSTOMAPI_MAX_FILTERS = 5;
+/** The most rows of a list the card carries; the page shows as many as its size holds. */
+export const CUSTOMAPI_MAX_ROWS = 40;
+/** Longest name of a card, a field or the whole source. */
+export const CUSTOMAPI_NAME_MAX_LENGTH = 40;
+/** Longest name or value in a path. */
+export const CUSTOMAPI_KEY_MAX_LENGTH = 200;
+/** The most steps of a path. */
+export const CUSTOMAPI_MAX_STEPS = 12;
+/** Longest unit. */
+export const CUSTOMAPI_UNIT_MAX_LENGTH = 12;
+/** The ends of a bar without limits of its own. */
+export const BAR_MIN = 0;
+export const BAR_MAX = 100;
+/** How one number is made of the entries of a list. */
+export const CALCULATIONS = ["count", "max", "min", "avg", "sum"] as const;
+/** Longest text on the card. */
+export const CUSTOMAPI_TEXT_MAX_LENGTH = 200;
+/** A number as it is, the display a detected number starts with. */
+export const PLAIN_FIGURE: NumberDisplay = {
+  kind: "number",
+  show: "figure",
+  format: { type: "plain", unit: "", factor: 1, decimals: null },
+  min: null,
+  max: null,
+  alert: { when: "above", warn: null, critical: null },
+  unknown: null,
+};
+
+/** The number of entries of a list, the display with nothing picked yet. */
+export const PLAIN_ENTRIES: EntriesDisplay = {
+  kind: "entries",
+  form: "list",
+  show: "single",
+  filters: [],
+  sort: null,
+  name: { path: [], display: { kind: "text" } },
+  columns: [],
+  fn: "count",
+  of: [],
+  number: PLAIN_FIGURE,
+};

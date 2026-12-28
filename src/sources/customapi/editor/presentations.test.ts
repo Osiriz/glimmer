@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMAPI_UNIT_MAX_LENGTH, DisplaySchema, PLAIN_FIGURE } from "../model";
+import { CUSTOMAPI_UNIT_MAX_LENGTH, PLAIN_FIGURE } from "../constants";
+import { DisplaySchema } from "../model";
 import type { Alert, NumberDisplay, NumberFormat, ValueDisplay } from "../model";
 import { NO_ALERT, numberDisplay } from "../testData";
 import {

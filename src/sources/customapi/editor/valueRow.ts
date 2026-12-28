@@ -2,7 +2,7 @@
 
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
+import { CUSTOMAPI_NAME_MAX_LENGTH } from "../constants";
 import type { ValueDisplay, EntriesDisplay } from "../model";
 import type { ValueView } from "../view";
 import { hintOf, problemsOf } from "./checks";

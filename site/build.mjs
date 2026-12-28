@@ -87,8 +87,6 @@ const options = {
   platform: "browser",
   target: ["chrome111", "firefox115", "safari16.4"],
   external: ["fonts/*", "images/*"],
-  // Zod would try whether it may compile code, which the security policy of the pages refuses with an error in the console.
-  banner: { js: "globalThis.__zod_globalConfig={jitless:true};" },
   legalComments: "none",
   logLevel: "info",
   plugins: [{ name: "pages", setup: (run) => run.onEnd(copyPages) }],

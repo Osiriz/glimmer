@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS } from "../model";
+import { CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_STEPS } from "../constants";
 import type { Field } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
 import {

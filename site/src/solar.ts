@@ -5,7 +5,7 @@ import { buildBody, recordGraphs } from "../../src/sources/customapi/body";
 import { CustomapiHistory } from "../../src/sources/customapi/history";
 import { CUSTOMAPI_GRAPH_INTERVALS } from "../../src/sources/customapi/intervals";
 import type { CustomapiCard, CustomapiSetup, NumberDisplay, Path } from "../../src/sources/customapi/model";
-import { PLAIN_ENTRIES, PLAIN_FIGURE } from "../../src/sources/customapi/model";
+import { PLAIN_ENTRIES, PLAIN_FIGURE } from "../../src/sources/customapi/constants";
 import type { CardStyle } from "../../src/shared/appearance/cardStyle";
 
 const path = (...keys: string[]): Path => keys.map((key) => ({ step: "key", key }));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataValue } from "./answer";
-import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH, CustomapiDataSchema } from "./model";
+import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./constants";
+import { CustomapiDataSchema } from "./model";
 import type { Column, CustomapiSetup, Display, EntriesDisplay, EntriesReading, Reading } from "./model";
 import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
 import { beyondEnds, buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs } from "./body";
