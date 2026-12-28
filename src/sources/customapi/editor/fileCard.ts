@@ -45,10 +45,11 @@ export interface FileCard {
   readonly close: () => void;
 }
 
-/** The tray of both icons, and the arrows out of it and into it. */
-const TRAY = "M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4";
-const ARROW_OUT = "M12 15V4m-4 4 4-4 4 4";
-const ARROW_IN = "M12 4v11m-4-4 4 4 4-4";
+/** The icons: an open folder and a disk. Arrows would be read as an upload and a download, which is wrong in the app. */
+const FOLDER = [
+  "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6A2 2 0 0 1 18.45 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+];
+const DISK = ["M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z", "M17 21v-8H7v8", "M7 3v5h8"];
 
 /**
  * A button with an icon.
@@ -300,8 +301,8 @@ export function fileCard(deps: FileCardDeps): FileCard {
     text.scrollTop = 0;
   };
 
-  const open = iconButton([TRAY, ARROW_OUT], t("customapi.fileOpen"), () => picker.click());
-  const save = iconButton([TRAY, ARROW_IN], t("customapi.fileSave"), () => {
+  const open = iconButton(FOLDER, t("customapi.fileOpen"), () => picker.click());
+  const save = iconButton(DISK, t("customapi.fileSave"), () => {
     if (isSaving) close();
     else showSave();
   });
