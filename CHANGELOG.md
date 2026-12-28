@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-28
+
 ### Changed
 
 - All content sources with a card: the app and the configuration page now show the same form. The configuration page also warns when a password or key would be sent unencrypted and ignores spaces around a pasted key; the app shows errors below the fields and saves what you typed when you press **Load**.
