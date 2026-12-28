@@ -20,6 +20,7 @@ import {
   figureWish,
   firstHeight,
   isRoomy,
+  isRing,
   isSmall,
   lossOf,
   placeCard,
@@ -120,8 +121,8 @@ function isWideEnough(box: CardBox, demand: Width, usual: number): boolean {
   const hasList = card.fields.some(({ entries }) => entries !== null);
   if (hasList && width < (demand === "roomy" ? ROW_MIN_WIDTH : ROW_LEAST_WIDTH)) return false;
   const [first] = card.fields;
-  if (first && first.entries === null && first.dot === null && !first.prose && !isRoomy(first, width))
-    return false;
+  const isLarge = first?.entries === null && first.dot === null && !first.prose && !isRing(first);
+  if (first && isLarge && !isRoomy(first, width)) return false;
   const tiles = card.fields.filter((view, index) => view.dot !== null || (index > 0 && isSmall(view))).length;
   return tilesInRow(width) >= Math.min(demand === "roomy" ? 3 : 2, tiles);
 }

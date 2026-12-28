@@ -83,6 +83,11 @@ const TILE_STRETCH = 18;
 /** A row of tiles with nothing but dots, which stand beside their names. */
 const DOTS_HEIGHT = 26;
 
+/** The least width of a ring and the largest one, and the line with its name. */
+const RING_MIN_WIDTH = 60;
+const RING_MAX_WIDTH = 180;
+const RING_LABEL = 18;
+
 /** The largest size of a first value that takes the height that is left. */
 const FIGURE_MAX_SIZE = 44;
 
@@ -132,9 +137,36 @@ export function isRoomy(view: FieldView, width: number): boolean {
  * @returns the section
  */
 function numberSection(field: number, view: FieldView, head: BlockPlan, fit: Fit): Section {
-  if (view.visual === null) return section([head]);
+  if (view.visual === null || view.visual.form === "ring") return section([head]);
   const { form } = view.visual;
   return section([head, { type: form, field, height: VISUALS[form].height[fit] }]);
+}
+
+/**
+ * Whether a value is a ring, which holds its number and stands beside other rings.
+ * @param view the value
+ * @returns true for a ring
+ */
+export const isRing = (view: FieldView): boolean => view.visual?.form === "ring";
+
+/**
+ * Put rings side by side, in as few rows as they need, each with about the same number.
+ * @param fields the values
+ * @param width the width of the card
+ * @param fit how large they are
+ * @returns one section per row
+ */
+function ringSections(fields: readonly FieldView[], width: number, fit: Fit): Section[] {
+  const rings = fields.flatMap((view, field) => (isRing(view) ? [field] : []));
+  const rows = Math.ceil(rings.length / Math.max(1, columnsIn(width, RING_MIN_WIDTH, TILE_GAP)));
+  const inRow = Math.ceil(rings.length / rows);
+  const widest = Math.min(RING_MAX_WIDTH, (width + TILE_GAP) / inRow - TILE_GAP);
+  const height = VISUALS.ring.height[fit];
+  const most = Math.max(height, Math.floor(widest) + RING_LABEL);
+  return Array.from({ length: rows }, (_row, row) => {
+    const own = rings.slice(row * inRow, (row + 1) * inRow);
+    return section([{ type: "rings", fields: own, height, most }], own.length);
+  });
 }
 
 /**
@@ -231,6 +263,7 @@ function tileSections(
 
 /**
  * The sections of a card: the first value large, then graphs, bars, longer texts and lists, then the others as tiles.
+ * All rings stand where the first one is.
  * @param fields the values
  * @param width the width of the card
  * @param fit how high the graphs are
@@ -240,7 +273,9 @@ function valueSections(fields: readonly FieldView[], width: number, fit: Fit): S
   const sections: Section[] = [];
   const small: { field: number; view: FieldView }[] = [];
   fields.forEach((view, field) => {
-    if (view.entries !== null) {
+    if (isRing(view)) {
+      if (fields.findIndex(isRing) === field) sections.push(...ringSections(fields, width, fit));
+    } else if (view.entries !== null) {
       sections.push(entriesSection({ field, label: view.label, list: view.entries, width }, fit));
     } else if (field === 0 && view.dot === null) sections.push(firstSection(view, width, fit));
     else if (view.visual !== null) {
@@ -355,10 +390,12 @@ export const wishOf = (box: CardBox, fit: Fit): number =>
 /**
  * How much height a card can use when every wish is fulfilled.
  * @param box the card
- * @returns any height for a graph, nothing for the others
+ * @returns any height for a graph, nothing for the others; a ring ends at the width of the card (stretchWish)
  */
 export const growthWish = (box: CardBox): number =>
-  box.card.fields.some(({ visual }) => visual !== null && VISUALS[visual.form].grows) ? Infinity : 0;
+  box.card.fields.some((view) => view.visual !== null && !isRing(view) && VISUALS[view.visual.form].grows)
+    ? Infinity
+    : 0;
 
 /**
  * How much higher a card has to be for a large first value, which comes before more entries of a list.
@@ -418,7 +455,8 @@ function enlarge(sections: readonly Section[], card: CardView, width: number, ro
 }
 
 /**
- * Give a column the height that is left: to its graphs, otherwise a little to its tiles.
+ * Give a column the height that is left: to its rings as far as they can use it and to its graphs, otherwise a little to
+ * its tiles.
  * @param sections the sections
  * @param width the width of the card
  * @param room the height of the column
@@ -430,11 +468,20 @@ function stretch(sections: readonly Section[], width: number, room: number): Sec
   const blocks = sections.flatMap((each) => each.blocks).filter(isHigher);
   if (blocks.length === 0) return [...sections];
   const spare = Math.max(0, room - stackedSections(sections));
-  const share = Math.floor(spare / blocks.length);
+  const equal = Math.floor(spare / blocks.length);
+  // Rings alone take all of it and stand in the middle.
+  const isAlone = sections.every((each) => each.blocks.every(({ type }) => type === "rings"));
+  const ringMore = (block: BlockPlan): number =>
+    block.type === "rings" ? Math.min(equal, isAlone ? Infinity : block.most - block.height) : 0;
+  const others = blocks.filter(({ type }) => type !== "rings").length;
+  const share = Math.floor((spare - sum(blocks.map(ringMore))) / Math.max(1, others));
   const more = Math.min(share, grows ? Math.floor(width * GROWTH_MAX_SHARE) : TILE_STRETCH);
   return sections.map((each) =>
     section(
-      each.blocks.map((block) => (isHigher(block) ? { ...block, height: block.height + more } : block)),
+      each.blocks.map((block) => {
+        if (!isHigher(block)) return block;
+        return { ...block, height: block.height + (block.type === "rings" ? ringMore(block) : more) };
+      }),
       each.fields,
     ),
   );

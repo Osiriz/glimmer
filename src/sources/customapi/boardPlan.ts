@@ -16,6 +16,7 @@ export interface TilePlan {
  * - `figure`: a large value with its name beside it, or below it when it has the card for itself
  * - `line`: a name and a value in one line
  * - `bar`, `plot`, `history`, `states`: what is drawn for the value above
+ * - `rings`: rings side by side, each with its name below it
  * - `prose`: a name and below it a longer text
  * - `tiles`: small boxes side by side
  * - `heading`: the name of a list, and how many of its entries have no room
@@ -33,6 +34,13 @@ export type BlockPlan =
     }
   | { readonly type: "line"; readonly field: number; readonly height: number }
   | { readonly type: "bar" | "plot" | "history" | "states"; readonly field: number; readonly height: number }
+  | {
+      readonly type: "rings";
+      readonly fields: readonly number[];
+      readonly height: number;
+      /** The height at which they are as wide as there is room for. */
+      readonly most: number;
+    }
   | { readonly type: "prose"; readonly field: number; readonly height: number; readonly lines: number }
   | {
       readonly type: "tiles";
@@ -132,6 +140,7 @@ export const VISUALS: Readonly<Record<Visual["form"], VisualLayout>> = {
     height: { all: BAR_HEIGHT, wanted: BAR_HEIGHT, least: BAR_HEIGHT, compact: BAR_HEIGHT },
     grows: false,
   },
+  ring: { height: { all: 90, wanted: 90, least: 72, compact: 50 }, grows: true },
   plot: { height: { all: GROWN_HEIGHT, wanted: GROWN_HEIGHT, least: 40, compact: 28 }, grows: true },
   history: { height: { all: GROWN_HEIGHT, wanted: GROWN_HEIGHT, least: 40, compact: 28 }, grows: true },
   states: {
@@ -141,7 +150,10 @@ export const VISUALS: Readonly<Record<Visual["form"], VisualLayout>> = {
 };
 
 /** The same for any part of a card: most of them are no form. */
-const LAYOUTS: Readonly<Partial<Record<BlockPlan["type"], VisualLayout>>> = VISUALS;
+const LAYOUTS: Readonly<Partial<Record<BlockPlan["type"], VisualLayout>>> = {
+  ...VISUALS,
+  rings: VISUALS.ring,
+};
 
 /** A section that is being planned. */
 export interface Section {

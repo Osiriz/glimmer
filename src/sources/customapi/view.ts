@@ -15,12 +15,14 @@ import type {
 /**
  * What is drawn for a number beside its text. How high each form is and whether it grows is in boardPlan.ts.
  * - `bar`: its length in percent
+ * - `ring`: its length in percent as well, and the number in it, a long unit in a line of its own
  * - `plot`: a graph; the line and the area below it, empty for none, are in {@link PLOT_VIEWBOX}
  * - `history`: a bar for each part of the time
  * - `states`: a strip with the states of the time before
  */
 export type Visual =
   | { readonly form: "bar"; readonly fill: number; readonly segmented: boolean }
+  | { readonly form: "ring"; readonly fill: number; readonly lines: readonly string[] }
   | {
       readonly form: "plot";
       readonly line: string;
@@ -103,15 +105,23 @@ const PLAIN: ValueView = {
 };
 
 /**
+ * A number and its unit, apart unless they belong together.
+ * @param text the number
+ * @param unit the unit
+ * @returns for example "2.84" and "kW", or "76%" alone
+ */
+function unitLines(text: string, unit: string): string[] {
+  if (unit === "") return [text];
+  return /^[%°]/.test(unit) ? [text + unit] : [text, unit];
+}
+
+/**
  * A number with its unit.
  * @param text the number
  * @param unit the unit
  * @returns for example "2.84 kW", "76%" or "21.5°C"
  */
-export function withUnit(text: string, unit: string): string {
-  if (unit === "") return text;
-  return /^[%°]/.test(unit) ? text + unit : `${text} ${unit}`;
-}
+export const withUnit = (text: string, unit: string): string => unitLines(text, unit).join(" ");
 
 /**
  * The line of a graph.
@@ -169,7 +179,9 @@ export function valueView(reading: ValueReading, now: number): ValueView {
     default: {
       const view = { ...PLAIN, text: withUnit(reading.text, reading.unit), level: reading.level };
       if (reading.kind === "bar") {
-        return { ...view, visual: { form: "bar", fill: reading.fill, segmented: reading.segmented } };
+        const { fill, look, text, unit } = reading;
+        if (look === "ring") return { ...view, visual: { form: "ring", fill, lines: unitLines(text, unit) } };
+        return { ...view, visual: { form: "bar", fill, segmented: look === "segments" } };
       }
       if (reading.kind === "figure") return view;
       if (reading.kind === "history") {

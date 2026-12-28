@@ -612,6 +612,22 @@ const looksSetup: CustomapiSetup = {
         },
       ],
     },
+    {
+      type: "values",
+      title: "Storage",
+      fields: [
+        { label: "Disk", path: pathOf("disk"), display: numberDisplay("ring", { format: percent }) },
+        {
+          label: "Tank with a long name",
+          path: pathOf("tank"),
+          display: numberDisplay("ring", {
+            format: { type: "plain", unit: "liters", factor: 1, decimals: 0 },
+            max: 2500,
+            alert: { when: "above", warn: 1000, critical: 2000 },
+          }),
+        },
+      ],
+    },
   ],
 };
 
@@ -623,6 +639,8 @@ const looksSetup: CustomapiSetup = {
 const greenhouseAnswer = (step: number) => ({
   light: 700 + Math.round(500 * Math.sin(step / 12)),
   water: 35,
+  disk: 62,
+  tank: 2140,
 });
 
 /**

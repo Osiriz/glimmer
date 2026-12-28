@@ -439,6 +439,62 @@ body {
   background: linear-gradient(to right, var(--tone), var(--tone-end));
 }
 
+/* ---- rings: a text in one gets smaller the longer it is ---- */
+.rings {
+  display: flex;
+  gap: 6px;
+}
+.ring {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.ring-drawing {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 180px;
+  aspect-ratio: 1;
+}
+.ring-drawing circle {
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 11;
+}
+.ring-drawing .ring-arc {
+  stroke: var(--tone);
+  stroke-dasharray: var(--arc) 100;
+}
+.ring-drawing text {
+  fill: var(--on-surface);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.ring-value {
+  font-size: var(--size);
+  font-weight: 700;
+}
+.ring[data-unit] .ring-value {
+  transform: translateY(-5px);
+}
+.ring-drawing .ring-unit {
+  font-size: 13px;
+  fill: var(--subline-2);
+}
+:is([data-level="warn"], [data-level="critical"]) .ring-value {
+  fill: var(--tone);
+}
+.ring .label {
+  flex: none;
+  max-width: 100%;
+  height: 16px;
+  line-height: 16px;
+}
+
 /* ---- the graph, like that of the LibreHardwareMonitor card ---- */
 .plot,
 .history {

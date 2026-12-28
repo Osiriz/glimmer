@@ -64,6 +64,7 @@ const blocksOf = (card: CardPlan | undefined): BlockPlan[] =>
 function shownFields(card: CardPlan): number[] {
   const fields = blocksOf(card).flatMap((block) => {
     if (block.type === "tiles") return block.tiles.map((tile) => tile.field);
+    if (block.type === "rings") return [...block.fields];
     return "field" in block ? [block.field] : [];
   });
   return [...new Set(fields)].toSorted((a, b) => a - b);
@@ -528,6 +529,8 @@ function describeBlock(block: BlockPlan): string {
       return `boxes ${block.shown}/${block.columns}x${block.boxHeight}=${block.height} cells ${block.cells}`;
     case "heading":
       return `heading ${block.height} +${block.more}`;
+    case "rings":
+      return `rings ${block.fields.join()} ${block.height}`;
     default:
       return `${block.type} ${block.field} ${block.height}`;
   }

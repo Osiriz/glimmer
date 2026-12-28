@@ -108,6 +108,7 @@ export const customapiTexts = defineTexts({
     "customapi.look.figure": "Number",
     "customapi.look.bar": "Bar",
     "customapi.look.segments": "Segmented bar",
+    "customapi.look.ring": "Ring",
     "customapi.look.graph": "Graph",
     "customapi.look.area": "Graph (area)",
     "customapi.look.history": "History (bars)",
@@ -139,19 +140,19 @@ export const customapiTexts = defineTexts({
     "customapi.factor": "Factor",
     "customapi.decimals": "Decimals",
     "customapi.auto": "Automatic",
-    "customapi.barEmpty": "Bar empty at",
-    "customapi.barFull": "Bar full at",
+    "customapi.barEmpty": "Empty at",
+    "customapi.barFull": "Full at",
     "customapi.barInfo":
-      "The bar is empty at the first number and full at the second. If you leave them blank, it goes from 0 to 100. The color depends on **Warning** and **Critical**.",
-    "customapi.barStaysEmpty": "The bar stays empty: the value is below {limit}.",
-    "customapi.barStaysFull": "The bar stays full: the value is above {limit}.",
+      "Empty at the first number, full at the second. If you leave them blank, it goes from 0 to 100. The color depends on **Warning** and **Critical**.",
+    "customapi.barStaysEmpty": "It stays empty: the value is below {limit}.",
+    "customapi.barStaysFull": "It stays full: the value is above {limit}.",
     "customapi.barsStayEmpty": "The bars stay empty: all values are below {limit}.",
     "customapi.barsStayFull": "The bars stay full: all values are above {limit}.",
     "customapi.graphStaysLow": "The graph stays at the bottom: the value is below {limit}.",
     "customapi.graphStaysHigh": "The graph stays at the top: the value is above {limit}.",
     "customapi.axisFrom": "Axis from",
     "customapi.axisTo": "Axis to",
-    "customapi.barRange": "“Bar full at” ({to}) must be greater than “Bar empty at” ({from}).",
+    "customapi.barRange": "“Full at” ({to}) must be greater than “Empty at” ({from}).",
     "customapi.axisRange": "“Axis to” ({to}) must be greater than “Axis from” ({from}).",
     "customapi.alertOrderAbove": "“Critical” ({critical}) must be greater than “Warning” ({warn}).",
     "customapi.alertOrderBelow": "“Critical” ({critical}) must be less than “Warning” ({warn}).",
@@ -205,7 +206,7 @@ export const customapiTexts = defineTexts({
     "customapi.barInfoList":
       "The bar is empty at the first number and full at the second. If you leave them blank, it goes from 0 to the largest value in the list (with the unit %, to at least 100). The color depends on **Warning** and **Critical**.",
     "customapi.barInfoNumber":
-      "The bar is empty at the first number and full at the second. If you leave them blank, it goes from 0 to a value based on all entries, including those the conditions leave out: their number for a count, their sum for a sum, otherwise the largest value (with the unit %, at least 100). The color depends on **Warning** and **Critical**.",
+      "Empty at the first number, full at the second. If you leave them blank, it goes from 0 to a value based on all entries, including those the conditions leave out: their number for a count, their sum for a sum, otherwise the largest value (with the unit %, at least 100). The color depends on **Warning** and **Critical**.",
     "customapi.unknown": "Unknown when",
     "customapi.unknownInfo":
       "If the API returns a specific number for unknown values, for example `-1`, enter it here. The card then shows a dash.",
@@ -376,6 +377,7 @@ export const customapiTexts = defineTexts({
     "customapi.look.figure": "Zahl",
     "customapi.look.bar": "Balken",
     "customapi.look.segments": "Segmentierter Balken",
+    "customapi.look.ring": "Ring",
     "customapi.look.graph": "Verlauf",
     "customapi.look.area": "Verlauf (Fläche)",
     "customapi.look.history": "Verlauf (Balken)",
@@ -407,19 +409,19 @@ export const customapiTexts = defineTexts({
     "customapi.factor": "Faktor",
     "customapi.decimals": "Nachkommastellen",
     "customapi.auto": "Automatisch",
-    "customapi.barEmpty": "Balken leer bei",
-    "customapi.barFull": "Balken voll bei",
+    "customapi.barEmpty": "Leer bei",
+    "customapi.barFull": "Voll bei",
     "customapi.barInfo":
-      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll. Ohne Angabe reicht er von 0 bis 100. Die Farbe richtet sich nach **Warnung** und **Kritisch**.",
-    "customapi.barStaysEmpty": "Der Balken bleibt leer: Der Wert liegt unter {limit}.",
-    "customapi.barStaysFull": "Der Balken bleibt voll: Der Wert liegt über {limit}.",
+      "Bei der ersten Zahl leer, bei der zweiten voll. Ohne Angabe reicht die Anzeige von 0 bis 100. Die Farbe richtet sich nach **Warnung** und **Kritisch**.",
+    "customapi.barStaysEmpty": "Die Anzeige bleibt leer: Der Wert liegt unter {limit}.",
+    "customapi.barStaysFull": "Die Anzeige bleibt voll: Der Wert liegt über {limit}.",
     "customapi.barsStayEmpty": "Die Balken bleiben leer: Alle Werte liegen unter {limit}.",
     "customapi.barsStayFull": "Die Balken bleiben voll: Alle Werte liegen über {limit}.",
     "customapi.graphStaysLow": "Die Verlaufslinie bleibt am unteren Rand: Der Wert liegt unter {limit}.",
     "customapi.graphStaysHigh": "Die Verlaufslinie bleibt am oberen Rand: Der Wert liegt über {limit}.",
     "customapi.axisFrom": "Achse von",
     "customapi.axisTo": "Achse bis",
-    "customapi.barRange": "„Balken voll bei“ ({to}) muss größer sein als „Balken leer bei“ ({from}).",
+    "customapi.barRange": "„Voll bei“ ({to}) muss größer sein als „Leer bei“ ({from}).",
     "customapi.axisRange": "„Achse bis“ ({to}) muss größer sein als „Achse von“ ({from}).",
     "customapi.alertOrderAbove": "„Kritisch“ ({critical}) muss größer sein als „Warnung“ ({warn}).",
     "customapi.alertOrderBelow": "„Kritisch“ ({critical}) muss kleiner sein als „Warnung“ ({warn}).",
@@ -475,7 +477,7 @@ export const customapiTexts = defineTexts({
     "customapi.barInfoList":
       "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll. Ohne Angabe reicht er von 0 bis zum größten Wert der Liste (bei der Einheit % mindestens bis 100). Die Farbe richtet sich nach **Warnung** und **Kritisch**.",
     "customapi.barInfoNumber":
-      "Bei der ersten Zahl ist der Balken leer, bei der zweiten voll. Ohne Angabe richtet er sich nach allen Einträgen, auch nach den durch Bedingungen ausgeschlossenen: Bei der Anzahl reicht er bis zur Gesamtzahl, bei der Summe bis zur Gesamtsumme, sonst bis zum größten Wert (bei der Einheit % mindestens bis 100). Die Farbe richtet sich nach **Warnung** und **Kritisch**.",
+      "Bei der ersten Zahl leer, bei der zweiten voll. Ohne Angabe richtet sich die Anzeige nach allen Einträgen, auch nach den durch Bedingungen ausgeschlossenen: Bei der Anzahl reicht sie bis zur Gesamtzahl, bei der Summe bis zur Gesamtsumme, sonst bis zum größten Wert (bei der Einheit % mindestens bis 100). Die Farbe richtet sich nach **Warnung** und **Kritisch**.",
     "customapi.unknown": "Unbekannt bei",
     "customapi.unknownInfo":
       "Liefert die API für unbekannte Werte eine bestimmte Zahl, zum Beispiel `-1`, diese hier eingeben. Die Karte zeigt dann einen Strich.",
@@ -645,6 +647,7 @@ export const customapiTexts = defineTexts({
     "customapi.look.figure": "Nombre",
     "customapi.look.bar": "Barre",
     "customapi.look.segments": "Barre segmentée",
+    "customapi.look.ring": "Anneau",
     "customapi.look.graph": "Graphique",
     "customapi.look.area": "Graphique (aire)",
     "customapi.look.history": "Historique (barres)",
@@ -676,12 +679,12 @@ export const customapiTexts = defineTexts({
     "customapi.factor": "Facteur",
     "customapi.decimals": "Décimales",
     "customapi.auto": "Automatique",
-    "customapi.barEmpty": "Barre vide à",
-    "customapi.barFull": "Barre pleine à",
+    "customapi.barEmpty": "Vide à",
+    "customapi.barFull": "Plein à",
     "customapi.barInfo":
-      "La barre est vide au premier nombre et pleine au second\u00A0; sans indication, elle va de 0 à 100. La couleur dépend de **Alerte** et **Critique**.",
-    "customapi.barStaysEmpty": "La barre reste vide\u00A0: la valeur est inférieure à {limit}.",
-    "customapi.barStaysFull": "La barre reste pleine\u00A0: la valeur est supérieure à {limit}.",
+      "Vide au premier nombre, plein au second\u00A0; sans indication, l'affichage va de 0 à 100. La couleur dépend de **Alerte** et **Critique**.",
+    "customapi.barStaysEmpty": "L'affichage reste vide\u00A0: la valeur est inférieure à {limit}.",
+    "customapi.barStaysFull": "L'affichage reste plein\u00A0: la valeur est supérieure à {limit}.",
     "customapi.barsStayEmpty":
       "Les barres restent vides\u00A0: toutes les valeurs sont inférieures à {limit}.",
     "customapi.barsStayFull":
@@ -690,8 +693,7 @@ export const customapiTexts = defineTexts({
     "customapi.graphStaysHigh": "Le graphique reste en haut\u00A0: la valeur est supérieure à {limit}.",
     "customapi.axisFrom": "Début de l'axe",
     "customapi.axisTo": "Fin de l'axe",
-    "customapi.barRange":
-      "«\u00A0Barre pleine à\u00A0» ({to}) doit être supérieur à «\u00A0Barre vide à\u00A0» ({from}).",
+    "customapi.barRange": "«\u00A0Plein à\u00A0» ({to}) doit être supérieur à «\u00A0Vide à\u00A0» ({from}).",
     "customapi.axisRange":
       "«\u00A0Fin de l'axe\u00A0» ({to}) doit être supérieur à «\u00A0Début de l'axe\u00A0» ({from}).",
     "customapi.alertOrderAbove":
@@ -751,7 +753,7 @@ export const customapiTexts = defineTexts({
     "customapi.barInfoList":
       "La barre est vide au premier nombre et pleine au second\u00A0; sans indication, elle va de 0 à la plus grande valeur de la liste (avec l'unité\u00A0%, au moins jusqu'à 100). La couleur dépend de **Alerte** et **Critique**.",
     "customapi.barInfoNumber":
-      "La barre est vide au premier nombre et pleine au second. Sans indication, elle tient compte de toutes les entrées, même de celles exclues par les conditions\u00A0: elle va jusqu'à leur nombre pour un comptage, jusqu'à leur total pour une somme, sinon jusqu'à la plus grande valeur (avec l'unité\u00A0%, au moins jusqu'à 100). La couleur dépend de **Alerte** et **Critique**.",
+      "Vide au premier nombre, plein au second. Sans indication, l'affichage tient compte de toutes les entrées, même de celles exclues par les conditions\u00A0: il va jusqu'à leur nombre pour un comptage, jusqu'à leur total pour une somme, sinon jusqu'à la plus grande valeur (avec l'unité\u00A0%, au moins jusqu'à 100). La couleur dépend de **Alerte** et **Critique**.",
     "customapi.unknown": "Inconnu si",
     "customapi.unknownInfo":
       "Si l'API renvoie un nombre précis pour une valeur inconnue, par exemple `-1`, saisissez-le ici. La carte affiche alors un tiret.",
@@ -920,6 +922,7 @@ export const customapiTexts = defineTexts({
     "customapi.look.figure": "Número",
     "customapi.look.bar": "Barra",
     "customapi.look.segments": "Barra segmentada",
+    "customapi.look.ring": "Anillo",
     "customapi.look.graph": "Gráfico",
     "customapi.look.area": "Gráfico (área)",
     "customapi.look.history": "Historial (barras)",
@@ -951,19 +954,19 @@ export const customapiTexts = defineTexts({
     "customapi.factor": "Factor",
     "customapi.decimals": "Decimales",
     "customapi.auto": "Automático",
-    "customapi.barEmpty": "Barra vacía en",
-    "customapi.barFull": "Barra llena en",
+    "customapi.barEmpty": "Vacío en",
+    "customapi.barFull": "Lleno en",
     "customapi.barInfo":
-      "La barra está vacía en el primer número y llena en el segundo; si no se indican, va de 0 a 100. El color depende de **Aviso** y **Crítico**.",
-    "customapi.barStaysEmpty": "La barra queda vacía: el valor es menor que {limit}.",
-    "customapi.barStaysFull": "La barra queda llena: el valor es mayor que {limit}.",
+      "Vacío en el primer número, lleno en el segundo; si no se indican, va de 0 a 100. El color depende de **Aviso** y **Crítico**.",
+    "customapi.barStaysEmpty": "La indicación queda vacía: el valor es menor que {limit}.",
+    "customapi.barStaysFull": "La indicación queda llena: el valor es mayor que {limit}.",
     "customapi.barsStayEmpty": "Las barras quedan vacías: todos los valores son menores que {limit}.",
     "customapi.barsStayFull": "Las barras quedan llenas: todos los valores son mayores que {limit}.",
     "customapi.graphStaysLow": "El gráfico queda abajo: el valor es menor que {limit}.",
     "customapi.graphStaysHigh": "El gráfico queda arriba: el valor es mayor que {limit}.",
     "customapi.axisFrom": "Inicio del eje",
     "customapi.axisTo": "Fin del eje",
-    "customapi.barRange": "«Barra llena en» ({to}) debe ser mayor que «Barra vacía en» ({from}).",
+    "customapi.barRange": "«Lleno en» ({to}) debe ser mayor que «Vacío en» ({from}).",
     "customapi.axisRange": "«Fin del eje» ({to}) debe ser mayor que «Inicio del eje» ({from}).",
     "customapi.alertOrderAbove": "«Crítico» ({critical}) debe ser mayor que «Aviso» ({warn}).",
     "customapi.alertOrderBelow": "«Crítico» ({critical}) debe ser menor que «Aviso» ({warn}).",
@@ -1019,7 +1022,7 @@ export const customapiTexts = defineTexts({
     "customapi.barInfoList":
       "La barra está vacía en el primer número y llena en el segundo; si no se indican, va de 0 al valor más alto de la lista (con la unidad\u00A0%, al menos hasta 100). El color depende de **Aviso** y **Crítico**.",
     "customapi.barInfoNumber":
-      "La barra está vacía en el primer número y llena en el segundo. Si no se indican, tiene en cuenta todas las entradas, también las excluidas por las condiciones: llega hasta su número en un recuento, hasta su total en una suma y, en los demás casos, hasta el valor más alto (con la unidad\u00A0%, al menos hasta 100). El color depende de **Aviso** y **Crítico**.",
+      "Vacío en el primer número, lleno en el segundo. Si no se indican, tiene en cuenta todas las entradas, también las excluidas por las condiciones: llega hasta su número en un recuento, hasta su total en una suma y, en los demás casos, hasta el valor más alto (con la unidad\u00A0%, al menos hasta 100). El color depende de **Aviso** y **Crítico**.",
     "customapi.unknown": "Desconocido si",
     "customapi.unknownInfo":
       "Si la API devuelve un número concreto cuando no conoce el valor, por ejemplo `-1`, escríbelo aquí. La tarjeta mostrará entonces un guion.",

@@ -250,9 +250,15 @@ function numberReading(
       ? historyReading(display, figure, graph)
       : graphReading(display, figure, graph);
   }
-  // A list has no history: a bar is the nearest to it.
+  // A list has no history and no room for rings: a bar is the nearest to both.
   const fill = barFill(number, min ?? ends.from, max ?? ends.to);
-  return { kind: "bar", ...figure, fill, segmented: display.show === "segments" };
+  const isRing = display.show === "ring" && graph !== null;
+  return {
+    kind: "bar",
+    ...figure,
+    fill,
+    look: isRing ? "ring" : display.show === "segments" ? "segments" : "bar",
+  };
 }
 
 /** A value that is a state: a yes or no, or a text with a dot. */
