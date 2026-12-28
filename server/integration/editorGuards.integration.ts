@@ -141,6 +141,33 @@ describe("the offer to undo", () => {
     }));
 });
 
+it("offers to delete a new source once it is saved, also when the state is read twice meanwhile", () =>
+  withEditor({}, async ({ page, dialog, toggle, save }) => {
+    const held: (() => void)[] = [];
+    let isHolding = true;
+    await page.route("**/api/state", async (route) => {
+      if (isHolding) await new Promise<void>((resolve) => held.push(resolve));
+      await route.continue();
+    });
+    await toggle("step");
+    const stored = page.waitForResponse("**/api/own-card");
+    const saved = save();
+    await (await stored).finished();
+    await eventually(() => expect(held.length).toBeGreaterThan(0));
+    // The newest read is answered last.
+    const before = held.length;
+    await page.evaluate("document.getElementById('refresh-preview-btn').click()");
+    await eventually(() => expect(held.length).toBeGreaterThan(before));
+    const last = held.pop();
+    for (const goOn of held.splice(0)) goOn();
+    await page.evaluate("new Promise((resolve) => setTimeout(resolve, 100))");
+    isHolding = false;
+    last?.();
+    for (const goOn of held) goOn();
+    await saved;
+    expect(await dialog.locator(".capi-danger").isVisible()).toBe(true);
+  }));
+
 describe("when the server fails", () => {
   it("a save is said to have failed, loses nothing and works the next time", () =>
     withEditor({}, async ({ page, dialog, message, control, toggle, save }) => {

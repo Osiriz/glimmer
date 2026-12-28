@@ -25,6 +25,6 @@ export interface Context {
   readonly choose: (mode: PageMode | null) => void;
   /** Set up the webpage on the display (a cookie banner, a login). */
   readonly setUpWebsite: () => Promise<void>;
-  /** Read the state again and redraw what depends on it. */
+  /** Read the state again and redraw what depends on it. Done when {@link state} is as new as this call, or could not be read. */
   readonly refresh: () => Promise<void>;
 }

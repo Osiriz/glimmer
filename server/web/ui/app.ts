@@ -158,6 +158,7 @@ function build(
   let listed = "";
   /** The number of the newest read of the state: an answer that was overtaken is dropped. */
   let newestRead = 0;
+  let newestRefresh: Promise<void> = Promise.resolve();
 
   const ctx: Context = {
     api,
@@ -173,12 +174,18 @@ function build(
       notice = null;
       form = null;
     },
-    refresh: async () => {
+    refresh: () => {
       const read = ++newestRead;
-      const next = await load();
-      if (next === null || read !== newestRead) return;
-      state = next;
-      update();
+      const run = async (): Promise<void> => {
+        const next = await load();
+        // Whoever waits goes on with the state afterwards: it has to be the new one.
+        if (read !== newestRead) return newestRefresh;
+        if (next === null) return;
+        state = next;
+        update();
+      };
+      newestRefresh = run();
+      return newestRefresh;
     },
   };
 
