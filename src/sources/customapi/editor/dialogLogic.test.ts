@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import { connectionText } from "../connection";
-import { CUSTOMAPI_MAX_FIELDS } from "../constants";
+import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_MAX_PATTERNS } from "../constants";
 import type { CustomapiSetup } from "../model";
 import type { Sample } from "../sample";
 import { entriesDisplay, numberDisplay, pathOf, valuesSetup } from "../testData";
@@ -454,6 +454,14 @@ const textField = (pattern: string) => ({
 const runs = (session: EditorSession, pattern: string): boolean =>
   session.patterns.match(new RegExp(pattern, "u"), "a/a") !== null;
 
+/**
+ * As many texts as there can be expressions, each with its own.
+ * @param start what the expressions start with
+ * @returns the fields
+ */
+const manyTexts = (start: string) =>
+  Array.from({ length: CUSTOMAPI_MAX_PATTERNS }, (_, index) => textField(`${start}${index}`));
+
 describe("the expressions", () => {
   it("that were saved are run once the host has tried them on the sample", () => {
     const session = new EditorSession("main", valuesSetup([textField("a/a"), textField("(")]));
@@ -465,6 +473,14 @@ describe("the expressions", () => {
     session.loaded(sampleOf("api.example"), request);
     expect([runs(session, "a/a"), session.patterns.stateOf("a/a")]).toEqual([true, "fine"]);
     expect([session.patterns.stateOf("("), session.patterns.stateOf(undefined)]).toEqual(["fine", "fine"]);
+  });
+
+  it("are sent up to the most the host takes, those of the draft first", () => {
+    const session = new EditorSession("main", valuesSetup(manyTexts("old")));
+    session.change(valuesSetup(manyTexts("new")));
+    const { patterns } = session.ask(null);
+    expect(patterns).toHaveLength(CUSTOMAPI_MAX_PATTERNS);
+    expect(patterns.every((pattern) => pattern.startsWith("new"))).toBe(true);
   });
 
   it("that take too long are not run", () => {
@@ -577,6 +593,16 @@ describe("a file", () => {
     saved.saved(FILE, saved.draft, null);
     take(saved, renamed(FILE, "Two"), NO_CONNECTION);
     expect(saved.draft.title).toBe("File");
+  });
+
+  it("still tells what the first file filled in from what was typed, after the second one was undone", () => {
+    const session = new EditorSession("main", null);
+    const [first, second] = [typedAt("https://one.example/"), typedAt("https://two.example/")];
+    take(session, FILE, NO_CONNECTION, first);
+    take(session, renamed(FILE, "Two"), first, second);
+    session.undo(second.typed);
+    expect(take(session, renamed(FILE, "Three"), first, second)).toBe(true);
+    expect(session.draft.title).toBe("Three");
   });
 
   it("leaves the address alone when something else is undone, and nobody waits for its sample then", () => {
