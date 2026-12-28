@@ -18,6 +18,39 @@ export function cardPages(root) {
 }
 
 /**
+ * A file of a card page with the shared parts it asks for: "include: <file>" in a comment stands for that file of
+ * src/sourcekit/card.
+ * @param {string} dir the folder of the card page
+ * @param {string} file the name of the file
+ * @param {RegExp} place the comment, the name of the shared file is its first group
+ * @returns {string} the text of the file
+ */
+function withShared(dir, file, place) {
+  const shared = path.join(dir, "..", "..", "..", "sourcekit", "card");
+  return readFileSync(path.join(dir, file), "utf8").replace(place, (_comment, name) =>
+    readFileSync(path.join(shared, name), "utf8").trimEnd(),
+  );
+}
+
+/**
+ * The page of a card (index.html).
+ * @param {string} dir the folder of the card page
+ * @returns {string} the page with its shared parts
+ */
+export function cardMarkup(dir) {
+  return withShared(dir, "index.html", /<!-- include: ([\w-]+\.html) -->/gi);
+}
+
+/**
+ * The style sheet of a card (card.css).
+ * @param {string} dir the folder of the card page
+ * @returns {string} the style sheet with its shared parts
+ */
+export function cardStyles(dir) {
+  return withShared(dir, "card.css", /\/\* include: ([\w-]+\.css) \*\//gi);
+}
+
+/**
  * The page of the app window: src/renderer/index.html with the options of every source
  * (src/sources/<name>/options/options.html) at its place, the comment "options: <name>".
  * @param {string} root the folder of the Electron package

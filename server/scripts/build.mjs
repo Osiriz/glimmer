@@ -12,7 +12,7 @@
 //   adds what the page has and the window has not. The script reuses a few renderer modules that need no window
 //   (WEB_RENDERER_FILES).
 // - The card pages of the offered sources (SOURCE_TABLE) go to dist/templates/<dir>/: their page script is
-//   bundled for the Chromium that Playwright pins, index.html and card.css are copied unchanged (the same
+//   bundled for the Chromium that Playwright pins, index.html and card.css are written with their shared parts (the same
 //   files as in the exe, D56).
 //
 // esbuild does not type-check; `npm run typecheck` (part of `npm run build`) does that with tsc.
@@ -21,7 +21,7 @@ import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appStyles, cardPages } from "../../scripts/source-pages.mjs";
+import { appStyles, cardMarkup, cardPages, cardStyles } from "../../scripts/source-pages.mjs";
 import { writeThirdPartyNotices } from "../../scripts/third-party-notices.mjs";
 import { boundaryPlugin } from "../src/build/boundary.ts";
 
@@ -155,13 +155,17 @@ await Promise.all([
   ),
 ]);
 
-for (const [dir, from] of [
-  ...cards.map(({ name, dir }) => [name, dir]),
-  ...serverPageDirs.map((dir) => [dir, path.join(root, "pages", dir)]),
-]) {
+for (const { name, dir } of cards) {
+  const out = path.join(root, "dist", "templates", name);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(path.join(out, "index.html"), cardMarkup(dir));
+  writeFileSync(path.join(out, "card.css"), cardStyles(dir));
+}
+for (const dir of serverPageDirs) {
   const out = path.join(root, "dist", "templates", dir);
   mkdirSync(out, { recursive: true });
-  for (const file of ["index.html", "card.css"]) copyFileSync(path.join(from, file), path.join(out, file));
+  for (const file of ["index.html", "card.css"])
+    copyFileSync(path.join(root, "pages", dir, file), path.join(out, file));
 }
 
 // The page and the login window are copied unchanged next to the scripts. Their styles are the app's style sheet and the page's additions in

@@ -2,7 +2,7 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appPage, appStyles, cardPages } from "./source-pages.mjs";
+import { appPage, appStyles, cardMarkup, cardPages, cardStyles } from "./source-pages.mjs";
 import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,10 +19,9 @@ console.log("[copy-assets] renderer/styles.css with the editors of the sources �
 for (const { name, dir } of cardPages(root)) {
   const templateOut = path.join(root, "dist", "templates", name);
   mkdirSync(templateOut, { recursive: true });
-  for (const file of ["index.html", "card.css"]) {
-    copyFileSync(path.join(dir, file), path.join(templateOut, file));
-    console.log(`[copy-assets] ${path.relative(root, dir)}/${file} → dist/templates/${name}/${file}`);
-  }
+  writeFileSync(path.join(templateOut, "index.html"), cardMarkup(dir));
+  writeFileSync(path.join(templateOut, "card.css"), cardStyles(dir));
+  console.log(`[copy-assets] ${path.relative(root, dir)} → dist/templates/${name}`);
 }
 
 // The frame page of the website's setup window (D55): static HTML and CSS, its preload is bundled by build.mjs.

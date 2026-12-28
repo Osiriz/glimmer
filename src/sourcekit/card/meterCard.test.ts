@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cardPalette } from "../../../sourcekit/cardPalette";
-import { planLhmCards } from "../view";
+import { cardPalette } from "../cardPalette";
+import { planCards } from "../meterPlan";
 
 // The page script is not run in the tests (no DOM): this keeps the style sheet in step with the palette.
-const styles = readFileSync(new URL("./card.css", import.meta.url), "utf8");
+const styles = readFileSync(new URL("./meterCard.css", import.meta.url), "utf8");
 
-describe("the LibreHardwareMonitor template page", () => {
+describe("the style sheet of the sensor cards", () => {
   it("paints the soft two-colour gradient with the variables the palette sets", () => {
     expect(styles).toMatch(/radial-gradient\([^)]*var\(--ambient\)/);
     expect(styles).toMatch(/radial-gradient\([^)]*var\(--ambient-2\)/);
@@ -82,10 +82,10 @@ describe("the head of the cards", () => {
     ["m", '.status[data-large][data-step="m"]', 150],
     ["l", '.status[data-large][data-step="l"]', 326],
     ["xl", '.status[data-large]:is([data-step="xl"], [data-step="xxl"])', 800],
-  ] as const)("is as high in step %s as planLhmCards counts", (step, selector, height) => {
+  ] as const)("is as high in step %s as planCards counts", (step, selector, height) => {
     const css = { ...pixelsOf(".status[data-large]"), ...pixelsOf(selector) };
     const box = { width: 270, height, second: null, tiles: 0, extras: 0, others: 0 } as const;
-    const plan = planLhmCards([box], height, true, Infinity);
+    const plan = planCards([box], height, true, Infinity);
     expect(plan.step).toBe(step);
     // 2 is the margin above the bar.
     const head = css["title-line"]! + 2 * css["gap"]! + css["pct-line"]! + 2 + css["bar"]!;

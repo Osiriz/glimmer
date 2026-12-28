@@ -132,6 +132,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D123. Custom API: a token in the address (2026-12-28)](#d123-custom-api-a-token-in-the-address-2026-12-28)
 - [D124. Custom API: a source as a file (2026-12-28)](#d124-custom-api-a-source-as-a-file-2026-12-28)
 - [D125. Custom API: a text as a coloured dot (2026-12-28)](#d125-custom-api-a-text-as-a-coloured-dot-2026-12-28)
+- [D126. The page of the sensor cards is shared (2026-12-28)](#d126-the-page-of-the-sensor-cards-is-shared-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1638,3 +1639,10 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **In a history** the most alarming colour of a cell wins, in the order of `RANKING` in `cells.ts`.
 - **The name of an entry** always keeps its text, because the dot alone would not tell the entries apart.
 - **Consequence:** a version before this one keeps such a source but cannot show it (D119).
+
+## D126. The page of the sensor cards is shared (2026-12-28)
+
+- **Why:** Beszel shows the same kind of cards as LibreHardwareMonitor (CPU, RAM, drives, ...) and is meant to look the same. A source must not import from another one (D88), and a copy of the page, its style sheet and its layout rules would drift apart.
+- **Decision:** the view types and texts (`meterView.ts`), the layout rules (`meterPlan.ts`), the page script, the style sheet and the panels (`card/meter*`) are in `src/sourcekit/`. A source brings its values, its header and the cards only it has.
+- **Markup and styles are put in by the builds.** A card page has no network and no imports in HTML or CSS, so `cardMarkup` and `cardStyles` in `scripts/source-pages.mjs` replace `<!-- include: name -->` and `/* include: name */` with the shared file. The app, the server and the website use the same two functions.
+- **Consequence:** a change to these files changes the cards of both sources; the reference pictures of both show it.
