@@ -24,7 +24,9 @@ it("finds the card pages", () => {
 });
 
 describe.each(PAGES)("the card page $name", ({ dir }) => {
-  const markup = cardMarkup(dir).replace(/<!--[\s\S]*?-->/g, "");
+  // Without the comments: every part after the first starts inside one.
+  const [first = "", ...parts] = cardMarkup(dir).split("<!--");
+  const markup = [first, ...parts.map((part) => part.slice(part.indexOf("-->") + "-->".length))].join("");
   // With the shared script of the sensor cards, which looks up elements of the page as well.
   const own = readFileSync(`${dir}/card.ts`, "utf8");
   const script = own.includes("sourcekit/card/meterCard")
