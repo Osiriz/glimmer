@@ -536,6 +536,59 @@ function customapi(): CustomapiCard {
   };
 }
 
+const historySetup: CustomapiSetup = {
+  title: "Server",
+  intervalS: 30,
+  cards: [
+    {
+      type: "values",
+      title: "Server",
+      fields: [
+        {
+          label: "Load",
+          path: pathOf("load"),
+          display: numberDisplay("history", {
+            format: percent,
+            max: 100,
+            alert: { when: "above", warn: 60, critical: 85 },
+          }),
+        },
+        {
+          label: "Online",
+          path: pathOf("online"),
+          display: { kind: "boolean", meaning: "good", history: true },
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * An answer of the invented server.
+ * @param step its number
+ * @returns the answer
+ */
+const serverAnswer = (step: number) => ({
+  load: step >= 80 && step < 86 ? null : 45 + Math.round(45 * Math.sin(step / 9)),
+  online: step !== 60,
+});
+
+/**
+ * The card of an invented API with strips: a peak in every colour, one failure, a value that was missing for a while and
+ * a time without answers.
+ * @returns the card
+ */
+function customapiHistory(): CustomapiCard {
+  const history = new CustomapiHistory(historySetup.intervalS * 1000);
+  for (let step = 0; step < 120; step += 1)
+    if (step < 20 || step >= 32)
+      recordGraphs(history, historySetup, serverAnswer(step), NOW - (119 - step) * 30_000);
+  return {
+    style: CUSTOMAPI_DEFAULT_STYLE,
+    body: buildBody(historySetup, serverAnswer(119), history, NOW, false),
+  };
+}
+
 /** Every picture. */
 export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "clock", mode: "clock", card: clock(false) },
@@ -558,4 +611,5 @@ export const CARD_EXAMPLES: readonly CardExample[] = [
   { name: "adguardhome", mode: "adguardhome", card: adguardhome },
   { name: "uptimekuma", mode: "uptimekuma", card: uptimekuma },
   { name: "customapi", mode: "customapi", card: customapi() },
+  { name: "customapi-history", mode: "customapi", card: customapiHistory() },
 ];
