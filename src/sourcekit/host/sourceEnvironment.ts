@@ -10,6 +10,7 @@
 import type { GatewaySocket } from "./gatewaySocket";
 import type { FetchLike } from "../../core/http";
 import type { SafeStorageLike } from "../../core/keyStore";
+import type { SettingsStore } from "../../core/settingsStore";
 import type { IpcRegistrar } from "./templateSourceIpc";
 
 /** A file type filter of a pick request. */
@@ -42,6 +43,8 @@ export interface SourceEnvironment {
   readonly safeStorage: SafeStorageLike;
   /** Absolute path of the folder the secrets are stored in (`userData` in the exe). */
   readonly dataDir: string;
+  /** The settings, for the own cards: they are saved together with their address. */
+  readonly settings: Pick<SettingsStore, "get" | "update">;
   /**
    * Whether a source may ask this machine itself at an address the user typed: yes in the exe, where the user sits at
    * it, no on a server whose page others can open.

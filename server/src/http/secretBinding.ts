@@ -19,11 +19,14 @@ import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
  * @returns the channels that delete the secrets whose address changed
  */
 export function secretsToClear(previous: AppSettings, next: AppSettings): IpcChannel[] {
-  return SECRET_MODES.filter((mode) => {
-    const { address } = SOURCES[mode].secret;
-    const before = address === null ? null : address.origin(previous);
-    return before !== null && before !== address?.origin(next);
-  }).map((mode) => `${mode}:clearSecret` as const);
+  // The address of an own card is a part of its secret and changes with it.
+  return SECRET_MODES.filter((mode) => mode !== "customapi")
+    .filter((mode) => {
+      const { address } = SOURCES[mode].secret;
+      const before = address === null ? null : address.origin(previous);
+      return before !== null && before !== address?.origin(next);
+    })
+    .map((mode) => `${mode}:clearSecret` as const);
 }
 
 const TypedForSchema = AppSettingsSchema.partial();

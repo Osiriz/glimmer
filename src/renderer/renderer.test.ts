@@ -34,7 +34,8 @@ const h = vi.hoisted(() => {
     },
     telemetryLink: { textContent: "" },
     appVersionLabel: { textContent: "" },
-    startup: { reportSettingsComplete: vi.fn() },
+    startup: { reportReady: vi.fn() },
+    settingsSaved: vi.fn(() => Promise.resolve()),
     connect: tracked("connect", () => Promise.resolve()),
     disconnect: tracked("disconnect", () => Promise.resolve()),
     refreshPorts: tracked("refreshPorts"),
@@ -74,8 +75,6 @@ const h = vi.hoisted(() => {
     refreshPiholeStatus: tracked("refreshPiholeStatus"),
     refreshAdguardhomeStatus: tracked("refreshAdguardhomeStatus"),
     applySettings: tracked("applySettings", () => Promise.resolve()),
-    hasCompleteSettings: vi.fn(() => true),
-    loadSettingsRaw: vi.fn(() => ({ raw: true })),
   };
 });
 
@@ -152,8 +151,7 @@ vi.mock("./templateSources", () => ({
 }));
 vi.mock("./settings", () => ({
   applySettings: h.applySettings,
-  hasCompleteSettings: h.hasCompleteSettings,
-  loadSettingsRaw: h.loadSettingsRaw,
+  settingsSaved: h.settingsSaved,
 }));
 vi.mock("./state", () => ({ state: h.state }));
 vi.mock("./sceneState", () => ({ sceneState: h.sceneState }));
@@ -180,7 +178,7 @@ async function start(): Promise<FakeWindow> {
   vi.stubGlobal("window", fakeWindow);
   vi.resetModules();
   await import("./renderer");
-  await vi.waitFor(() => expect(h.startup.reportSettingsComplete).toHaveBeenCalled());
+  await vi.waitFor(() => expect(h.startup.reportReady).toHaveBeenCalled());
   return fakeWindow;
 }
 
@@ -234,7 +232,6 @@ beforeEach(() => {
     screenMode: "clock",
   });
   Object.assign(h.connection, { isConnecting: false, shouldReconnect: false });
-  h.hasCompleteSettings.mockReturnValue(true);
 });
 
 describe("start-up", () => {
@@ -308,11 +305,11 @@ describe("start-up", () => {
     expect(h.refreshAdguardhomeStatus).toHaveBeenCalledTimes(1);
   });
 
-  it.each([true, false])("reports whether the settings are complete (%s)", async (complete) => {
-    h.hasCompleteSettings.mockReturnValue(complete);
+  it("reports that the page is complete once the settings are shown and the ports are known", async () => {
+    h.startup.reportReady.mockImplementationOnce(() => void h.order.push("reportReady"));
     await start();
-    expect(h.hasCompleteSettings).toHaveBeenCalledWith({ raw: true });
-    expect(h.startup.reportSettingsComplete).toHaveBeenCalledWith(complete);
+    expect(h.startup.reportReady.mock.calls).toEqual([[]]);
+    expect(h.order.indexOf("refreshPorts")).toBeLessThan(h.order.indexOf("reportReady"));
   });
 });
 
@@ -624,6 +621,19 @@ describe("power events", () => {
     h.disconnect.mockReturnValueOnce(promise);
     handlers.quit?.();
     expect(h.disconnect.mock.calls).toEqual([[]]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handlers.displayReleased).not.toHaveBeenCalled();
+    held.release?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handlers.displayReleased).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the last changes before it answers, also when the display does not let go", async () => {
+    const handlers = await startWithSystemBridge();
+    const held: { release?: () => void } = {};
+    h.disconnect.mockReturnValueOnce(Promise.reject(new Error("gone")));
+    h.settingsSaved.mockReturnValueOnce(new Promise<void>((done) => (held.release = done)));
+    handlers.quit?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(handlers.displayReleased).not.toHaveBeenCalled();
     held.release?.();

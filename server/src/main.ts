@@ -464,7 +464,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   await startContent(
     deps,
     content,
-    { config, layout, safeStorage, ipc, display: engine, sensors, galleryRoots },
+    { config, layout, settings: store, safeStorage, ipc, display: engine, sensors, galleryRoots },
     settings,
     () => stopping !== null,
     (started) => {

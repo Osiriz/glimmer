@@ -13,7 +13,7 @@ import { LanguagePreferenceSchema } from "./i18n/languages";
 import { InfoLinkUrlSchema } from "./app/infoLinks";
 import type { LogLevel } from "./diagnostics/logger";
 import { ReportContextSchema } from "./diagnostics/report";
-import { BuiltInModeSchema, ScreenModeSchema, ScrollOffsetSchema } from "./settings";
+import { AppSettingsSchema, BuiltInModeSchema, ScreenModeSchema, ScrollOffsetSchema } from "./settings";
 import type { TemplateMode } from "../sources/names";
 import { calendarIpc } from "../sources/calendar/ipc";
 import { clockIpc } from "../sources/clock/ipc";
@@ -51,6 +51,15 @@ const FrameScrollSchema = z.number().int().min(0).max(16384);
 /** Filesystem path as sent by the renderer (bounded length). */
 const FsPathSchema = z.string().min(1).max(4096);
 
+/**
+ * What the window changed in the settings: the names are checked here, the values one by one by the settings store. The
+ * own cards are not among them, they are changed one at a time (`customapi:change`).
+ */
+export const SettingsPatchSchema = z.partialRecord(
+  AppSettingsSchema.keyof().exclude(["customapiCards"]),
+  z.unknown(),
+);
+
 /** Longest renderer log message the main process accepts; the renderer cuts longer ones (a long stack) to fit. */
 export const LOG_MESSAGE_MAX_CHARS = 4096;
 
@@ -65,9 +74,11 @@ export const IpcArgsSchemas = {
   "app:copyReport": z.tuple([ReportContextSchema]),
   // An address of an info text, opened in the browser (only the allowed ones, see infoLinks.ts).
   "app:openExternal": z.tuple([InfoLinkUrlSchema]),
-  "app:settings-ready": z.tuple([z.boolean()]),
-  // The settings were saved: the main process writes them to the disk soon.
-  "app:settingsSaved": z.tuple([]),
+  // The page shows the saved settings and is complete.
+  "app:settings-ready": z.tuple([]),
+  // The settings: read once when the page opens (the renderer validates the answer), then only what changes is sent.
+  "settings:load": z.tuple([]),
+  "settings:save": z.tuple([SettingsPatchSchema]),
   // The answer to the event `system:quit`: the display is off and its port closed, the app may quit.
   "app:displayReleased": z.tuple([]),
   // Hardware or software rendering: the saved choice and the one of this run, saving a choice, restarting to apply it.

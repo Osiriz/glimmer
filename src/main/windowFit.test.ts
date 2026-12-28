@@ -325,7 +325,7 @@ describe("registerWindowFit", () => {
   it("fits the window on the first settings report of the main renderer, once", async () => {
     registerWindowFit({ isMainRenderer: () => true, getWindow: () => window, log });
     const listener = ipc.listeners.get("app:settings-ready")!;
-    listener(event, true);
+    listener(event);
     await vi.waitFor(() => expect(setContentSize).toHaveBeenCalledTimes(1));
     expect(ipc.listeners.has("app:settings-ready")).toBe(false);
   });
@@ -339,7 +339,7 @@ describe("registerWindowFit", () => {
 
   it("ignores a sender that is not the main renderer and keeps waiting", () => {
     registerWindowFit({ isMainRenderer: () => false, getWindow: () => window, log });
-    ipc.listeners.get("app:settings-ready")!(event, true);
+    ipc.listeners.get("app:settings-ready")!(event);
     expect(executeJavaScript).not.toHaveBeenCalled();
     expect(ipc.listeners.has("app:settings-ready")).toBe(true);
   });
@@ -350,7 +350,7 @@ describe("registerWindowFit", () => {
    */
   async function ready(): Promise<(event: unknown, ...args: unknown[]) => void> {
     registerWindowFit({ isMainRenderer: () => true, getWindow: () => window, log });
-    ipc.listeners.get("app:settings-ready")!(event, true);
+    ipc.listeners.get("app:settings-ready")!(event);
     await vi.waitFor(() => expect(setContentSize).toHaveBeenCalledTimes(1));
     setContentSize.mockClear();
     executeJavaScript.mockClear();
@@ -380,14 +380,14 @@ describe("registerWindowFit", () => {
       ipc.listeners.get("view:fitWindow")!(event, 1470);
       expect(setContentSize).not.toHaveBeenCalled();
       expect(executeJavaScript).not.toHaveBeenCalled();
-      ipc.listeners.get("app:settings-ready")!(event, true);
+      ipc.listeners.get("app:settings-ready")!(event);
       expect(setContentSize).toHaveBeenCalledWith(1470, 830);
     });
 
     it("ignores a sender that is not the main renderer", async () => {
       let isMain = true;
       registerWindowFit({ isMainRenderer: () => isMain, getWindow: () => window, log });
-      ipc.listeners.get("app:settings-ready")!(event, true);
+      ipc.listeners.get("app:settings-ready")!(event);
       await vi.waitFor(() => expect(setContentSize).toHaveBeenCalledTimes(1));
       isMain = false;
       ipc.listeners.get("view:fitWindow")!(event, 1470);

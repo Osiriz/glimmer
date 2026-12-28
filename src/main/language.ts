@@ -1,7 +1,7 @@
 /**
  * The language of the app on the main-process side: which one is saved, which one this run uses,
  * saving a new choice. The choice lives in the start-up config file because the main process needs it
- * before any window or the renderer's `localStorage` exists (tray menu, dialog titles). A changed choice
+ * before any window exists (tray menu, dialog titles). A changed choice
  * reloads the main window, so every text is drawn again in the new language.
  */
 

@@ -3,7 +3,7 @@
  * template view, and capturing its frames for the display.
  *
  * The address and the login are only ever sent to the main process (encrypted storage), never kept in the renderer,
- * localStorage or the logs. What a card shows is a setting and is passed on every start. The card itself is rendered by the
+ * the settings or the logs. What a card shows is a setting and is passed on every start. The card itself is rendered by the
  * template view in the main process; this module captures its frames whenever the template reports that it painted a
  * new card (no polling).
  */
@@ -12,7 +12,7 @@ import { holdContent, releaseContent } from "../../../renderer/contentHold";
 import { logger } from "../../../renderer/elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { frameSize } from "../../../renderer/sceneCore";
-import { applyScreenModeUi, saveSettings } from "../../../renderer/settings";
+import { applyScreenModeUi, tookOwnCards } from "../../../renderer/settings";
 import { showSwitcherSettings } from "../../../renderer/controls/switcherSettings";
 import { switcherState } from "../../../renderer/switcherState";
 import { state } from "../../../renderer/state";
@@ -25,12 +25,14 @@ import {
   startTemplateCard,
   wireCardSignals,
 } from "../../../sourcekit/options/templateCard";
+import { OWN_CARD_PROBLEM_TEXTS, OwnCardOutcomeSchema } from "../cardChange";
+import type { OwnCardChange, OwnCardOutcome } from "../cardChange";
 import { openCustomapiEditor } from "../editor/dialog";
 import type { SaveResult } from "../editor/dialogLogic";
 import { editedCard } from "../editor/editedCard";
 import { CustomapiStatusSchema } from "../model";
 import type { CustomapiSetup } from "../model";
-import { cardOf, cardWithSetup, newCardId, ownMode, withCard } from "../ownCards";
+import { cardOf, newCardId, ownMode } from "../ownCards";
 import type { OwnCard } from "../ownCards";
 import { SampleAnswerSchema } from "../sample";
 import type { SampleAnswer } from "../sample";
@@ -42,7 +44,7 @@ import {
   customapiStatus,
   ownCardNewBtn,
 } from "./elements";
-import { customapiColors, listOwnCards, readCustomapiSettings } from "./form";
+import { customapiColors, listOwnCards } from "./form";
 import { mountDisplayPicture } from "./picture";
 import { customapiState } from "./state";
 
@@ -144,10 +146,29 @@ async function loadSample(id: string, connection: string | null): Promise<Sample
   }
 }
 
-/** The cards or their names changed: show them in the dropdown and in the settings dialog. */
-function listCards(): void {
+/**
+ * Change one card in the main process, which saves it together with its address.
+ * @param change what to change
+ * @returns why it could not be changed, null when it is done
+ */
+async function changeCard(change: OwnCardChange): Promise<string | null> {
+  let outcome: OwnCardOutcome;
+  try {
+    outcome = OwnCardOutcomeSchema.parse(await customapi.change(change));
+  } catch (error) {
+    return ipcErrorMessage(error);
+  }
+  if (!outcome.ok) {
+    const { error, message } = outcome;
+    if (error === "address") return message;
+    return t(error === "writeFailed" ? "settings.saveFailed" : OWN_CARD_PROBLEM_TEXTS[error]);
+  }
+  tookOwnCards(outcome.settings);
+  customapiState.cards = outcome.settings.customapiCards;
+  switcherState.order = outcome.settings.switcherOrder;
   listOwnCards();
   showSwitcherSettings();
+  return null;
 }
 
 /**
@@ -158,20 +179,13 @@ function listCards(): void {
  * @returns whether it is saved, and why it is not or why the card did not start
  */
 async function saveCard(id: string, setup: CustomapiSetup, connection: string | null): Promise<SaveResult> {
-  try {
-    if (connection !== null) await customapi.saveSecret(id, connection);
-  } catch (error) {
-    return { saved: false, problem: ipcErrorMessage(error) };
-  }
-  // The colours of the form belong to the card that is chosen now.
-  const { customapiCards } = readCustomapiSettings();
-  const card = cardWithSetup(customapiCards, id, setup);
-  customapiState.cards = withCard(customapiCards, card);
-  listCards();
-  if (state.screenMode === ownMode(id)) {
+  const isNew = customapiState.cards.every((card) => card.id !== id);
+  const failure = await changeCard({ action: "save", id, isNew, setup, connection });
+  if (failure !== null) return { saved: false, problem: failure };
+  const card = chosenCard();
+  if (card?.id === id) {
     // The name and the interval may be new.
     applyScreenModeUi();
-    saveSettings();
     await refreshCustomapiStatus();
     return { saved: true, problem: await loadCustomapi(card) };
   }
@@ -185,19 +199,10 @@ async function saveCard(id: string, setup: CustomapiSetup, connection: string | 
  * @returns what went wrong, null when it is deleted
  */
 async function removeCard(id: string): Promise<string | null> {
-  try {
-    await customapi.clearSecret(id);
-  } catch (error) {
-    // The card stays when its address could not be deleted, so that it can be tried again.
-    return ipcErrorMessage(error);
-  }
-  const isChosen = state.screenMode === ownMode(id);
-  customapiState.cards = readCustomapiSettings().customapiCards.filter((card) => card.id !== id);
+  const failure = await changeCard({ action: "remove", id });
+  if (failure !== null) return failure;
   customapiState.stored = customapiState.stored.filter((stored) => stored !== id);
-  switcherState.order = switcherState.order.filter((mode) => mode !== ownMode(id));
-  listCards();
-  if (isChosen) await showMode?.("clock");
-  saveSettings();
+  if (state.screenMode === ownMode(id)) await showMode?.("clock");
   return null;
 }
 

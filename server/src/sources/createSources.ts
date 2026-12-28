@@ -5,6 +5,7 @@
 
 import type { SafeStorageLike } from "../../../src/core/keyStore";
 import { deleteRemovedSourceFiles } from "../../../src/core/removedSources";
+import type { SettingsStore } from "../../../src/core/settingsStore";
 import type { Logger } from "../../../src/shared/diagnostics/logger";
 import { CALENDAR_FILE_NAME } from "../../../src/sources/calendar/host/store";
 import { SECRET_MODES, SOURCES } from "../../../src/sources/registry";
@@ -32,6 +33,7 @@ export interface CreateSourcesOptions {
   readonly deps: Pick<ServerDeps, "env" | "fs" | "templatesDir" | "galleryFs" | "launchWebsite">;
   readonly config: ServerConfig;
   readonly layout: DataLayout;
+  readonly settings: Pick<SettingsStore, "get" | "update">;
   /** The encryption of the secrets. */
   readonly safeStorage: SafeStorageLike;
   readonly browser: RunningCardBrowser;
@@ -80,7 +82,7 @@ export async function createSources(
   const sources = templateSources(
     {
       ipc,
-      env: nodeSourceEnvironment({ ipc, dataDir: layout.root, safeStorage }),
+      env: nodeSourceEnvironment({ ipc, dataDir: layout.root, safeStorage, settings: options.settings }),
       browser,
       templatesDir,
       display,

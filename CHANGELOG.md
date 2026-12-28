@@ -6,6 +6,17 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Changed
+
+- App: the settings are now in the file `settings.json` in the data folder, with a backup of the version before, as in the Docker variant. Your settings are taken over at the first start; passwords and keys stay where they are. An older version that you start again shows the settings from before the update.
+- App: an API of your own and its address are now saved together in one step.
+
+### Fixed
+
+- App: a setting that could not be saved is tried again with the next change, and the settings dialog says so until it worked.
+- Docker: when `settings.json` was damaged and the next save failed as well, the good backup could be lost, and with it all settings.
+- Docker: a `settings.json` that another program holds for a moment no longer counts as damaged.
+
 ## [0.21.0] - 2026-12-28
 
 ### Changed

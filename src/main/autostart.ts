@@ -12,8 +12,8 @@ import { tryParseIpcArgs } from "../shared/ipc";
 /** Extra argument of the login entry, so a launch at login can be told apart from a manual start. */
 const START_MINIMIZED_ARG = "--start-minimized";
 
-/** How long to wait for the renderer's settings verdict before showing the window. */
-const SETTINGS_VERDICT_TIMEOUT_MS = 10_000;
+/** How long to wait for the page before showing the window. */
+const PAGE_READY_TIMEOUT_MS = 10_000;
 
 /**
  * The login item of this run: the executable and its arguments. Electron compares both when it is asked whether
@@ -61,9 +61,11 @@ export function isAutostartLaunch(): boolean {
 export interface AutostartFlowOptions {
   readonly gate: StartupGate;
   readonly isMainRenderer: IsMainRenderer;
+  /** Whether somebody has set the app up before. */
+  readonly settingsComplete: boolean;
   /** Send the window to the tray (settings complete). */
   readonly hideWindow: () => void;
-  /** Reveal the window (first run, or the verdict never came). */
+  /** Reveal the window (first run, or the page never became ready). */
   readonly showWindow: () => void;
   readonly log: { warn(message: string): void };
 }
@@ -72,7 +74,7 @@ export interface AutostartFlowOptions {
  * Keep the window hidden in the tray while the user has already configured the
  * app. Only if settings are missing (first run) is the window revealed for
  * setup. Call this only for a launch at login.
- * @param options the gate and the window actions
+ * @param options the gate, what is known about the settings and the window actions
  */
 export function runAutostartFlow(options: AutostartFlowOptions): void {
   const { gate } = options;
@@ -82,22 +84,20 @@ export function runAutostartFlow(options: AutostartFlowOptions): void {
   // the window after a timeout instead of leaving the app invisible.
   const timer = setTimeout(() => {
     options.log.warn(
-      `The page did not report its settings within ${SETTINGS_VERDICT_TIMEOUT_MS / 1000} s — showing the window.`,
+      `The page did not get ready within ${PAGE_READY_TIMEOUT_MS / 1000} s — showing the window.`,
     );
     gate.giveUp();
     options.showWindow();
-  }, SETTINGS_VERDICT_TIMEOUT_MS);
+  }, PAGE_READY_TIMEOUT_MS);
 
   // Not ipcMain.once: an unauthorized or malformed message must not use up the
   // one-shot listener before the real renderer reports.
   function onSettingsReady(event: Electron.IpcMainEvent, ...args: unknown[]): void {
     if (!options.isMainRenderer(event)) return;
-    const parsed = tryParseIpcArgs("app:settings-ready", args);
-    if (!parsed) return;
-    const [complete] = parsed;
+    if (!tryParseIpcArgs("app:settings-ready", args)) return;
     ipcMain.removeListener("app:settings-ready", onSettingsReady);
     clearTimeout(timer);
-    const action = gate.settle(complete);
+    const action = gate.settle(options.settingsComplete);
     if (action === "hide") options.hideWindow();
     else if (action === "show") options.showWindow();
     // "wait": ready-to-show reveals the window.

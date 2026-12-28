@@ -1,22 +1,23 @@
 /**
  * Renderer-side settings persistence and application. The schema lives in
- * src/shared/settings.ts; this module reads/writes localStorage and applies
- * the validated values to the UI controls and runtime state.
+ * src/shared/settings.ts, the settings themselves in the main process (D118);
+ * this module applies them to the UI controls and runtime state and sends back
+ * what changed (settingsSaver.ts).
  */
 
 import { t } from "../shared/i18n/translate";
 import {
   DEFAULT_SETTINGS,
-  hasCompleteSettings,
-  invalidSettings,
   parseOrientationSetting,
   parseScreenMode,
   parseSettings,
   cardSource,
-  SETTINGS_KEY,
 } from "../shared/settings";
 import type { AppSettings, BuiltInMode, TemplateMode } from "../shared/settings";
 import { ownNames } from "../sources/customapi/ownCards";
+import { OwnCardOutcomeSchema } from "../sources/customapi/cardChange";
+import type { CardList } from "../sources/customapi/cardChange";
+import { customapi } from "../sources/customapi/options/bridge";
 import { showOwnCard } from "../sources/customapi/options/form";
 import { galleryState } from "./galleryState";
 import { switcherState } from "./switcherState";
@@ -40,7 +41,7 @@ import {
   refreshLabel,
   refreshValue,
   screenModeSelect,
-  startup,
+  settingsBridge,
   telemetryRes,
   websiteForm,
   websiteUrlInput,
@@ -57,6 +58,8 @@ import { showDarkMode } from "./darkModeForm";
 import { ipcErrorMessage } from "./ipcErrors";
 import { drawGalleryImage, prepareGallery, showGalleryError, showGalleryFolder } from "./gallery";
 import { presentScreenMode } from "./screenModeView";
+import { showSettingsProblem } from "./controls/settingsStatus";
+import { SettingsSaver } from "./settingsSaver";
 import { state } from "./state";
 import { syncTrayModes } from "./trayModes";
 import { readSourceSettings, showSourceSettings, SOURCE_FORMS } from "./sourceForms";
@@ -68,36 +71,40 @@ const APP_SECTIONS: Readonly<Record<Exclude<BuiltInMode, TemplateMode | "test">,
   gallery: galleryRow,
 };
 
-/** Read the raw persisted settings (unvalidated).
- *  @returns the parsed localStorage payload, or null when absent/corrupt */
-export function loadSettingsRaw(): unknown {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (error) {
-    // Only the kind: the message of a JSON error quotes the text, which holds addresses.
-    reportLoad(
-      `they cannot be read (${error instanceof Error ? error.name : "unknown error"}), all defaults are used`,
-    );
-    return null;
-  }
-}
-
-/** Whether the saved settings were found to be damaged: they are read more than once per start. */
-let loadReported = false;
-
 /** Whether the last try to save the settings failed. */
 let saveFailed = false;
 
-/** Log what is wrong with the saved settings, once per start.
- *  @param problem what is wrong and what happens now, without any value */
-function reportLoad(problem: string): void {
-  if (loadReported) return;
-  loadReported = true;
-  logger.warn(`Saved settings: ${problem}.`);
+/** Sends what changed to the main process. */
+const saver = new SettingsSaver({
+  save: async (patch) => (await settingsBridge.save(patch)) === true,
+  saveLook: async (card) => OwnCardOutcomeSchema.parse(await customapi.change({ action: "look", ...card })),
+  onSaved: (saved, error) => {
+    // The app goes on with what it shows, and what is not saved goes along with the next change.
+    if (saved !== saveFailed) return;
+    saveFailed = !saved;
+    showSettingsProblem(saved ? null : "saveFailed");
+    // A file that could not be written is in the log already.
+    if (error !== undefined) logger.warn(`The settings could not be saved: ${ipcErrorMessage(error)}`);
+  },
+});
+
+/**
+ * Take over what the main process saved with an own card.
+ * @param list the cards, the selection and the rotation
+ */
+export function tookOwnCards(list: CardList): void {
+  saver.took(list);
 }
 
-/** Persist the current UI/runtime state to localStorage (best effort). */
+/**
+ * Wait for the changes made so far.
+ * @returns resolves when each of them is saved or was refused
+ */
+export function settingsSaved(): Promise<void> {
+  return saver.idle();
+}
+
+/** Save what changed in the current UI/runtime state (best effort). */
 export function saveSettings(): void {
   const settings: AppSettings = {
     brightness: Number(brightnessRange.value),
@@ -121,31 +128,22 @@ export function saveSettings(): void {
     darkModeTo: state.darkMode.to,
     displayModel: state.displayModel,
   };
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    startup.settingsSaved();
-    saveFailed = false;
-  } catch (error) {
-    // Best effort (quota, a broken profile): the app goes on with what it shows.
-    if (!saveFailed) logger.warn(`The settings could not be saved: ${error}`);
-    saveFailed = true;
-  }
+  saver.save(settings);
   // URL / folder / SteamID / server / place may have changed: keep the tray shortcuts current.
   syncTrayModes();
 }
 
-/** Read and validate persisted settings; missing keys fall back to defaults.
- *  @returns the validated settings */
-export function loadSettings(): AppSettings {
-  const raw = loadSettingsRaw();
-  const settings = parseSettings(raw);
-  if (settings === null) {
-    if (raw !== null) reportLoad("they are no object, all defaults are used");
-    return DEFAULT_SETTINGS;
+/** Ask the main process for the saved settings.
+ *  @returns the validated settings, the defaults when they cannot be read */
+async function loadSettings(): Promise<AppSettings> {
+  try {
+    const settings = parseSettings(await settingsBridge.load());
+    if (settings !== null) return settings;
+    logger.warn("The saved settings are no object, all defaults are used.");
+  } catch (error) {
+    logger.warn(`The saved settings cannot be read: ${ipcErrorMessage(error)}`);
   }
-  const invalid = invalidSettings(raw as object);
-  if (invalid.length > 0) reportLoad(`defaults are used for ${invalid.join(", ")}`);
-  return settings;
+  return DEFAULT_SETTINGS;
 }
 
 /** Recompute the resolution telemetry from the current orientation. */
@@ -180,10 +178,22 @@ export function applyScreenModeUi(): void {
   syncTrayModes();
 }
 
-/** Restore persisted settings into the UI controls and state, then load the
- *  saved gallery folder (if any) so the gallery works right after startup. */
+/** Restore the saved settings into the UI controls and state. Only then changes are saved: before, the controls do not
+ *  show what the user has set. */
 export async function applySettings(): Promise<void> {
-  const saved = loadSettings();
+  const saved = await loadSettings();
+  try {
+    await showSettings(saved);
+  } finally {
+    // Loading the folder of the gallery can take a while: a control the user changed meanwhile is saved now.
+    if (saver.start(saved)) saveSettings();
+  }
+}
+
+/** Show settings in the UI controls and state, then load the
+ *  saved gallery folder (if any) so the gallery works right after startup.
+ *  @param saved the settings */
+async function showSettings(saved: AppSettings): Promise<void> {
   // The colours of the app first: the cards that follow them take them over below.
   showAppTheme(
     { primary: saved.appHuePrimary, secondary: saved.appHueSecondary },
@@ -249,5 +259,3 @@ export async function applySettings(): Promise<void> {
   }
   updateMeta();
 }
-
-export { hasCompleteSettings };

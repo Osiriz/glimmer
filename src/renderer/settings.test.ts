@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
   /** Minimal stand-in for a DOM control. */
@@ -44,7 +44,7 @@ const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
 vi.mock("./elements", () => ({
   ...controls,
   gallery: galleryBridge,
-  startup: { settingsSaved: vi.fn() },
+  settingsBridge: { load: vi.fn(), save: vi.fn() },
   logger: { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./gallery", () => ({
@@ -53,6 +53,8 @@ vi.mock("./gallery", () => ({
   showGalleryError: vi.fn(),
   showGalleryFolder: vi.fn(),
 }));
+vi.mock("./controls/settingsStatus", () => ({ showSettingsProblem: vi.fn() }));
+vi.mock("../sources/customapi/options/bridge", () => ({ customapi: { change: vi.fn() } }));
 vi.mock("./trayModes", () => ({ syncTrayModes: vi.fn() }));
 vi.mock("../sources/weather/options/form", () => ({
   weatherCardForm: cardForm({
@@ -149,22 +151,24 @@ vi.mock("../sources/lhm/options/form", () => ({
 }));
 vi.mock("./windowAccent", () => ({ loadWindowAccent: vi.fn(() => Promise.resolve("0078D4FF")) }));
 
-import { BuiltInSourceSchema, DEFAULT_SETTINGS, SETTINGS_KEY } from "../shared/settings";
+import { BuiltInSourceSchema, DEFAULT_SETTINGS } from "../shared/settings";
 import type { AppSettings } from "../shared/settings";
 import { galleryState } from "./galleryState";
 import { switcherState } from "./switcherState";
 import { websiteState } from "./websiteState";
 import { customapiState } from "../sources/customapi/options/state";
 import { ownCard } from "../sources/customapi/testData";
-import { logger, startup } from "./elements";
+import { customapi } from "../sources/customapi/options/bridge";
+import { showSettingsProblem } from "./controls/settingsStatus";
+import { logger, settingsBridge } from "./elements";
 import { drawGalleryImage, prepareGallery, showGalleryError, showGalleryFolder } from "./gallery";
 import {
   applyScreenModeUi,
   showRefreshRate,
   applySettings,
-  loadSettings,
-  loadSettingsRaw,
   saveSettings,
+  settingsSaved,
+  tookOwnCards,
   updateMeta,
 } from "./settings";
 import { state } from "./state";
@@ -199,45 +203,24 @@ function first(fn: { mock: { invocationCallOrder: number[] } }): number {
   return fn.mock.invocationCallOrder[0]!;
 }
 
-/** An in-memory localStorage, optionally failing. */
-class FakeStorage {
-  readonly items = new Map<string, string>();
-  failSet = false;
-  failGet = false;
-
-  /**
-   * @param key the item key
-   * @returns the stored text or null
-   */
-  getItem(key: string): string | null {
-    if (this.failGet) throw new Error("denied");
-    return this.items.get(key) ?? null;
-  }
-
-  /**
-   * @param key the item key
-   * @param value the text to store
-   */
-  setItem(key: string, value: string): void {
-    if (this.failSet) throw new Error("quota");
-    this.items.set(key, value);
-  }
-}
-
-let storage = new FakeStorage();
+const load = vi.mocked(settingsBridge.load);
+const save = vi.mocked(settingsBridge.save);
 
 /**
- * Persist settings the way a previous run would have.
+ * What the main process has.
  * @param overrides the values that differ from the defaults
+ * @returns all settings
  */
-function stored(overrides: Partial<AppSettings>): void {
-  storage.items.set(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, ...overrides }));
+function stored(overrides: Partial<AppSettings>): AppSettings {
+  const settings = { ...DEFAULT_SETTINGS, ...overrides };
+  load.mockResolvedValue(settings);
+  return settings;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  storage = new FakeStorage();
-  vi.stubGlobal("localStorage", storage);
+  stored({});
+  save.mockReset().mockResolvedValue(true);
   for (const control of Object.values(controls)) {
     Object.assign(control, { value: "", textContent: "", hidden: false, checked: false, dataset: {} });
   }
@@ -260,108 +243,36 @@ beforeEach(() => {
   Object.assign(mediaplayerState, { priority: false });
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe("loadSettingsRaw / loadSettings", () => {
-  it("returns null when nothing is stored", () => {
-    expect(loadSettingsRaw()).toBeNull();
-  });
-
-  it("returns the stored payload", () => {
-    stored({ brightness: 30 });
-    expect(loadSettingsRaw()).toMatchObject({ brightness: 30 });
-  });
-
-  it("treats corrupt JSON and an unreadable storage as 'nothing stored'", () => {
-    storage.items.set(SETTINGS_KEY, "{broken");
-    expect(loadSettingsRaw()).toBeNull();
-    storage.failGet = true;
-    expect(loadSettingsRaw()).toBeNull();
-  });
-
-  it("falls back to the defaults without a payload and validates a stored one", () => {
-    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-    stored({ brightness: 30 });
-    expect(loadSettings().brightness).toBe(30);
-  });
-});
-
-/**
- * What a fresh start logs about a payload.
- * @param payload the stored text
- * @returns the warnings
- */
-async function warningsFor(payload: string): Promise<string[]> {
-  storage.items.set(SETTINGS_KEY, payload);
-  vi.resetModules();
-  const fresh = await import("./settings");
-  const { logger: freshLogger } = await import("./elements");
-  vi.mocked(freshLogger.warn).mockClear();
-  fresh.loadSettings();
-  fresh.loadSettings();
-  fresh.loadSettingsRaw();
-  return vi.mocked(freshLogger.warn).mock.calls.map(([line]) => line);
+/** The app is started and shows what the main process has; the form of the own cards has read the ones of the mock. */
+async function started(): Promise<void> {
+  stored({ customapiCards: OWN_CARDS });
+  await applySettings();
+  vi.mocked(syncTrayModes).mockClear();
 }
 
-describe("the log about damaged settings", () => {
-  it("says nothing about intact settings and about ones an older version saved", async () => {
-    expect(await warningsFor(JSON.stringify(DEFAULT_SETTINGS))).toEqual([]);
-    expect(await warningsFor(JSON.stringify({ brightness: 20 }))).toEqual([]);
-  });
-
-  it("reports text that is no JSON once, without quoting it", async () => {
-    const lines = await warningsFor("https://private.example/ {");
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("SyntaxError");
-    expect(lines[0]).not.toContain("private");
-  });
-
-  it("reports a storage that throws something else than an Error", async () => {
-    storage.getItem = () => {
-      // Anything can be thrown, not only an Error.
-      throw "denied" as unknown as Error;
-    };
-    expect(await warningsFor("{}")).toHaveLength(1);
-  });
-
-  it("says nothing on the first start, when nothing is saved yet", async () => {
-    expect(await warningsFor("")).toEqual([]);
-  });
-
-  it("reports a payload that is no object", async () => {
-    expect(await warningsFor("[]")).toHaveLength(1);
-  });
-
-  it("names the fields that fell back, never their values", async () => {
-    const lines = await warningsFor(
-      JSON.stringify({ ...DEFAULT_SETTINGS, brightness: "bright", websiteUrl: ["https://private.example"] }),
-    );
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("brightness");
-    expect(lines[0]).toContain("websiteUrl");
-    expect(lines[0]).not.toContain("private");
-    expect(lines[0]).not.toContain("bright,");
-  });
-
-  it("reports a failing save once until one works again", () => {
-    storage.failSet = false;
-    saveSettings();
-    storage.failSet = true;
-    saveSettings();
-    saveSettings();
+describe("loading", () => {
+  it.each([
+    ["fails", () => load.mockRejectedValue(new Error("no ipc"))],
+    ["gives no object", () => load.mockResolvedValue("https://private.example")],
+  ])("shows the defaults when it %s, and sends only what the user changes then", async (_name, fail) => {
+    fail();
+    await applySettings();
+    expect(c["brightnessRange"]!.value).toBe(String(DEFAULT_SETTINGS.brightness));
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    storage.failSet = false;
+    expect(vi.mocked(logger.warn).mock.calls[0]![0]).not.toContain("private");
     saveSettings();
-    storage.failSet = true;
+    await settingsSaved();
+    save.mockClear();
+    c["brightnessRange"]!.value = "33";
     saveSettings();
-    expect(logger.warn).toHaveBeenCalledTimes(2);
+    await settingsSaved();
+    expect(save.mock.calls).toEqual([[{ brightness: 33 }]]);
   });
 });
 
 describe("saveSettings", () => {
-  it("writes the controls and state as one validated payload and syncs the tray", () => {
+  it("sends the controls and state that changed and syncs the tray", async () => {
+    await started();
     state.screenMode = "gallery";
     c["brightnessRange"]!.value = "40";
     state.displayModel = "turing-5";
@@ -373,7 +284,9 @@ describe("saveSettings", () => {
     websiteState.scroll = { url: "https://example.com/", x: 0, y: 640 };
     state.darkMode = { enabled: true, from: 1320, to: 390 };
     saveSettings();
-    expect(loadSettings()).toMatchObject({
+    await settingsSaved();
+    const patch = save.mock.calls[0]![0];
+    expect(patch).toEqual({
       brightness: 40,
       orientation: "landscape",
       screenMode: "gallery",
@@ -396,12 +309,19 @@ describe("saveSettings", () => {
       rssHue2: 40,
       rssTheme: "light",
       rssPageSeconds: 60,
+      rssUseAppColors: false,
       calendarList: [{ id: "0123456789abcdef0123456789abcdef", kind: "url", name: "Family" }],
       calendarHue: 31,
       calendarHue2: 41,
       calendarTheme: "light",
       calendarUseAppColors: false,
-      weatherPlace: { name: "Berlin" },
+      weatherPlace: {
+        name: "Berlin",
+        detail: "Germany",
+        latitude: 52.52,
+        longitude: 13.41,
+        timeZone: "Europe/Berlin",
+      },
       discordGuildId: "123456789012345678",
       discordChannelId: "223456789012345678",
       piholeUrl: "pi.hole",
@@ -411,18 +331,15 @@ describe("saveSettings", () => {
       uptimekumaHue2: 42,
       uptimekumaTheme: "light",
       uptimekumaUseAppColors: false,
-      customapiCards: OWN_CARDS,
       openrouterBudget: "25",
       clockHuePrimary: 40,
       clockHueSecondary: 200,
       clockMinimal: true,
+      clockUseAppColors: false,
       appHuePrimary: 90,
       appHueSecondary: 20,
       appUseWindowColors: true,
       appColorCycleSince: 1_800_000_000_000,
-      clockUseAppColors: false,
-      lhmUseAppColors: true,
-      rssUseAppColors: false,
       websiteScroll: { url: "https://example.com/", x: 0, y: 640 },
       darkModeEnabled: true,
       darkModeFrom: 1320,
@@ -430,21 +347,77 @@ describe("saveSettings", () => {
       displayModel: "turing-5",
     });
     expect(syncTrayModes).toHaveBeenCalledTimes(1);
-    expect(startup.settingsSaved).toHaveBeenCalledTimes(1);
   });
 
-  it("saves an empty folder when none was chosen", () => {
-    c["brightnessRange"]!.value = "15";
-    c["galleryDurationSelect"]!.value = "30";
+  it("saves an empty folder when none was chosen any more", async () => {
+    galleryBridge.useFolder.mockResolvedValue({ folder: "C:\\pics", files: [] });
+    stored({ galleryFolder: "C:\\pics" });
+    await applySettings();
     saveSettings();
-    expect(loadSettings().galleryFolder).toBe("");
+    await settingsSaved();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ galleryFolder: "" }));
   });
 
-  it("carries on when the storage refuses the write", () => {
-    storage.failSet = true;
-    expect(() => saveSettings()).not.toThrow();
-    expect(startup.settingsSaved).not.toHaveBeenCalled();
+  it("saves the colours of an own card on their own", async () => {
+    const before = ownCard("00000001", "Heating", { hue: 200 });
+    stored({ customapiCards: [before] });
+    await applySettings();
+    vi.mocked(customapi.change).mockResolvedValue({
+      ok: true,
+      changed: ["customapiCards"],
+      settings: { customapiCards: OWN_CARDS, screenMode: "customapi:00000001", switcherOrder: [] },
+    });
+    saveSettings();
+    await settingsSaved();
+    const { id, hue, hue2, theme, useAppColors } = OWN_CARDS[0]!;
+    expect(vi.mocked(customapi.change).mock.calls).toEqual([
+      [{ action: "look", id, hue, hue2, theme, useAppColors }],
+    ]);
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("customapiCards");
+  });
+
+  it("does not send again what was saved with an own card", async () => {
+    await started();
+    saveSettings();
+    await settingsSaved();
+    save.mockClear();
+    tookOwnCards({ customapiCards: OWN_CARDS, screenMode: "customapi:00000001", switcherOrder: [] });
+    state.screenMode = "customapi:00000001";
+    saveSettings();
+    await settingsSaved();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("says that saving failed until it works again", async () => {
+    await started();
+    save.mockResolvedValueOnce(false);
+    saveSettings();
+    await settingsSaved();
+    expect(vi.mocked(showSettingsProblem).mock.calls).toEqual([["saveFailed"]]);
+    // The main process has logged why.
+    expect(logger.warn).not.toHaveBeenCalled();
+    save.mockRejectedValueOnce(new Error("no ipc"));
+    saveSettings();
+    await settingsSaved();
+    expect(showSettingsProblem).toHaveBeenCalledTimes(1);
+    saveSettings();
+    await settingsSaved();
+    expect(showSettingsProblem).toHaveBeenLastCalledWith(null);
+    saveSettings();
+    await settingsSaved();
+    expect(showSettingsProblem).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a call that fails unexpectedly", async () => {
+    await started();
+    save.mockRejectedValueOnce(new Error("no ipc"));
+    saveSettings();
+    await settingsSaved();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("no ipc"));
     expect(syncTrayModes).toHaveBeenCalledTimes(1);
+    // Leaves the module without a failure for the next test.
+    saveSettings();
+    await settingsSaved();
   });
 });
 
@@ -544,7 +517,7 @@ describe("applyScreenModeUi", () => {
 
 describe("applySettings", () => {
   it("restores the controls and the runtime state", async () => {
-    stored({
+    const saved = stored({
       brightness: 30,
       orientation: "landscape",
       screenMode: "steam",
@@ -633,7 +606,7 @@ describe("applySettings", () => {
       showCustomapiSettings,
       clockCardForm.show,
     ]) {
-      expect(show).toHaveBeenCalledWith(loadSettings(), appStyle);
+      expect(show).toHaveBeenCalledWith(saved, appStyle);
     }
     expect(showAppTheme).toHaveBeenCalledWith(
       { primary: 61, secondary: 222 },
@@ -653,7 +626,7 @@ describe("applySettings", () => {
   });
 
   it("starts the clock when the removed test pattern was saved", async () => {
-    stored({ screenMode: "test" });
+    load.mockResolvedValue({ ...DEFAULT_SETTINGS, screenMode: "test" });
     await applySettings();
     expect(c["screenModeSelect"]!.value).toBe("clock");
     expect(state.screenMode).toBe("clock");
@@ -692,6 +665,25 @@ describe("applySettings", () => {
     galleryBridge.useFolder.mockResolvedValue({ nonsense: true });
     await applySettings();
     expect(showGalleryError).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves what the user changes while the folder of the gallery is still loading, but only then", async () => {
+    vi.resetModules();
+    const fresh = await import("./settings");
+    const { settingsBridge: bridge } = await import("./elements");
+    vi.mocked(bridge.load).mockResolvedValue({ ...DEFAULT_SETTINGS, galleryFolder: "C:\\slow" });
+    vi.mocked(bridge.save).mockResolvedValue(true);
+    const held: { finish?: (folder: object) => void } = {};
+    galleryBridge.useFolder.mockReturnValueOnce(new Promise((resolve) => (held.finish = resolve)));
+    const applying = fresh.applySettings();
+    await vi.waitFor(() => expect(galleryBridge.useFolder).toHaveBeenCalled());
+    c["brightnessRange"]!.value = "44";
+    fresh.saveSettings();
+    expect(bridge.save).not.toHaveBeenCalled();
+    held.finish?.({ folder: "C:\\slow", files: [] });
+    await applying;
+    await fresh.settingsSaved();
+    expect(vi.mocked(bridge.save).mock.calls[0]![0]).toMatchObject({ brightness: 44 });
   });
 
   it("does not ask for a folder when none was saved", async () => {

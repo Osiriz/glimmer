@@ -1,5 +1,5 @@
 /**
- * IPC handlers of the Custom API content source: the stored connection of each card (address and login in one
+ * IPC handlers of the Custom API content source: changing a card together with its stored connection (address and login in one
  * record), the sample for the editor, start/stop of the polling service together with the template view, and the
  * card colours. What all template sources share (stop, view position, capture, "painted" relay) is in templateSourceIpc.ts. Every handler
  * authorizes its sender and validates its arguments; the address is checked here again each time it is used.
@@ -21,6 +21,7 @@ import type { CustomapiStatus } from "../model";
 import { shortened } from "../sample";
 import type { SampleAnswer, SampleProblem } from "../sample";
 import { CustomapiError, requestAnswer } from "./api";
+import { createCardChanges } from "./cardChanges";
 import { ConnectionStores } from "./connections";
 import { CustomapiService } from "./service";
 
@@ -79,7 +80,7 @@ export function registerCustomapiIpc(
       stored: ids,
     };
   });
-  shared.handle("customapi:saveSecret", async (id, text) => {
+  const saveAddress = async (id: string, text: string): Promise<void> => {
     try {
       const connection = readConnection(text, env.allowLoopback);
       if (typeof connection === "string") throw new Error(connectionProblemText(connection));
@@ -89,8 +90,8 @@ export function registerCustomapiIpc(
     }
     service.forget(id);
     options.log.info(`${SECRET_NAME} saved.`);
-  });
-  shared.handle("customapi:clearSecret", async (id) => {
+  };
+  const deleteAddress = async (id: string): Promise<void> => {
     if (shown === id) shared.halt(service);
     service.forget(id);
     try {
@@ -99,7 +100,11 @@ export function registerCustomapiIpc(
       throw shared.secretFailure(error, `${SECRET_NAME} could not be deleted`, "error.secretNotDeleted");
     }
     options.log.info(`${SECRET_NAME} deleted.`);
-  });
+  };
+  shared.handle(
+    "customapi:change",
+    createCardChanges({ settings: env.settings, saveAddress, deleteAddress }),
+  );
 
   const ask = async (id: string, text: string | null): Promise<SampleAnswer> => {
     const connection = text === null ? await stored(id) : readConnection(text, env.allowLoopback);

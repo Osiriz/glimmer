@@ -19,6 +19,8 @@ import { registerGalleryIpc } from "./main/galleryIpc";
 import { LanguageService, registerLanguageIpc } from "./main/language";
 import { registerQuitDisplay } from "./main/quitDisplay";
 import { registerRenderingIpc } from "./main/renderingIpc";
+import { loadSettings, settingsFiles } from "./core/settingsFile";
+import { SettingsStore } from "./core/settingsStore";
 import { readStartupConfig } from "./core/startupConfig";
 import { UpdateCheck } from "./core/updateCheck";
 import { setupLogging } from "./main/logging";
@@ -33,7 +35,7 @@ import {
   applyWebsiteSessionPolicy,
   refuseClientCertificates,
 } from "./main/sessionPolicy";
-import { registerSettingsFlush } from "./main/settingsFlush";
+import { registerSettingsIpc } from "./main/settingsIpc";
 import { moveSettings } from "./main/settingsMove";
 import { StartupGate } from "./main/startupGate";
 import { registerSystemColors } from "./main/systemColors";
@@ -173,9 +175,22 @@ async function failStart(error: unknown): Promise<void> {
   app.exit(1);
 }
 
-/** Write what the main window stored (the settings) to the disk. */
-function flushSettings(): void {
-  session.defaultSession.flushStorageData();
+/**
+ * Read the settings, after those of a version that kept them in the window were taken over.
+ * @returns the store that owns them from now on, and whether somebody has set the app up before
+ */
+async function openSettings(): Promise<{ store: SettingsStore; complete: boolean }> {
+  const files = settingsFiles(app.getPath("userData"));
+  await moveSettings({
+    startupFile: startupConfigFile,
+    files,
+    fs,
+    flush: () => session.defaultSession.flushStorageData(),
+    log: logger,
+  });
+  const initial = await loadSettings({ files, fs, log: logger });
+  const store = new SettingsStore({ initial, files, fs, log: logger, now: Date.now });
+  return { store, complete: initial.complete };
 }
 
 /** Wire the app together once Electron is ready. */
@@ -214,9 +229,16 @@ async function start(): Promise<void> {
     },
   });
 
+  applyMainSessionPolicy(() => windows.window?.webContents ?? null);
+  applyWebsiteSessionPolicy();
+  refuseClientCertificates();
+
+  // The settings come before everything that reads them: the sources and the window.
+  const { store, complete: settingsComplete } = await openSettings();
+  registerSettingsIpc({ ipc: ipcMain, isMainRenderer, store, log: logger });
+
   void deleteRemovedSourceFiles(app.getPath("userData"), fs, logger);
   registerExternalLinksIpc(isMainRenderer);
-  registerSettingsFlush({ ipc: ipcMain, isMainRenderer, flush: flushSettings });
   registerReportIpc(isMainRenderer);
   registerSystemColors({
     isMainRenderer,
@@ -226,7 +248,7 @@ async function start(): Promise<void> {
   registerWebsiteIpc(website, isMainRenderer);
   registerViewLayoutIpc(isMainRenderer);
   // One platform environment for every source module: Electron's IPC, network, safeStorage, data folder, dialog.
-  const sourceEnvironment = electronSourceEnvironment(() => windows.window);
+  const sourceEnvironment = electronSourceEnvironment(() => windows.window, store);
   registerGalleryIpc(isMainRenderer, sourceEnvironment, logger);
   const sources = registerContentSources({
     isMainRenderer,
@@ -248,10 +270,14 @@ async function start(): Promise<void> {
     if (sourcesStopped) return;
     sourcesStopped = true;
     event.preventDefault();
-    const pending = new Set(["the content sources", "the display"]);
+    const pending = new Set(["the content sources", "the display", "the settings"]);
     const cleanUp = Promise.all([
       sources.stopAll().then(() => pending.delete("the content sources")),
-      turnDisplayOff().then(() => pending.delete("the display")),
+      turnDisplayOff()
+        .then(() => pending.delete("the display"))
+        // The window answers after it has sent its last changes.
+        .then(() => store.idle())
+        .then(() => pending.delete("the settings")),
     ]);
     const deadline = new Promise<void>((resolve) => setTimeout(resolve, QUIT_CLEANUP_MAX_MS));
     void Promise.race([cleanUp, deadline])
@@ -264,9 +290,6 @@ async function start(): Promise<void> {
       })
       .finally(() => app.quit());
   });
-  applyMainSessionPolicy(() => windows.window?.webContents ?? null);
-  applyWebsiteSessionPolicy();
-  refuseClientCertificates();
 
   registerWindowFit({ isMainRenderer, getWindow: () => windows.window, log: logger });
   registerRenderingIpc({
@@ -298,8 +321,6 @@ async function start(): Promise<void> {
     updates,
     openExternal: (url) => shell.openExternal(url),
   });
-  // Before the window reads its settings.
-  await moveSettings({ file: startupConfigFile, flush: flushSettings, log: logger });
   windows.create();
   // Only now: a second start of the app shows the window, and would create one of its own before.
   mainWindows = windows;
@@ -325,6 +346,7 @@ async function start(): Promise<void> {
     runAutostartFlow({
       gate,
       isMainRenderer,
+      settingsComplete,
       hideWindow: () => windows.moveToTray(),
       showWindow: () => windows.show(),
       log: logger,

@@ -55,8 +55,8 @@ with the tests, texts and docs of both. It is not done while one variant lacks i
 - **IPC:** every channel has a Zod argument schema in [src/shared/ipc.ts](src/shared/ipc.ts); typed bridges are in
   [src/shared/bridges.ts](src/shared/bridges.ts). Every handler checks the sender first. The card sources share one bridge and declare their channels in their own `ipc.ts` (D92).
 - **State:** one mutable object, `state` in [src/renderer/state.ts](src/renderer/state.ts), what only one source remembers in its `options/state.ts`, and the connection's state machine in
-  [src/renderer/connectionMachine.ts](src/renderer/connectionMachine.ts); settings in `localStorage`
-  (Zod-validated, per-field fallbacks); secrets only in the main process (`KeyStore`, OS encryption).
+  [src/renderer/connectionMachine.ts](src/renderer/connectionMachine.ts); settings in `settings.json`, owned by the main process or the server
+  (one store for both, `src/core/settingsStore.ts`, D118; Zod-validated, per-field fallbacks); secrets only in the main process (`KeyStore`, OS encryption).
 - **No routing, no auth system, no database.** "Authorization" means IPC sender checks and permission handlers
   ([src/core/security.ts](src/core/security.ts)).
 - The update check (`src/core/updateCheck.ts`, both variants, D84, D103) is the only request without a source of the user: `GET https://api.github.com/repos/Osiriz/glimmer/releases/latest`, on by default, can be turned off, documented in [docs/privacy.md](docs/privacy.md); no other request of this kind without asking.
@@ -162,7 +162,7 @@ See [docs/testing.md](docs/testing.md).
 
 - **TypeScript:** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`,
   `erasableSyntaxOnly` (no enums, no namespaces, no parameter properties). Derive types from Zod schemas (`z.infer`).
-- **Input validation:** all IPC arguments via `parseIpcArgs`/`tryParseIpcArgs`; all data from outside (localStorage, HTTP
+- **Input validation:** all IPC arguments via `parseIpcArgs`/`tryParseIpcArgs`; all data from outside (saved files, HTTP
   responses, IPC results in the renderer) via Zod; renderer-supplied paths and URLs are re-validated in the main process
   (`security.ts`: http/https only, no credentials, no UNC paths, realpath sandbox for the gallery).
 - **Secrets:** Steam key, OpenRouter management key, Unraid API key, LibreHardwareMonitor login and AdGuard Home login (`user:password` each, optional), Discord bot token, Pi-hole password (or app password) live encrypted (`safeStorage`) in `userData/*.bin`, are never sent to the

@@ -2,8 +2,8 @@
  * What the form of a card source does in the app window: save, start the card, recolour it, remove the secret.
  * The page of the server does the same in `server/web/ui/sourceForm.ts`, over HTTP.
  *
- * A secret is only ever sent to the main process, which encrypts it. It is never kept in the renderer, in localStorage
- * or in the logs.
+ * A secret is only ever sent to the main process, which encrypts it. It is never kept in the renderer, in the
+ * settings or in the logs.
  */
 
 import type * as z from "zod";

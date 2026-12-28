@@ -51,9 +51,16 @@ export interface GalleryBridge {
 }
 
 export interface StartupBridge {
-  reportSettingsComplete(complete: boolean): void;
-  /** Tell the main process that the settings were saved, so that it writes them to the disk soon. */
-  settingsSaved(): void;
+  /** Tell the main process that the page shows the saved settings. */
+  reportReady(): void;
+}
+
+/** The saved settings; the main process owns them (D118). */
+export interface SettingsBridge {
+  /** All settings; unvalidated IPC data (parse with parseSettings). */
+  load(): Promise<unknown>;
+  /** Save the changed ones, without the own cards; true once they are on the disk. */
+  save(patch: Readonly<Record<string, unknown>>): Promise<unknown>;
 }
 
 /** What the card views and the window need to know about the display. */

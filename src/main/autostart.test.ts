@@ -136,13 +136,21 @@ describe("runAutostartFlow", () => {
   let authorized = true;
 
   /**
-   * Start the flow and return its verdict listener.
+   * Start the flow and return the listener for the page.
+   * @param settingsComplete whether the app was set up before
    * @returns the gate and the registered listener
    */
-  function start() {
+  function start(settingsComplete = true) {
     vi.useFakeTimers();
     const gate = new StartupGate();
-    runAutostartFlow({ gate, isMainRenderer: () => authorized, hideWindow, showWindow, log });
+    runAutostartFlow({
+      gate,
+      isMainRenderer: () => authorized,
+      settingsComplete,
+      hideWindow,
+      showWindow,
+      log,
+    });
     const listener = ipcMain.on.mock.calls[0]![1] as (event: unknown, ...args: unknown[]) => void;
     return { gate, listener };
   }
@@ -155,7 +163,7 @@ describe("runAutostartFlow", () => {
     vi.useRealTimers();
   });
 
-  it("keeps the window hidden while it waits for the verdict", () => {
+  it("keeps the window hidden while it waits for the page", () => {
     const { gate } = start();
     expect(gate.onReadyToShow()).toBe(false);
     expect(ipcMain.on).toHaveBeenCalledWith("app:settings-ready", expect.any(Function));
@@ -163,7 +171,7 @@ describe("runAutostartFlow", () => {
 
   it("hides the window when the settings are complete", () => {
     const { listener } = start();
-    listener({}, true);
+    listener({});
     expect(hideWindow).toHaveBeenCalledTimes(1);
     expect(showWindow).not.toHaveBeenCalled();
     expect(ipcMain.removeListener).toHaveBeenCalledWith("app:settings-ready", listener);
@@ -172,15 +180,15 @@ describe("runAutostartFlow", () => {
   });
 
   it("shows the window at once when the settings are incomplete and it already painted", () => {
-    const { gate, listener } = start();
+    const { gate, listener } = start(false);
     gate.onReadyToShow();
-    listener({}, false);
+    listener({});
     expect(showWindow).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the reveal to ready-to-show when nothing painted yet", () => {
-    const { listener } = start();
-    listener({}, false);
+    const { listener } = start(false);
+    listener({});
     expect(showWindow).not.toHaveBeenCalled();
     expect(hideWindow).not.toHaveBeenCalled();
   });
@@ -188,7 +196,7 @@ describe("runAutostartFlow", () => {
   it("ignores an unauthorized sender and keeps listening", () => {
     authorized = false;
     const { listener } = start();
-    listener({}, true);
+    listener({});
     expect(hideWindow).not.toHaveBeenCalled();
     expect(ipcMain.removeListener).not.toHaveBeenCalled();
   });
@@ -196,12 +204,11 @@ describe("runAutostartFlow", () => {
   it("ignores a malformed message and keeps listening", () => {
     const { listener } = start();
     listener({}, "yes");
-    listener({});
     expect(hideWindow).not.toHaveBeenCalled();
     expect(ipcMain.removeListener).not.toHaveBeenCalled();
   });
 
-  it("shows the window when the verdict never comes", () => {
+  it("shows the window when the page never gets ready", () => {
     const { gate } = start();
     vi.advanceTimersByTime(9_999);
     expect(showWindow).not.toHaveBeenCalled();

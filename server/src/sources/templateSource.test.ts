@@ -6,6 +6,7 @@ import type { CardBrowser, CardPage, CardPageEvents } from "../render/chromiumCa
 import { encodePng } from "../render/pngFrame";
 import { InProcessIpc } from "./inProcessIpc";
 import { nodeSourceEnvironment } from "./nodeEnvironment";
+import { memorySettings } from "../../../src/sources/customapi/host/testSettings";
 import { sourceCatalog } from "./sourceCatalog";
 import { createTemplateSource } from "./templateSource";
 import type { TemplateSourceSpec } from "./templateSource";
@@ -61,7 +62,12 @@ function setup(spec: TemplateSourceSpec = sourceCatalog({ tree: async () => ({})
   const source = createTemplateSource(
     {
       ipc,
-      env: nodeSourceEnvironment({ ipc, dataDir: "/data", safeStorage: {} as SafeStorageLike }),
+      env: nodeSourceEnvironment({
+        ipc,
+        dataDir: "/data",
+        safeStorage: {} as SafeStorageLike,
+        settings: memorySettings(),
+      }),
       browser,
       templatesDir: "/app/dist/templates",
       display: { submit, frameSize: () => ({ width: 480, height: 320 }) },

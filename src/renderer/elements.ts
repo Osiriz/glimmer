@@ -118,8 +118,10 @@ export const websiteCapture = window.websiteCapture;
 export const viewLayout = window.viewLayout;
 /** Gallery bridge: folder picking + image reads via IPC. */
 export const gallery = window.gallery;
-/** Startup bridge: reports whether settings are complete (autostart verdict). */
+/** Startup bridge: reports that the page shows the saved settings. */
 export const startup = window.startup;
+/** Settings bridge: the saved settings, and saving what changes. */
+export const settingsBridge = window.settings;
 /** Tray bridge: reports usable content modes, receives tray menu picks. */
 export const trayBridge = window.tray;
 /** Logger bridge: forwards renderer log records to the main process. */

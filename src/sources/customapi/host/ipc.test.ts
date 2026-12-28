@@ -6,6 +6,7 @@ import { connectionText } from "../connection";
 import type { Connection } from "../connection";
 import type { CustomapiCard } from "../model";
 import { numberDisplay, pathOf, valuesSetup } from "../testData";
+import { memorySettings } from "./testSettings";
 import { registerCustomapiIpc } from "./ipc";
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
@@ -26,9 +27,27 @@ const cards: CustomapiCard[] = [];
 const isMainRenderer = vi.fn(() => true);
 const fetchFn = vi.fn();
 let dataDir = "";
+let settings = memorySettings();
 
 const call = (channel: string, ...args: unknown[]): Promise<unknown> =>
   Promise.resolve().then(() => handlers.get(channel)?.({}, ...args));
+/**
+ * Save a card with its address.
+ * @param id the card
+ * @param connection the address and the login
+ * @returns what became of it
+ */
+const save = (id: string, connection: string): Promise<unknown> => {
+  const isNew = settings.get().customapiCards.every((card) => card.id !== id);
+  return call("customapi:change", {
+    action: "save",
+    id,
+    isNew,
+    setup: { ...SETUP, title: `Card ${id}` },
+    connection,
+  });
+};
+const remove = (id: string): Promise<unknown> => call("customapi:change", { action: "remove", id });
 const answerOf = (status: number, body: string) => ({
   ok: status === 200,
   status,
@@ -68,6 +87,7 @@ function register(allowLoopback: boolean): void {
       fetchFn,
       allowLoopback,
       dataDir,
+      settings,
       safeStorage: {
         isAsyncEncryptionAvailable: () => Promise.resolve(true),
         encryptStringAsync: (text: string) => Promise.resolve(Buffer.from(text)),
@@ -82,6 +102,7 @@ beforeEach(() => {
   for (const list of [sent, cards]) list.length = 0;
   isMainRenderer.mockReturnValue(true);
   fetchFn.mockImplementation(() => Promise.resolve(answerOf(200, '{"power":42}')));
+  settings = memorySettings();
   dataDir = mkdtempSync(join(tmpdir(), "customapi-"));
   register(false);
 });
@@ -93,31 +114,31 @@ afterEach(() => {
 describe("the stored connection", () => {
   it("is saved encrypted, reported without its content and deleted", async () => {
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     expect(await call("customapi:status")).toEqual({
       hasKey: true,
       encryptionAvailable: true,
       stored: ["main"],
     });
     expect(readdirSync(dataDir)).toEqual(["customapi-connection.bin"]);
-    await call("customapi:clearSecret", "main");
+    await remove("main");
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
   });
 
   it("says so when it cannot be deleted, without the path", async () => {
     // A folder in place of the file cannot be deleted like one.
     mkdirSync(join(dataDir, "customapi-connection.bin", "x"), { recursive: true });
-    const error = await call("customapi:clearSecret", "main").catch((reason: unknown) => String(reason));
-    expect(error).toEqual(expect.any(String));
-    expect(error).not.toContain(dataDir);
+    const outcome = await remove("main");
+    expect(outcome).toMatchObject({ ok: false, error: "address", message: expect.stringMatching(/\S/) });
+    expect((outcome as { message: string }).message).not.toContain(dataDir);
     expect(log.warn).toHaveBeenCalledTimes(1);
   });
 
   it("is not saved for an address that may not be asked", async () => {
-    await expect(call("customapi:saveSecret", "main", OWN)).rejects.toThrow();
+    expect(await save("main", OWN)).toMatchObject({ ok: false, error: "address" });
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
     register(true);
-    await call("customapi:saveSecret", "main", OWN);
+    await save("main", OWN);
     expect(await call("customapi:status")).toMatchObject({ hasKey: true });
   });
 });
@@ -141,7 +162,7 @@ describe("a sample", () => {
       problem: "missing",
       status: 0,
     });
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     expect(await call("customapi:sample", "main", null)).toEqual(sample);
   });
 
@@ -149,7 +170,7 @@ describe("a sample", () => {
     const refused = { ok: false, problem: "address", status: 0 };
     expect(await call("customapi:sample", "main", OWN)).toEqual(refused);
     register(true);
-    await call("customapi:saveSecret", "main", OWN);
+    await save("main", OWN);
     register(false);
     expect(await call("customapi:sample", "main", null)).toEqual(refused);
     await expect(call("customapi:start", ...START)).rejects.toThrow();
@@ -163,13 +184,9 @@ describe("a sample", () => {
       problem: "damaged",
       status: 0,
     });
-    const messageOf = (text: string) =>
-      call("customapi:saveSecret", "main", text).then(
-        () => "",
-        (error: unknown) => String(error),
-      );
-    expect(await messageOf(damaged)).not.toBe(await messageOf(OWN));
-    await expect(call("customapi:saveSecret", "main", damaged)).rejects.toThrow();
+    const [first, second] = [await save("main", damaged), await save("main", OWN)] as { message: string }[];
+    expect(first!.message).toMatch(/\S/);
+    expect(first!.message).not.toBe(second!.message);
   });
 
   it("is warned about in the log without the address or a value", async () => {
@@ -233,7 +250,7 @@ describe("a sample", () => {
 
 describe("the card", () => {
   it("starts with the stored connection, is recoloured and lights the badge", async () => {
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
     expect(cards[0]).toMatchObject({ style: { hue: 1, hue2: 2, theme: "dark" }, body: { kind: "data" } });
@@ -248,7 +265,7 @@ describe("the card", () => {
   });
 
   it("asks again after a refused login once a sample of the stored connection was answered", async () => {
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     fetchFn.mockResolvedValueOnce(answerOf(401, ""));
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("message"));
@@ -267,20 +284,20 @@ describe("the card", () => {
   });
 
   it("asks again after a refused login once the connection was saved again", async () => {
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     fetchFn.mockResolvedValueOnce(answerOf(401, ""));
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("message"));
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("data"));
   });
 
   it("ends when the connection is deleted", async () => {
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
-    await call("customapi:clearSecret", "main");
+    await remove("main");
     listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
     expect(cards).toHaveLength(1);
   });
@@ -290,15 +307,15 @@ describe("two cards", () => {
   const OTHER = connectionText({ address: "http://192.0.2.2/", login: { type: "none" } });
 
   it("ask their own address, and only the deleted one ends", async () => {
-    await call("customapi:saveSecret", "main", TEXT);
-    await call("customapi:saveSecret", "00000001", OTHER);
+    await save("main", TEXT);
+    await save("00000001", OTHER);
     expect(await call("customapi:status")).toMatchObject({
       stored: expect.arrayContaining(["main", "00000001"]),
     });
     await call("customapi:start", "00000001", SETUP, 1, 2, "dark");
     await vi.waitFor(() => expect(cards).toHaveLength(1));
     expect(fetchFn.mock.calls.map(([url]) => url)).toEqual(["http://192.0.2.2/"]);
-    await call("customapi:clearSecret", "main");
+    await remove("main");
     // The card on the display goes on.
     listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
     expect(cards).toHaveLength(2);
@@ -313,8 +330,7 @@ it("every channel authorizes its sender and refuses malformed arguments", async 
   isMainRenderer.mockReturnValue(false);
   const calls: [string, ...unknown[]][] = [
     ["customapi:status"],
-    ["customapi:saveSecret", "main", TEXT],
-    ["customapi:clearSecret", "main"],
+    ["customapi:change", { action: "remove", id: "main" }],
     ["customapi:sample", "main", TEXT],
     ["customapi:start", ...START],
   ];
@@ -323,11 +339,11 @@ it("every channel authorizes its sender and refuses malformed arguments", async 
 });
 
 it("logs no address, login, name or value", async () => {
-  await call("customapi:saveSecret", "main", TEXT);
+  await save("main", TEXT);
   await call("customapi:sample", "main", null);
   await call("customapi:start", ...START);
   await vi.waitFor(() => expect(cards).toHaveLength(1));
-  await call("customapi:clearSecret", "main");
+  await remove("main");
   const lines = JSON.stringify([log.info, log.notice, log.warn].map(({ mock }) => mock.calls));
   expect(lines).not.toMatch(/192\.0|private|token|X-API|power|42/i);
 });
@@ -338,7 +354,7 @@ describe("the badge", () => {
   afterEach(() => vi.useRealTimers());
 
   it("goes out when the values on the card are outdated", async () => {
-    await call("customapi:saveSecret", "main", TEXT);
+    await save("main", TEXT);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     await call("customapi:start", ...START);
     await vi.advanceTimersByTimeAsync(0);

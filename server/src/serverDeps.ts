@@ -3,7 +3,7 @@
 import type { GalleryFileSystem } from "../../src/core/gallery";
 import type { FetchLike } from "../../src/core/http";
 import type { KeyFileSystem } from "../../src/core/keyStore";
-import type { SettingsWriteFs } from "../../src/core/settingsStore";
+import type { SettingsWriteFs } from "../../src/core/settingsFile";
 import type { StartupFs } from "../../src/core/startupConfig";
 import type { Logger } from "../../src/shared/diagnostics/logger";
 import type { DataDirFs } from "./config/dataDir";

@@ -10,6 +10,7 @@ import type {
   LanguageBridge,
   GalleryBridge,
   LoggerBridge,
+  SettingsBridge,
   StartupBridge,
   SystemBridge,
   TrayBridge,
@@ -25,6 +26,7 @@ declare global {
     readonly gallery: GalleryBridge;
     readonly cardSources: CardSourcesBridge;
     readonly startup: StartupBridge;
+    readonly settings: SettingsBridge;
     readonly logger: LoggerBridge;
     readonly system: SystemBridge;
     readonly tray: TrayBridge;

@@ -7,6 +7,7 @@
  */
 
 import type { SafeStorageLike } from "../../../src/core/keyStore";
+import type { SettingsStore } from "../../../src/core/settingsStore";
 import type { SourceEnvironment } from "../../../src/sourcekit/host/sourceEnvironment";
 import type { InProcessIpc } from "./inProcessIpc";
 
@@ -17,11 +18,12 @@ export interface NodeEnvironmentOptions {
   readonly dataDir: string;
   /** The encryption of the stored secrets (the file-based one, D67). */
   readonly safeStorage: SafeStorageLike;
+  readonly settings: Pick<SettingsStore, "get" | "update">;
 }
 
 /**
  * Build the environment of the source modules.
- * @param options the registrar and the data folder
+ * @param options the registrar, the data folder and the settings
  * @returns the environment
  */
 export function nodeSourceEnvironment(options: NodeEnvironmentOptions): SourceEnvironment {
@@ -31,6 +33,7 @@ export function nodeSourceEnvironment(options: NodeEnvironmentOptions): SourceEn
     openWebSocket: (url) => new WebSocket(url),
     safeStorage: options.safeStorage,
     dataDir: options.dataDir,
+    settings: options.settings,
     allowLoopback: false,
   };
 }

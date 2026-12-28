@@ -62,6 +62,7 @@ describe("writeStartupConfig", () => {
       language: "de",
       updateCheck: false,
       settingsMoved: true,
+      settingsInFile: true,
     } as const;
     writeStartupConfig("a.json", config, fs);
     expect(readStartupConfig("a.json", fs)).toEqual(config);
@@ -134,6 +135,7 @@ describe("updateStartupConfig", () => {
       language: "fr",
       updateCheck: false,
       settingsMoved: false,
+      settingsInFile: false,
     });
   });
 

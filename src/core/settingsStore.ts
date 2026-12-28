@@ -6,28 +6,10 @@
  */
 
 import { errorCode } from "./security";
-import { retryLocked } from "./lockedFile";
-import { readSettingsFile } from "./settingsFile";
-import type { LoadedSettings, SettingsFiles, SettingsFs, SettingsLimits } from "./settingsFile";
+import { writeSettingsFile } from "./settingsFile";
+import type { LoadedSettings, SettingsFiles, SettingsLimits, SettingsWriteFs } from "./settingsFile";
 import { AppSettingsSchema, modeExists, withoutGoneCards } from "../shared/settings";
 import type { AppSettings } from "../shared/settings";
-
-/** The version of the file's layout, written as `schemaVersion` (a newer file with unknown fields still loads). */
-export const SETTINGS_SCHEMA_VERSION = 1;
-
-/** An open file that can be flushed. */
-export interface SyncedFile {
-  writeFile(data: string): Promise<void>;
-  sync(): Promise<void>;
-  close(): Promise<void>;
-}
-
-/** The part of fs/promises the store reads and writes with. */
-export interface SettingsWriteFs extends SettingsFs {
-  open(file: string, flags: "w", mode: number): Promise<SyncedFile>;
-  copyFile(from: string, to: string): Promise<void>;
-  rename(from: string, to: string): Promise<void>;
-}
 
 /** The names of the settings. */
 export type SettingKey = keyof AppSettings;
@@ -155,41 +137,16 @@ export class SettingsStore {
   }
 
   /**
-   * Write the file: a flushed temporary file, the old file kept as the backup, then the rename.
+   * Write the file. A backup that could not be kept is logged once, and the write counts.
    * @param settings what to write
-   * @throws Error when a step fails; the settings on the disk are then the old ones
+   * @throws Error when it could not be written; the settings on the disk are then the old ones
    */
   private async write(settings: AppSettings): Promise<void> {
-    const { files, fs } = this.options;
-    const { settingsFile } = files;
-    const previous = await readSettingsFile(settingsFile, fs);
-    // It may hold what nobody has read: it is not replaced.
-    if (previous.kind === "unreadable") throw previous.error;
-    const temporary = `${settingsFile}.tmp`;
-    const file = await retryLocked(() => fs.open(temporary, "w", 0o600));
-    try {
-      await file.writeFile(
-        `${JSON.stringify({ schemaVersion: SETTINGS_SCHEMA_VERSION, ...settings }, null, 2)}\n`,
-      );
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    // A broken file never replaces the good backup: when the rename fails, that one is all there is.
-    if (previous.kind === "ok") await this.keepBackup();
-    await retryLocked(() => fs.rename(temporary, settingsFile));
-  }
-
-  /** Keep the file that is about to be replaced. A failure is logged once, and the write goes on. */
-  private async keepBackup(): Promise<void> {
     const { files, fs, log } = this.options;
-    try {
-      await retryLocked(() => fs.copyFile(files.settingsFile, files.settingsBackupFile));
-      this.backupFailed = false;
-    } catch (error) {
-      if (this.backupFailed) return;
-      this.backupFailed = true;
-      log.warn(`The backup of settings.json could not be written (${errorCode(error)}).`);
+    const backupProblem = await writeSettingsFile(files, fs, settings);
+    if (backupProblem !== null && !this.backupFailed) {
+      log.warn(`The backup of settings.json could not be written (${backupProblem}).`);
     }
+    this.backupFailed = backupProblem !== null;
   }
 }

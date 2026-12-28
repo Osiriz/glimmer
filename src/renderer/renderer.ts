@@ -38,7 +38,7 @@ import { maskedStack } from "./errorStack";
 import { startAnimation } from "./loop";
 import { beginHwTest, endHwTest, hwTestInfo, listHwTestSteps, runHwTestStep } from "./hwTest";
 import { drawClock, ensureScene, renderDiff, resetScene } from "./scene";
-import { applySettings, hasCompleteSettings, loadSettingsRaw } from "./settings";
+import { applySettings, settingsSaved } from "./settings";
 import { connection } from "./connectionMachine";
 import { selectScreenMode } from "./contentSwitch";
 import { sceneState } from "./sceneState";
@@ -123,9 +123,9 @@ void (async () => {
   for (const { refreshStatus } of Object.values(TEMPLATE_SOURCES)) void refreshStatus?.();
   portList.startPolling();
   await portList.refresh();
-  // Tell the main process whether the app is fully configured, so an autostart
-  // launch can stay hidden in the tray (window only shows on first run).
-  startup.reportSettingsComplete(hasCompleteSettings(loadSettingsRaw()));
+  // The page is complete: the main process fits the window to it, and an autostart
+  // launch decides whether it stays hidden in the tray (window only shows on first run).
+  startup.reportReady();
 })();
 
 // Diagnostics hook for the CDP test scripts (cdp-*.mjs). Exposed only in dev
@@ -191,9 +191,9 @@ if (systemBridge) {
       }
     }, RESUME_SETTLE_MS);
   });
-  // The app is quitting: turn the display off first. The main process waits for the answer.
+  // The app is quitting: turn the display off and send the last changes first. The main process waits for the answer.
   systemBridge.onQuit(() => {
-    void disconnect().finally(() => systemBridge.displayReleased());
+    void Promise.allSettled([disconnect(), settingsSaved()]).then(() => systemBridge.displayReleased());
   });
   // After an exclusive-fullscreen game switched the display mode back, the
   // main process may have stalled the compositor. Re-prime the capture/render
