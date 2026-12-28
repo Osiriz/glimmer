@@ -62,7 +62,7 @@ function setup(): {
 describe("runInitSequence", () => {
   it("initializes without reset on a fresh connect", async () => {
     const { calls, first, deps } = setup();
-    const lcd = await runInitSequence(first, { resetFirst: false, brightness: 15 }, deps);
+    const lcd = await runInitSequence(first, { resetFirst: false, brightness: () => 15 }, deps);
 
     expect(lcd).toBe(first);
     expect(calls).toEqual([
@@ -81,7 +81,7 @@ describe("runInitSequence", () => {
 
   it("closes and reopens the session after a reset before sending init commands", async () => {
     const { calls, first, second, deps } = setup();
-    const lcd = await runInitSequence(first, { resetFirst: true, brightness: 40 }, deps);
+    const lcd = await runInitSequence(first, { resetFirst: true, brightness: () => 40 }, deps);
 
     // Regression (log 2026-12-05): init commands must target the reopened
     // session, never the pre-reset one whose USB link the RESET dropped.
@@ -100,9 +100,21 @@ describe("runInitSequence", () => {
     expect(deps.log).toHaveBeenCalled();
   });
 
+  it("sends the brightness that is set when the command goes out, not the one from before the reset", async () => {
+    // Bug this catches: a brightness picked while the panel rebooted was shown in the window but never sent.
+    const { calls, first, deps } = setup();
+    let brightness = 20;
+    deps.reopenSession = vi.fn(async () => {
+      brightness = 50;
+      return new FakeLcd("second", calls);
+    });
+    await runInitSequence(first, { resetFirst: true, brightness: () => brightness }, deps);
+    expect(calls.filter((call) => call.includes("setBrightness"))).toEqual(["second.setBrightness(50)"]);
+  });
+
   it("waits the full reboot time between close and reopen", async () => {
     const { deps, first } = setup();
-    await runInitSequence(first, { resetFirst: true, brightness: 15 }, deps);
+    await runInitSequence(first, { resetFirst: true, brightness: () => 15 }, deps);
     expect(RESET_REBOOT_MS).toBe(5000);
     expect(deps.sleep).toHaveBeenCalledWith(RESET_REBOOT_MS);
   });
@@ -112,7 +124,7 @@ describe("runInitSequence", () => {
     deps.reopenSession = vi.fn(async () => {
       throw new Error("reopen failed");
     });
-    await expect(runInitSequence(first, { resetFirst: true, brightness: 15 }, deps)).rejects.toThrow(
+    await expect(runInitSequence(first, { resetFirst: true, brightness: () => 15 }, deps)).rejects.toThrow(
       "reopen failed",
     );
     expect(deps.applyOrientation).not.toHaveBeenCalled();
@@ -121,7 +133,7 @@ describe("runInitSequence", () => {
   it("propagates a failing init command so the caller can schedule a retry", async () => {
     const { first, deps } = setup();
     first.dead = true;
-    await expect(runInitSequence(first, { resetFirst: false, brightness: 15 }, deps)).rejects.toThrow(
+    await expect(runInitSequence(first, { resetFirst: false, brightness: () => 15 }, deps)).rejects.toThrow(
       "port closed",
     );
   });
@@ -130,7 +142,7 @@ describe("runInitSequence", () => {
 describe("runInitSequence, log lines", () => {
   it("tells about the reset and the reopened display with two different lines", async () => {
     const { first, deps } = setup();
-    await runInitSequence(first, { resetFirst: true, brightness: 15 }, deps);
+    await runInitSequence(first, { resetFirst: true, brightness: () => 15 }, deps);
     const lines = vi.mocked(deps.log).mock.calls.map((call) => call[0]);
     expect(lines).toHaveLength(2);
     expect(lines.every((line) => line !== "")).toBe(true);
@@ -139,7 +151,7 @@ describe("runInitSequence, log lines", () => {
 
   it("logs nothing on a fresh connect", async () => {
     const { first, deps } = setup();
-    await runInitSequence(first, { resetFirst: false, brightness: 15 }, deps);
+    await runInitSequence(first, { resetFirst: false, brightness: () => 15 }, deps);
     expect(deps.log).not.toHaveBeenCalled();
   });
 });
@@ -149,7 +161,7 @@ describe("runInitSequence with a panel that cannot be dimmed", () => {
     const calls: string[] = [];
     await runInitSequence(
       new FakeLcd("a", calls, false),
-      { resetFirst: false, brightness: 0 },
+      { resetFirst: false, brightness: () => 0 },
       {
         closeSession: vi.fn(),
         reopenSession: vi.fn(),

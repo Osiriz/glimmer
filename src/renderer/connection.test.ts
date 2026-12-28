@@ -320,7 +320,19 @@ describe("connect", () => {
     stubSerial([turingPort()]);
     el["brightnessRange"]!.value = "100";
     await connect();
-    expect(vi.mocked(runInitSequence).mock.calls[0]?.[1].brightness).toBe(BRIGHTNESS_MAX);
+    expect(vi.mocked(runInitSequence).mock.calls[0]?.[1].brightness()).toBe(BRIGHTNESS_MAX);
+  });
+
+  it("initializes the panel with a brightness that was picked while it was connecting", async () => {
+    stubSerial([turingPort()]);
+    let sent: number | undefined;
+    vi.mocked(runInitSequence).mockImplementation(async (_lcd, { brightness }) => {
+      el["brightnessRange"]!.value = "40";
+      sent = brightness();
+      return state.lcd as never;
+    });
+    await connect();
+    expect(sent).toBe(40);
   });
 
   it("lets the Media Player priority look at the display once it is connected and its content started", async () => {
