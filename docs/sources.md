@@ -322,7 +322,7 @@ After going back to an older version of Glimmer, a content source may use someth
   - **Which number?** The number of entries, or the largest, smallest, average or sum of an attribute, of the entries that meet the conditions.
   - Unless you type its ends, a bar in a table or a tile goes from 0 (or the smallest value, if it is negative) to the largest value of the list (to at least 100 for a plain number with the unit %). The bar of **one number** follows all entries, also those the conditions leave out: up to their number for a count, up to their sum for a sum, else up to the largest value (again at least 100 with the unit %).
   - Texts with a unit are sorted, compared and calculated by their number only: "2 TB" comes before "500 GB".
-  - **Show this list again** adds a second view of the same list to the section, for example as a table and as a number.
+  - **Show this list again** adds a second view of the same list to the section, for example as a table and as a number. **Undo** takes it away again.
   - Besides real lists, two other forms count as one: an object with several objects built alike (`{"bitcoin": {…}, "ether": {…}}`, the name is the `key`), and lists of the same length side by side (`{"time": […], "rain": […]}`).
   - A list that is empty in the sample has no attributes to choose yet.
   - Conditions that go by the time ("in the future", "in the next … hours") are checked at least every 30 seconds, also when the API is asked less often.

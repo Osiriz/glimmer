@@ -129,7 +129,7 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
         t("customapi.duplicate"),
         () => {
           const next = duplicateField(deps.draft(), active, index);
-          if (next !== null && !deps.mustStay(row)) deps.change(next, true);
+          if (next !== null && !deps.mustStay(row)) deps.duplicated(next, index + 1);
         },
         { class: "capi-add", attrs: { "data-focus": `${focusKey}duplicate` } },
       );

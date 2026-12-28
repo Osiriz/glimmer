@@ -33,6 +33,8 @@ export interface CardPaneDeps {
    * @param name what was removed
    */
   readonly remove: (draft: Draft, name: string) => void;
+  /** Take a draft with a list that is on the card once more, at this place: say so and offer to undo it. */
+  readonly duplicated: (next: Draft, place: number) => void;
   /**
    * Whether a part of the pane has a number that cannot be used, which would be lost with it: then it gets the focus.
    * @param part the part

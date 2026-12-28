@@ -519,6 +519,13 @@ describe("the editor of the Custom API", () => {
       const list = dialog.locator(".capi-field.is-list");
       if ((await list.locator(".capi-part").count()) === 0)
         await list.locator('[data-focus$="more"]').first().click();
+      // The same list once more is said and can be taken back: the copy looks like the list itself.
+      await list.locator('[data-focus$="duplicate"]').click();
+      expect(await list.count()).toBe(2);
+      const message = dialog.locator(".capi-footer .form-status");
+      expect(await message.textContent()).toBe(t("customapi.duplicated"));
+      await dialog.getByRole("button", { name: t("customapi.undo"), exact: true }).click();
+      expect(await list.count()).toBe(1);
       const column = list.locator(".capi-field").first();
       await column.locator('[data-focus$=" look"]').selectOption("colors");
       if ((await column.locator(".capi-colors").count()) === 0)
