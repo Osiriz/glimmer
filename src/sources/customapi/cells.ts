@@ -14,14 +14,27 @@ export interface CellView {
 }
 
 /**
- * The marks, the one that wins in a cell first: a short outage must stay visible. A number that is not known only counts
+ * How the marks rank in a cell, the one that wins first: a short outage must stay visible. A number that is not known only counts
  * without any other; a state that is not known is worse than a good one, and "on" is seen before anything else. Colours the
  * user picked are ranked by how alarming they look.
  */
-const RANKING: readonly CellMark[] = [
-  ...(["bad", "critical", "red", "orange", "warn", "yellow", "normal", "on", "purple", "blue"] as const),
-  ...(["unknown", "gray", "good", "green", "off"] as const),
-];
+const RANKS: Readonly<Record<CellMark, number>> = {
+  bad: 1,
+  critical: 2,
+  red: 3,
+  orange: 4,
+  warn: 5,
+  yellow: 6,
+  normal: 7,
+  on: 8,
+  purple: 9,
+  blue: 10,
+  unknown: 11,
+  gray: 12,
+  good: 13,
+  green: 14,
+  off: 15,
+};
 
 /** A value at the lower end of the axis is still a value. */
 const MIN_FILL = 4;
@@ -32,8 +45,7 @@ const MIN_FILL = 4;
  * @returns the average of the numbers and the worst mark
  */
 function cellOf(points: HistoryTrack["points"]): CellView {
-  const marks = new Set(points.map(([, , mark]) => mark));
-  const mark = RANKING.find((each) => marks.has(each));
+  const [mark] = points.map(([, , each]) => each).toSorted((a, b) => RANKS[a] - RANKS[b]);
   if (mark === undefined) return { mark: "none", fill: 0 };
   const heights = points.flatMap(([, height]) => (height === null ? [] : [height]));
   // A state, or a number that is not known.
@@ -44,7 +56,8 @@ function cellOf(points: HistoryTrack["points"]): CellView {
 
 /**
  * Divide the history into cells. Their borders are fixed points in time, so a cell keeps its values while the strip moves
- * on; only the last one still changes.
+ * on; only the last one still changes. A cell in which nothing was read has the value before when that is no gap: with a
+ * short interval, an answer can take longer than the time of a cell.
  * @param track the history
  * @param count the number of cells
  * @returns the cells, the latest last
@@ -54,7 +67,13 @@ export function historyCells(track: HistoryTrack, count: number): readonly CellV
   const first = Math.floor(track.end / cellMs) - count + 1;
   const cells = Array.from({ length: count }, (): HistoryTrack["points"][number][] => []);
   for (const point of track.points) cells[Math.floor(point[0] / cellMs) - first]?.push(point);
-  return cells.map(cellOf);
+  return cells.map((points, index) => {
+    if (points.length > 0) return cellOf(points);
+    const from = (first + index) * cellMs;
+    const before = track.points.findLast(([at]) => at < from);
+    const next = track.points.find(([at]) => at >= from)?.[0] ?? track.end;
+    return cellOf(before !== undefined && next - before[0] <= track.gapMs ? [before] : []);
+  });
 }
 
 /** How many blocks a bar can have, each a round share of it, and the least width of one with its gap. */

@@ -10,7 +10,7 @@ import {
   CUSTOMAPI_MAX_COLORS,
   CUSTOMAPI_UNIT_MAX_LENGTH,
   DOT_COLORS,
-  isFilledLook,
+  NUMBER_LOOKS,
 } from "../constants";
 import type { DotColor, NumberDisplay, ValueDisplay } from "../model";
 import {
@@ -96,8 +96,13 @@ const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
   h: "customapi.formatH",
 };
 
-/** The looks without a counterpart in the entries of a list. */
-const SINGLE_LOOKS: ReadonlySet<Presentation> = new Set<Presentation>(["ring", "graph", "area", "history"]);
+/**
+ * Whether an entry of a list can have a look.
+ * @param look the look
+ * @returns false for a number that is drawn over time or as a ring
+ */
+const isInList = (look: Presentation): boolean =>
+  !(look in NUMBER_LOOKS) || NUMBER_LOOKS[look as NumberDisplay["show"]].inList;
 
 /**
  * The dropdown with the looks.
@@ -110,7 +115,7 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     ({ type, looks }) => ({
       label: t(`customapi.type.${type}`),
       choices: looks
-        .filter((look) => role !== "column" || !SINGLE_LOOKS.has(look))
+        .filter((look) => role !== "column" || isInList(look))
         .map((look) => ({ value: look, text: t(`customapi.look.${look}`) })),
     }),
   );
@@ -226,7 +231,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
     );
   }
   if (display.show !== "figure") {
-    const isBar = isFilledLook(display.show);
+    const isBar = NUMBER_LOOKS[display.show].filled;
     const auto = t("customapi.auto");
     const usual = editing.role === "single";
     controls.push(

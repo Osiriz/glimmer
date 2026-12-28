@@ -1566,12 +1566,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **What counts:** a card with a valid id of its own, and a readable one beyond the limit of 8. A kept card counts towards that limit, and its id is taken: it can neither be overwritten nor recoloured. Something without a valid id cannot be found again and is dropped, as before.
 - **On both pages** a line below the button for a new content source names the card and says that it needs a newer version; it can only be deleted there, with its address and login. The dropdown, the rotation and the tray menu do not offer it. The log has the number, never the name.
 - **Consequence:** this only helps when the version that is gone back to has it. It is released before the setup of a card gets anything new.
+- **Only own cards are kept.** Another setting of a newer version is ignored and dropped with the next save, as before: it has a default, and nothing the user built is lost with it.
 
 ## D120. Custom API: the history in cells (2026-12-28)
 
 - **Decision:** a number can be shown as bars over time (`show: "history"`), a yes or no and a text with a dot can have a strip with their states (`history: true`). Both cover the 120 requests of a graph, in at most 50 cells (`cells.ts`, `sourcekit/strip.ts`, which the Uptime Kuma card uses as well).
 - **A cell sums up several requests:** the average of the numbers and the worst mark. Showing only the last 50 requests was rejected: the time beside the name would be another one than that of a graph, and an outage would be gone sooner.
 - **Fixed borders:** the cells begin at fixed points in time and not at "now". Otherwise every request would divide the values anew and all bars would change a little each time.
+- **No false gaps:** with a short interval, an answer can take longer than the time of a cell. A cell without a request keeps the value before as long as a graph would draw its line on.
 - **Bars start at 0** unless an end is typed or a value is negative; a line may start higher.
 - **States are stored as they were understood** (good, bad, on, off, unknown), never as the text of the API. When the meaning, the good text or the expression changes, the strip starts anew.
 - **Not done:** a history for each entry of a list, and one the API sends itself.
@@ -1583,7 +1585,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **An area starts at 0**, as the bars of a history do (D120): a filled area says how much there is, and from anywhere else small differences would look large. A line may start higher.
 - **Blocks are 20, 10 or 5**, so that each is a round share. Only an empty bar has none lit, and only a full one has all of them.
 - **Rings hold their number** and stand side by side where the first one is, whatever the order of the values. A ring for each value on its own line would leave most of the width empty. The text is drawn in the SVG, so its size follows the ring without measuring.
-- **Columns show one attribute**, the first that is a number, and an axis or the numbers themselves, never both. Several attributes per entry would be too narrow at 320 pixels. Their axis follows the entries that are shown, unlike the bars of a table, because its labels tell what it goes by.
+- **Columns show one attribute**, the first that is a number, and an axis or the numbers themselves, never both. Several attributes per entry would be too narrow at 320 pixels. Their axis follows the entries that have room on the display (`chartScale`), so one that cannot be seen does not press the others flat, unlike the bars of a table, because its labels tell what it goes by.
 - **The words of the ends** ("Empty at", "Full at") no longer name the bar, because a ring has them too.
 - **Not done:** a half circle, which needs as much width for less, and rings in lists.
 - **Consequence:** as in D120, a version before this one keeps such a card but cannot show it.

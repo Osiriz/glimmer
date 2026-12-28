@@ -6,7 +6,12 @@ import type { HistoryTrack } from "./model";
 const MINUTE = 60_000;
 type Point = HistoryTrack["points"][number];
 // Ten minutes that end at minute 20.
-const track = (points: Point[], end = 20 * MINUTE): HistoryTrack => ({ points, end, spanMs: 10 * MINUTE });
+const track = (points: Point[], end = 20 * MINUTE, gapMs = 1): HistoryTrack => ({
+  points,
+  end,
+  spanMs: 10 * MINUTE,
+  gapMs,
+});
 const at = (minute: number, height: number | null, mark: CellMark): Point => [minute * MINUTE, height, mark];
 
 describe("historyCells", () => {
@@ -42,6 +47,10 @@ describe("historyCells", () => {
     ["unknown", ["off", "unknown"]],
     ["critical", ["normal", "critical", "warn"]],
     ["orange", ["yellow", "green", "orange", "gray"]],
+    ["purple", ["blue", "purple"]],
+    ["blue", ["gray", "blue", "unknown"]],
+    ["unknown", ["gray", "unknown"]],
+    ["gray", ["green", "gray"]],
   ])("shows %s for %j", (mark, marks) => {
     expect(historyCells(track(marks.map((each) => at(20, null, each))), 5).at(-1)?.mark).toBe(mark);
   });
@@ -52,6 +61,19 @@ describe("historyCells", () => {
     const later = historyCells(track(points, 22 * MINUTE), 5);
     expect(before.slice(1, 4).map(({ fill }) => fill)).toEqual([20, 90, 0]);
     expect(later.slice(0, 3)).toEqual(before.slice(1, 4));
+  });
+
+  it("has no gap where the answers only took longer than a cell", () => {
+    const points = [at(12, 300, "normal"), at(17, 700, "warn"), at(17.5, null, "unknown")];
+    const marksOf = (gap: number): string[] =>
+      historyCells(track(points, 20 * MINUTE, gap * MINUTE), 5).map(({ mark }) => mark);
+    // Cells of two minutes: 12, 14, 16, 18 and 20, the last one with the present.
+    expect(marksOf(4)).toEqual(["normal", "none", "warn", "unknown", "unknown"]);
+    expect(marksOf(5)).toEqual(["normal", "normal", "warn", "unknown", "unknown"]);
+    expect(marksOf(1)).toEqual(["normal", "none", "warn", "none", "none"]);
+    expect(historyCells(track([], 20 * MINUTE, 99 * MINUTE), 5).every(({ mark }) => mark === "none")).toBe(
+      true,
+    );
   });
 
   it("leaves out what is older than its first cell", () => {

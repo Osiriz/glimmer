@@ -27,6 +27,7 @@ import {
   BAR_MIN,
   BAR_MAX,
   CALCULATIONS,
+  CUSTOMAPI_SETUP_MAX_BYTES,
   CUSTOMAPI_TEXT_MAX_LENGTH,
   DOT_COLORS,
   PLAIN_ENTRIES,
@@ -118,8 +119,11 @@ export type NumberDisplay = z.infer<typeof NumberDisplaySchema>;
 /** An optional regular expression that takes a part out of the text; without a match the value is not known. */
 const pattern = Key.optional();
 
+/** An option that is there or not. A file may also say that it is not. */
+const option = z.union([z.literal(true), z.literal(false).transform(() => undefined)]).optional();
+
 /** Whether a state also has a strip with its history. In a list there is none. */
-const history = z.literal(true).optional();
+const history = option;
 
 const DotColorSchema = z.enum(DOT_COLORS);
 export type DotColor = z.infer<typeof DotColorSchema>;
@@ -138,7 +142,7 @@ const ValueDisplaySchema = z.discriminatedUnion("kind", [
     colors: z.array(z.object({ text: Key, color: DotColorSchema })).max(CUSTOMAPI_MAX_COLORS),
     other: DotColorSchema,
     /** Whether the text stands beside the dot. */
-    withText: z.literal(true).optional(),
+    withText: option,
     pattern,
     history,
   }),
@@ -147,6 +151,8 @@ const ValueDisplaySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("count") }),
 ]);
 export type ValueDisplay = z.infer<typeof ValueDisplaySchema>;
+/** A value that is a state: a yes or no, or a text with a dot or as one. */
+export type StateDisplay = Extract<ValueDisplay, { kind: "boolean" | "status" | "colors" }>;
 
 /**
  * What an attribute has to be for an entry to be shown.
@@ -283,12 +289,6 @@ export const CustomapiSetupSchema = z.object({
 export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;
 
 /**
- * The largest setup in bytes: with its address it has to fit into one request of the configuration page. One of 0.19.0
- * grows when it is converted (up to 40,000 bytes before), and it still has to start and to be saved.
- */
-const CUSTOMAPI_SETUP_MAX_BYTES = 55_000;
-
-/**
  * Whether a setup is small enough to be saved (only very long paths make it larger).
  * @param setup the setup
  * @returns true when it is
@@ -324,6 +324,8 @@ const HistoryTrackSchema = z.object({
   /** The right end of the strip (epoch ms) and the time it covers. */
   end: z.number(),
   spanMs: z.number().positive(),
+  /** Two points that are no further apart have no gap between them. */
+  gapMs: z.number().positive(),
 });
 export type HistoryTrack = z.infer<typeof HistoryTrackSchema>;
 
@@ -375,8 +377,19 @@ export type ValueReading = z.infer<typeof ValueReadingSchema>;
 const EntriesReadingSchema = z.object({
   kind: z.literal("entries"),
   show: z.enum(["table", "tiles", "chart"]),
-  /** For the columns: the attribute they show and the labels of their axis; null for another look or without a number. */
-  chart: z.object({ cell: z.number().int().min(0), axis }).nullable(),
+  /**
+   * For the columns: the attribute they show, its number in each row and what their axis goes by, which is only made when
+   * it is known how many of them have room. Null for another look or without a number.
+   */
+  chart: z
+    .object({
+      cell: z.number().int().min(0),
+      numbers: z.array(z.number().nullable()).max(CUSTOMAPI_MAX_ROWS),
+      format: NumberFormatSchema,
+      min: z.number().nullable(),
+      max: z.number().nullable(),
+    })
+    .nullable(),
   /** The names of the attributes. */
   labels: z.array(Name).max(CUSTOMAPI_MAX_COLUMNS),
   /** All entries that meet the conditions, also those the card does not carry; null when there is no list. */

@@ -3,7 +3,7 @@
  * reads an answer (the website) does not bundle Zod.
  */
 
-import type { EntriesDisplay, NumberDisplay } from "./model";
+import type { Display, EntriesDisplay, NumberDisplay, StateDisplay } from "./model";
 
 /** The most cards on the display. */
 export const CUSTOMAPI_MAX_CARDS = 4;
@@ -39,6 +39,11 @@ export const BAR_MAX = 100;
 export const CALCULATIONS = ["count", "max", "min", "avg", "sum"] as const;
 /** Longest text on the card. */
 export const CUSTOMAPI_TEXT_MAX_LENGTH = 200;
+/**
+ * The largest setup in bytes: with its address it has to fit into one request of the configuration page. One of 0.19.0
+ * grows when it is converted (up to 40,000 bytes before), and it still has to start and to be saved.
+ */
+export const CUSTOMAPI_SETUP_MAX_BYTES = 55_000;
 /** A number as it is, the display a detected number starts with. */
 export const PLAIN_FIGURE: NumberDisplay = {
   kind: "number",
@@ -50,15 +55,36 @@ export const PLAIN_FIGURE: NumberDisplay = {
   unknown: null,
 };
 
-/** The looks of a number that are full or empty. The others with an end have an axis. */
-const FILLED_LOOKS: ReadonlySet<NumberDisplay["show"]> = new Set(["bar", "segments", "ring"]);
+/** What there is to know about a look of a number. */
+interface NumberLook {
+  /** Whether it is full at one end and empty at the other, as a bar is. */
+  readonly filled: boolean;
+  /** Whether it shows the time before, on an axis. */
+  readonly overTime: boolean;
+  /** Whether an entry of a list can have it; otherwise a bar takes its place. */
+  readonly inList: boolean;
+  /** Whether its number is written beside it, large or small. */
+  readonly hasSize: boolean;
+}
+
+/** All looks of a number. A new one has to say here what it is. */
+export const NUMBER_LOOKS: Readonly<Record<NumberDisplay["show"], NumberLook>> = {
+  figure: { filled: false, overTime: false, inList: true, hasSize: true },
+  bar: { filled: true, overTime: false, inList: true, hasSize: true },
+  segments: { filled: true, overTime: false, inList: true, hasSize: true },
+  ring: { filled: true, overTime: false, inList: false, hasSize: false },
+  graph: { filled: false, overTime: true, inList: false, hasSize: true },
+  area: { filled: false, overTime: true, inList: false, hasSize: true },
+  history: { filled: false, overTime: true, inList: false, hasSize: true },
+};
 
 /**
- * Whether a look of a number is full at one end and empty at the other, as a bar is.
- * @param show the look
- * @returns false for a figure and for what has an axis
+ * Whether a value is shown as a state.
+ * @param display how it is shown
+ * @returns true for a yes or no and for a text with a dot or as one
  */
-export const isFilledLook = (show: NumberDisplay["show"]): boolean => FILLED_LOOKS.has(show);
+export const isState = (display: Display): display is StateDisplay =>
+  display.kind === "boolean" || display.kind === "status" || display.kind === "colors";
 
 /** The number of entries of a list, the display with nothing picked yet. */
 export const PLAIN_ENTRIES: EntriesDisplay = {

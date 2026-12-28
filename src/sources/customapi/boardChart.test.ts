@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planBoard } from "./board";
 import { placeCard } from "./boardCard";
 import { isChart } from "./boardChart";
+import { PLAIN_FIGURE } from "./constants";
 import { entriesSection, listsOf, missingEntries } from "./boardLists";
 import type { BlockPlan } from "./boardPlan";
 import type { CardView, EntriesView, FieldView, ValueView } from "./view";
@@ -21,7 +22,7 @@ const listOf = (
   changes: Partial<EntriesView> = {},
 ): EntriesView => ({
   show: "chart",
-  chart: { cell: 0, axis: ["2", "1", "0"] },
+  chart: { cell: 0, numbers: [], format: PLAIN_FIGURE.format, min: null, max: null },
   labels: [""],
   total: count,
   rows: Array.from({ length: count }, () => ({ name: "n".repeat(name), cells: [column("1".repeat(value))] })),

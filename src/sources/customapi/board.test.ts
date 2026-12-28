@@ -226,7 +226,7 @@ describe("planBoard: a card", () => {
   });
 
   it("gives the bars of a history the height that is left, but not a strip of states", () => {
-    const track = { points: [], end: 0, spanMs: 1 };
+    const track = { points: [], end: 0, spanMs: 1, gapMs: 1 };
     const bars = small({ visual: { form: "history", track, axis: ["2", "1", "0"] } });
     const states = small({ dot: "good", visual: { form: "states", track } });
     expect(visualHeight(bars, "history", 430)).toBeGreaterThan(visualHeight(bars, "history", 200));
