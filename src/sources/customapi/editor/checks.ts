@@ -9,7 +9,8 @@ import { beyondEnds } from "../body";
 import { BAR_MAX, BAR_MIN, isFilledLook } from "../constants";
 import type { Alert, Display, NumberDisplay, ValueDisplay } from "../model";
 import { scalarText } from "../paths";
-import { expressionOf, extracted, plainMatch } from "../pattern";
+import { expressionOf, extracted } from "../pattern";
+import type { MatchRunner } from "../pattern";
 import { columnKey, fieldKey } from "./draft";
 import type { Draft } from "./draft";
 import { mixedUnits, patternOf, thousandsIn } from "./presentations";
@@ -75,12 +76,17 @@ function patternProblem(display: ValueDisplay): Problem | null {
  * Whether the expression of a text finds nothing in any of its values.
  * @param values the value of the sample, or those of the entries of a list
  * @param display how they are shown
+ * @param match runs the expression
  * @returns true when it does not; false without a text to search
  */
-export function findsNothing(values: readonly (DataValue | undefined)[], display: ValueDisplay): boolean {
+export function findsNothing(
+  values: readonly (DataValue | undefined)[],
+  display: ValueDisplay,
+  match: MatchRunner,
+): boolean {
   const { pattern } = patternOf(display);
   const texts = values.map((value) => scalarText(value) ?? "").filter((text) => text.trim() !== "");
-  return texts.length > 0 && texts.every((text) => extracted(text, pattern, plainMatch).trim() === "");
+  return texts.length > 0 && texts.every((text) => extracted(text, pattern, match).trim() === "");
 }
 
 /**
@@ -114,6 +120,13 @@ const BEYOND_TEXTS = {
   graph: { low: "customapi.graphStaysLow", high: "customapi.graphStaysHigh" },
 } as const;
 
+/** Runs the expressions of the editor. */
+export interface PatternRunner {
+  readonly match: MatchRunner;
+  /** Whether an expression is not run, because it takes too long on this sample. */
+  readonly isSlow: (pattern: string | undefined) => boolean;
+}
+
 /** What the hint about a value depends on. */
 export interface HintSource {
   /** The display, undefined when there is none. */
@@ -130,6 +143,8 @@ export interface HintSource {
   readonly isUnusable: boolean;
   /** The numbers that were typed since the controls were drawn. */
   readonly typed: readonly string[];
+  /** Runs the expressions, and knows those that take too long. */
+  readonly patterns: PatternRunner;
 }
 
 /** A hint about a value. */
@@ -148,13 +163,16 @@ export interface Hint {
  * @returns the hint, null when there is nothing to say
  */
 export function hintOf(source: HintSource): Hint | null {
-  const { display, values, inList, entries, hasOldLimits, isUnusable, typed } = source;
+  const { display, values, inList, entries, hasOldLimits, isUnusable, typed, patterns } = source;
   if (isUnusable) return { text: "customapi.numberInvalid", values: {}, isWrong: true };
   const [problem] = display === undefined ? [] : problemsOf(display, inList);
   if (problem) return { text: problem.text, values: problem.values, isWrong: true };
   const unclear = typed.map(thousandsIn).find((each) => each !== null);
   if (unclear) return { text: "customapi.numberRead", values: { ...unclear }, isWrong: false };
-  if (display !== undefined && findsNothing(values, display)) {
+  if (display !== undefined && patterns.isSlow(patternOf(display).pattern)) {
+    return { text: "customapi.patternSlow", values: {}, isWrong: true };
+  }
+  if (display !== undefined && findsNothing(values, display, patterns.match)) {
     return { text: "customapi.patternMissed", values: {}, isWrong: false };
   }
   if (hasOldLimits) return { text: "customapi.limitsKept", values: {}, isWrong: false };

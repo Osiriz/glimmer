@@ -20,6 +20,7 @@ export interface Draft {
   readonly title: string;
   readonly intervalS: number;
   readonly columns?: BoardColumns | undefined;
+  readonly note?: string | undefined;
   readonly cards: readonly CardDraft[];
 }
 
@@ -116,6 +117,23 @@ export function moved<T>(entries: readonly T[], from: number, to: number): reado
   if (from === to || !(from in entries) || !(to in entries)) return entries;
   const others = entries.filter((_, at) => at !== from);
   return [...others.slice(0, to), entries[from] as T, ...others.slice(to)];
+}
+
+/**
+ * The expressions of a draft.
+ * @param draft the draft
+ * @returns the expressions, each once
+ */
+export function draftPatterns(draft: Draft): string[] {
+  const displays = draft.cards.flatMap(({ fields }) =>
+    fields.flatMap(({ display }) =>
+      display.kind === "entries"
+        ? [display.name.display, ...display.columns.map((column) => column.display)]
+        : [display],
+    ),
+  );
+  const patterns = displays.flatMap((display) => ("pattern" in display ? (display.pattern ?? []) : []));
+  return [...new Set(patterns)];
 }
 
 /** What a click on a value of the sample did. */

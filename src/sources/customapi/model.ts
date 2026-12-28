@@ -19,6 +19,7 @@ import {
   CUSTOMAPI_MAX_FILTERS,
   CUSTOMAPI_MAX_ROWS,
   CUSTOMAPI_NAME_MAX_LENGTH,
+  CUSTOMAPI_NOTE_MAX_LENGTH,
   CUSTOMAPI_KEY_MAX_LENGTH,
   CUSTOMAPI_MAX_STEPS,
   CUSTOMAPI_UNIT_MAX_LENGTH,
@@ -192,11 +193,11 @@ export const DisplaySchema = z.discriminatedUnion("kind", [
 ]);
 export type Display = z.infer<typeof DisplaySchema>;
 
-/** One value or one list of a card. Up to 0.19.0 a list on its own could only be counted. */
 /** How large a value should be written; without it the layout decides. */
 const FieldSizeSchema = z.enum(["large", "small"]);
 export type FieldSize = z.infer<typeof FieldSizeSchema>;
 
+/** One value or one list of a card. Up to 0.19.0 a list on its own could only be counted. */
 export const FieldSchema = z
   .object({ label: Name, path: PathSchema, display: DisplaySchema, size: FieldSizeSchema.optional() })
   .transform((field) => (field.display.kind === "count" ? { ...field, display: PLAIN_ENTRIES } : field));
@@ -260,6 +261,8 @@ export const CustomapiSetupSchema = z.object({
     .max(CUSTOMAPI_MAX_INTERVAL_S)
     .default(CUSTOMAPI_DEFAULT_INTERVAL_S),
   columns: ColumnsSchema.optional(),
+  /** How to set the source up, for whoever gets it as a file. */
+  note: z.string().max(CUSTOMAPI_NOTE_MAX_LENGTH).optional(),
   cards: z.array(CardSetupSchema).min(1).max(CUSTOMAPI_MAX_CARDS),
 });
 export type CustomapiSetup = z.infer<typeof CustomapiSetupSchema>;

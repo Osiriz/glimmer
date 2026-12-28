@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
+import { connectionText } from "../connection";
 import { CUSTOMAPI_MAX_FIELDS } from "../constants";
 import type { Sample } from "../sample";
 import { entriesDisplay, numberDisplay, pathOf, valuesSetup } from "../testData";
@@ -21,6 +22,7 @@ const sampleOf = (host: string, data: DataValue = DATA): Sample => ({
   format: "json",
   data,
   cut: false,
+  slow: [],
 });
 const rowOf = (name: string): TreeRow => {
   const row = treeRows(DATA, new Map(), "").find((each) => each.name === name);
@@ -41,7 +43,7 @@ beforeEach(() => {
  */
 function loadedSession(): EditorSession {
   const session = new EditorSession("main", SETUP);
-  session.loaded(sampleOf("api.example"), null);
+  session.loaded(sampleOf("api.example"), { from: null, patterns: [] });
   return session;
 }
 
@@ -230,7 +232,7 @@ describe("after saving", () => {
 
   it("keeps the sample of the connection that was saved, and its host", () => {
     const session = new EditorSession("main", SETUP);
-    session.loaded(sampleOf("new.example"), "typed");
+    session.loaded(sampleOf("new.example"), { from: "typed", patterns: [] });
     expect(session.storedHost).toBeNull();
     expect(session.saved(SETUP, session.draft, "typed")).toBe(false);
     expect([session.storedHost, session.sample?.host]).toEqual(["new.example", "new.example"]);
@@ -238,12 +240,12 @@ describe("after saving", () => {
 
   it("keeps the sample of the stored connection when only the setup is saved later", () => {
     const session = new EditorSession("main", SETUP);
-    session.loaded(sampleOf("new.example"), "typed");
+    session.loaded(sampleOf("new.example"), { from: "typed", patterns: [] });
     session.saved(SETUP, session.draft, "typed");
     expect(session.saved(SETUP, session.draft, null)).toBe(false);
     expect(session.sample?.host).toBe("new.example");
     // The same address again, asked for as the stored one.
-    session.loaded(sampleOf("stored.example"), null);
+    session.loaded(sampleOf("stored.example"), { from: null, patterns: [] });
     expect(session.storedHost).toBe("stored.example");
     expect(session.saved(SETUP, session.draft, null)).toBe(false);
     expect(session.sample?.host).toBe("stored.example");
@@ -251,7 +253,7 @@ describe("after saving", () => {
 
   it("does not ask again on its own when the sample of the saved address did not come", () => {
     const session = new EditorSession("main", SETUP);
-    session.loaded(sampleOf("other.example"), "typed");
+    session.loaded(sampleOf("other.example"), { from: "typed", patterns: [] });
     expect(session.saved(SETUP, session.draft, "another")).toBe(true);
     expect(session.saved(SETUP, session.draft, null)).toBe(false);
   });
@@ -312,7 +314,7 @@ describe("a sample on its way", () => {
     expect(session.saved(SETUP, session.draft, "typed")).toBe(false);
     expect([session.sample, session.storedHost]).toEqual([null, null]);
     expect(session.arrived(request)).toBe(true);
-    session.loaded(sampleOf("new.example"), request.from);
+    session.loaded(sampleOf("new.example"), request);
     expect(session.storedHost).toBe("new.example");
   });
 });
@@ -356,7 +358,7 @@ describe("a save and what was typed meanwhile", () => {
 
   it("asks again for the sample when that of an unsaved address is listed and the stored one stays", () => {
     const session = new EditorSession("main", SETUP);
-    session.loaded(sampleOf("other.example"), "typed");
+    session.loaded(sampleOf("other.example"), { from: "typed", patterns: [] });
     expect(session.saved(SETUP, session.draft, null)).toBe(true);
     expect(session.sample).toBeNull();
   });
@@ -438,4 +440,85 @@ describe("hidesInSample", () => {
     expect(hidesInSample(single, draft, cut)).toBe(false);
     expect(hidesInSample(missing(1), { ...draft, cards: [] }, cut)).toBe(false);
   });
+});
+
+const textField = (pattern: string) => ({
+  label: "Text",
+  path: pathOf("text"),
+  display: { kind: "text" as const, pattern },
+});
+const runs = (session: EditorSession, pattern: string): boolean =>
+  session.patterns.match(new RegExp(pattern, "u"), "a/a") !== null;
+
+describe("the expressions", () => {
+  it("that were saved are run once the host has tried them on the sample", () => {
+    const session = new EditorSession("main", valuesSetup([textField("a/a"), textField("(")]));
+    expect(runs(session, "a/a")).toBe(false);
+    // Without a sample there is nothing to say about it.
+    expect(session.patterns.isSlow("a/a")).toBe(false);
+    const request = session.ask(null);
+    expect(request.patterns).toEqual(["a/a", "("]);
+    session.loaded(sampleOf("api.example"), request);
+    expect([runs(session, "a/a"), session.patterns.isSlow("a/a")]).toEqual([true, false]);
+    expect([session.patterns.isSlow("("), session.patterns.isSlow(undefined)]).toEqual([false, false]);
+  });
+
+  it("that take too long are not run", () => {
+    const session = new EditorSession("main", valuesSetup([textField("a+")]));
+    session.loaded({ ...sampleOf("api.example"), slow: ["a+"] }, session.ask(null));
+    expect([runs(session, "a+"), session.patterns.isSlow("a+")]).toEqual([false, true]);
+  });
+
+  it("that are typed are run at once", () => {
+    expect(runs(loadedSession(), "a")).toBe(true);
+  });
+});
+
+describe("a file", () => {
+  const FILE = { ...SETUP, title: "File", cards: [...SETUP.cards, ...SETUP.cards] };
+
+  it("takes the place of the sections but not of a typed name", () => {
+    const session = loadedSession();
+    session.ask(null);
+    const { draft } = session.takeFile(FILE, []);
+    expect(draft).toEqual({ ...FILE, title: SETUP.title });
+    // Its expressions were not tried on the sample, and nobody waits for the one on its way.
+    expect([session.sample, session.isLoading]).toEqual([null, false]);
+  });
+
+  it("brings a name, with a number when it is taken", () => {
+    expect(new EditorSession("main", null).takeFile(FILE, ["file"]).draft.title).toBe("File (2)");
+  });
+
+  it("can be undone, also its sample", () => {
+    const session = loadedSession();
+    const { draft, before } = session.takeFile(FILE, []);
+    session.change(draft, 1);
+    session.offerUndo(before);
+    expect(session.undo()).toEqual(SETUP);
+    expect([session.active, session.sample?.host]).toEqual([0, "api.example"]);
+  });
+
+  it("does not run its expressions before they were tried", () => {
+    const session = loadedSession();
+    const field = { label: "", path: pathOf("power"), display: { kind: "text" as const, pattern: "a" } };
+    session.change(session.takeFile(valuesSetup([field]), []).draft);
+    session.loaded(sampleOf("api.example"), { from: null, patterns: [] });
+    expect(session.patterns.isSlow("a")).toBe(true);
+    session.loaded(sampleOf("api.example"), session.ask(null));
+    expect(session.patterns.isSlow("a")).toBe(false);
+  });
+});
+
+it("knows the kind of the stored login once the host said it or it was saved", () => {
+  const session = new EditorSession("main", SETUP);
+  expect(session.storedLogin).toBeNull();
+  session.toldLogin({ type: "basic" });
+  session.toldLogin(undefined);
+  expect(session.storedLogin).toEqual({ type: "basic" });
+  const login = { type: "header", name: "X-API-Key", value: "secret" } as const;
+  session.saved(SETUP, session.draft, connectionText({ address: "http://192.0.2.1/", login }));
+  expect(session.storedLogin).toEqual({ type: "header", name: "X-API-Key" });
+  session.saved(SETUP, session.draft, "damaged");
+  expect(session.storedLogin).toBeNull();
 });

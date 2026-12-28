@@ -146,10 +146,17 @@ describe("the stored connection", () => {
 });
 
 describe("a sample", () => {
-  const sample = { ok: true, host: "192.0.2.1:8080", format: "json", data: { power: 42 }, cut: false };
+  const sample = {
+    ok: true,
+    host: "192.0.2.1:8080",
+    format: "json",
+    data: { power: 42 },
+    cut: false,
+    slow: [],
+  };
 
   it("comes from the typed connection, which is not stored", async () => {
-    expect(await call("customapi:sample", "main", TEXT)).toEqual(sample);
+    expect(await call("customapi:sample", "main", TEXT, [])).toEqual(sample);
     expect(fetchFn.mock.calls[0]?.[0]).toBe(CONNECTION.address);
     expect(fetchFn.mock.calls[0]?.[1]).toMatchObject({
       headers: { "X-API-Key": "token" },
@@ -159,29 +166,39 @@ describe("a sample", () => {
   });
 
   it("comes from the stored connection when none was typed", async () => {
-    expect(await call("customapi:sample", "main", null)).toEqual({
+    expect(await call("customapi:sample", "main", null, [])).toEqual({
       ok: false,
       problem: "missing",
       status: 0,
     });
     await save("main", TEXT);
-    expect(await call("customapi:sample", "main", null)).toEqual(sample);
+    const login = { type: "header", name: "X-API-Key" };
+    expect(await call("customapi:sample", "main", null, [])).toEqual({ ...sample, login });
+    // The kind of the login is known without a sample as well.
+    fetchFn.mockResolvedValueOnce(answerOf(503, ""));
+    expect(await call("customapi:sample", "main", null, [])).toMatchObject({ ok: false, login });
+  });
+
+  it("names the expressions that take too long on it", async () => {
+    fetchFn.mockResolvedValueOnce(answerOf(200, JSON.stringify({ text: `${"a".repeat(60)}!` })));
+    const answer = await call("customapi:sample", "main", TEXT, ["^(a+)+$", "a"]);
+    expect(answer).toMatchObject({ ok: true, slow: ["^(a+)+$"] });
   });
 
   it("asks no address that may not be asked, neither typed nor stored", async () => {
     const refused = { ok: false, problem: "address", status: 0 };
-    expect(await call("customapi:sample", "main", OWN)).toEqual(refused);
+    expect(await call("customapi:sample", "main", OWN, [])).toEqual(refused);
     register(true);
     await save("main", OWN);
     register(false);
-    expect(await call("customapi:sample", "main", null)).toEqual(refused);
+    expect(await call("customapi:sample", "main", null, [])).toEqual(refused);
     await expect(call("customapi:start", ...START)).rejects.toThrow();
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it("tells a damaged record from a refused address", async () => {
     const damaged = '{"address":"http://192.0.2.1/","login":{"type":"other"}}';
-    expect(await call("customapi:sample", "main", damaged)).toEqual({
+    expect(await call("customapi:sample", "main", damaged, [])).toEqual({
       ok: false,
       problem: "damaged",
       status: 0,
@@ -193,7 +210,7 @@ describe("a sample", () => {
 
   it("is warned about in the log without the address or a value", async () => {
     fetchFn.mockResolvedValueOnce(answerOf(503, "secret"));
-    await call("customapi:sample", "main", TEXT);
+    await call("customapi:sample", "main", TEXT, []);
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn.mock.calls[0]?.[0]).toContain("server 503");
     expect(JSON.stringify(log.warn.mock.calls)).not.toMatch(/192\.0|private|token|secret/);
@@ -201,13 +218,16 @@ describe("a sample", () => {
 
   it("says why there is none", async () => {
     fetchFn.mockResolvedValueOnce(answerOf(404, ""));
-    expect(await call("customapi:sample", "main", TEXT)).toEqual({
+    expect(await call("customapi:sample", "main", TEXT, [])).toEqual({
       ok: false,
       problem: "notFound",
       status: 404,
     });
     fetchFn.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }));
-    expect(await call("customapi:sample", "main", TEXT)).toMatchObject({ ok: false, problem: "certificate" });
+    expect(await call("customapi:sample", "main", TEXT, [])).toMatchObject({
+      ok: false,
+      problem: "certificate",
+    });
   });
 
   it("does not hide an error of its own", async () => {
@@ -220,7 +240,7 @@ describe("a sample", () => {
         },
       },
     });
-    await expect(call("customapi:sample", "main", TEXT)).rejects.toThrow();
+    await expect(call("customapi:sample", "main", TEXT, [])).rejects.toThrow();
   });
 
   it("asks one after the other: another page does not end the request, nor does a failure stop the next", async () => {
@@ -231,8 +251,8 @@ describe("a sample", () => {
           answered.signal.addEventListener("abort", () => reject(new Error("gone")));
         }),
     );
-    const first = call("customapi:sample", "main", TEXT);
-    const second = call("customapi:sample", "main", TEXT);
+    const first = call("customapi:sample", "main", TEXT, []);
+    const second = call("customapi:sample", "main", TEXT, []);
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
     await new Promise((resolve) => setImmediate(resolve));
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -243,8 +263,8 @@ describe("a sample", () => {
 
   it("goes on after an error of its own", async () => {
     fetchFn.mockResolvedValueOnce(null);
-    const first = call("customapi:sample", "main", TEXT);
-    const second = call("customapi:sample", "main", TEXT);
+    const first = call("customapi:sample", "main", TEXT, []);
+    const second = call("customapi:sample", "main", TEXT, []);
     await expect(first).rejects.toThrow();
     expect(await second).toEqual(sample);
   });
@@ -274,13 +294,13 @@ describe("the card", () => {
     // Nothing real is on the card.
     expect(sent).not.toContainEqual(["customapi:connected", true]);
     // A sample with other data says nothing about the stored one.
-    await call("customapi:sample", "main", TEXT);
+    await call("customapi:sample", "main", TEXT, []);
     await call("customapi:start", ...START);
     // A request would come with the next timer.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(cards.at(-1)?.body.kind).toBe("message");
     expect(fetchFn).toHaveBeenCalledTimes(2);
-    await call("customapi:sample", "main", null);
+    await call("customapi:sample", "main", null, []);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards.at(-1)?.body.kind).toBe("data"));
   });
@@ -349,7 +369,7 @@ it("every channel authorizes its sender and refuses malformed arguments", async 
 
 it("logs no address, login, name or value", async () => {
   await save("main", TEXT);
-  await call("customapi:sample", "main", null);
+  await call("customapi:sample", "main", null, []);
   await call("customapi:start", ...START);
   await vi.waitFor(() => expect(cards).toHaveLength(1));
   await remove("main");

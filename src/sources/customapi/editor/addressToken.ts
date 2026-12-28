@@ -13,7 +13,7 @@ const BOT = /^bot(\d+(?::|%3A)[\w-]{30,})$/i;
  * @param part the part
  * @returns true for a key
  */
-const looksLikeKey = (part: string): boolean =>
+export const looksLikeKey = (part: string): boolean =>
   /^[\da-f]{32,}$/i.test(part) ||
   (/^[\w-]{24,}$/.test(part) && [/[a-z]/, /[A-Z]/, /\d/].every((kind) => kind.test(part)));
 

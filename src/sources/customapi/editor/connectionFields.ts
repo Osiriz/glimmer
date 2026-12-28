@@ -2,7 +2,10 @@
 
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
-import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH } from "../connection";
+import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH, parseApiAddress } from "../connection";
+import type { LoginKind } from "../connection";
+import { placesOf } from "../fileAddress";
+import type { FileAddress } from "../fileAddress";
 import { findToken } from "./addressToken";
 import { connectionToSend, LOGIN_FIELDS, LOGIN_TYPES, loginView, sendsLoginOpenly } from "./connectionForm";
 import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
@@ -30,6 +33,18 @@ export interface ConnectionFields {
   readonly read: (isStored: boolean, allowLoopback: boolean) => string | null | undefined;
   /** @returns everything that is typed and picked, to tell whether it changed */
   readonly stamp: () => string;
+  /** @returns the kind of the typed login, null without a typed address */
+  readonly kind: () => LoginKind | null;
+  /**
+   * Take the address and the kind of the login of a file. The user fills in what is missing.
+   * @param address the address, null when the file has none
+   * @param login the kind, null when the file does not say
+   */
+  readonly fill: (address: FileAddress | null, login: LoginKind | null) => void;
+  /** Says to which host a login goes that is typed for the address of a file. */
+  readonly origin: HTMLElement;
+  /** The address of the file was asked: the user knows where it leads. */
+  readonly trust: () => void;
   /** Empty the fields. */
   readonly clear: () => void;
 }
@@ -112,6 +127,18 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     token: controls.token.value,
   });
   const names = Object.keys(controls) as ConnectionField[];
+  /** The placeholders of the address of a file; other braces are part of an address. */
+  let places: readonly string[] = [];
+  let isFromFile = false;
+  const origin = el("p", { class: "capi-hint capi-origin", attrs: { "aria-live": "polite" } });
+  const showOrigin = (): void => {
+    if (address.value.trim() === "") isFromFile = false;
+    const checked = isFromFile ? parseApiAddress(address.value, true) : null;
+    const host = checked !== null && "address" in checked ? new URL(checked.address).host : "";
+    const isKnown = host !== "" && placesOf(host, places).length === 0;
+    announce(origin, isKnown ? t("customapi.fileOrigin", { host }) : "");
+    origin.hidden = !isKnown;
+  };
   const note = el("p", { class: "capi-hint", attrs: { "aria-live": "polite" } });
   // A key belongs to one login: with another kind picked it stays where it is.
   const found = (): ReturnType<typeof findToken> =>
@@ -136,6 +163,25 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     boxes: [boxes.address, boxes.login, ...ALL_LOGIN_FIELDS.map((name) => boxes[name])],
     note,
     offer,
+    origin,
+    kind: () => {
+      if (address.value.trim() === "") return null;
+      const type = loginType();
+      return type === "header" ? { type, name: controls.header.value.trim() } : { type };
+    },
+    fill: (from, kind) => {
+      places = from?.placeholders ?? [];
+      isFromFile = from !== null;
+      address.value = from?.address ?? "";
+      for (const name of ALL_LOGIN_FIELDS) controls[name].value = "";
+      login.value = kind?.type ?? "none";
+      if (kind?.type === "header") controls.header.value = kind.name;
+      for (const name of names) markInvalid(controls[name], false);
+    },
+    trust: () => {
+      isFromFile = false;
+      showOrigin();
+    },
     address: () => address.value,
     stamp: () => JSON.stringify(typed()),
     show: (isStored, storedHost) => {
@@ -147,6 +193,7 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       const isOpen = sendsLoginOpenly(address.value, loginType());
       announce(note, isOpen ? t("customapi.loginOpen") : "");
       note.hidden = !isOpen;
+      showOrigin();
       const hasToken = found() !== null;
       announce(offerText, hasToken ? t("customapi.tokenFound") : "");
       offer.hidden = !hasToken;
@@ -159,6 +206,14 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       for (const name of names) {
         markInvalid(controls[name], false);
         controls[name].removeAttribute("aria-describedby");
+      }
+      const missing = placesOf(address.value, places);
+      if (missing.length > 0) {
+        const text = t("customapi.filePlaces", { names: missing.map((name) => `{${name}}`).join(", ") });
+        markInvalid(address, true);
+        address.setAttribute("aria-describedby", events.problem(text));
+        address.focus();
+        return undefined;
       }
       const result = connectionToSend(typed(), isStored, allowLoopback);
       if (result.ok) return result.text;
@@ -173,6 +228,7 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       return undefined;
     },
     clear: () => {
+      places = [];
       address.value = "";
       for (const name of ALL_LOGIN_FIELDS) controls[name].value = "";
       login.value = "none";

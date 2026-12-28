@@ -6,6 +6,7 @@ import { CUSTOMAPI_NAME_MAX_LENGTH } from "../constants";
 import type { ValueDisplay, EntriesDisplay } from "../model";
 import type { ValueView } from "../view";
 import { hintOf, problemsOf } from "./checks";
+import type { PatternRunner } from "./checks";
 import { announce, el, markInvalid, newId, signButton, textField } from "./dom";
 import type { Draft } from "./draft";
 import type { FormatMemory } from "./presentations";
@@ -37,6 +38,8 @@ export interface CardPaneDeps {
    * @param part the part
    */
   readonly mustStay: (part: ParentNode) => boolean;
+  /** Runs the expressions, and knows those that take too long. */
+  readonly patterns: PatternRunner;
   /** What is remembered about the formats of the numbers. */
   readonly formats: FormatMemory;
   /** The fields whose details are open, by their path. */
@@ -79,6 +82,7 @@ export interface HintPlace {
   readonly controls: ParentNode;
   /** Whether the limits were typed for a format with another unit. */
   readonly hasOldLimits: boolean;
+  readonly patterns: PatternRunner;
 }
 
 /**
@@ -104,7 +108,7 @@ export function writeHint(
   inList = false,
   entries = values,
 ): void {
-  const { hint, controls, hasOldLimits } = place;
+  const { hint, controls, hasOldLimits, patterns } = place;
   const problems = display === undefined ? [] : problemsOf(display, inList);
   const inputs = [...controls.querySelectorAll<HTMLInputElement>("input[data-focus]")];
   const found = hintOf({
@@ -113,6 +117,7 @@ export function writeHint(
     inList,
     entries,
     hasOldLimits,
+    patterns,
     isUnusable: inputs.some((input) => input.hasAttribute("data-unusable")),
     typed: inputs
       .filter(({ dataset, value }) => dataset["number"] !== undefined && dataset["number"] !== value)

@@ -130,6 +130,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D121. Custom API: area, blocks, rings and columns (2026-12-28)](#d121-custom-api-area-blocks-rings-and-columns-2026-12-28)
 - [D122. Custom API: wishes for the layout (2026-12-28)](#d122-custom-api-wishes-for-the-layout-2026-12-28)
 - [D123. Custom API: a token in the address (2026-12-28)](#d123-custom-api-a-token-in-the-address-2026-12-28)
+- [D124. Custom API: a source as a file (2026-12-28)](#d124-custom-api-a-source-as-a-file-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1608,3 +1609,17 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The editor offers to move a key** out of a typed address (`editor/addressToken.ts`): a parameter with a usual name, or a long mixed part of the path. It is an offer, because a long part can also be an ordinary id. An address with a key in it can still be saved.
 - **One login per source:** a token in the address and one in a header at the same time are not possible.
 - **Consequence:** an older version reports such a stored connection as damaged and asks for the address and the login again.
+
+## D124. Custom API: a source as a file (2026-12-28)
+
+- **Why:** a content source that somebody has set up should be easy to pass on, and an AI should be able to write one, without a server and without an account.
+- **Decision:** the editor saves a source as a JSON file and loads one, the same in both variants. The format is described in [source-format.md](source-format.md). `setup` has the form it has in the settings, so there is one definition and one set of conversions. `sourceFile.ts` writes and reads the file.
+- **Never in a file:** user name, password, header value, token, values of the API, the internal id and the colours. The kind of the login and the name of its header are in it, because without them the other person would only see an error 401. For a stored connection the host tells the editor just these two (`loginKind`).
+- **The address is optional and typed again.** The stored one is still never given out. A key in an address cannot be recognized for sure, so all values of the query, parts of the path that may be a key and hosts in a home network become placeholders until the user shows them one by one (`fileAddress.ts`), and the editor shows the exact text that goes into the file.
+- **`placeholders` lists what has to be filled in.** Only these names stop a request: braces can also belong to an address, as in GraphQL.
+- **What a version does not know is left out in the smallest piece that is still right without it, and is always reported.** An unknown condition takes the whole list with it, because the list would show entries that should not be there. For that a strict variant is derived from the same Zod definition (`strictSchema.ts`), only for files: the settings stay lenient.
+- **`formatVersion` only rises when something that exists gets another meaning.** A higher one is refused. `savedWith` decides nothing.
+- **Loading asks for nothing and saves nothing.** A sample that was there is dropped, an address with its login stays, and it can be undone. As long as the address of a file has not answered, the editor names the host the login goes to, because a foreign file could point to a foreign server.
+- **Regular expressions of others:** the editor has no time limit of its own. So the host tries every expression of the source on the whole shortened sample (100 ms each, 500 ms together) and names the slow ones. The editor runs an expression that was not typed in it only after that check, and the functions that need a runner have no default for it.
+- **For an AI** there is only a text to copy, with the format and a short sample in which likely keys and private addresses are hidden. It can be read and changed before it is copied. Nothing is sent by Glimmer.
+- **Consequence:** a new option of a source needs a line in the guide (a test compares its words with the schema), and each format version keeps an example file as a test.

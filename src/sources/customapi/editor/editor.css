@@ -53,6 +53,121 @@
   flex: 1 1 100%;
   margin: 0;
 }
+/* Loading always has a line of its own, with the files at its end. */
+.capi-load {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.capi-files {
+  display: flex;
+  gap: 6px;
+}
+.capi-icon {
+  display: grid;
+  place-items: center;
+  padding: 6px 8px;
+}
+.capi-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.capi-source .capi-origin {
+  overflow-wrap: anywhere;
+}
+/* What goes into a file, what came with one, or the text for an AI. */
+.capi-file {
+  flex: 0 1 auto;
+  max-height: 55%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+}
+/* A large one takes the place of the values and the sections. */
+.capi-file.is-large {
+  flex: 1;
+  max-height: none;
+}
+.capi-file.is-large ~ .capi-columns {
+  display: none;
+}
+.capi-file > *,
+.capi-file-part > * {
+  flex: none;
+  margin: 0;
+}
+.capi-file-part {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.capi-file .capi-hint {
+  margin: 0;
+}
+.capi-file textarea {
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
+  color: var(--on-surface);
+  background: var(--surface-container-lowest);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+.capi-file > textarea {
+  flex: 1 0 160px;
+}
+.capi-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: var(--text-sm);
+}
+.capi-parts label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.capi-parts span,
+.capi-result,
+.capi-note,
+.capi-left-out {
+  overflow-wrap: anywhere;
+}
+.capi-result {
+  font-size: var(--text-xs);
+}
+.capi-note {
+  white-space: pre-wrap;
+}
+.capi-left-out {
+  font-size: var(--text-sm);
+}
+.capi-left-out > * {
+  margin: 0;
+}
+.capi-left-out ul {
+  padding-left: 18px;
+}
+.capi-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .capi-offer {
   flex: 1 1 100%;
   display: flex;
@@ -394,6 +509,10 @@
   color: var(--on-surface-variant);
   font-size: var(--text-sm);
 }
+.capi-pane > .capi-add {
+  flex: none;
+  align-self: start;
+}
 .capi-add:hover {
   border-color: var(--primary);
   color: var(--primary);
@@ -478,6 +597,11 @@
     flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+  }
+  .capi-file,
+  .capi-file.is-large {
+    flex: none;
+    max-height: none;
   }
   .capi-pane-tree {
     grid-row: auto;

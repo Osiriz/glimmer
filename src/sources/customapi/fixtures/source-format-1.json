@@ -1,0 +1,92 @@
+{
+  "format": "glimmer-content-source",
+  "formatVersion": 1,
+  "savedWith": "0.22.0",
+  "address": "https://api.example.com/v1/{part}/status?city={city}&key={token}",
+  "placeholders": ["part", "city"],
+  "login": { "type": "token" },
+  "setup": {
+    "title": "Müllabfuhr London",
+    "note": "1. Create a key on the page of the provider.\n2. Enter your city.",
+    "intervalS": 900,
+    "columns": 2,
+    "cards": [
+      {
+        "type": "values",
+        "title": "Depot",
+        "wide": true,
+        "fields": [
+          {
+            "label": "Battery",
+            "path": [
+              { "step": "key", "key": "depot" },
+              { "step": "match", "key": "id", "value": "main" },
+              { "step": "key", "key": "battery" }
+            ],
+            "display": {
+              "kind": "number",
+              "show": "ring",
+              "format": { "type": "plain", "unit": "%", "factor": 1, "decimals": 0 },
+              "min": 0,
+              "max": 100,
+              "alert": { "when": "below", "warn": 30, "critical": 10 }
+            },
+            "size": "large"
+          },
+          {
+            "label": "Open",
+            "path": [{ "step": "key", "key": "open" }],
+            "display": { "kind": "boolean", "meaning": "good", "history": true }
+          },
+          {
+            "label": "Phase",
+            "path": [{ "step": "key", "key": "phase" }],
+            "display": { "kind": "status", "good": "Ready", "pattern": "Phase (\\w+)" }
+          }
+        ]
+      },
+      {
+        "type": "values",
+        "title": "Collections",
+        "fields": [
+          {
+            "label": "Next",
+            "path": [{ "step": "key", "key": "collections" }],
+            "display": {
+              "kind": "entries",
+              "form": "list",
+              "show": "table",
+              "filters": [{ "path": [{ "step": "key", "key": "date" }], "op": "future", "value": "" }],
+              "sort": { "path": [{ "step": "key", "key": "date" }], "descending": false },
+              "name": { "path": [{ "step": "key", "key": "bin" }], "display": { "kind": "text" } },
+              "columns": [
+                {
+                  "label": "Date",
+                  "path": [{ "step": "key", "key": "date" }],
+                  "display": { "kind": "time", "show": "date" }
+                }
+              ],
+              "fn": "count",
+              "of": [],
+              "number": {
+                "kind": "number",
+                "show": "figure",
+                "format": { "type": "plain", "unit": "", "factor": 1, "decimals": null },
+                "min": null,
+                "max": null,
+                "alert": { "when": "above", "warn": null, "critical": null }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "type": "list",
+        "title": "Trucks",
+        "path": [{ "step": "key", "key": "trucks" }],
+        "name": [{ "step": "key", "key": "name" }],
+        "value": null
+      }
+    ]
+  }
+}

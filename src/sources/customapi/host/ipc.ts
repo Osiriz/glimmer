@@ -15,7 +15,7 @@ import { failureReport, isCertificateFailure } from "../../../sourcekit/host/pol
 import type { SourceEnvironment } from "../../../sourcekit/host/sourceEnvironment";
 import { TemplateSourceIpc } from "../../../sourcekit/host/templateSourceIpc";
 import type { TemplateSourceHandle, TemplateSourceOptions } from "../../../sourcekit/host/templateSourceIpc";
-import { readConnection } from "../connection";
+import { loginKind, readConnection } from "../connection";
 import type { Connection, ConnectionProblem } from "../connection";
 import type { CustomapiStatus } from "../keptCards";
 import { shortened } from "../sample";
@@ -23,6 +23,7 @@ import type { SampleAnswer, SampleProblem } from "../sample";
 import { CustomapiError, requestAnswer } from "./api";
 import { createCardChanges } from "./cardChanges";
 import { ConnectionStores } from "./connections";
+import { slowPatterns } from "./limitedMatch";
 import { CustomapiService } from "./service";
 
 /** The name of a stored address in the log, which never says which card it belongs to. */
@@ -107,25 +108,39 @@ export function registerCustomapiIpc(
     createCardChanges({ settings: env.settings, saveAddress, deleteAddress }),
   );
 
-  const ask = async (id: string, text: string | null): Promise<SampleAnswer> => {
-    const connection = text === null ? await stored(id) : readConnection(text, env.allowLoopback);
+  const request = async (
+    id: string,
+    connection: Connection | ConnectionProblem | "missing",
+    isStored: boolean,
+    patterns: readonly string[],
+  ): Promise<SampleAnswer> => {
     if (typeof connection === "string") {
       return noSample(connection === "refused" ? "address" : connection);
     }
     try {
       const { format, data } = await requestAnswer(env.fetchFn, connection, new AbortController().signal);
-      if (text === null) service.sampleAnswered(id);
-      return { ok: true, host: new URL(connection.address).host, format, ...shortened(data) };
+      if (isStored) service.sampleAnswered(id);
+      const sample = shortened(data);
+      const slow = slowPatterns(patterns, sample.data);
+      return { ok: true, host: new URL(connection.address).host, format, ...sample, slow };
     } catch (error) {
       if (!(error instanceof CustomapiError)) throw error;
       options.log.warn(`Custom API: sample failed (${failureReport(error)}).`);
       return noSample(isCertificateFailure(error) ? "certificate" : error.kind, error.status);
     }
   };
+  const ask = async (id: string, text: string | null, patterns: readonly string[]): Promise<SampleAnswer> => {
+    const connection = text === null ? await stored(id) : readConnection(text, env.allowLoopback);
+    const answer = await request(id, connection, text === null, patterns);
+    // The page does not know what is stored, but a file says how to log in.
+    return text === null && typeof connection !== "string"
+      ? { ...answer, login: loginKind(connection.login) }
+      : answer;
+  };
   // One request at a time, in turn: two pages can have an editor open. Each ends by itself after its timeout.
   let turn: Promise<unknown> = Promise.resolve();
-  shared.handle("customapi:sample", (id, text): Promise<SampleAnswer> => {
-    const answer = turn.then(() => ask(id, text));
+  shared.handle("customapi:sample", (id, text, patterns): Promise<SampleAnswer> => {
+    const answer = turn.then(() => ask(id, text, patterns));
     turn = answer.catch(() => undefined);
     return answer;
   });

@@ -471,8 +471,8 @@ describe("customapi channels", () => {
   it("accept a setup, a stored connection and a typed one", () => {
     const start = ["main", setup, 0, 255, "dark"];
     expect(parseIpcArgs("customapi:start", start)).toEqual(start);
-    expect(parseIpcArgs("customapi:sample", ["main", null])).toEqual(["main", null]);
-    expect(parseIpcArgs("customapi:sample", ["main", text])).toEqual(["main", text]);
+    expect(parseIpcArgs("customapi:sample", ["main", null, []])).toEqual(["main", null, []]);
+    expect(parseIpcArgs("customapi:sample", ["main", text, ["a+"]])).toEqual(["main", text, ["a+"]]);
     const changes = [
       { action: "save", id: "main", isNew: true, setup, connection: text },
       { action: "save", id: "main", isNew: false, setup, connection: null },
@@ -490,8 +490,9 @@ describe("customapi channels", () => {
       expect(() => parseIpcArgs("customapi:start", [id, setup, 1, 2, "dark"])).toThrow();
       expect(() => parseIpcArgs("customapi:change", [{ action: "remove", id }])).toThrow();
     }
-    expect(() => parseIpcArgs("customapi:sample", ["main", "http://api.example/"])).toThrow();
-    expect(() => parseIpcArgs("customapi:sample", ["main"])).toThrow();
+    expect(() => parseIpcArgs("customapi:sample", ["main", "http://api.example/", []])).toThrow();
+    expect(() => parseIpcArgs("customapi:sample", ["main", null])).toThrow();
+    expect(() => parseIpcArgs("customapi:sample", ["main", null, ["a".repeat(201)]])).toThrow();
     const save = { action: "save", id: "main", isNew: true, setup, connection: "" };
     expect(() => parseIpcArgs("customapi:change", [save])).toThrow();
     expect(() => parseIpcArgs("customapi:change", [{ action: "remove", id: "main", more: 1 }])).toThrow();

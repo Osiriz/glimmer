@@ -39,6 +39,7 @@ vi.mock("../editor/dialog", () => ({ openCustomapiEditor: vi.fn() }));
 vi.mock("../../../renderer/contentHold", () => ({ holdContent: vi.fn(), releaseContent: vi.fn() }));
 vi.mock("../../../renderer/controls/switcherSettings", () => ({ showSwitcherSettings: vi.fn() }));
 vi.mock("../../../renderer/elements", () => ({
+  appInfo: { getVersion: () => Promise.resolve("0.22.0") },
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../../../renderer/sceneCore", () => ({ frameSize: vi.fn(() => ({ w: 480, h: 320 })) }));
@@ -303,20 +304,24 @@ describe("the editor", () => {
     ]);
   });
 
+  it("knows the version for a file", async () => {
+    expect(await create().version()).toBe("0.22.0");
+  });
+
   it("gets a sample from the typed address or the stored one of its card", async () => {
-    const answer = { ok: true, host: "api.example", format: "json", data: { a: 1 }, cut: false };
+    const answer = { ok: true, host: "api.example", format: "json", data: { a: 1 }, cut: false, slow: [] };
     bridge.sample.mockResolvedValue(answer);
     customapiState.cards = [SOLAR];
     state.screenMode = "customapi:main";
     const host = edit();
-    expect(await host.loadSample("text")).toEqual(answer);
-    expect(await host.loadSample(null)).toEqual(answer);
+    expect(await host.loadSample("text", ["a+"])).toEqual(answer);
+    expect(await host.loadSample(null, [])).toEqual(answer);
     expect(bridge.sample.mock.calls).toEqual([
-      ["main", "text"],
-      ["main", null],
+      ["main", "text", ["a+"]],
+      ["main", null, []],
     ]);
     bridge.sample.mockRejectedValue(new Error("no ipc"));
-    expect(await host.loadSample(null)).toContain("no ipc");
+    expect(await host.loadSample(null, [])).toContain("no ipc");
   });
 });
 

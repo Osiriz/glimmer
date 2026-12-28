@@ -1,0 +1,106 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { DataValue } from "../answer";
+import { DisplaySchema, NumberFormatSchema } from "../model";
+import type { Sample } from "../sample";
+import { readSourceFile } from "../sourceFile";
+import { aiText, SOURCE_GUIDE } from "./aiText";
+
+const KEY = "a1B2c3D4e5F6g7H8i9J0k1L2m3";
+const sampleOf = (data: DataValue, format: Sample["format"] = "json"): Sample => ({
+  ok: true,
+  host: "secret-host.example",
+  format,
+  data,
+  cut: false,
+  slow: [],
+});
+
+/**
+ * The sample in a text.
+ * @param text the text
+ * @returns the last block of JSON
+ */
+const dataIn = (text: string): unknown => JSON.parse(text.split("```json\n").at(-1)!.split("\n```")[0]!);
+
+/**
+ * Every word a schema accepts for something that has fixed ones.
+ * @param schema the schema
+ * @returns the words
+ */
+function wordsOf(schema: unknown): string[] {
+  const words = new Set<string>();
+  const collect = (part: unknown): void => {
+    if (typeof part !== "object" || part === null) return;
+    const { type, values, entries } = part as { type?: string; values?: unknown[]; entries?: object };
+    const found = type === "literal" ? values : type === "enum" ? Object.values(entries ?? {}) : [];
+    for (const word of found ?? []) if (typeof word === "string") words.add(word);
+    for (const each of Object.values(part)) collect((each as { def?: unknown } | null)?.def ?? null);
+    for (const list of [
+      Object.values((part as { shape?: object }).shape ?? {}),
+      (part as { options?: unknown[] }).options,
+    ])
+      for (const each of list ?? []) collect((each as { def?: unknown }).def);
+  };
+  collect((schema as { def: unknown }).def);
+  return [...words];
+}
+
+describe("the guide", () => {
+  it("has an example that is right in full", () => {
+    const [, example = ""] = /```json\n([\s\S]*?)\n```/.exec(SOURCE_GUIDE) ?? [];
+    expect(readSourceFile(example)).toMatchObject({ leftOut: [], address: { placeholders: ["city"] } });
+  });
+
+  it("names every word a file can use", () => {
+    const words = [...wordsOf(DisplaySchema), ...wordsOf(NumberFormatSchema)];
+    expect(words).toEqual(expect.arrayContaining(["ring", "isNot", "tiles", "avg", "KB"]));
+    // Up to 0.19.0 a list could only be counted; it is still read.
+    const missing = words.filter((word) => !new RegExp(`[\`"]${word}[\`"]`).test(SOURCE_GUIDE));
+    expect(missing).toEqual([]);
+  });
+
+  it("is the one in the docs", () => {
+    const page = readFileSync(new URL("../../../../docs/source-format.md", import.meta.url), "utf8");
+    expect(page.replaceAll("\r\n", "\n")).toContain(SOURCE_GUIDE);
+  });
+});
+
+describe("the text for an AI", () => {
+  it("has the guide and a short sample, without the host", () => {
+    const text = aiText(sampleOf({ list: [1, 2, 3, 4], text: "t".repeat(200), on: true }));
+    expect(text).toContain(SOURCE_GUIDE);
+    expect(text).not.toContain("secret-host");
+    expect(dataIn(text)).toEqual({ list: [1, 2, 3], text: "t".repeat(80), on: true });
+  });
+
+  it("hides keys and private addresses", () => {
+    const data = {
+      next: `https://example.com/list?key=${KEY}`,
+      id: KEY,
+      apiKey: "short",
+      api_token: 1234,
+      token: { x: "y" },
+      at: "2026-12-28T15:45:58Z",
+    };
+    expect(dataIn(aiText(sampleOf(data)))).toEqual({
+      next: "https://example.com/list?key={key}",
+      id: "{key}",
+      apiKey: "{hidden}",
+      api_token: "{hidden}",
+      token: { x: "y" },
+      at: "2026-12-28T15:45:58Z",
+    });
+  });
+
+  it("stays short for a large answer and says when it was XML", () => {
+    const row = Object.fromEntries(Array.from({ length: 60 }, (_, at) => [`n${at}`, "word ".repeat(20)]));
+    const large = aiText(sampleOf([row, row, row, row]));
+    expect((dataIn(large) as object[]).map((each) => Object.keys(each).length)).toEqual([40, 40, 40]);
+    const tables = Array.from({ length: 40 }, (_, at) => [`t${at}`, row] as const);
+    const largest = aiText(sampleOf(Object.fromEntries(tables)));
+    expect(largest.length - aiText(sampleOf(1)).length).toBeLessThan(20_001);
+    expect(aiText(sampleOf(1, "xml"))).toContain("XML; ");
+    expect(aiText(sampleOf(1))).not.toContain("XML; ");
+  });
+});

@@ -10,9 +10,13 @@ export interface RequestHost {
   /**
    * Ask the API once.
    * @param connection the typed address and login, null for the stored ones
+   * @param patterns the expressions to try on it
    * @returns the sample or why there is none; a text when the call itself failed
    */
-  readonly loadSample: (connection: string | null) => Promise<SampleAnswer | string>;
+  readonly loadSample: (
+    connection: string | null,
+    patterns: readonly string[],
+  ) => Promise<SampleAnswer | string>;
   /**
    * Save the setup and put it on the display.
    * @param setup the setup
@@ -66,8 +70,15 @@ export interface RequestParts {
 export interface EditorRequests {
   /** Ask the API and list what it answers. */
   readonly loadSample: () => Promise<void>;
+  /**
+   * Check the draft and go to what is wrong.
+   * @returns the setup, null when it cannot be saved
+   */
+  readonly checked: () => CustomapiSetup | null;
   /** Save the setup and show it. */
   readonly saveAll: () => Promise<void>;
+  /** Nobody waits for the sample on its way any more: its buttons are free again. */
+  readonly release: () => void;
   /** @returns whether everything that is there is being saved right now: closing loses nothing */
   readonly isAllSent: () => boolean;
 }
@@ -104,9 +115,10 @@ export function editorRequests(parts: RequestParts): EditorRequests {
     const request = session.ask(text);
     lockButtons();
     tell(t("customapi.loading"));
-    const answer = await host.loadSample(text);
+    const answer = await host.loadSample(text, request.patterns);
     if (!parts.isOpen() || !session.arrived(request)) return;
     lockButtons();
+    if (typeof answer !== "string") session.toldLogin(answer.login);
     if (typeof answer === "string" || !answer.ok) {
       const problem =
         typeof answer === "string"
@@ -115,24 +127,29 @@ export function editorRequests(parts: RequestParts): EditorRequests {
       tell(problem, true);
       return;
     }
-    session.loaded(answer, text);
+    session.loaded(answer, request);
     tellSample();
     parts.loaded();
   };
 
-  const saveAll = async (): Promise<void> => {
-    if (saving || parts.mustStay()) return;
-    const sent = session.draft;
+  const checked = (): CustomapiSetup | null => {
+    if (parts.mustStay()) return null;
     const result = session.check(host.otherNames());
+    if ("setup" in result) return result.setup;
     if ("contradiction" in result) {
       parts.showContradiction(result.contradiction);
-      return;
+      return null;
     }
-    if ("problem" in result) {
-      say(t(`customapi.${result.problem}`), true);
-      if (result.problem === "nameMissing" || result.problem === "nameTaken") parts.focusName();
-      return;
-    }
+    say(t(`customapi.${result.problem}`), true);
+    if (result.problem === "nameMissing" || result.problem === "nameTaken") parts.focusName();
+    return null;
+  };
+
+  const saveAll = async (): Promise<void> => {
+    if (saving) return;
+    const sent = session.draft;
+    const setup = checked();
+    if (setup === null) return;
     const text = parts.readTyped();
     if (text === undefined) return;
     saving = true;
@@ -140,7 +157,7 @@ export function editorRequests(parts: RequestParts): EditorRequests {
     sending = { draft: sent, typed };
     lockButtons();
     say("");
-    const { saved, problem } = await host.save(result.setup, text);
+    const { saved, problem } = await host.save(setup, text);
     if (!parts.isOpen()) {
       if (saved) session.savedClosed(sent);
       return;
@@ -153,12 +170,12 @@ export function editorRequests(parts: RequestParts): EditorRequests {
       return;
     }
     const wasLoading = session.isLoading;
-    const isNew = session.saved(result.setup, sent, text);
+    const isNew = session.saved(setup, sent, text);
     const typedSince = parts.typedStamp() !== typed;
     lockButtons();
     // Nobody waits for that sample any more.
     if (wasLoading && !session.isLoading) tellSample();
-    const dropped = result.setup.cards.length < sent.cards.length;
+    const dropped = setup.cards.length < sent.cards.length;
     parts.saved(dropped, typedSince);
     if (problem === null) say(t(dropped ? "customapi.savedWithoutEmpty" : "customapi.savedAndShown"));
     else say(t("customapi.savedNotShown", { reason: problem }), true);
@@ -170,5 +187,5 @@ export function editorRequests(parts: RequestParts): EditorRequests {
   const isAllSent = (): boolean =>
     sending !== null && sending.draft === session.draft && sending.typed === parts.typedStamp();
 
-  return { loadSample, saveAll, isAllSent };
+  return { loadSample, checked, saveAll, release: lockButtons, isAllSent };
 }

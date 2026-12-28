@@ -17,6 +17,7 @@ import {
   startableModes,
   withCard,
   withOwnCards,
+  freeName,
 } from "./ownCards";
 import { ownCard } from "./testData";
 
@@ -168,5 +169,15 @@ describe("the settings of 0.19.0", () => {
     for (const raw of [{}, { brightness: 5 }, { ...old, customapiCards: [] }]) {
       expect(withOwnCards(raw)).toBe(raw);
     }
+  });
+});
+
+describe("a free name", () => {
+  it("is the wanted one, or gets the next number", () => {
+    expect(freeName("Solar", ["Rooms"])).toBe("Solar");
+    expect(freeName("", [""])).toBe("");
+    expect(freeName("Solar ", ["solar", "Solar (2)"])).toBe("Solar (3)");
+    const longest = "n".repeat(40);
+    expect(freeName(longest, [longest])).toBe(`${"n".repeat(36)} (2)`);
   });
 });

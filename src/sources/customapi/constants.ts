@@ -11,12 +11,17 @@ export const CUSTOMAPI_MAX_CARDS = 4;
 export const CUSTOMAPI_MAX_FIELDS = 8;
 /** The most attributes of an entry a list shows beside its name. */
 export const CUSTOMAPI_MAX_COLUMNS = 6;
+/** The most expressions: one for each value, and for the name and the attributes of each list. */
+export const CUSTOMAPI_MAX_PATTERNS =
+  CUSTOMAPI_MAX_CARDS * CUSTOMAPI_MAX_FIELDS * (1 + CUSTOMAPI_MAX_COLUMNS);
 /** The most conditions for the entries of a list. */
 export const CUSTOMAPI_MAX_FILTERS = 5;
 /** The most rows of a list the card carries; the page shows as many as its size holds. */
 export const CUSTOMAPI_MAX_ROWS = 40;
 /** Longest name of a card, a field or the whole source. */
 export const CUSTOMAPI_NAME_MAX_LENGTH = 40;
+/** Longest note about how to set a source up. */
+export const CUSTOMAPI_NOTE_MAX_LENGTH = 1000;
 /** Longest name or value in a path. */
 export const CUSTOMAPI_KEY_MAX_LENGTH = 200;
 /** The most steps of a path. */

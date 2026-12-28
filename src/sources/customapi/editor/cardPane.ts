@@ -145,6 +145,7 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
       value,
       role: "single",
       focusKey,
+      match: deps.patterns.match,
       formats: deps.formats,
       formatKey,
       onChange: (next, redraw) => update((each) => ({ ...each, display: next }), redraw),
@@ -231,7 +232,10 @@ function fieldRow(deps: CardPaneDeps, field: Field, index: number): FieldRow {
       const latest = fieldsOf(deps)[index];
       if (latest === undefined || latest.display.kind === "entries") return list?.check();
       const hasOldLimits = deps.formats.limits.has(formatKey);
-      writeHint({ hint, controls: row, hasOldLimits }, latest.display, [valueAt(deps.data(), latest.path)]);
+      const { patterns } = deps;
+      writeHint({ hint, controls: row, hasOldLimits, patterns }, latest.display, [
+        valueAt(deps.data(), latest.path),
+      ]);
     },
   };
 }

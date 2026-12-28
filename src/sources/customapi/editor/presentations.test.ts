@@ -19,6 +19,7 @@ import {
   typedNumber,
   withPresentation,
 } from "./presentations";
+import { plainMatch } from "../pattern";
 import type { Presentation } from "./presentations";
 
 const TEXT: ValueDisplay = { kind: "text" };
@@ -26,7 +27,7 @@ const LOOKS = PRESENTATION_GROUPS.flatMap(({ looks }): Presentation[] => [...loo
 
 describe("the looks of a value", () => {
   it.each([...LOOKS, "count" as const])("%s gives a display that has this look", (look) => {
-    const display = withPresentation(TEXT, look, "ok");
+    const display = withPresentation(TEXT, look, "ok", plainMatch);
     expect(DisplaySchema.safeParse(display).success).toBe(true);
     expect(presentationOf(display)).toBe(look);
   });
@@ -38,7 +39,7 @@ describe("the looks of a value", () => {
       max: 9,
       alert: { when: "below", warn: 3, critical: 2 },
     });
-    expect(withPresentation(display, "graph", 5)).toEqual({ ...display, show: "graph" });
+    expect(withPresentation(display, "graph", 5, plainMatch)).toEqual({ ...display, show: "graph" });
   });
 
   it.each([
@@ -52,7 +53,7 @@ describe("the looks of a value", () => {
     [`5 ${"u".repeat(CUSTOMAPI_UNIT_MAX_LENGTH)}`, "u".repeat(CUSTOMAPI_UNIT_MAX_LENGTH)],
     [`5 ${"u".repeat(CUSTOMAPI_UNIT_MAX_LENGTH + 1)}`, ""],
   ])("take the unit out of %j when it becomes a number", (value, unit) => {
-    expect(withPresentation(TEXT, "bar", value)).toEqual({
+    expect(withPresentation(TEXT, "bar", value, plainMatch)).toEqual({
       kind: "number",
       show: "bar",
       format: { type: "plain", unit, factor: 1, decimals: null },
@@ -64,10 +65,15 @@ describe("the looks of a value", () => {
   });
 
   it("take the text of now as the good one", () => {
-    expect(withPresentation(TEXT, "status", "running")).toEqual({ kind: "status", good: "running" });
-    expect(withPresentation(TEXT, "status", undefined)).toEqual({ kind: "status", good: "" });
+    expect(withPresentation(TEXT, "status", "running", plainMatch)).toEqual({
+      kind: "status",
+      good: "running",
+    });
+    expect(withPresentation(TEXT, "status", undefined, plainMatch)).toEqual({ kind: "status", good: "" });
     // A long text is cut to what can be saved.
-    expect(DisplaySchema.safeParse(withPresentation(TEXT, "status", "x".repeat(5000))).success).toBe(true);
+    expect(
+      DisplaySchema.safeParse(withPresentation(TEXT, "status", "x".repeat(5000), plainMatch)).success,
+    ).toBe(true);
   });
 });
 
@@ -76,13 +82,13 @@ describe("the expression of a text", () => {
   const TEXT_PART: ValueDisplay = { kind: "text", pattern };
 
   it("stays with every look of a text", () => {
-    const status = withPresentation(TEXT_PART, "status", "Phase Rinse, 12 min");
+    const status = withPresentation(TEXT_PART, "status", "Phase Rinse, 12 min", plainMatch);
     expect(status).toEqual({ kind: "status", good: "Rinse", pattern });
-    expect(withPresentation(status, "text", "")).toEqual(TEXT_PART);
+    expect(withPresentation(status, "text", "", plainMatch)).toEqual(TEXT_PART);
   });
 
   it("belongs to texts only", () => {
-    expect(patternOf(withPresentation(TEXT_PART, "bar", 1))).toEqual({});
+    expect(patternOf(withPresentation(TEXT_PART, "bar", 1, plainMatch))).toEqual({});
     expect([patternOf(TEXT), patternOf({ kind: "text", pattern: "" })]).toEqual([{}, {}]);
   });
 });
@@ -90,9 +96,13 @@ describe("the expression of a text", () => {
 describe("the history of a state", () => {
   it("stays with every look of a state, and with nothing else", () => {
     const state = { kind: "boolean", meaning: "good", history: true } as const;
-    expect(withPresentation(state, "bad", true)).toEqual({ ...state, meaning: "bad" });
-    expect(withPresentation(state, "status", "ok")).toEqual({ kind: "status", good: "ok", history: true });
-    expect(withPresentation(state, "text", "ok")).toEqual({ kind: "text" });
+    expect(withPresentation(state, "bad", true, plainMatch)).toEqual({ ...state, meaning: "bad" });
+    expect(withPresentation(state, "status", "ok", plainMatch)).toEqual({
+      kind: "status",
+      good: "ok",
+      history: true,
+    });
+    expect(withPresentation(state, "text", "ok", plainMatch)).toEqual({ kind: "text" });
     expect(historyOf({ kind: "boolean", meaning: "good" })).toEqual({});
   });
 });
