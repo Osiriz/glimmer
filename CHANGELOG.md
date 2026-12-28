@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-29
+
 ### Added
 
 - **Beszel** as a content source: a server from your own Beszel hub with up to four cards in the order you like (CPU, RAM, drives, containers, network, GPU, temperatures, all systems) and graphs of the last hour. You enter address, email and password once; the login renews itself. In the Docker variant `BESZEL_LOGIN` can hold the login.
