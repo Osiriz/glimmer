@@ -1,6 +1,6 @@
 # Files of own content sources
 
-In the editor of an own content source, **Save as…** writes it to a file and **Load file…** reads one. This page describes the file for anyone who writes one by hand, with a script or with an AI. The part from here to the example is also what **Copy for an AI…** puts on the clipboard.
+In the editor of an own content source, **Save as…** writes it to a file and **Load file…** reads one. This page describes the file for anyone who writes one by hand, with a script or with an AI. The part from here to the example is also what **Copy for an AI…** puts on the clipboard, together with the size of the display, what about fits on it and a short sample.
 
 ## The file
 
@@ -8,7 +8,7 @@ One JSON object:
 
 - `format`: always `"glimmer-content-source"`
 - `formatVersion`: always `1`
-- `address` (optional): the address of the API. Write `{token}` where a key belongs, and `{name}` for anything else the user has to fill in. Never write a real key or password.
+- `address` (optional): the address of the API. Write `{token}` where a key belongs (only when the key is part of the address), and `{name}` for anything else the user has to fill in. Never write a real key or password.
 - `placeholders` (optional): the names in braces the user has to replace in the address, without `token`
 - `login` (optional): how the API is asked who we are: `{ "type": "none" }`, `{ "type": "basic" }` (user name and password), `{ "type": "header", "name": "X-API-Key" }` or `{ "type": "token" }` (in the address)
 - `setup`: what is shown
@@ -34,11 +34,12 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 ## Displays of one value
 
 - Number: `{ "kind": "number", "show": …, "format": …, "min": null, "max": null, "alert": { "when": "above", "warn": null, "critical": null } }`
-  - `show`: `figure`, `bar`, `segments` (a bar of blocks), `ring`, `graph` (a line over time), `area` (a filled line) or `history` (bars over time)
+  - `show`: `figure`, `bar`, `segments` (a bar of blocks), `ring`, `graph` (a line over time), `area` (a filled line) or `history` (bars over time). A number written as a text, such as `"21.5"`, is read as well.
   - `format`: `{ "type": "plain", "unit": "°C", "factor": 1, "decimals": 1 }` (`decimals`: 0 to 4, or null for automatic; `unit`: at most 12 characters), `{ "type": "bytes", "unit": "B", "perSecond": false }` (`unit` of the answer: `B`, `KB`, `MB`, `GB`) or `{ "type": "duration", "unit": "s" }` (`unit` of the answer: `ms`, `s`, `min`, `h`)
   - `min`, `max`: the ends of a bar or a ring (null: 0 and 100) or of an axis (null: automatic)
-  - `alert`: `warn` and `critical` colour the number; `when`: `above` or `below`
-  - `unknown` (optional): a number that stands for "not known"
+  - `alert`: from `warn` on the number is yellow, from `critical` on red; `when`: `above` or `below`
+  - `min`, `max`, `warn` and `critical` are compared with the number after `factor`: when 1500 m is shown as 1.5 km, a limit of 2 km is 2, not 2000. For a duration they are seconds, for bytes the number of the answer.
+  - `unknown` (optional): a number of the answer that stands for "not known"
 - Yes or no: `{ "kind": "boolean", "meaning": "good" }`. `good`: true is green; `bad`: true is red; `neutral`: on or off. With `"history": true` it also shows the time before.
 - Text: `{ "kind": "text" }`. An optional `pattern` is a regular expression; its groups are shown.
 - Text with a dot: `{ "kind": "status", "good": "online" }`: green for this text, otherwise red. Also takes `pattern` and `"history": true`.
@@ -46,14 +47,14 @@ A path leads from the answer to a value. It is a list of at most 12 steps, empty
 
 ## Display of a list
 
-`{ "kind": "entries", … }` with all of these. The paths in it start at an entry.
+`{ "kind": "entries", … }` with all of these, also the ones that a `show` does not use. The `path` of the field leads to the list or object; the paths in here start at an entry.
 
-- `form`: `list`, `map` (an object of similar objects; an entry is `{ "key": …, "value": … }`) or `columns` (an object of lists of the same length)
+- `form`: `list`, `map` (an object of similar objects; an entry is `{ "key": …, "value": … }`) or `columns` (an object of lists of the same length, such as `{ "day": […], "rain": […] }`; an entry is `{ "day": …, "rain": … }`)
 - `show`: `table`, `tiles`, `chart` (a column per entry, of the first number in `columns`) or `single` (one number calculated from all entries)
-- `filters`: at most 5 conditions `{ "path": …, "op": …, "value": "…" }`, all of which have to be met. `value` is always a text. `op`: `above`, `below`, `equal`, `unequal` (numbers), `is`, `isNot`, `contains` (texts), `yes`, `no`, `past`, `future`, `last`, `next` (times; the latter two within `value` hours), `present`, `missing`
+- `filters`: at most 5 conditions `{ "path": …, "op": …, "value": "…" }`, all of which have to be met. `value` is always a text. `op`: `above`, `below`, `equal`, `unequal` (numbers), `is`, `isNot`, `contains` (texts, upper and lower case are the same), `yes`, `no`, `past`, `future`, `last`, `next` (times; the latter two within `value` hours), `present`, `missing`
 - `sort`: null or `{ "path": …, "descending": true }`
-- `name`: `{ "path": …, "display": … }`, what an entry is called
-- `columns`: at most 6 of `{ "label": …, "path": …, "display": … }`; without `graph`, `area`, `history` and `ring`
+- `name`: `{ "path": …, "display": … }`, what an entry is called; not shown for `single`
+- `columns`: at most 6 of `{ "label": …, "path": …, "display": … }`; without `graph`, `area`, `history` and `ring`; `[]` for `single`
 - `fn`: for `single`: `count`, `max`, `min`, `avg` or `sum`; otherwise `count`
 - `of`: for `single`: the path to the number; otherwise `[]`
 - `number`: for `single`: how the number is shown; otherwise a plain `figure`
