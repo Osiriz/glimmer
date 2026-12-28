@@ -27,35 +27,69 @@ const DISPLAYS = [
   [14.5, 720, 2560],
 ];
 const TESTED = 3.5;
-/** Drawing units per inch, and between two displays. */
+/** Drawing units per inch. */
 const INCH = 16;
-const GAP = 13;
+/** One row for a wide window. */
+const WIDE = { name: "wide", rows: [DISPLAYS], slot: 25, gap: 13, label: 19, below: 26, unit: '"' };
+/** Two rows for a phone, with labels that are still readable at half the size. The caption names the unit. */
+const NARROW = {
+  name: "narrow",
+  rows: [DISPLAYS.slice(0, 12), DISPLAYS.slice(12)],
+  slot: 48,
+  gap: 6,
+  label: 24,
+  below: 32,
+  unit: "",
+};
 
 /**
- * The row of displays.
+ * The size of a display in the drawing.
+ * @param {(number | boolean)[]} display an entry of DISPLAYS
+ * @returns {{ width: number, height: number }} the size in drawing units
+ */
+function sizeOf([inches, w, h, round]) {
+  // The diagonal of a round display is its diameter.
+  if (round) return { width: inches * INCH, height: inches * INCH };
+  const scale = (inches * INCH) / Math.hypot(w, h);
+  return { width: w * scale, height: h * scale };
+}
+
+/**
+ * One drawing of all displays.
+ * @param {typeof WIDE} layout the rows and their measures
+ * @returns {string} the drawing as SVG
+ */
+function drawing({ name, rows, slot, gap, label, below, unit }) {
+  const slotOf = (display) => Math.max(sizeOf(display).width, slot);
+  const slots = rows.map((row) => row.reduce((sum, display) => sum + slotOf(display), 0));
+  const inner = Math.max(...rows.map((row, i) => slots[i] + gap * (row.length - 1)));
+  let floor = 0;
+  const shapes = rows.flatMap((row, i) => {
+    floor += Math.ceil(Math.max(...row.map((display) => sizeOf(display).height))) + 4 + (i > 0 ? below : 0);
+    // Every row is as wide as the widest one.
+    const space = (inner - slots[i]) / (row.length - 1);
+    let x = 2;
+    return row.map((display) => {
+      const [inches, , , round] = display;
+      const { width, height } = sizeOf(display);
+      const middle = x + slotOf(display) / 2;
+      x += slotOf(display) + space;
+      const tested = inches === TESTED ? ' class="tested"' : "";
+      return `<g${tested}><rect x="${(middle - width / 2).toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle.toFixed(1)}" y="${floor + label}">${inches}${unit}</text></g>`;
+    });
+  });
+  const total = Math.ceil(inner + 4);
+  return `<svg class="${name}" viewBox="0 0 ${total} ${floor + below}" width="${total}" height="${floor + below}" role="img" aria-label="${DISPLAYS.length} display sizes from 2.1 to 14.5 inches, drawn to scale. Only the 3.5 inch one is filled: it is the tested one.">${shapes.join("")}</svg>`;
+}
+
+/**
+ * The displays side by side. The style sheet shows the drawing that fits the window.
  * @returns {string} the figure as HTML
  */
 export function lineup() {
-  const tallest = Math.max(...DISPLAYS.map(([inches, w, h]) => (inches * INCH * h) / Math.hypot(w, h)));
-  const floor = Math.ceil(tallest) + 4;
-  let x = 2;
-  const shapes = DISPLAYS.map(([inches, w, h, round]) => {
-    const scale = (inches * INCH) / Math.hypot(w, h);
-    // The diagonal of a round display is its diameter.
-    const width = round ? inches * INCH : w * scale;
-    const height = round ? inches * INCH : h * scale;
-    const slot = Math.max(width, 25);
-    const left = x + (slot - width) / 2;
-    const middle = (x + slot / 2).toFixed(1);
-    x += slot + GAP;
-    const tested = inches === TESTED ? ' class="tested"' : "";
-    return `<g${tested}><rect x="${left.toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle}" y="${floor + 19}">${inches}"</text></g>`;
-  });
-  const total = Math.ceil(x - GAP + 2);
   return `<figure class="lineup">
-          <div class="lineup-scroll" tabindex="0" role="region" aria-label="Sizes of the displays">
-            <svg viewBox="0 0 ${total} ${floor + 26}" width="${total}" height="${floor + 26}" role="img" aria-label="${DISPLAYS.length} display sizes from 2.1 to 14.5 inches, drawn to scale. Only the 3.5 inch one is filled: it is the tested one.">${shapes.join("")}</svg>
-          </div>
+          ${drawing(WIDE)}
+          ${drawing(NARROW)}
           <figcaption><span class="key tested">tested on the real display</span><span class="key">experimental</span><span>All to scale, diagonals in inches</span></figcaption>
         </figure>`;
 }
