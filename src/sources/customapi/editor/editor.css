@@ -57,20 +57,18 @@
 .capi-load {
   flex: 1 1 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
 }
-.capi-files {
+.capi-buttons {
   display: flex;
-  gap: 6px;
-}
-.capi-icon {
-  display: grid;
-  place-items: center;
-  padding: 6px 8px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .capi-icon svg {
+  flex: none;
   width: 18px;
   height: 18px;
   fill: none;
@@ -547,10 +545,6 @@
   color: var(--on-surface-variant);
   font-size: var(--text-sm);
 }
-.capi-pane > .capi-add {
-  flex: none;
-  align-self: start;
-}
 .capi-add:hover {
   border-color: var(--primary);
   color: var(--primary);
@@ -597,9 +591,15 @@
 .capi-footer .form-status:empty {
   display: block;
 }
+/* Deletes something: a full red, the one of the error texts is too pale for it. */
 .capi-danger {
-  color: var(--error);
-  border-color: var(--error);
+  background: #b3261e;
+  border-color: #b3261e;
+  color: #fff;
+}
+.capi-danger:hover {
+  background: #c9372c;
+  border-color: #c9372c;
 }
 /* The smallest window: the picture goes below the card. */
 @container (max-width: 900px) {
@@ -640,6 +640,13 @@
   .capi-file.is-large {
     flex: none;
     max-height: none;
+  }
+  .capi-buttons {
+    gap: 6px;
+  }
+  .capi-icon {
+    gap: 6px;
+    padding: 8px 9px;
   }
   .capi-pane-tree {
     grid-row: auto;

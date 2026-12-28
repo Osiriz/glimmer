@@ -560,6 +560,8 @@ describe("the editor of the Custom API", () => {
       const message = dialog.locator(".capi-footer .form-status");
       await page.locator("#own-card-new").click();
       const address = dialog.locator(".capi-address input");
+      // Without a sample there is nothing to copy.
+      expect(await named("customapi.aiOpen").isDisabled()).toBe(true);
       await address.fill(`${api.url}?key={token}`);
       await dialog.locator(".capi-source select").first().selectOption("address");
       await dialog.locator('.capi-source .field:not([hidden]) input[type="password"]').fill(PASSWORD);

@@ -2,7 +2,7 @@
 
 import { t } from "../../../shared/i18n/translate";
 import type { Sample } from "../sample";
-import { button, el, redraw, signButton, textField } from "./dom";
+import { el, redraw, signButton, textField } from "./dom";
 import { canAdd } from "./listSetup";
 import { wholeEntries } from "../sample";
 import { pathText, treeRows } from "./sampleTree";
@@ -20,8 +20,6 @@ export interface SampleListState {
 /** What a click in the list does. */
 export interface SampleListActions {
   readonly toggle: (row: TreeRow) => void;
-  /** Show the text with the sample for an AI. */
-  readonly showAi: () => void;
 }
 
 /** The list and its search field. */
@@ -86,7 +84,6 @@ export function sampleList(state: () => SampleListState, actions: SampleListActi
 
   const draw = (): void => {
     const now = state();
-    forAi.hidden = now.sample === null;
     if (now.sample === null) {
       const text = t(now.isStored ? "customapi.noSampleStored" : "customapi.noSample");
       redraw(tree, [el("li", { class: "capi-empty", text })]);
@@ -112,6 +109,5 @@ export function sampleList(state: () => SampleListState, actions: SampleListActi
       draw();
     },
   });
-  const forAi = button(t("customapi.aiOpen"), actions.showAi, { class: "capi-add" });
-  return { nodes: [find, tree, forAi], draw };
+  return { nodes: [find, tree], draw };
 }
