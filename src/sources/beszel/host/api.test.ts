@@ -212,6 +212,8 @@ describe("the records", () => {
   it("tell when another request has found the token to be over", async () => {
     const { api } = setup([["/system_stats/", code(401)]]);
     expect((await failure(api.detail("s1", { ...NOTHING, stats: true }))).kind).toBe("session");
+    const other = setup([["/containers/", code(401)]]).api;
+    expect((await failure(other.detail("s1", { ...NOTHING, containers: true }))).kind).toBe("session");
   });
 
   it("may lack a part, which is named, and need no collection an older hub does not have", async () => {

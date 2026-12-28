@@ -19,7 +19,7 @@ import { callChannel } from "./apiRegistrar";
 import type { ApiResult } from "./apiRegistrar";
 import { createOwnCardRoute } from "./ownCardRoute";
 import type { PageEvent } from "./eventHub";
-import { secretsToClear, typedForOtherAddress } from "./secretBinding";
+import { asksOtherAddress, secretsToClear, typedForOtherAddress } from "./secretBinding";
 
 /** What the routes need. */
 export interface ApiRoutesDeps {
@@ -215,9 +215,11 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
       // The page says which address a secret was typed for. Checked in the same step that queues the save: a change of
       // the address after it deletes the secret again.
       const form = typeof body === "object" && body !== null && "args" in body ? body : null;
+      const input = form ? form.args : body;
+      const settings = deps.store.get();
       if (
-        form &&
-        typedForOtherAddress(channel, deps.store.get(), "settings" in form ? form.settings : null)
+        (form && typedForOtherAddress(channel, settings, "settings" in form ? form.settings : null)) ||
+        asksOtherAddress(channel, settings, input)
       ) {
         return { status: 409, body: { ok: false, error: "addressChanged" } };
       }
@@ -238,7 +240,7 @@ export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
           log: deps.log,
         },
         channel,
-        form ? form.args : body,
+        input,
       );
     },
   };

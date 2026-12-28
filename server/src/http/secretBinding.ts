@@ -1,6 +1,6 @@
 /**
  * A stored secret belongs to the address it was typed for. Whoever reaches the page could otherwise point the address of
- * Pi-hole, AdGuard Home, Unraid or LibreHardwareMonitor at a machine of their own and let the server log in there with the stored
+ * Pi-hole, AdGuard Home, Unraid, Beszel or LibreHardwareMonitor at a machine of their own and let the server log in there with the stored
  * password, key or login. So a change of that address (host, port or scheme) deletes the secret of the source; it has
  * to be typed again for the new address. The other sources talk to a fixed address and need no binding.
  *
@@ -27,6 +27,21 @@ export function secretsToClear(previous: AppSettings, next: AppSettings): IpcCha
       return before !== null && before !== address?.origin(next);
     })
     .map((mode) => `${mode}:clearSecret` as const);
+}
+
+/**
+ * Whether a question of the page would take the stored login to another address than the saved one. The address is an
+ * argument of the channel, because the app asks before it saves; the page saves first, so here it has to be the same.
+ * @param channel the channel of the call
+ * @param settings the settings now
+ * @param args the arguments (untrusted; the channel itself refuses what is no address)
+ * @returns true when the login must not go there
+ */
+export function asksOtherAddress(channel: string, settings: AppSettings, args: unknown): boolean {
+  const asked: unknown = Array.isArray(args) ? args[0] : null;
+  if (channel !== "beszel:systems" || typeof asked !== "string") return false;
+  const { address } = SOURCES.beszel.secret;
+  return address.origin({ ...settings, beszelUrl: asked }) !== address.origin(settings);
 }
 
 const TypedForSchema = AppSettingsSchema.partial();

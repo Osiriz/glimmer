@@ -78,6 +78,8 @@ export function registerBeszelIpc(
     store: loginStore,
     binding,
     name: "Beszel: login",
+    // A card that still runs must not send the new login to its old address: the next start says where it goes.
+    beforeSave: () => shared.halt(service),
     afterSave: () => service.secretChanged(),
     beforeClear: () => {
       shared.halt(service);

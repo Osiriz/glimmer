@@ -321,6 +321,7 @@ export class BeszelApi {
    * @param schema the schema of a record
    * @param query which ones, and which of their fields
    * @returns the records, none when an older hub does not have the collection, null when they could not be read
+   * @throws BeszelApiError "session" when the token is over
    */
   private async optional<T>(
     name: string,
@@ -333,7 +334,8 @@ export class BeszelApi {
     try {
       return await this.records(collection, schema, query);
     } catch (error) {
-      if (!(error instanceof BeszelApiError)) throw error;
+      // A token that is over concerns every part: the next refresh signs in again and reads them all.
+      if (!(error instanceof BeszelApiError) || error.kind === "session") throw error;
       if (error.status === 404) return [];
       noted.push({ name, kind: error.kind, report: failureReport(error) });
       return null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
-import { secretsToClear, typedForOtherAddress } from "./secretBinding";
+import { asksOtherAddress, secretsToClear, typedForOtherAddress } from "./secretBinding";
 
 const base: AppSettings = {
   ...DEFAULT_SETTINGS,
@@ -39,6 +39,21 @@ describe("secretsToClear", () => {
     expect(
       secretsToClear(empty, { ...empty, piholeUrl: "http://evil.example", unraidUrl: "http://x" }),
     ).toEqual([]);
+  });
+});
+
+describe("asksOtherAddress", () => {
+  const settings = { ...base, beszelUrl: "http://192.168.1.10:8090" };
+
+  it("lets the servers of Beszel be read from the saved address only", () => {
+    expect(asksOtherAddress("beszel:systems", settings, ["192.168.1.10:8090/system/x"])).toBe(false);
+    expect(asksOtherAddress("beszel:systems", settings, ["http://evil.example"])).toBe(true);
+    expect(asksOtherAddress("beszel:systems", base, ["http://evil.example"])).toBe(true);
+  });
+
+  it("leaves other channels and wrong arguments to their checks", () => {
+    expect(asksOtherAddress("rss:check", settings, ["http://news.example"])).toBe(false);
+    expect(asksOtherAddress("beszel:systems", settings, null)).toBe(false);
   });
 });
 
