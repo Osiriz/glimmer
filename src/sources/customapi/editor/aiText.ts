@@ -16,8 +16,12 @@ const MAX_LENGTH = 80;
 /** The longest sample in characters. */
 const MAX_SAMPLE = 20_000;
 
-/** Names whose values say how to log in. */
-const SECRET_NAME = /passw|secret|token|api[-_ ]?key|authorization|credential|session[-_ ]?id/i;
+/** Names whose values say how to log in: parts of a name, and whole words of it. */
+const SECRET_NAME =
+  /passw|secret|token|(?:api|access|private|client|encryption)[-_ ]?key|authorization|credential|session[-_ ]?id/i;
+const SECRET_WORD = /(?:^|[^a-z])(?:pwd|pass|pin|auth|cookies?|jwt)(?:$|[^a-z])/;
+/** Names that have a secret in them, or how many tokens an AI used. */
+const COUNTED_NAME = /tokens/i;
 
 /** How a file is made, for a person or an AI. In English: every AI understands it best. */
 export const SOURCE_GUIDE = `## The file
@@ -176,23 +180,44 @@ The display has ${width} x ${height} pixels. That is room for about ${room}. A s
 If the user wants more than fits, put the most important into the file, and say after it what you left out and that a second content source can show it.`;
 }
 
+/** What is hidden of a part, whatever it looks like: nothing, its texts, or its numbers as well. */
+type Hidden = "nothing" | "texts" | "all";
+
+/**
+ * What to hide below a name.
+ * @param name the name
+ * @param above what is hidden of the object that has it
+ * @returns what is hidden, at least as much as above
+ */
+function hiddenBelow(name: string, above: Hidden): Hidden {
+  // "accessPin" has the word "pin" as well as "access_pin".
+  const words = name.replaceAll(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase();
+  if (above === "all" || !(SECRET_NAME.test(name) || SECRET_WORD.test(words))) return above;
+  return COUNTED_NAME.test(name) ? "texts" : "all";
+}
+
 /**
  * Shorten and clean a sample.
  * @param value the sample or a part of it
  * @param entries the most entries of a list
- * @returns a copy without what looks like a key or a private address
+ * @param hidden what is hidden of it because of the name it has
+ * @returns a copy without what looks like a key or leads to somebody
  */
-function forAi(value: DataValue, entries: number): DataValue {
-  if (typeof value === "string") return withoutPrivate(value).slice(0, MAX_LENGTH);
-  if (Array.isArray(value)) return value.slice(0, entries).map((each) => forAi(each, entries));
+function forAi(value: DataValue, entries: number, hidden: Hidden = "nothing"): DataValue {
+  if (typeof value === "string") {
+    return hidden === "nothing" ? withoutPrivate(value).slice(0, MAX_LENGTH) : "{hidden}";
+  }
+  if (typeof value === "number") return hidden === "all" ? "{hidden}" : value;
+  if (Array.isArray(value)) return value.slice(0, entries).map((each) => forAi(each, entries, hidden));
   if (!isDataObject(value)) return value;
-  const some = Object.entries(value).slice(0, MAX_NAMES);
-  return Object.fromEntries(
-    some.map(([name, each]) => {
-      const isSecret = SECRET_NAME.test(name) && (typeof each === "string" || typeof each === "number");
-      return [name, isSecret ? "{hidden}" : forAi(each, entries)];
-    }),
-  );
+  const result = new Map<string, DataValue>();
+  for (const [name, each] of Object.entries(value).slice(0, MAX_NAMES)) {
+    const base = withoutPrivate(name);
+    let shown = base;
+    for (let count = 2; result.has(shown); count += 1) shown = `${base} ${count}`;
+    result.set(shown, forAi(each, entries, hiddenBelow(name, hidden)));
+  }
+  return Object.fromEntries(result);
 }
 
 /**
@@ -208,7 +233,7 @@ export function aiText(sample: Sample, size: DisplaySize): string {
   const from = sample.format === "xml" ? " The API answers with XML; this is how Glimmer reads it." : "";
   return `${TASK}\n\n${roomText(size)}\n\n${SOURCE_GUIDE}\n\n## Sample of the API
 
-Shortened: lists have at most ${MAX_ENTRIES} entries here, and texts in braces were hidden.${from}
+Shortened: lists have at most ${MAX_ENTRIES} entries here, and texts in braces were hidden: never use one in a path or a condition.${from}
 
 \`\`\`json\n${data}\n\`\`\`\n`;
 }

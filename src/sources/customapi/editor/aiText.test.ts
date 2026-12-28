@@ -108,7 +108,11 @@ describe("the text for an AI", () => {
       id: KEY,
       apiKey: "short",
       api_token: 1234,
-      token: { x: "y" },
+      token: { x: "y", isValid: true },
+      credentials: [{ user: "me", id: 7 }],
+      wifiPwd: "abc",
+      access_pin: 1234,
+      camera: "rtsp://me:abc@192.0.2.1/live",
       at: "2026-12-28T15:45:58Z",
     };
     expect(dataIn(aiText(sampleOf(data)))).toEqual({
@@ -116,9 +120,24 @@ describe("the text for an AI", () => {
       id: "{key}",
       apiKey: "{hidden}",
       api_token: "{hidden}",
-      token: { x: "y" },
+      token: { x: "{hidden}", isValid: true },
+      credentials: [{ user: "{hidden}", id: "{hidden}" }],
+      wifiPwd: "{hidden}",
+      access_pin: "{hidden}",
+      camera: "{address}",
       at: "2026-12-28T15:45:58Z",
     });
+  });
+
+  it("leaves words that only have a secret one in them, and how many tokens were used", () => {
+    const data = { passengers: 3, pinned: "yes", author: "me", compass: "N", tokens: { used: 12 } };
+    expect(dataIn(aiText(sampleOf(data)))).toEqual(data);
+    expect(dataIn(aiText(sampleOf({ tokens: ["abc"] })))).toEqual({ tokens: ["{hidden}"] });
+  });
+
+  it("hides names as well, and keeps them apart", () => {
+    const data = { "192.0.2.1": 1, "192.0.2.2": 2, "aa:bb:cc:dd:ee:ff": { on: true } };
+    expect(dataIn(aiText(sampleOf(data)))).toEqual({ "{ip}": 1, "{ip} 2": 2, "{mac}": { on: true } });
   });
 
   it("stays short for a large answer and says when it was XML", () => {

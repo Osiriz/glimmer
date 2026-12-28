@@ -30,6 +30,17 @@ describe("findToken", () => {
     ["https://api.example.com/?appid=abc#x", "https://api.example.com/?appid={token}", "abc"],
     ["https://api.example.com/?access-token=abc", "https://api.example.com/?access-token={token}", "abc"],
     [`https://api.example.com/bot${BOT_KEY}/getMe`, "https://api.example.com/bot{token}/getMe", BOT_KEY],
+    [
+      "https://api.example.com/?subscription-key=abc",
+      "https://api.example.com/?subscription-key={token}",
+      "abc",
+    ],
+    ["https://api.example.com/?user=me&pwd=abc", "https://api.example.com/?user=me&pwd={token}", "abc"],
+    [
+      `https://api.example.com/${"k7f3q".repeat(5)}/x`,
+      "https://api.example.com/{token}/x",
+      "k7f3q".repeat(5),
+    ],
     [`https://api.example.com/hook/${HEX}`, "https://api.example.com/hook/{token}", HEX],
     [
       `https://api.example.com/${"aB3".repeat(8)}/x?q=1`,
@@ -48,6 +59,7 @@ describe("findToken", () => {
     "https://api.example.com/?key={token}",
     "https://api.example.com/?key=%C3%A4",
     "https://api.example.com/status/my-long-page-name-of-2024-report",
+    "https://api.example.com/livingroomtemperaturesensor12/x",
     `https://${"a1".repeat(20)}.example.com/`,
     `https://api.example.com/bot123:short/`,
   ])("finds none in %j", (typed) => {

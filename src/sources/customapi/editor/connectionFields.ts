@@ -6,7 +6,7 @@ import { CUSTOMAPI_ADDRESS_MAX_LENGTH, CUSTOMAPI_TOKEN_MAX_LENGTH, parseApiAddre
 import type { LoginKind } from "../connection";
 import { placesOf } from "../fileAddress";
 import type { FileAddress } from "../fileAddress";
-import { findToken } from "./addressToken";
+import { findToken } from "../addressToken";
 import {
   connectionToSend,
   LOGIN_FIELDS,

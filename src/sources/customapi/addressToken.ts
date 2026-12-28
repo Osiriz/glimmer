@@ -1,9 +1,10 @@
 /** Finds a key in a typed address, so that it can go into the field for it. */
 
-import { LoginSchema, parseApiAddress } from "../connection";
+import { LoginSchema, parseApiAddress } from "./connection";
 
 /** Names of query parameters that hold a key, without the characters between their words. */
-const KEY_NAME = /^(?:x?api(?:key|token)|appid|key|token|(?:access|auth|secret)(?:key|token)?)$/i;
+const KEY_NAME =
+  /^(?:x?api(?:key|token)|appid|key|token|(?:access|auth|secret)(?:key|token)?|subscriptionkey|clientsecret|passw(?:or)?d|pwd|sig(?:nature)?)$/i;
 
 /** The bot of a messenger: its number and its key, behind the word `bot`. */
 const BOT = /^bot(\d+(?::|%3A)[\w-]{30,})$/i;
@@ -15,6 +16,7 @@ const BOT = /^bot(\d+(?::|%3A)[\w-]{30,})$/i;
  */
 export const looksLikeKey = (part: string): boolean =>
   /^[\da-f]{32,}$/i.test(part) ||
+  (/^[a-z\d]{24,}$/i.test(part) && /[a-z]/i.test(part) && /\d.*\d.*\d/.test(part)) ||
   (/^[\w-]{24,}$/.test(part) && [/[a-z]/, /[A-Z]/, /\d/].every((kind) => kind.test(part)));
 
 /**

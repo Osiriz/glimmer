@@ -4,8 +4,8 @@
  * and a host in a home network.
  */
 
-import { parseApiAddress } from "./connection";
-import { findToken, looksLikeKey } from "./editor/addressToken";
+import { findToken, looksLikeKey } from "./addressToken";
+import { parseApiAddress, TOKEN_PLACE } from "./connection";
 
 /** A part of an address that can be hidden. */
 export interface AddressPart {
@@ -31,10 +31,14 @@ export interface FileAddress {
   readonly placeholders: readonly string[];
 }
 
-/** Names that only a home network knows. */
-const HOME_NAME = /^[^.]+$|\.(?:local|localdomain|lan|home|internal|intranet|arpa|corp|box)$/i;
-/** The place of the token, in any of its spellings (connection.ts). */
-const TOKEN_PLACE = /(?:\{|%7B)token(?:\}|%7D)/gi;
+/** Endings of names that lead to somebody's home from outside. */
+const HOME_SERVICE =
+  "(?:duckdns|dyndns|dynu|no-ip|hopto|zapto|sytes|ddns|dynv6|myfritz|synology|myds|selfhost)\\.(?:org|net|com|me|biz|eu|de)";
+/** Names that only a home network knows, and those that lead to one. */
+const HOME_NAME = new RegExp(
+  `^[^.]+$|\\.(?:local|localdomain|lan|home|internal|intranet|arpa|corp|box|${HOME_SERVICE})$`,
+  "i",
+);
 const TOKEN = "{token}";
 
 /**
@@ -130,8 +134,34 @@ export function placesOf(address: string, names: readonly string[]): string[] {
   return names.filter((name) => text.includes(`{${name.toLowerCase()}}`));
 }
 
-/** An address in a text, without the punctuation behind it. */
-const ADDRESSES = /https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi;
+/** An address of any kind in a text, without the punctuation behind it. */
+const ADDRESSES = /\b[a-z][a-z\d+.-]{0,20}:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi;
+
+const BYTE = String.raw`(?:25[0-5]|2[0-4]\d|1?\d?\d)`;
+/** What may be private outside of an address, and what stands for it. The first ones have parts of the later ones. */
+const PRIVATE_WORDS: readonly (readonly [RegExp, string])[] = [
+  // A login in front of a host, without the kind of address.
+  [/[^\s<>"'(),;/@:]{1,64}:[^\s<>"'@/]{1,64}@[\w.-]*\w/g, "{login}"],
+  [/[^\s<>"'(),;/@:]{1,64}@[\w-]+(?:\.[\w-]+)+/g, "{mail}"],
+  [/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi, "{key}"],
+  [/\b[\da-f]{2}(?:([:-])[\da-f]{2})(?:\1[\da-f]{2}){4}\b/gi, "{mac}"],
+  [new RegExp(String.raw`(?<![\w.])(?:${BYTE}\.){3}${BYTE}(?!\.?\w)`, "g"), "{ip}"],
+  [
+    new RegExp(
+      String.raw`(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|localdomain|lan|internal|intranet|home\.arpa|fritz\.box|${HOME_SERVICE})(?!\.?[\w-])`,
+      "gi",
+    ),
+    "{host}",
+  ],
+];
+
+/**
+ * Whether a run of digits, letters and colons is an IPv6 address and not a time.
+ * @param text the run
+ * @returns true for one that is written in full or has a gap
+ */
+const isIpv6 = (text: string): boolean =>
+  (text.includes("::") || text.split(":").length === 8) && URL.canParse(`http://[${text}]/`);
 
 /**
  * Hide what may be private in an address.
@@ -139,24 +169,27 @@ const ADDRESSES = /https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi;
  * @returns the address with placeholders
  */
 function publicAddress(address: string): string {
-  const divided = divideAddress(address, false);
+  const divided = /^https?:/i.test(address) ? divideAddress(address, false) : null;
   if (divided === null) return "{address}";
   const hidden = divided.parts.flatMap(({ isPrivate }, at) => (isPrivate ? [at] : []));
   return hidden.length === 0 ? address : fileAddress(divided, new Set(hidden)).address;
 }
 
 /**
- * Hide the words of a text that look like a key.
+ * Hide the words of a text that look like a key or lead to somebody.
  * @param text the text
  * @returns the text with placeholders
  */
 function publicWords(text: string): string {
+  let result = text;
+  for (const [words, place] of PRIVATE_WORDS) result = result.replaceAll(words, place);
+  result = result.replaceAll(/(?<![\w:])[\da-f:]{3,}(?![\w:])/gi, (word) => (isIpv6(word) ? "{ip}" : word));
   // A signed token is made of parts with a dot between them.
-  return text.replaceAll(/[\w.-]+/g, (word) => (word.split(".").some(looksLikeKey) ? "{key}" : word));
+  return result.replaceAll(/[\w.-]+/g, (word) => (word.split(".").some(looksLikeKey) ? "{key}" : word));
 }
 
 /**
- * Hide what may be private in the addresses of a text, and the words that look like a key.
+ * Hide what may be private in a text: in its addresses, and the words that look like a key or lead to somebody.
  * @param text the text
  * @returns the text with placeholders
  */

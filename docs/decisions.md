@@ -1607,7 +1607,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Decision:** a fourth kind of login, `{"type":"address","value":"..."}`. The address has `{token}` where the token belongs, and `requestAddress` (`connection.ts`) puts it in only for the request.
 - **`{token}` counts in the path and the query only.** In the name of the host the token would decide who is asked. Checking an address encodes braces in a path (`%7Btoken%7D`) but not in a query, so both spellings are understood. With another login braces mean nothing, so saved addresses stay as they are.
 - **The token is URL-encoded**, so it cannot add a parameter or another path. Only a colon stays, because some services document it that way in a path. A token copied from an address, where it is encoded already, is decoded when it is entered; in `CUSTOMAPI_CONNECTION` it is given as it is.
-- **The editor offers to move a key** out of a typed address (`editor/addressToken.ts`): a parameter with a usual name, or a long mixed part of the path. It is an offer, because a long part can also be an ordinary id. An address with a key in it can still be saved.
+- **The editor offers to move a key** out of a typed address (`addressToken.ts`): a parameter with a usual name, or a long mixed part of the path. It is an offer, because a long part can also be an ordinary id. An address with a key in it can still be saved.
 - **One login per source:** a token in the address and one in a header at the same time are not possible.
 - **Consequence:** an older version reports such a stored connection as damaged and asks for the address and the login again.
 
@@ -1622,7 +1622,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **`formatVersion` only rises when something that exists gets another meaning.** A higher one is refused. `savedWith` decides nothing.
 - **Loading asks for nothing and saves nothing.** A sample that was there is dropped, an address with its login stays, and it can be undone. As long as the address of a file has not answered, the editor names the host the login goes to, because a foreign file could point to a foreign server.
 - **Regular expressions of others:** the editor has no time limit of its own. So the host tries every expression of the source on the whole shortened sample (100 ms each, 500 ms together) and names the slow ones. The editor runs an expression that was not typed in it only after that check, and the functions that need a runner have no default for it.
-- **For an AI** there is only a text to copy, with the format, the size of the display with what about fits on it, and a short sample in which likely keys and private addresses are hidden. It can be read and changed before it is copied. Nothing is sent by Glimmer.
+- **For an AI** there is only a text to copy, with the format, the size of the display with what about fits on it, and a short sample in which likely keys, everything below a name such as `credentials`, addresses of a home network or with a login, mail and device addresses are hidden, also in the names of an object. It can be read and changed before it is copied. Nothing is sent by Glimmer.
 - **Consequence:** a new option of a source needs a line in the guide (a test compares its words with the schema), and each format version keeps an example file as a test.
 
 ## D125. Custom API: a text as a coloured dot (2026-12-28)

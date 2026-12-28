@@ -105,7 +105,7 @@ export function parseApiAddress(
 }
 
 /** Where the token belongs in an address. In a path the braces are encoded when the address is normalized. */
-const TOKEN_PLACE = /(?:\{|%7B)token(?:\}|%7D)/gi;
+export const TOKEN_PLACE = /(?:\{|%7B)token(?:\}|%7D)/gi;
 
 /**
  * Whether an address says where its token belongs.
