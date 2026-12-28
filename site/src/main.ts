@@ -289,6 +289,13 @@ for (let i = 1; i <= SHELLS; i++) {
 
 // ---- The switches -----------------------------------------------------------------------------
 
+/** Keep a card on the display that takes the colours: who changes them wants to see it. */
+function showColors(): void {
+  picked = true;
+  const sensors = byId("lhm");
+  if (!source?.colored && sensors) show(sensors);
+}
+
 for (const [id, key] of [
   ["hue", "hue"],
   ["hue2", "hue2"],
@@ -299,6 +306,7 @@ for (const [id, key] of [
     el("cycle").setAttribute("aria-pressed", "false");
     look = { ...look, [key]: event.target.valueAsNumber };
     applyLook();
+    showColors();
   });
 }
 
@@ -307,6 +315,7 @@ el("cycle").addEventListener("click", () => {
   cycleFrom = look.hue;
   el("cycle").setAttribute("aria-pressed", String(cycleSince !== null));
   runCycle();
+  if (cycleSince !== null) showColors();
 });
 
 el("theme").addEventListener("click", () => {
@@ -314,6 +323,7 @@ el("theme").addEventListener("click", () => {
   look = { ...look, theme: light ? "light" : "dark" };
   el("theme").setAttribute("aria-pressed", String(light));
   applyLook();
+  showColors();
 });
 
 el("turn").addEventListener("click", () => {
