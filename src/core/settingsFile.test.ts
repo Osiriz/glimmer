@@ -23,7 +23,7 @@ function filesystem(files: Record<string, string | Error>): SettingsFs {
 }
 
 /** What a new installation starts with. */
-const NEW = { settings: DEFAULT_SETTINGS, complete: false, kept: [] };
+const NEW = { settings: DEFAULT_SETTINGS, complete: false, kept: [], unread: false };
 
 /** @returns a logger that records */
 const log = () => ({ info: vi.fn(), warn: vi.fn() });
@@ -123,18 +123,21 @@ describe("loadSettings", () => {
     ["no valid JSON", "{ broken"],
     ["no JSON object", "[1, 2]"],
     ["only a number", "5"],
+    ["missing", undefined],
     ["unreadable", Object.assign(new Error("EACCES"), { code: "EACCES" })],
-  ])("falls back to the backup when the file is %s", async (_name, content) => {
+  ])("falls back to the backup when the file is %s", async (name, content) => {
     const logger = log();
-    const { settings } = await loadSettings({
+    const { settings, unread } = await loadSettings({
       files: PATHS,
       fs: filesystem({
-        [PATHS.settingsFile]: content,
+        ...(content === undefined ? {} : { [PATHS.settingsFile]: content }),
         [PATHS.settingsBackupFile]: '{"orientation":"landscape"}',
       }),
       log: logger,
     });
     expect(settings.orientation).toBe("landscape");
+    // Only such a file still holds something that is newer than the backup.
+    expect(unread).toBe(name === "unreadable");
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
@@ -186,12 +189,12 @@ describe("loadSettings", () => {
   it("falls back to the defaults when the backup cannot be used either", async () => {
     const logger = log();
     const unreadable = new Error("no code");
-    const { settings } = await loadSettings({
+    const { settings, unread } = await loadSettings({
       files: PATHS,
       fs: filesystem({ [PATHS.settingsFile]: unreadable, [PATHS.settingsBackupFile]: "null" }),
       log: logger,
     });
-    expect(settings).toEqual(DEFAULT_SETTINGS);
+    expect({ settings, unread }).toEqual({ settings: DEFAULT_SETTINGS, unread: true });
     expect(logger.warn).toHaveBeenCalledTimes(2);
     expect(
       await loadSettings({ files: PATHS, fs: filesystem({ [PATHS.settingsFile]: "1" }), log: log() }),

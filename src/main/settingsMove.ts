@@ -87,6 +87,21 @@ function parseObject(text: string): object | null {
 }
 
 /**
+ * Keep the settings that are replaced, as `settings.json.replaced`: after a failed try the user may have set the app up
+ * anew, and the backup only holds them until the next change.
+ * @param options the files and the file system
+ * @throws Error when they are there and cannot be copied: the move is tried again at the next start then
+ */
+async function keepReplaced(options: SettingsMoveOptions): Promise<void> {
+  const { settingsFile } = options.files;
+  try {
+    await options.fs.copyFile(settingsFile, `${settingsFile}.replaced`);
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") throw error;
+  }
+}
+
+/**
  * Take over the old settings before the settings are read. Never throws: the app starts in any case.
  * @param options the files, the write to the disk and the log
  */
@@ -116,6 +131,7 @@ export async function moveSettings(options: SettingsMoveOptions): Promise<void> 
     const text = await Promise.race([readOldSettings(window, settingsMoved), deadline]);
     const old = text === null ? null : parseObject(text);
     if (old !== null) {
+      await keepReplaced(options);
       await writeSettingsFile(options.files, options.fs, old);
       log.notice("The settings of the previous version were taken over.");
     } else if (text !== null) {

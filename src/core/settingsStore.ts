@@ -6,7 +6,7 @@
  */
 
 import { errorCode } from "./security";
-import { writeSettingsFile } from "./settingsFile";
+import { readSettingsFile, usable, writeSettingsFile } from "./settingsFile";
 import type { LoadedSettings, SettingsFiles, SettingsLimits, SettingsWriteFs } from "./settingsFile";
 import { AppSettingsSchema, modeExists, withKeptCards, withoutGoneCards } from "../shared/settings";
 import type { AppSettings, KeptCard } from "../shared/settings";
@@ -34,7 +34,7 @@ export type AllowChange = (previous: AppSettings, next: AppSettings) => boolean;
 /** What the store needs. */
 export interface SettingsStoreOptions {
   /** The settings read at the start. */
-  readonly initial: Pick<LoadedSettings, "settings" | "kept">;
+  readonly initial: Pick<LoadedSettings, "settings" | "kept"> & Partial<Pick<LoadedSettings, "unread">>;
   readonly files: SettingsFiles;
   readonly fs: SettingsWriteFs;
   /** What this variant of the app cannot offer; nothing when it is left out. */
@@ -52,12 +52,15 @@ export class SettingsStore {
   private readonly options: SettingsStoreOptions;
   /** Whether the last backup failed (it was reported then). */
   private backupFailed = false;
+  /** Whether the file holds settings that nobody has read: it was locked at the start. */
+  private unread: boolean;
 
   /** @param options the first settings, the files and the log */
   constructor(options: SettingsStoreOptions) {
     this.options = options;
     this.current = options.initial.settings;
     this.keptCards = options.initial.kept;
+    this.unread = options.initial.unread ?? false;
   }
 
   /** @returns the settings now */
@@ -76,11 +79,13 @@ export class SettingsStore {
    * @returns false when the file could not be written; the card is still there then
    */
   dropKept(id: string): Promise<boolean> {
-    const result = this.queue.then(() =>
-      this.write(
-        this.current,
-        this.keptCards.filter((card) => card.id !== id),
-      ),
+    const result = this.queue.then(
+      async () =>
+        (await this.readAgain()) &&
+        this.write(
+          this.current,
+          this.keptCards.filter((card) => card.id !== id),
+        ),
     );
     this.queue = result;
     return result;
@@ -116,6 +121,7 @@ export class SettingsStore {
     if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
       return { ok: false, reason: "invalid", invalid: ["(body)"] };
     }
+    if (!(await this.readAgain())) return { ok: false, reason: "writeFailed" };
     const { limits } = this.options;
     const next: Record<string, unknown> = { ...this.current };
     const invalid: string[] = [];
@@ -149,6 +155,30 @@ export class SettingsStore {
     if (!allowed(previous, settings)) return { ok: false, reason: "refused" };
     if (!(await this.write(settings, this.keptCards))) return { ok: false, reason: "writeFailed" };
     return { ok: true, settings, previous, changed };
+  }
+
+  /**
+   * Take over the settings of a file that could not be read at the start, before the first change would replace them.
+   * What runs already goes on with the settings of the start until it is changed or started again.
+   * @returns false while the file still cannot be read: nothing may be written then
+   */
+  private async readAgain(): Promise<boolean> {
+    if (!this.unread) return true;
+    const { files, fs, limits, log } = this.options;
+    const file = await readSettingsFile(files.settingsFile, fs);
+    if (file.kind === "unreadable") {
+      log.warn(`settings.json still cannot be read (${errorCode(file.error)}); the change was not saved.`);
+      return false;
+    }
+    this.unread = false;
+    if (file.kind !== "ok") return true;
+    const { settings, kept } = usable(file, "settings.json", { limits, log });
+    this.current = settings;
+    this.keptCards = kept;
+    log.warn(
+      "settings.json can be read again: its settings are kept, and all of them apply after a restart.",
+    );
+    return true;
   }
 
   /**

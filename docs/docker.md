@@ -93,6 +93,7 @@ All state is in the volume mounted at `/data`:
 
 `settings.json` can still be edited by hand while the container is stopped. A field the server cannot use falls back to its default on
 its own; an own content source it cannot read stays in the file and is named on the page, where it can be deleted; a file that cannot be read at all is replaced by the `.bak`, and then by the defaults. The server always starts.
+A damaged file is kept as `settings.json.broken` when the next change replaces it. To start anew, delete `settings.json` and `settings.json.bak`.
 
 ### Secrets: the page, variables or files
 

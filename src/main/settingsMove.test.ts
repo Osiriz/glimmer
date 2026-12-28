@@ -66,6 +66,7 @@ const OLD = JSON.stringify({ ...DEFAULT_SETTINGS, websiteUrl: `https://example.c
 const NEWER = JSON.stringify({ ...DEFAULT_SETTINGS, brightness: 21 });
 const disk = new Map<string, string>();
 let failRename = false;
+let failCopy = false;
 const missing = (): Error => Object.assign(new Error("ENOENT"), { code: "ENOENT" });
 const fs: SettingsWriteFs = {
   readFile: async (file) => {
@@ -78,7 +79,12 @@ const fs: SettingsWriteFs = {
     sync: async () => undefined,
     close: async () => undefined,
   }),
-  copyFile: async (from, to) => void disk.set(to, disk.get(from) ?? ""),
+  copyFile: async (from, to) => {
+    if (failCopy) throw Object.assign(new Error("held"), { code: "EIO" });
+    const text = disk.get(from);
+    if (text === undefined) throw missing();
+    disk.set(to, text);
+  },
   rename: async (from, to) => {
     if (failRename) throw Object.assign(new Error("full"), { code: "ENOSPC" });
     disk.set(to, disk.get(from) ?? "");
@@ -106,6 +112,7 @@ beforeEach(() => {
   windows.length = 0;
   disk.clear();
   failRename = false;
+  failCopy = false;
   page.stores.old.clear();
   page.stores.current.clear();
   page.loadFile = () => Promise.resolve();
@@ -231,8 +238,15 @@ describe("moveSettings", () => {
     expect(log.warn.mock.calls[1]![0]).toContain("ENOSPC");
     for (const window of windows) expect(window.destroy).toHaveBeenCalledTimes(1);
     failRename = false;
+    // What was set up meanwhile is replaced, but not lost.
+    disk.set(files.settingsFile, NEWER);
+    failCopy = true;
+    await run();
+    expect(disk.get(files.settingsFile)).toBe(NEWER);
+    failCopy = false;
     await run();
     expect(await settings()).toEqual(JSON.parse(OLD));
+    expect(disk.get(`${files.settingsFile}.replaced`)).toBe(NEWER);
   });
 
   it("does not hold up the start for long", async () => {
