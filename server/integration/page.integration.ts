@@ -579,6 +579,10 @@ describe("the editor of the Custom API", () => {
       const text = await card.locator("textarea").inputValue();
       expect(text).toContain("Cellar");
       expect(text).not.toMatch(/private-path|integration-test-password|\d+\.\d+\.\d+\.\d+/);
+      // A page without https has no clipboard.
+      await page.evaluate('Object.defineProperty(navigator, "clipboard", { value: undefined })');
+      await named("customapi.aiCopy").click();
+      await eventually(async () => expect(await card.textContent()).toContain(t("customapi.aiCopied")));
 
       await named("customapi.fileSave").click();
       await card.locator("textarea").fill("First\nsecond <b>line</b>");
@@ -629,6 +633,14 @@ describe("the editor of the Custom API", () => {
       await named("customapi.undo").click();
       expect([await name.inputValue(), await address.inputValue()]).toEqual(["", ""]);
       expect(await dialog.locator(".capi-field").count()).toBe(0);
+
+      // An address the user typed stays, also when the file is undone.
+      await address.fill("https://mine.example/");
+      await upload(JSON.stringify(file));
+      await eventually(async () => expect(await name.inputValue()).toBe("Café"));
+      await named("customapi.undo").click();
+      expect([await name.inputValue(), await address.inputValue()]).toEqual(["", "https://mine.example/"]);
+      await address.fill("");
 
       // Filled in, it says where the token goes until the address has answered.
       await upload(JSON.stringify(file));
