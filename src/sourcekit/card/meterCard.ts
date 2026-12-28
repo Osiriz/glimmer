@@ -312,6 +312,7 @@ class MeterPage {
     el("column-right").replaceChildren(...chosen.slice(split));
     el("stash").append(...panels.filter((panel) => !chosen.includes(panel)));
     el("status").dataset["columns"] = chosen.length > 1 ? "2" : "1";
+    el("status").dataset["cards"] = String(chosen.length);
   }
 
   /**
