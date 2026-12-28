@@ -145,48 +145,25 @@ function lhm(look: Look, _now: number, step: number): LhmCard {
 }
 
 /**
- * The values of an hour, one per minute.
- * @param low the lower end
- * @param high the upper end
- * @param phase tells two lines apart
- * @returns the values
- */
-const minutes = (low: number, high: number, phase: number): number[] =>
-  Array.from({ length: 60 }, (_, i) => whole(wander(i, low, high, phase)));
-
-/**
- * An invented server; its values are those of a minute, so they do not move while somebody looks.
+ * An invented server that runs around the clock: what counts there are the memory, the containers and the network. Its
+ * values are those of a minute, so they do not move while somebody looks.
  * @param look the colours
  * @returns the card
  */
 const beszel = (look: Look): BeszelCard => {
-  const none = Array.from({ length: 60 }, () => null);
   const running = { state: "running", status: "Up 12 days" } as const;
-  const healthy = { tempC: 38, readBps: 88_000_000, writeBps: 0, failing: false } as const;
-  const load = minutes(8, 46, 1);
-  const used = minutes(57, 64, 2);
+  const rates = { downBps: 1_740_000, upBps: 312_000 } as const;
   return {
     style: look,
-    layout: ["cpu", "ram", "drives", "containers"],
+    layout: ["ram", "containers", "network"],
     body: {
       kind: "status",
       name: "homelab",
       stale: false,
       state: "up",
-      cpu: {
-        cores: 8,
-        percent: load.at(-1) ?? null,
-        tempC: 51,
-        load1: 2.31,
-        load15: 1.42,
-        user: 21.4,
-        system: 8.2,
-        ioWait: 1.3,
-        uptimeS: (12 * DAY + 4 * HOUR) / 1000,
-        threads: Array.from({ length: 16 }, (_, i) => whole(wander(i * 3, 4, 70, i))),
-      },
+      cpu: null,
       ram: {
-        percent: used.at(-1) ?? null,
+        percent: 61,
         usedGb: 38.3,
         totalGb: 62.7,
         cacheGb: 17.9,
@@ -195,12 +172,8 @@ const beszel = (look: Look): BeszelCard => {
         swapTotalGb: 8,
       },
       gpus: [],
-      network: null,
-      drives: [
-        { ...healthy, name: "nvme0n1p2", percent: 59, usedGb: 137, totalGb: 234, tempC: 47 },
-        { ...healthy, name: "sda1", percent: 91, usedGb: 6781, totalGb: 7452 },
-        { ...healthy, name: "sdb1", percent: 33, usedGb: 1230, totalGb: 3726, tempC: 36 },
-      ],
+      network: { ...rates, peakBps: 4_200_000, trafficGb: 2302, interfaces: [{ ...rates, name: "eth0" }] },
+      drives: null,
       containers: [
         { name: "paperless", state: "crashed", status: "Exited (1) 2 hours ago", cpu: 0, memMb: 0 },
         { ...running, name: "jellyfin", cpu: 14.7, memMb: 967 },
@@ -210,12 +183,7 @@ const beszel = (look: Look): BeszelCard => {
       ],
       temperatures: null,
       systems: null,
-      history: {
-        cpu: { load, temp: minutes(44, 58, 1) },
-        ram: { load: used, temp: none },
-        gpu: null,
-        network: null,
-      },
+      history: { cpu: null, ram: null, gpu: null, network: null },
     },
   };
 };

@@ -69,7 +69,8 @@ export const SOURCES: readonly Source[] = [
   {
     id: "beszel",
     name: "Beszel",
-    shows: "A server from your hub: load, drives, containers and temperatures, problems first.",
+    shows:
+      "A server that runs around the clock: memory, containers, network, drives and more, problems first.",
     needs: "the address of the hub and a user that may see the server.",
     view: { card: "beszel" },
     colored: true,
