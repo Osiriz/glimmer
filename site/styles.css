@@ -771,6 +771,7 @@ img {
 }
 .code {
   position: relative;
+  container-type: inline-size;
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -900,7 +901,7 @@ figcaption {
   gap: clamp(1.5rem, 5vw, 4.5rem);
 }
 .promise h2 {
-  font-size: clamp(2.5rem, 1.3rem + 4.6vw, 5.25rem);
+  font-size: clamp(2rem, 1.3rem + 4.6vw, 5.25rem);
 }
 .promise-copy {
   display: grid;
@@ -945,7 +946,7 @@ footer nav {
 
 /* ---- Smaller windows ---- */
 
-@media (max-width: 1100px) {
+@media (max-width: 767px) {
   .bar nav {
     display: none;
   }
@@ -1035,8 +1036,6 @@ footer nav {
   }
   .delta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .delta {
     align-items: start;
   }
   .delta-copy {
@@ -1057,7 +1056,8 @@ footer nav {
   }
 }
 
-@media (max-width: 560px) {
+/* The button gets a row of its own before it would cover the first command. */
+@container (max-width: 32rem) {
   .code pre {
     padding: 3.4rem 1.15rem 1rem;
   }
@@ -1084,9 +1084,30 @@ footer nav {
   }
 }
 
-/* Without the script the display is a picture. */
+/* A phone zooms into a field with smaller text as soon as it is touched. */
+@media (pointer: coarse) {
+  .answer textarea {
+    font-size: 1rem;
+  }
+}
+
+/* Without the pictures there is nothing to compare. */
+.failed :is(figure, .figures) {
+  display: none;
+}
+
+/* Without the script the display is a picture, and nothing that needs it is shown. */
 html:not(.js) .caption {
   visibility: hidden;
+}
+@media (scripting: none) {
+  #look,
+  #api,
+  #delta,
+  #copy,
+  .detail {
+    display: none;
+  }
 }
 
 /* The page inside its own display. */

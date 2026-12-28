@@ -2,7 +2,7 @@
 
 import { isDataObject } from "../answer";
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_NAME_MAX_LENGTH, CUSTOMAPI_TEXT_MAX_LENGTH } from "../model";
+import { CUSTOMAPI_NAME_MAX_LENGTH, CUSTOMAPI_TEXT_MAX_LENGTH } from "../constants";
 import { formOf } from "../entries";
 import type { Path, PathStep } from "../model";
 import { scalarText, valueAt } from "../paths";

@@ -6,12 +6,9 @@ import {
   CUSTOMAPI_MAX_FIELDS,
   CUSTOMAPI_MAX_FILTERS,
   CUSTOMAPI_MAX_STEPS,
-  CustomapiSetupSchema,
-  DisplaySchema,
-  fitsSettings,
-  PathSchema,
   PLAIN_ENTRIES,
-} from "./model";
+} from "./constants";
+import { CustomapiSetupSchema, DisplaySchema, fitsSettings, PathSchema } from "./model";
 import { NEW_CARD_LOOK } from "./ownCards";
 import type {
   Column,

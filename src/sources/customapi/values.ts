@@ -5,7 +5,7 @@
 
 import type { DataValue } from "./answer";
 import { isDataObject } from "./answer";
-import { PLAIN_FIGURE } from "./model";
+import { PLAIN_FIGURE } from "./constants";
 import type { ValueDisplay } from "./model";
 
 /** Oldest and newest time accepted: anything else is no time. */

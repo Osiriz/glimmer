@@ -4,7 +4,7 @@ import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
 import { calculate, entriesIn, selected } from "../entries";
-import { CALCULATIONS, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_FILTERS } from "../model";
+import { CALCULATIONS, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_FILTERS } from "../constants";
 import type { Column, EntriesDisplay, Filter, Path, ValueDisplay } from "../model";
 import { valueAt } from "../paths";
 import type { FieldView } from "../view";

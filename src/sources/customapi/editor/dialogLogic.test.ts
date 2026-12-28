@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
-import { CUSTOMAPI_MAX_FIELDS } from "../model";
+import { CUSTOMAPI_MAX_FIELDS } from "../constants";
 import type { Sample } from "../sample";
 import { entriesDisplay, numberDisplay, pathOf, valuesSetup } from "../testData";
 import { EditorSession, fitOf, hidesInSample, intervalChoices } from "./dialogLogic";

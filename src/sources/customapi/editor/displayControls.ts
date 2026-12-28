@@ -3,7 +3,7 @@
 import type { MessageKey } from "../../../shared/i18n/messages";
 import { t } from "../../../shared/i18n/translate";
 import type { DataValue } from "../answer";
-import { BAR_MAX, BAR_MIN, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../model";
+import { BAR_MAX, BAR_MIN, CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_UNIT_MAX_LENGTH } from "../constants";
 import type { NumberDisplay, ValueDisplay } from "../model";
 import { dropdown, labelled, labelledDropdown, labelledText, textField } from "./dom";
 import type { Choice } from "./dom";

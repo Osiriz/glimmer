@@ -1,7 +1,7 @@
 /** The middle of the editor: the open card with its values and lists. */
 
 import { t } from "../../../shared/i18n/translate";
-import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
+import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../constants";
 import type { Field, Path } from "../model";
 import { valueAt } from "../paths";
 import type { FieldView } from "../view";

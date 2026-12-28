@@ -175,9 +175,8 @@ function contentOf(of: Source): Content {
 /**
  * Show a source on the display.
  * @param next the source
- * @param change what to do while the picture is covered
  */
-function show(next: Source, change?: () => void): void {
+function show(next: Source): void {
   source = next;
   for (const button of el("names").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button.dataset["source"] === next.id));
@@ -194,7 +193,11 @@ function show(next: Source, change?: () => void): void {
   showHint();
   if (mini) return;
   void screen.show(contentOf(next), `${next.name} card with invented data`, () => {
-    change?.();
+    // Here and not only for the click on "Turn it sideways": a source picked right after it takes the place of its picture.
+    if (device.dataset["orientation"] !== orientation) {
+      device.dataset["orientation"] = orientation;
+      fit();
+    }
     field.wave();
   });
 }
@@ -317,11 +320,7 @@ el("turn").addEventListener("click", () => {
   picked = true;
   orientation = orientation === "portrait" ? "landscape" : "portrait";
   el("turn").setAttribute("aria-pressed", String(orientation === "landscape"));
-  if (!source) return;
-  show(source, () => {
-    device.dataset["orientation"] = orientation;
-    fit();
-  });
+  if (source) show(source);
 });
 
 el("pause").addEventListener("click", () => {

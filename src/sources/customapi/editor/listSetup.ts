@@ -6,7 +6,7 @@
 import { isDataObject } from "../answer";
 import type { DataValue } from "../answer";
 import { entriesIn, formOf } from "../entries";
-import { CUSTOMAPI_MAX_COLUMNS, PLAIN_ENTRIES } from "../model";
+import { CUSTOMAPI_MAX_COLUMNS, PLAIN_ENTRIES } from "../constants";
 import type { MessageKey } from "../../../shared/i18n/messages";
 import type { Column, EntriesDisplay, Field, Filter, Path, ValueDisplay } from "../model";
 import { scalarText, valueAt } from "../paths";

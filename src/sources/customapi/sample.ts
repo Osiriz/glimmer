@@ -4,7 +4,7 @@ import * as z from "zod";
 import { isDataObject } from "./answer";
 import type { DataValue } from "./answer";
 import type { EntriesDisplay } from "./model";
-import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_STEPS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./model";
+import { CUSTOMAPI_KEY_MAX_LENGTH, CUSTOMAPI_MAX_STEPS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./constants";
 
 /** The most values of a sample. */
 export const SAMPLE_MAX_VALUES = 3000;

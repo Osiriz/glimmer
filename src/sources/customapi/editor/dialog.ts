@@ -10,7 +10,7 @@
 
 import { formatInterval } from "../../../shared/content/refreshRate";
 import { t } from "../../../shared/i18n/translate";
-import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../model";
+import { CUSTOMAPI_MAX_FIELDS, CUSTOMAPI_NAME_MAX_LENGTH } from "../constants";
 import type { CustomapiSetup, EntriesDisplay } from "../model";
 import type { DataValue } from "../answer";
 import { wholeEntries } from "../sample";
