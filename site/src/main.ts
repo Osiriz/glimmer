@@ -186,7 +186,8 @@ function show(next: Source): void {
   shows.textContent = next.shows;
   const needs = document.createElement("span");
   needs.className = "needs";
-  needs.textContent = `Needs ${next.needs}`;
+  needs.textContent = next.neededBy ? `${next.neededBy} needs ${next.needs}` : `Needs ${next.needs}`;
+  needs.toggleAttribute("data-important", next.neededBy !== undefined);
   detail.replaceChildren(shows, " ", needs);
   // Only what the visitor asked for is read out, not the rotation.
   detail.setAttribute("aria-live", picked ? "polite" : "off");

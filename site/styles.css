@@ -358,6 +358,9 @@ img {
 .needs {
   color: var(--soft);
 }
+.needs[data-important] {
+  color: var(--primary);
+}
 
 .controls {
   display: grid;
