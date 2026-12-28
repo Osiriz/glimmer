@@ -17,7 +17,23 @@ import { setLanguage, t } from "../../src/shared/i18n/translate";
 import { eventually } from "../src/testUtils";
 import { SOURCE_GROUPS } from "../web/formModes";
 import type { PageMode } from "../web/formModes";
-import { ask, callChannel, choose, digits, enterPin, loggedIn, networkAddress, openPage, PASSWORD, PIN, saveSettings, site, stateOf, submit, useServer } from "./testServer";
+import {
+  ask,
+  callChannel,
+  choose,
+  digits,
+  enterPin,
+  loggedIn,
+  networkAddress,
+  openPage,
+  PASSWORD,
+  PIN,
+  saveSettings,
+  site,
+  stateOf,
+  submit,
+  useServer,
+} from "./testServer";
 
 useServer();
 
