@@ -2,6 +2,7 @@
 
 import { cardFormActions } from "../../../sourcekit/options/cardFormActions";
 import { CLOCK_COLORS } from "../settings";
+import { clockStyle } from "../start";
 import { clock } from "./bridge";
 import { clockCardForm } from "./form";
 
@@ -12,10 +13,7 @@ export const clockActions = cardFormActions({
   bridge: clock,
   look: {
     colors: CLOCK_COLORS,
-    restyle: ({ primary, secondary }, { clockMinimal }) => clock.setStyle(primary, secondary, clockMinimal),
+    restyle: (colors, saved) => clock.setStyle(...clockStyle(saved, colors)),
   },
-  start:
-    ({ clockMinimal }, { primary, secondary }) =>
-    () =>
-      clock.start(primary, secondary, clockMinimal),
+  start: (saved, colors) => () => clock.start(...clockStyle(saved, colors)),
 });

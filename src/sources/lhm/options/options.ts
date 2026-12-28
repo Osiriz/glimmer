@@ -6,6 +6,7 @@
 import { cardFormActions } from "../../../sourcekit/options/cardFormActions";
 import { LhmStatusSchema, normalizeLhmEndpoint } from "../model";
 import { LHM_COLORS } from "../settings";
+import { lhmStart, lhmStyle } from "../start";
 import { lhm } from "./bridge";
 import { lhmCardForm } from "./form";
 
@@ -17,15 +18,14 @@ export const lhmActions = cardFormActions({
   secret: { store: lhm, status: LhmStatusSchema, required: false, removed: "common.loginDeleted" },
   look: {
     colors: LHM_COLORS,
-    restyle: ({ primary, secondary }, { lhmTheme }) => lhm.setStyle(primary, secondary, lhmTheme),
+    restyle: (colors, saved) => lhm.setStyle(...lhmStyle(saved, colors)),
   },
   apply: ({ lhmLayout, lhmHistory }) => {
     if (lhmLayout !== undefined) lhm.setLayout(lhmLayout);
     if (lhmHistory !== undefined) lhm.setHistory(lhmHistory);
   },
-  start: (saved, { primary, secondary }) => {
-    const { lhmHost, lhmPort, lhmTheme, lhmLayout, lhmHistory } = saved;
-    if (!saved.lhmConfigured || normalizeLhmEndpoint(lhmHost, lhmPort) === null) return null;
-    return () => lhm.start(lhmHost, lhmPort, primary, secondary, lhmTheme, lhmLayout, lhmHistory);
+  start: (saved, colors) => {
+    if (!saved.lhmConfigured || normalizeLhmEndpoint(saved.lhmHost, saved.lhmPort) === null) return null;
+    return () => lhm.start(...lhmStart(saved, colors));
   },
 });

@@ -120,6 +120,9 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D111. The website: one page on GitHub Pages that runs the real cards (2026-12-27)](#d111-the-website-one-page-on-github-pages-that-runs-the-real-cards-2026-12-27)
 - [D112. One form for both variants (2026-12-27)](#d112-one-form-for-both-variants-2026-12-27)
 - [D113. The connection and the state of the window in parts (2026-12-27)](#d113-the-connection-and-the-state-of-the-window-in-parts-2026-12-27)
+- [D114. Saved settings go to the disk at once (2026-12-28)](#d114-saved-settings-go-to-the-disk-at-once-2026-12-28)
+- [D115. The pages come from glimmer:// instead of file:// (2026-12-28)](#d115-the-pages-come-from-glimmer-instead-of-file-2026-12-28)
+- [D116. What a card starts with is worked out once (2026-12-28)](#d116-what-a-card-starts-with-is-worked-out-once-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1104,7 +1107,7 @@ checks of D68 had to exist before any route that changes something.
 
 - **Why:** the folder, schema, secret, settings and "is it set up" rule of a source were written down up to four times (main process, tray, server catalog, server secrets, build scripts), and nothing compared the copies. A new source touched about 42 files.
 - **Decision:** `src/shared/sources.ts` has one entry per card source. Both variants derive their lists from it: page folders, secret files and channels, container variables, what a changed setting starts again, what the tray and the switcher offer. The build finds the card pages by their folders. The preload calls that every card has come from one function.
-- **Not in the table on purpose:** which module runs a source (the main process and the server decide that for themselves, the Media Player needs Windows) and the arguments of its start: the app takes them from its form, which can hold colours that are not saved (the Windows colours), the server from the settings.
+- **Not in the table on purpose:** which module runs a source (the main process and the server decide that for themselves, the Media Player needs Windows) and the arguments of its start: the app takes them from its form, which can hold colours that are not saved (the Windows colours), the server from the settings (refined by D116).
 - **Difference that stays:** the app offers LibreHardwareMonitor only after one successful load; on the server the default address is its own host.
 - **Server build:** Node cannot load the table directly (imports without file extensions), so `server/scripts/build.mjs` bundles `sourceTable.ts` in memory first.
 
@@ -1516,3 +1519,10 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **`webSecurity: false` in that hidden window only:** with the fuse off, Chromium refuses `file://` pages their localStorage; found in a packaged build, a development build does not show it. The window opens two pages of the app without a script and is destroyed at once.
 - **The Docker variant** has no window of Electron: its page comes over HTTP, and its cards are opened by its own Chromium from the image. Nothing changes there.
 - **Checked:** settings written by the previous version, then a packaged build (`--win dir`) on the same data folder: all settings there, serial ports listed, cards, setup window and a second start fine.
+
+## D116. What a card starts with is worked out once (2026-12-28)
+
+- **Why:** D79 left the arguments of a start out of the source table, because the colours of the app may not be saved. The app and the server each turned the settings into the arguments of `<name>:start` and `<name>:setStyle`. Two hues in the wrong order have the same type, so the compiler finds no difference between the copies.
+- **Decision:** `src/sources/<name>/start.ts` has pure functions that take the saved settings and the colours the card shows, and return the arguments. Which colours these are is still decided by each variant, with the same rule (`cardColors`). Clock, OpenRouter, Weather, LibreHardwareMonitor, RSS, Calendar and Uptime Kuma have one.
+- **Without one on purpose:** Steam, Unraid, Pi-hole, AdGuard Home and Discord hand over one or two settings as they are, and the Custom API takes its look from the open form in the app. Media Player exists only in the app.
+- **Not shared:** when a start is refused. The app says so in the form before it asks the main process; the server leaves it to the module, whose message says what is wrong (only a missing place of the Weather it has to notice itself). LibreHardwareMonitor must have been loaded once in the app only (D79).

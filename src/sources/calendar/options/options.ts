@@ -2,6 +2,7 @@
 
 import { cardFormActions } from "../../../sourcekit/options/cardFormActions";
 import { CALENDAR_COLORS } from "../settings";
+import { calendarStart, calendarStyle } from "../start";
 import { calendar } from "./bridge";
 import { calendarCardForm } from "./form";
 
@@ -12,10 +13,9 @@ export const calendarActions = cardFormActions({
   bridge: calendar,
   look: {
     colors: CALENDAR_COLORS,
-    restyle: ({ primary, secondary }, { calendarTheme }) =>
-      calendar.setStyle(primary, secondary, calendarTheme),
+    restyle: (colors, saved) => calendar.setStyle(...calendarStyle(saved, colors)),
   },
   content: { keys: ["calendarList"], empty: "calendar.empty" },
-  start: ({ calendarList, calendarTheme }, { primary, secondary }) =>
-    calendarList.length === 0 ? null : () => calendar.start(calendarList, primary, secondary, calendarTheme),
+  start: (saved, colors) =>
+    saved.calendarList.length === 0 ? null : () => calendar.start(...calendarStart(saved, colors)),
 });
