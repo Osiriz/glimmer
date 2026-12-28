@@ -64,7 +64,7 @@ dialog, _Language_; default: the browser's language) and is not a setting of the
 - **Preview** of what the display shows, updated live, the state and speed of the connection, and a chart of the last transfers. **Highlight
   changed regions** marks what was sent.
 - **Content source:** one form per source (clock, webpage, image gallery, Steam, OpenRouter, Unraid, weather,
-  LibreHardwareMonitor, RSS, Calendar, Discord, Pi-hole, AdGuard Home, Uptime Kuma, Custom API). **Load** checks the entries, saves the settings, stores typed secrets and puts the
+  LibreHardwareMonitor, RSS, Calendar, Discord, Pi-hole, AdGuard Home, Uptime Kuma, Beszel, Custom API). **Load** checks the entries, saves the settings, stores typed secrets and puts the
   source on the display. If the source cannot start, the page says why and keeps the settings, so you can fix and apply again. The
   Media Player is not offered: it needs the media sessions of Windows.
 - **Settings dialog** (the gear): language of the page, Content Source Switcher (rotate several sources), orientation, brightness (capped
@@ -102,7 +102,7 @@ saved and offers to delete it. The API has no way to read a secret back.
 
 A secret can also come from the environment, which is how a container is usually configured:
 
-- `STEAM_API_KEY`, `OPENROUTER_API_KEY`, `UNRAID_API_KEY`, `DISCORD_BOT_TOKEN`, `PIHOLE_PASSWORD`, and `LHM_LOGIN` and `ADGUARDHOME_LOGIN` (each as `user:password`);
+- `STEAM_API_KEY`, `OPENROUTER_API_KEY`, `UNRAID_API_KEY`, `DISCORD_BOT_TOKEN`, `PIHOLE_PASSWORD`, and `LHM_LOGIN` and `ADGUARDHOME_LOGIN` (each as `user:password`), and `BESZEL_LOGIN` (as `email:password`);
 - `CUSTOMAPI_CONNECTION`, the address and the login of the **first** own content source as JSON (the forms are in [.env.example](../server/docker/.env.example)); the source itself is set up on the page, and the first one you set up takes this address. The other sources get theirs on the page only;
 - or the same name plus `_FILE` with the path of a file, for Docker secrets (`STEAM_API_KEY_FILE=/run/secrets/steam_key`).
 
@@ -234,9 +234,9 @@ The LibreHardwareMonitor source can show the host's own sensors instead of those
     the security note below.
 
 In the bridge network, `.local` names usually do not resolve inside the container (no mDNS). Type the **IP address** or a DNS name of an
-Unraid, Pi-hole, AdGuard Home, Uptime Kuma or LibreHardwareMonitor machine. For the LibreHardwareMonitor source, "localhost" (or `127.0.0.1`) is not a network address
+Unraid, Pi-hole, AdGuard Home, Uptime Kuma, Beszel or LibreHardwareMonitor machine. For the LibreHardwareMonitor source, "localhost" (or `127.0.0.1`) is not a network address
 but means the host's own sensors, read directly; any other address connects to a LibreHardwareMonitor on that machine, with its port and login.
-For Unraid, Pi-hole, AdGuard Home and Uptime Kuma, "localhost" is the container itself. The Custom API refuses it.
+For Unraid, Pi-hole, AdGuard Home, Uptime Kuma and Beszel, "localhost" is the container itself. The Custom API refuses it.
 
 ## Behind a reverse proxy
 
@@ -299,7 +299,7 @@ What the server does besides:
   coming from another site. Browsers send that mark only over HTTPS and to `localhost`; over plain HTTP, every answer still carries
   `Cross-Origin-Resource-Policy: same-origin`, which keeps another site from embedding it.
 - Secrets can be written and deleted, never read. They never appear in logs or error messages.
-- A secret belongs to its address: when the address of Pi-hole, AdGuard Home, Unraid or LibreHardwareMonitor (host, port or scheme) changes, the stored
+- A secret belongs to its address: when the address of Pi-hole, AdGuard Home, Beszel, Unraid or LibreHardwareMonitor (host, port or scheme) changes, the stored
   password, key or login of that source is deleted and has to be typed again. Otherwise anyone who can use the page could point the address
   at their own machine and let the server log in there. A secret saved while the address is still empty stays. A secret given by the environment
   (`PIHOLE_PASSWORD` and so on) is written again at every start for whatever address is saved then, so with such a setup everybody who knows the PIN can use it.
@@ -321,7 +321,7 @@ Your own content sources are part of it (names, paths, and the values that entri
 The addresses and files of the calendars count as secrets: the page shows only their names (which come from the calendar or its file), but the picture of the display shows the events.
 `/api/report` returns the end of the log, which holds no secrets, addresses or names.
 
-**Accepted risks.** The webpage source and the addresses of Unraid, Pi-hole, AdGuard Home, Uptime Kuma and LibreHardwareMonitor make the server fetch any address a
+**Accepted risks.** The webpage source and the addresses of Unraid, Pi-hole, AdGuard Home, Uptime Kuma, Beszel and LibreHardwareMonitor make the server fetch any address a
 user of the page types, so anyone who knows the PIN can make the server connect to your LAN; the answers of the feed and calendar check
 ("unreachable", "not a feed") also tell which addresses and ports there answer. They can also keep its live-update places
 (16) occupied, so that further pages get "Too many pages are open". A name that resolves to an internal

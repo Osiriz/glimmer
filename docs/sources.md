@@ -298,6 +298,30 @@ Then pick **Uptime Kuma** in Glimmer, paste the address and click **Load**. An a
 - Errors are shown on the card: status page not found, no monitors yet, no connection, untrusted certificate, Uptime Kuma not responding. After 3 failed polls the header says that the card is outdated.
 - Tested with Uptime Kuma 1.23, 2.5 and a beta of 3.0. The data behind the status page is not a documented API, so a later version may change it.
 
+## Beszel card
+
+Shows one server of your own [Beszel](https://www.beszel.dev) hub in the look of the LibreHardwareMonitor card. Up to four cards share the display: CPU, RAM, Drives, Containers, Network, GPU, Temperatures and Systems. **Systems** lists all servers the user may see, the other cards show the picked one.
+You choose the cards and their order. With fewer cards, or on a larger display, each one is taller and shows more, for example the load of the cores, graphs of the last hour, the health of the drives or more containers.
+
+**Setup:** Glimmer signs in like a user of Beszel. You enter the login once; it never has to be renewed by hand. Your own login works, but a separate user that can only read is better:
+
+1. In Beszel, open the PocketBase admin panel (`http://<your hub>/_/`) and the collection **users**.
+2. Add a record with an email, a password and the role **readonly**.
+3. Open the collection **systems** and select this user in the **users** field of every server it may see. (With `SHARE_ALL_SYSTEMS=true` on the hub every user sees all servers.)
+4. In Glimmer pick **Beszel**, enter the address, for example `192.168.1.10:8090`, the email and the password, and click **Load**.
+5. Pick the server. With more than one, click **Load** again.
+
+More about users is in the [Beszel guide](https://www.beszel.dev/guide/user-accounts).
+
+- **Login:** the email and the password are stored encrypted and go only to the hub you entered. For another hub (host, port or scheme) you enter them again. Beszel hands out a token that ends after some days; Glimmer signs in again on its own when that happens, and after a restart of the PC or of the hub.
+- **What does not work:** users with a second factor or who sign in only through another provider (OAuth), a hub under a path of a reverse proxy, and self-signed `https://` certificates (use plain http on the LAN).
+- **Values:** Beszel measures once a minute, so the card changes once a minute. While the card is active, Glimmer asks for the list of the servers every 20 seconds and reads the values only when there are new ones. It never changes anything in Beszel; redirects are refused.
+- **Graphs:** _Show graphs of the last hour_ turns them on or off. They come from the hub, so they are complete right after the start.
+- **Theme and colours:** the same controls as the LibreHardwareMonitor card.
+- **Header:** the badge says when the server is down, when its monitoring is paused in Beszel and when the values are outdated.
+- Errors are shown on the card: login rejected, password login not possible, server not found or not shared, no connection, untrusted certificate, Beszel not responding. Glimmer keeps trying, except after a rejected email or password: then it waits until you save the login or load the card again.
+- Tested with Beszel 0.17.0 and 0.21.2. The names in its answers are not promised to stay, so a later version may change them. What an older hub does not have (for example containers or drive health) is left out.
+
 ## Custom API card
 
 Shows any values of a JSON or XML API as content sources you set up yourself, in the look of the LibreHardwareMonitor, RSS and Uptime Kuma cards. For everything that has an API but no source of its own: a solar inverter, a backup job, a sensor, your own script.

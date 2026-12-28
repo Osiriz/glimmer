@@ -133,6 +133,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D124. Custom API: a source as a file (2026-12-28)](#d124-custom-api-a-source-as-a-file-2026-12-28)
 - [D125. Custom API: a text as a coloured dot (2026-12-28)](#d125-custom-api-a-text-as-a-coloured-dot-2026-12-28)
 - [D126. The page of the sensor cards is shared (2026-12-28)](#d126-the-page-of-the-sensor-cards-is-shared-2026-12-28)
+- [D127. Beszel: the login of a user, renewed by the app (2026-12-28)](#d127-beszel-the-login-of-a-user-renewed-by-the-app-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1646,3 +1647,16 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Decision:** the view types and texts (`meterView.ts`), the layout rules (`meterPlan.ts`), the page script, the style sheet and the panels (`card/meter*`) are in `src/sourcekit/`. A source brings its values, its header and the cards only it has.
 - **Markup and styles are put in by the builds.** A card page has no network and no imports in HTML or CSS, so `cardMarkup` and `cardStyles` in `scripts/source-pages.mjs` replace `<!-- include: name -->` and `/* include: name */` with the shared file. The app, the server and the website use the same two functions.
 - **Consequence:** a change to these files changes the cards of both sources; the reference pictures of both show it.
+
+## D127. Beszel: the login of a user, renewed by the app (2026-12-28)
+
+- **Why:** a Beszel hub knows the load of all servers of a home network. It is built on PocketBase and has no API keys; a login gives a token that ends after some days. A display has to run for months without anybody renewing something.
+- **Decision:** the user enters the email and the password of a user of the hub once. They are stored encrypted and bound to the address, and the client gets itself a new token whenever the old one is over. A pasted token would be simpler to build and would stop working after some days. A readonly user is recommended.
+- **The token is kept over a stop** (D25), in memory only: a hub allows ten logins a minute, and the rotation can come back to the card often.
+- **An empty list is checked.** An older hub does not refuse a token that is over, it answers as if the user could see nothing. So the first empty list of a kept token is followed by `auth-refresh`, which does refuse it.
+- **Only a refusal by the hub stops the polling**, because more attempts with the same password are pointless. Everything else is tried again without an end: a hub that restarts, a proxy in trouble, a limit of the logins.
+- **Values of every minute.** The page of Beszel shows a server live over a realtime channel that is not documented and makes the hub ask the agent every second. The records are the documented way; the card asks for the small list of the servers every 20 seconds and for the rest only when it says that there is something new.
+- **One server, and a card with all of them.** The cards are made for the values of one machine; **Systems** gives the overview.
+- **The look and the layout rules are those of LibreHardwareMonitor** (D126), with containers and systems as cards of its own.
+- **Lenient answers:** the fields have short names that a new version may change. Every value may be missing, and a part an older hub does not have (404) is empty.
+- **Left out:** Proxmox, systemd services, network monitors, hubs under a path, and logins with a second factor or only through OAuth. For the last ones API keys of Beszel would be the way, once it has them.

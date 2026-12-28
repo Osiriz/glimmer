@@ -74,24 +74,25 @@ Windows is the only system the app is tested on. The Docker variant was tested o
 
 ## Contents to choose from
 
-| Source               | Shows                                               | Needs                                    |
-| -------------------- | --------------------------------------------------- | ---------------------------------------- |
-| Clock                | Time, date, calendar week, progress of day and year | nothing                                  |
-| Webpage              | Any page, laid out at the display's size            | its address                              |
-| Image gallery        | The pictures of a folder                            | a folder                                 |
-| Weather              | Forecast, rain in the next two hours                | a place (Open-Meteo)                     |
-| LibreHardwareMonitor | CPU, GPU, RAM, drives, network                      | LibreHardwareMonitor with its web server |
-| Media Player         | What Windows is playing (Windows app only)          | nothing                                  |
-| RSS                  | The newest entries of up to eight feeds             | the feed addresses                       |
-| Calendar             | The next events of up to eight calendars            | ICS addresses or files                   |
-| Steam                | Profile, playtime, friends online                   | your own Web API key                     |
-| Discord              | Voice channels, newest message, members online      | your own bot                             |
-| Pi-hole              | Queries, blocked share, top lists                   | Pi-hole v6 and its password              |
-| AdGuard Home         | Queries, blocked share, threats, top lists          | its address, and its login if it has one |
-| Uptime Kuma          | The monitors of a status page and their last checks | the address of the status page           |
-| Your own APIs        | Any values of a JSON or XML API, up to 8 sources    | its address, and its login if it has one |
-| Unraid               | CPU, RAM, array, Docker, VMs                        | a read-only API key                      |
-| OpenRouter           | Costs, tokens, models                               | a management key                         |
+| Source               | Shows                                                                | Needs                                    |
+| -------------------- | -------------------------------------------------------------------- | ---------------------------------------- |
+| Clock                | Time, date, calendar week, progress of day and year                  | nothing                                  |
+| Webpage              | Any page, laid out at the display's size                             | its address                              |
+| Image gallery        | The pictures of a folder                                             | a folder                                 |
+| Weather              | Forecast, rain in the next two hours                                 | a place (Open-Meteo)                     |
+| LibreHardwareMonitor | CPU, GPU, RAM, drives, network                                       | LibreHardwareMonitor with its web server |
+| Media Player         | What Windows is playing (Windows app only)                           | nothing                                  |
+| RSS                  | The newest entries of up to eight feeds                              | the feed addresses                       |
+| Calendar             | The next events of up to eight calendars                             | ICS addresses or files                   |
+| Steam                | Profile, playtime, friends online                                    | your own Web API key                     |
+| Discord              | Voice channels, newest message, members online                       | your own bot                             |
+| Pi-hole              | Queries, blocked share, top lists                                    | Pi-hole v6 and its password              |
+| AdGuard Home         | Queries, blocked share, threats, top lists                           | its address, and its login if it has one |
+| Uptime Kuma          | The monitors of a status page and their last checks                  | the address of the status page           |
+| Beszel               | A server from your Beszel hub: CPU, RAM, drives, containers and more | the address of the hub and a user        |
+| Your own APIs        | Any values of a JSON or XML API, up to 8 sources                     | its address, and its login if it has one |
+| Unraid               | CPU, RAM, array, Docker, VMs                                         | a read-only API key                      |
+| OpenRouter           | Costs, tokens, models                                                | a management key                         |
 
 How each one is set up: [docs/sources.md](docs/sources.md).
 
