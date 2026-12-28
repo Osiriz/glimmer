@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Field } from "../model";
+import type { EntriesDisplay, Field, ValueDisplay } from "../model";
 import { entriesDisplay, numberDisplay, pathOf } from "../testData";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft } from "./draft";
@@ -47,8 +47,8 @@ describe("previewOf", () => {
 
   it("tells the entries and the attributes a list has no place for", () => {
     const rooms = Array.from({ length: 30 }, (_value, index) => ({ name: `Room ${index}`, a: 12345678901 }));
-    const shown = (show: "table" | "tiles", height: number, count = rooms.length) => {
-      const display = { kind: "text" } as const;
+    const shown = (show: EntriesDisplay["show"], height: number, count = rooms.length, isNumber = false) => {
+      const display: ValueDisplay = isNumber ? numberDisplay("figure") : { kind: "text" };
       const list = entriesDisplay({
         show,
         columns: ["A", "B", "C", "D"].map((label) => ({ label, path: pathOf("a"), display })),
@@ -69,6 +69,9 @@ describe("previewOf", () => {
     expect(table?.hidden).toBe((table?.missing[1]?.entries ?? 0) + 2);
     expect(shown("table", 480, 1)?.missing[1]).toEqual({ entries: 0, columns: ["C", "D"] });
     expect(shown("tiles", 480)?.missing[1]?.columns).toEqual([]);
+    // Columns side by side only ever show one attribute, which is said elsewhere.
+    expect(shown("chart", 480, 1, true)?.missing[1]).toBeNull();
+    expect(shown("chart", 480, 1)?.missing[1]).toBeNull();
     expect(shown("tiles", 170)?.missing[1]?.columns.length).toBeGreaterThan(0);
     expect(previewOf({ ...NEW_DRAFT, cards: [ROOMS] }, DATA, SIZE, 0)[0]?.missing).toEqual([null]);
   });

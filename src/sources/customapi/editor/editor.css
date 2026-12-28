@@ -204,6 +204,11 @@
   color: var(--on-surface-variant);
   font-size: var(--text-md);
 }
+.capi-about {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+}
 .capi-fields {
   display: flex;
   flex-direction: column;

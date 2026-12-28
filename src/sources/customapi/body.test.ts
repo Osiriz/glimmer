@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { DataValue } from "./answer";
 import { CUSTOMAPI_MAX_ROWS, CUSTOMAPI_TEXT_MAX_LENGTH } from "./constants";
 import { CustomapiDataSchema } from "./model";
-import type { Column, CustomapiSetup, Display, EntriesDisplay, EntriesReading, Reading } from "./model";
+import type {
+  Column,
+  CustomapiSetup,
+  Display,
+  EntriesDisplay,
+  EntriesReading,
+  NumberDisplay,
+  Reading,
+} from "./model";
 import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
 import { beyondEnds, buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs } from "./body";
 import { CustomapiHistory } from "./history";
@@ -140,6 +148,15 @@ describe("buildBody: numbers", () => {
       fill: 60,
     });
     expect(beyondEnds([1001], bar)).toEqual({ end: "high", limit: 1000 });
+  });
+
+  it("is as full in a ring and in blocks as in a bar", () => {
+    const looks = (["bar", "segments", "ring"] as const).map((show) => readingOf(numberDisplay(show), 40));
+    expect(looks).toMatchObject([
+      { kind: "bar", fill: 40, look: "bar" },
+      { kind: "bar", fill: 40, look: "segments" },
+      { kind: "bar", fill: 40, look: "ring" },
+    ]);
   });
 
   it("does not show a number beyond all bounds", () => {
@@ -445,6 +462,41 @@ const stateSetup = (display: Display): CustomapiSetup =>
   valuesSetup([{ label: "x", path: pathOf("x"), display }]);
 const doorSetup = (meaning: "good" | "bad"): CustomapiSetup =>
   valuesSetup([{ label: "x", path: pathOf("x"), display: { kind: "boolean", meaning, history: true } }]);
+
+const chartList = (some: DataValue[], changes: Partial<NumberDisplay> = {}): EntriesReading =>
+  listOf(
+    {
+      show: "chart",
+      columns: [column("on", { kind: "text" }), column("v", numberDisplay("figure", changes))],
+    },
+    { rooms: some },
+  );
+const heightsOf = ({ rows }: EntriesReading): unknown[] =>
+  rows.map(({ cells }) => cells[1]?.kind === "bar" && cells[1].fill);
+const PERCENT = { type: "plain", unit: "%", factor: 1, decimals: null } as const;
+
+describe("buildBody: a list as columns", () => {
+  it("draws the first number of each entry, from 0 to the top of its axis", () => {
+    const reading = chartList([{ on: "a", v: 5 }, { v: 10 }, {}], { alert: { ...NO_ALERT, warn: 8 } });
+    expect(reading).toMatchObject({ show: "chart", chart: { cell: 1, axis: ["10", "5", "0"] } });
+    expect(heightsOf(reading)).toEqual([50, 100, 0]);
+    expect(reading.rows[1]?.cells).toMatchObject([{ kind: "text" }, { text: "10", level: "warn" }]);
+    expect(reading.rows[2]?.cells[1]).toMatchObject({ text: "—" });
+  });
+
+  it("keeps to typed ends, and lets a percentage end at 100", () => {
+    expect(chartList([{ v: 5 }], { min: 4, max: 8 }).chart?.axis).toEqual(["8", "6", "4"]);
+    expect(chartList([{ v: 5 }], { format: PERCENT }).chart?.axis[0]).toBe("100");
+    expect(Number(chartList([{ v: 150 }], { format: PERCENT }).chart?.axis[0])).toBeGreaterThan(100);
+    expect(Number(chartList([{ v: -5 }]).chart?.axis[2])).toBeLessThan(0);
+  });
+
+  it("has nothing to draw without a number and in another look", () => {
+    const columns = [column("on", { kind: "text" })];
+    expect(listOf({ show: "chart", columns }, { rooms: [{ on: "a" }] }).chart).toBeNull();
+    expect(listOf({ columns: [column("v", numberDisplay("bar"))] }, { rooms: [{ v: 1 }] }).chart).toBeNull();
+  });
+});
 
 describe("buildBody: the history in cells", () => {
   it("has the height and the level of every number, from 0 on", () => {

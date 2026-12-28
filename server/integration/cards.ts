@@ -616,6 +616,21 @@ const looksSetup: CustomapiSetup = {
       type: "values",
       title: "Storage",
       fields: [
+        {
+          label: "Rain",
+          path: pathOf("rain"),
+          display: entriesDisplay({
+            show: "chart",
+            name: { path: pathOf("day"), display: { kind: "text" } },
+            columns: [
+              {
+                label: "",
+                path: pathOf("mm"),
+                display: numberDisplay("figure", { alert: { when: "above", warn: 10, critical: 20 } }),
+              },
+            ],
+          }),
+        },
         { label: "Disk", path: pathOf("disk"), display: numberDisplay("ring", { format: percent }) },
         {
           label: "Tank with a long name",
@@ -641,6 +656,7 @@ const greenhouseAnswer = (step: number) => ({
   water: 35,
   disk: 62,
   tank: 2140,
+  rain: [4, 0, 12.5, 23, 7, 1, 3].map((mm, day) => ({ day: `Jun ${17 + day}`, mm })),
 });
 
 /**

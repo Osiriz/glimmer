@@ -16,7 +16,7 @@ export const PRESENTATION_GROUPS = [
   { type: "time", looks: ["relative", "clock", "date"] },
 ] as const;
 /** The looks of a list. */
-export const LIST_LOOKS = ["table", "tiles", "single"] as const;
+export const LIST_LOOKS = ["table", "tiles", "chart", "single"] as const;
 /** What a value can be shown as; a list inside of an entry is only counted. */
 export type Presentation = (typeof PRESENTATION_GROUPS)[number]["looks"][number] | "count";
 

@@ -10,6 +10,7 @@
 import { PLACEHOLDER } from "../../sourcekit/format";
 import { entriesSection, growLists, hasRoomForCells, listIn, listsOf, missingEntries } from "./boardLists";
 import type { ListBox } from "./boardLists";
+import { isChart } from "./boardChart";
 import {
   BLOCK_GAP,
   CHAR,
@@ -393,7 +394,11 @@ export const wishOf = (box: CardBox, fit: Fit): number =>
  * @returns any height for a graph, nothing for the others; a ring ends at the width of the card (stretchWish)
  */
 export const growthWish = (box: CardBox): number =>
-  box.card.fields.some((view) => view.visual !== null && !isRing(view) && VISUALS[view.visual.form].grows)
+  box.card.fields.some(
+    (view) =>
+      (view.visual !== null && !isRing(view) && VISUALS[view.visual.form].grows) ||
+      (view.entries !== null && isChart(view.entries)),
+  )
     ? Infinity
     : 0;
 

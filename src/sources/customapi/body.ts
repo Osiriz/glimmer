@@ -336,21 +336,59 @@ function valueReading(
 const USUAL_ENDS: BarEnds = { from: BAR_MIN, to: BAR_MAX };
 
 /**
+ * Whether a number is a percentage.
+ * @param format how it is written
+ * @returns true for a plain number with the unit %
+ */
+const isPercent = (format: NumberDisplay["format"]): boolean =>
+  format.type === "plain" && format.unit.trim() === "%";
+
+/**
  * The automatic ends of a bar of a list. A percentage ends at 100 at least: the largest value must not look like all.
  * @param ends the ends that follow the values, in the unit of the figure
  * @param format how the number is written
  * @returns the ends
  */
 function listEnds(ends: BarEnds, format: NumberDisplay["format"]): BarEnds {
-  if (format.type !== "plain" || format.unit.trim() !== "%") return ends;
+  if (!isPercent(format)) return ends;
   return { from: ends.from, to: Math.max(100, ends.to) };
+}
+
+/** The columns of a list: which attribute they show, and how high each of them is. */
+interface Chart {
+  readonly cell: number;
+  readonly axis: readonly [string, string, string];
+  readonly fillOf: (value: DataValue | undefined) => number;
+}
+
+/**
+ * The columns of a list. Their axis follows the entries that are shown, because its labels tell what it goes by.
+ * @param entries the entries that are shown
+ * @param display how the list is shown
+ * @returns the columns, null for another look and without an attribute that is a number
+ */
+function chartOf(entries: readonly DataValue[], display: EntriesDisplay): Chart | null {
+  const cell = display.columns.findIndex((column) => column.display.kind === "number");
+  const column = display.columns[cell];
+  if (display.show !== "chart" || column?.display.kind !== "number") return null;
+  const { path, display: shown } = column;
+  const numbers = entries
+    .map((entry) => scaledNumber(valueAt(entry, path), shown))
+    .filter((number) => number !== null);
+  const isPart = isPercent(shown.format) && numbers.every((number) => number <= 100);
+  const axis = axisOf(numbers, shown.format, filledFrom(numbers, shown), shown.max ?? (isPart ? 100 : null));
+  return {
+    cell,
+    axis: axis.labels,
+    fillOf: (value) => barFill(scaledNumber(value, shown), axis.bottom, axis.top),
+  };
 }
 
 /**
  * A list on the card: a name and some attributes per entry.
  * @param value the list
  * @param display how it is shown
- * @param show as a table or as boxes
+ * @param show as a table, as boxes or as columns
  * @param now the present
  * @param match runs the expressions of texts
  * @returns the reading
@@ -380,16 +418,23 @@ function entriesReading(
     };
   });
   const { name } = display;
+  const carried = entries.slice(0, CUSTOMAPI_MAX_ROWS);
+  const chart = chartOf(carried, display);
   return {
     kind: "entries",
     show,
+    chart: chart && { cell: chart.cell, axis: [...chart.axis] },
     labels: columns.map(({ label }) => label),
     total: all === null ? null : entries.length,
-    rows: entries.slice(0, CUSTOMAPI_MAX_ROWS).map((entry) => ({
+    rows: carried.map((entry) => ({
       name: valueReading(valueAt(entry, name.path), name.display, USUAL_ENDS, null, match),
-      cells: columns.map(({ path, shown, ends }) =>
-        valueReading(valueAt(entry, path), shown, ends, null, match),
-      ),
+      cells: columns.map(({ path, shown, ends }, index): ValueReading => {
+        const own = valueAt(entry, path);
+        const reading = valueReading(own, shown, ends, null, match);
+        if (chart?.cell !== index || !("level" in reading)) return reading;
+        const { text, unit, level } = reading;
+        return { kind: "bar", text, unit, level, fill: chart.fillOf(own), look: "bar" };
+      }),
     })),
   };
 }

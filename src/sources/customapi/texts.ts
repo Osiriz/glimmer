@@ -200,6 +200,9 @@ export const customapiTexts = defineTexts({
     "customapi.goOn": "Keep editing",
     "customapi.look.table": "Table",
     "customapi.look.tiles": "Tiles",
+    "customapi.look.chart": "Columns",
+    "customapi.chartInfo":
+      "The columns show the first number below. Further attributes appear in a table and in tiles only.",
     "customapi.look.single": "One number",
     "customapi.formatGigabytes": "Gigabytes",
     "customapi.formatGigabytesPerSecond": "Gigabytes per second",
@@ -471,6 +474,9 @@ export const customapiTexts = defineTexts({
     "customapi.goOn": "Weiter bearbeiten",
     "customapi.look.table": "Tabelle",
     "customapi.look.tiles": "Kacheln",
+    "customapi.look.chart": "Säulen",
+    "customapi.chartInfo":
+      "Die Säulen zeigen die erste Zahl aus dieser Liste. Weitere Attribute erscheinen nur in Tabelle und Kacheln.",
     "customapi.look.single": "Eine Zahl",
     "customapi.formatGigabytes": "Gigabytes",
     "customapi.formatGigabytesPerSecond": "Gigabytes pro Sekunde",
@@ -747,6 +753,9 @@ export const customapiTexts = defineTexts({
     "customapi.goOn": "Poursuivre la modification",
     "customapi.look.table": "Tableau",
     "customapi.look.tiles": "Tuiles",
+    "customapi.look.chart": "Colonnes",
+    "customapi.chartInfo":
+      "Les colonnes montrent le premier nombre ci-dessous. Les autres attributs n'apparaissent que dans le tableau et les tuiles.",
     "customapi.look.single": "Un seul nombre",
     "customapi.formatGigabytes": "Gigaoctets",
     "customapi.formatGigabytesPerSecond": "Gigaoctets par seconde",
@@ -1016,6 +1025,9 @@ export const customapiTexts = defineTexts({
     "customapi.goOn": "Seguir editando",
     "customapi.look.table": "Tabla",
     "customapi.look.tiles": "Mosaicos",
+    "customapi.look.chart": "Columnas",
+    "customapi.chartInfo":
+      "Las columnas muestran el primer número de abajo. Los demás atributos solo aparecen en la tabla y en los mosaicos.",
     "customapi.look.single": "Un solo número",
     "customapi.formatGigabytes": "Gigabytes",
     "customapi.formatGigabytesPerSecond": "Gigabytes por segundo",

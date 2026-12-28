@@ -167,8 +167,11 @@ const EntriesDisplaySchema = z.object({
    * - `columns`: an object with lists of the same length; an entry has the value of each list at its place
    */
   form: z.enum(["list", "map", "columns"]),
-  /** A row or a box per entry, or one number calculated from all of them. */
-  show: z.enum(["table", "tiles", "single"]),
+  /**
+   * A row, a box or a column (of the first attribute that is a number) per entry, or one number calculated from all of
+   * them.
+   */
+  show: z.enum(["table", "tiles", "chart", "single"]),
   /** All of them have to be met. */
   filters: z.array(FilterSchema).max(CUSTOMAPI_MAX_FILTERS),
   /** Null: in the order of the answer. */
@@ -342,7 +345,9 @@ export type ValueReading = z.infer<typeof ValueReadingSchema>;
 /** A list on the card. */
 const EntriesReadingSchema = z.object({
   kind: z.literal("entries"),
-  show: z.enum(["table", "tiles"]),
+  show: z.enum(["table", "tiles", "chart"]),
+  /** For the columns: the attribute they show and the labels of their axis; null for another look or without a number. */
+  chart: z.object({ cell: z.number().int().min(0), axis }).nullable(),
   /** The names of the attributes. */
   labels: z.array(Name).max(CUSTOMAPI_MAX_COLUMNS),
   /** All entries that meet the conditions, also those the card does not carry; null when there is no list. */

@@ -7,7 +7,9 @@ const markup = read("./index.html");
 const script = read("./card.ts");
 const styles = read("./card.css");
 /** Where the sizes and the parts are: board.ts and what belongs to it. */
-const board = ["../board.ts", "../boardCard.ts", "../boardLists.ts", "../boardPlan.ts"].map(read).join("\n");
+const board = ["../board.ts", "../boardCard.ts", "../boardLists.ts", "../boardChart.ts", "../boardPlan.ts"]
+  .map(read)
+  .join("\n");
 
 /** The parts board.ts can place, without those that are drawn by a function of their own. */
 const BLOCKS = [
@@ -55,6 +57,7 @@ describe("the Custom API template page", () => {
         "heading",
         "table",
         "boxes",
+        "chart",
       ]),
     );
     for (const id of [...BLOCKS, ...copied]) expect(markup, id).toContain(`<template id="${id}">`);
@@ -90,6 +93,7 @@ describe("the Custom API template page", () => {
     [".table", "column-gap", ["COLUMN_GAP"]],
     [".table-part", "row-gap", ["ROW_GAP"]],
     [".table-head", "height", ["TABLE_HEAD"]],
+    [".chart .axis", "margin-bottom", ["CHART_LINE"]],
     [".cells", "column-gap", ["CELL_GAP"]],
     [".boxes", "gap", ["TILE_GAP"]],
     [".box-name", "line-height", ["BOX_NAME"]],

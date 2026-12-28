@@ -20,6 +20,7 @@ const list = (total: number): FieldView =>
     text: "",
     entries: {
       show: "table",
+      chart: null,
       labels: [""],
       total,
       rows: Array.from({ length: total }, () => ({ name: "Load", cells: [field()] })),

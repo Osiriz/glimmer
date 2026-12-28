@@ -10,6 +10,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - Your own content sources: numbers can be shown as **History (bars)**, with the average and the worst warning of several requests per bar. Yes/no values and texts with a status dot can show their history as a strip, in which a short outage stays visible.
 - Your own content sources: a number can be shown as **Graph (area)**, as a **Segmented bar** or as a **Ring**. Several rings stand side by side.
+- Your own content sources: the entries of a list can be shown as **Columns** side by side, for example a value per day.
 
 ### Changed
 
