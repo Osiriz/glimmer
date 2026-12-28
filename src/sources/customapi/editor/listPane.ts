@@ -273,7 +273,8 @@ function filterRow(context: ListContext, filter: Filter, index: number): HTMLEle
       filter.op,
       (op) => {
         if (operandOf(op) !== operand) forget();
-        update(withFilterOp(filter, op), true);
+        // The value may have been typed since the row was drawn.
+        update(withFilterOp(latest().filters[index] ?? filter, op), true);
       },
       `${own}op`,
     ),

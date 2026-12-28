@@ -27,6 +27,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Fixed
 
+- Your own content sources: the value of a condition is no longer lost when you pick another comparison after typing it.
 - App: a setting that could not be saved is tried again with the next change, and the settings dialog says so until it worked.
 - Docker: when `settings.json` was damaged and the next save failed as well, the good backup could be lost, and with it all settings.
 - Docker: a `settings.json` that another program holds for a moment no longer counts as damaged. When it cannot be read at the start, its settings are kept with the first change instead of being replaced.
