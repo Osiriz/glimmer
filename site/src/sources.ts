@@ -11,6 +11,8 @@ export interface Source {
   readonly needs: string;
   /** The variant that needs it, when the other one does not: it is named and the sentence stands out. */
   readonly neededBy?: string;
+  /** Not in the version to download yet: the page says so. Taken out with the release (docs/releasing.md). */
+  readonly upcoming?: true;
   /** Which card of the app it has, or what stands in for one. */
   readonly view: { readonly card: CardName } | { readonly url: string } | { readonly image: () => string };
   /** Whether the card takes the colours of the visitor. */
@@ -75,6 +77,7 @@ export const SOURCES: readonly Source[] = [
     shows:
       "A server that runs around the clock: memory, containers, network, drives and more, problems first.",
     needs: "the address of the hub and a user that may see the server.",
+    upcoming: true,
     view: { card: "beszel" },
     colored: true,
   },
