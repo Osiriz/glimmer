@@ -157,7 +157,7 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
   const { protocol } = panelOf(port);
   const lcd = await runInitSequence(
     firstLcd,
-    { resetFirst, brightness: Math.min(Number(brightnessRange.value), BRIGHTNESS_MAX) },
+    { resetFirst, brightness: () => Math.min(Number(brightnessRange.value), BRIGHTNESS_MAX) },
     {
       closeSession: () => closeSession(noteCloseFailure),
       reopenSession: async () => {

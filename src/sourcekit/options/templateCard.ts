@@ -44,15 +44,20 @@ export function setCardConnected(connected: boolean): void {
   connectedBadge.hidden = !connected;
 }
 
+/** Counts the starts. The mode alone cannot tell an old start from a newer one of the same source. */
+let latestStart = 0;
+
 /**
  * Open the template view and start polling. The first card arrives later; its
  * "painted" signal triggers the capture. A failure undoes what the start
  * prepared and shows the reason below the form.
  * @param spec what differs for this source
- * @returns why the card did not start, null when it did or when the mode was switched meanwhile
+ * @returns why the card did not start, null when it did or when a mode switch or a newer start took over
  */
 export async function startTemplateCard(spec: TemplateCardSpec): Promise<string | null> {
   const { mode, label } = spec;
+  const own = ++latestStart;
+  const isCurrent = (): boolean => own === latestStart && state.screenMode === mode;
   spec.loadButton.disabled = true;
   state.screenMode = mode;
   // Set before start(): the template may report "painted" before start() resolves.
@@ -63,14 +68,14 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
   resetPixelDiff();
   try {
     await spec.start();
-    // The mode was switched while starting; leave the other mode's state alone.
-    if (state.screenMode !== mode) return null;
+    // Another mode or a newer start took over while starting; leave its state alone.
+    if (!isCurrent()) return null;
     saveSettings();
     spec.setStatus("");
     logger.info(`${label} card started.`);
     return null;
   } catch (error) {
-    if (state.screenMode !== mode) return null;
+    if (!isCurrent()) return null;
     state.activeView = null;
     spec.bridge.stop();
     setCardConnected(false);
@@ -79,7 +84,8 @@ export async function startTemplateCard(spec: TemplateCardSpec): Promise<string 
     logger.error(`${label} card could not be started: ${problem}`);
     return problem;
   } finally {
-    spec.loadButton.disabled = false;
+    // A newer start of the same source still needs it disabled.
+    if (isCurrent() || state.screenMode !== mode) spec.loadButton.disabled = false;
   }
 }
 

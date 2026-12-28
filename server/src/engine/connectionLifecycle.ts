@@ -287,7 +287,7 @@ export class ConnectionLifecycle {
     const settings = this.deps.settings();
     lcd = await runInitSequence(
       lcd,
-      { resetFirst: reset, brightness: settings.brightness },
+      { resetFirst: reset, brightness: () => settings.brightness },
       {
         closeSession: async () => {
           await this.closeLink();

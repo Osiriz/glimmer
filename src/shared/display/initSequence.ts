@@ -41,8 +41,9 @@ export interface InitSequenceDeps<L extends InitLcd> {
 export interface InitSequenceOptions {
   /** Send a hardware RESET first (auto-reconnect after an unplanned loss of a panel that has one). */
   resetFirst: boolean;
-  /** Backlight level to apply (already clamped by the caller). */
-  brightness: number;
+  /** Backlight level to apply (already clamped by the caller), read when it is sent: a reset takes seconds, in which the
+   *  user may pick another one. */
+  brightness: () => number;
 }
 
 /**
@@ -70,7 +71,7 @@ export async function runInitSequence<L extends InitLcd>(
   }
   await active.screenOn();
   await deps.sleep(150);
-  await active.setBrightness(backlightLevel(active.capabilities, options.brightness));
+  await active.setBrightness(backlightLevel(active.capabilities, options.brightness()));
   await deps.sleep(150);
   // Send orientation twice: some panels need it again after the power-on ramp.
   await deps.applyOrientation();

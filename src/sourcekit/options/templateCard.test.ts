@@ -144,6 +144,42 @@ describe("startTemplateCard", () => {
     expect(t.bridge.stop).not.toHaveBeenCalled();
     expect(t.statuses).toEqual([]);
   });
+
+  it("does not let an aborted start end the newer start of the same source", async () => {
+    // Bug this catches: away from a source and back while it was still starting. The old start took the mode for its
+    // own, stopped the source and with it the new start: the source was selected, but not on the display.
+    const settle: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const t = setup({
+      start: vi.fn(() => new Promise<void>((resolve, reject) => void settle.push({ resolve, reject }))),
+    });
+    const first = startTemplateCard(t.spec);
+    state.screenMode = "gallery";
+    const second = startTemplateCard(t.spec);
+
+    settle[0]!.reject(new Error("aborted"));
+    expect(await first).toBeNull();
+    expect(state.activeView).toBe("steam");
+    expect(t.bridge.stop).not.toHaveBeenCalled();
+    expect(t.statuses).toEqual([]);
+    // The newer start still runs.
+    expect(t.loadButton.disabled).toBe(true);
+
+    settle[1]!.resolve();
+    expect(await second).toBeNull();
+    expect(state.activeView).toBe("steam");
+    expect(t.statuses).toEqual([""]);
+    expect(t.loadButton.disabled).toBe(false);
+  });
+
+  it("enables the load button of a source that was left while it was starting", async () => {
+    const settle: Array<() => void> = [];
+    const left = setup({ start: vi.fn(() => new Promise<void>((resolve) => void settle.push(resolve))) });
+    const leaving = startTemplateCard(left.spec);
+    await startTemplateCard(setup({ mode: "weather" }).spec);
+    settle[0]!();
+    await leaving;
+    expect(left.loadButton.disabled).toBe(false);
+  });
 });
 
 describe("removeStoredSecret", () => {
