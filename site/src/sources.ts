@@ -67,6 +67,14 @@ export const SOURCES: readonly Source[] = [
     moves: true,
   },
   {
+    id: "beszel",
+    name: "Beszel",
+    shows: "A server from your hub: load, drives, containers and temperatures, problems first.",
+    needs: "the address of the hub and a user that may see the server.",
+    view: { card: "beszel" },
+    colored: true,
+  },
+  {
     id: "pihole",
     name: "Pi-hole",
     shows: "Queries, the blocked share, and who asks for what.",

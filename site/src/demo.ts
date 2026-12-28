@@ -4,6 +4,7 @@
  */
 
 import type { AdguardhomeCard } from "../../src/sources/adguardhome/model";
+import type { BeszelCard } from "../../src/sources/beszel/model";
 import type { CalendarCard, CalendarEvent } from "../../src/sources/calendar/model";
 import type { ClockCard } from "../../src/sources/clock/model";
 import type { DiscordCard } from "../../src/sources/discord/model";
@@ -142,6 +143,82 @@ function lhm(look: Look, _now: number, step: number): LhmCard {
   }
   return { style: look, layout: LAYOUT, body: log.attach(status, LAYOUT) };
 }
+
+/**
+ * The values of an hour, one per minute.
+ * @param low the lower end
+ * @param high the upper end
+ * @param phase tells two lines apart
+ * @returns the values
+ */
+const minutes = (low: number, high: number, phase: number): number[] =>
+  Array.from({ length: 60 }, (_, i) => whole(wander(i, low, high, phase)));
+
+/**
+ * An invented server; its values are those of a minute, so they do not move while somebody looks.
+ * @param look the colours
+ * @returns the card
+ */
+const beszel = (look: Look): BeszelCard => {
+  const none = Array.from({ length: 60 }, () => null);
+  const running = { state: "running", status: "Up 12 days" } as const;
+  const healthy = { tempC: 38, readBps: 88_000_000, writeBps: 0, failing: false } as const;
+  const load = minutes(8, 46, 1);
+  const used = minutes(57, 64, 2);
+  return {
+    style: look,
+    layout: ["cpu", "ram", "drives", "containers"],
+    body: {
+      kind: "status",
+      name: "homelab",
+      stale: false,
+      state: "up",
+      cpu: {
+        cores: 8,
+        percent: load.at(-1) ?? null,
+        tempC: 51,
+        load1: 2.31,
+        load15: 1.42,
+        user: 21.4,
+        system: 8.2,
+        ioWait: 1.3,
+        uptimeS: (12 * DAY + 4 * HOUR) / 1000,
+        threads: Array.from({ length: 16 }, (_, i) => whole(wander(i * 3, 4, 70, i))),
+      },
+      ram: {
+        percent: used.at(-1) ?? null,
+        usedGb: 38.3,
+        totalGb: 62.7,
+        cacheGb: 17.9,
+        arcGb: null,
+        swapUsedGb: 1.2,
+        swapTotalGb: 8,
+      },
+      gpus: [],
+      network: null,
+      drives: [
+        { ...healthy, name: "nvme0n1p2", percent: 59, usedGb: 137, totalGb: 234, tempC: 47 },
+        { ...healthy, name: "sda1", percent: 91, usedGb: 6781, totalGb: 7452 },
+        { ...healthy, name: "sdb1", percent: 33, usedGb: 1230, totalGb: 3726, tempC: 36 },
+      ],
+      containers: [
+        { name: "paperless", state: "crashed", status: "Exited (1) 2 hours ago", cpu: 0, memMb: 0 },
+        { ...running, name: "jellyfin", cpu: 14.7, memMb: 967 },
+        { ...running, name: "immich", cpu: 8.4, memMb: 1843 },
+        { ...running, name: "home-assistant", cpu: 3.4, memMb: 688 },
+        { ...running, name: "postgres", cpu: 2.1, memMb: 412 },
+      ],
+      temperatures: null,
+      systems: null,
+      history: {
+        cpu: { load, temp: minutes(44, 58, 1) },
+        ram: { load: used, temp: none },
+        gpu: null,
+        network: null,
+      },
+    },
+  };
+};
 
 const weather = (_look: Look, now: number): WeatherCard => {
   const offset = -new Date(now).getTimezoneOffset() * 60;
@@ -528,6 +605,7 @@ export const CARDS = {
   weather,
   mediaplayer,
   uptimekuma,
+  beszel,
   unraid,
   pihole,
   adguardhome,
