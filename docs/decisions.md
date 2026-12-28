@@ -123,6 +123,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D114. Saved settings go to the disk at once (2026-12-28)](#d114-saved-settings-go-to-the-disk-at-once-2026-12-28)
 - [D115. The pages come from glimmer:// instead of file:// (2026-12-28)](#d115-the-pages-come-from-glimmer-instead-of-file-2026-12-28)
 - [D116. What a card starts with is worked out once (2026-12-28)](#d116-what-a-card-starts-with-is-worked-out-once-2026-12-28)
+- [D117. One rotation and one webpage retry; one owner of the content mode in the app (2026-12-28)](#d117-one-rotation-and-one-webpage-retry-one-owner-of-the-content-mode-in-the-app-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -905,7 +906,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
   `template`, `page` (the gallery, its page is `server/pages/gallery`) and `website`; a test keeps the table and the catalog in step.
 - **One source at a time:** `sources/sourceManager.ts` puts one source on the display; the changes queue; a source that cannot start (no key,
   an invalid address) is replaced by the one shown before, and at the start of the server by the clock; the log names the cause.
-- **Switcher:** `sources/switcher.ts` uses the exe's decisions (`shared/sourceSwitcher.ts`): one timer, the next set-up source in the order of
+- **Switcher** (one implementation for both since D117): `shared/content/rotation.ts` uses the decisions in `shared/content/sourceSwitcher.ts`: one timer, the next set-up source in the order of
   the settings, no rotation while the display is not connected or a transfer runs (it checks again after 5 s), never a catch-up, nothing with
   fewer than two sources. The exe's "dialog open" and "media priority" conditions do not exist on the server.
 - **Secrets (weakens the Windows rule "OS credential store" on purpose, as section 7.5 planned):** `secrets/fileSafeStorage.ts` is a
@@ -1526,3 +1527,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Decision:** `src/sources/<name>/start.ts` has pure functions that take the saved settings and the colours the card shows, and return the arguments. Which colours these are is still decided by each variant, with the same rule (`cardColors`). Clock, OpenRouter, Weather, LibreHardwareMonitor, RSS, Calendar and Uptime Kuma have one.
 - **Without one on purpose:** Steam, Unraid, Pi-hole, AdGuard Home and Discord hand over one or two settings as they are, and the Custom API takes its look from the open form in the app. Media Player exists only in the app.
 - **Not shared:** when a start is refused. The app says so in the form before it asks the main process; the server leaves it to the module, whose message says what is wrong (only a missing place of the Weather it has to notice itself). LibreHardwareMonitor must have been loaded once in the app only (D79).
+
+## D117. One rotation and one webpage retry; one owner of the content mode in the app (2026-12-28)
+
+- **Why:** the app and the server had their own timer for the Content Source Switcher and their own retry of a webpage, and each was better in another place. The app stopped at a source that could not be started, with the old picture frozen on the display. The server counted the interval from the start of a source and not from its picture. In the app, five modules wrote the content mode.
+- **Rotation:** `shared/content/rotation.ts` runs in both. A source that cannot be started is skipped, the one before stays, and the rotation says so once in the log (in the app the card or the webpage logs its cause itself). The interval counts from the moment the picture is transferred. What differs is handed in as conditions: the Media Player priority, open dialogs and the editor in the app, the holders of the configuration page on the server.
+- **Webpage retry:** `WebsiteRetry` in `shared/content/websiteRetry.ts`. The app keeps the failures of an address over a switch (`cancel`), so that a rotation does not log an unreachable page every round; the server starts from the beginning (`forget`), as before.
+- **Content mode in the app:** `renderer/contentSwitch.ts` is the only place that switches. `state.screenMode` is written in one function (`applyScreenModeUi`), from the dropdown. The start of a card or a webpage no longer selects its mode; when another one was selected meanwhile, it does nothing.
+- **`SourceManager` stays on the server:** it runs one change after the other. In the app a click must win at once over a webpage that is still loading, so a newer switch replaces an older one instead of waiting for it. Only the rotation brings the source before back: who picks a source by hand sees in its form why it does not start and can correct it there.

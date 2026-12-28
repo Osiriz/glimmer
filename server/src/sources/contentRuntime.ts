@@ -4,27 +4,28 @@
  * so until {@link ContentRuntime.start} it answers that nothing is shown and nothing can be started.
  */
 
+import { startRotation } from "../../../src/shared/content/rotation";
+import type { RunningRotation } from "../../../src/shared/content/rotation";
+import { WebsiteRetry } from "../../../src/shared/content/websiteRetry";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import { t } from "../../../src/shared/i18n/translate";
 import { sourceOf } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
+import type { DisplayState } from "../engine/connectionLifecycle";
 import { startColorCycle, withShownColors } from "./colorCycle";
 import type { RunningColorCycle } from "./colorCycle";
 import { SourceManager } from "./sourceManager";
 import type { ManagedSource, SourceControl } from "./sourceManager";
 import { availableSources } from "./sourceTable";
 import type { ServerScreenMode, ServerSource } from "./sourceTable";
-import { startSwitcher } from "./switcher";
-import type { RunningSwitcher, SwitcherOptions } from "./switcher";
-import { WebsiteRetry } from "./websiteRetry";
 import type { RemoteState } from "./websiteSetup";
 
 /** What the content needs from the server. */
 export interface ContentRuntimeOptions {
   /** The settings now. */
   readonly settings: () => AppSettings;
-  /** The display, for the switcher. */
-  readonly display: SwitcherOptions["display"];
+  /** The display, for the switcher: connected, and busy with a transfer. */
+  readonly display: { readonly state: DisplayState; readonly busy: boolean };
   /** The time now, in milliseconds since 1970, for the colour cycle. */
   readonly wallClock: () => number;
   /** Called when the source on the display changed without a request: after the start, by the rotation and by a webpage that loads after all. */
@@ -36,7 +37,7 @@ export interface ContentRuntimeOptions {
 export class ContentRuntime implements SourceControl {
   private readonly options: ContentRuntimeOptions;
   private manager: SourceManager | null = null;
-  private switcher: RunningSwitcher | null = null;
+  private switcher: RunningRotation | null = null;
   private colorCycle: RunningColorCycle | null = null;
   private readonly websiteRetry: WebsiteRetry;
   /** Set while the webpage is set up: the rotation must not take it off the display. */
@@ -55,6 +56,7 @@ export class ContentRuntime implements SourceControl {
         this.restartSwitcher();
         options.onSwitched();
       },
+      describe: errorMessage,
       wallClock,
       log,
     });
@@ -108,7 +110,7 @@ export class ContentRuntime implements SourceControl {
   async show(mode: ServerScreenMode): Promise<void> {
     if (!this.manager) throw new Error(t("web.error.sourcesNotRunning"));
     // The clock that stands in for the webpage may start again (another orientation) without ending the retry.
-    if (mode === "website" || this.options.settings().screenMode !== "website") this.websiteRetry.cancel();
+    if (mode === "website" || this.options.settings().screenMode !== "website") this.websiteRetry.forget();
     try {
       await this.manager.show(mode);
     } catch (error) {
@@ -159,21 +161,32 @@ export class ContentRuntime implements SourceControl {
   /** Start the rotation again with the settings now (the old one stops); without sources, or while it is held, there is none. */
   restartSwitcher(): void {
     const { settings, display, log, onSwitched } = this.options;
+    const { manager } = this;
     this.stopSwitcher();
-    this.switcher =
-      this.manager && !this.stopped && this.rotationHolders.size === 0
-        ? startSwitcher({
-            sources: this.manager,
-            settings,
-            display,
-            log,
-            onSwitched: () => {
-              // The rotation comes back to the webpage by itself.
-              this.websiteRetry.cancel();
-              onSwitched();
-            },
-          })
-        : null;
+    this.switcher = null;
+    if (!manager || this.stopped) return;
+    this.switcher = startRotation({
+      settings,
+      conditions: () => ({
+        suspended: this.rotationHolders.size > 0,
+        connected: display.state === "connected",
+        // Nobody sets something up in front of the display: who does it on the page holds the rotation.
+        dialogOpen: false,
+        transferBusy: display.busy,
+      }),
+      usable: () => manager.usableModes(),
+      current: () => manager.current,
+      show: async (source) => {
+        await manager.show(source);
+        return true;
+      },
+      onSwitched: () => {
+        // The rotation comes back to the webpage by itself.
+        this.websiteRetry.forget();
+        onSwitched();
+      },
+      log,
+    });
   }
 
   /** Start the colour cycle again with the settings now (the old one stops). */
@@ -195,7 +208,7 @@ export class ContentRuntime implements SourceControl {
   async stop(): Promise<void> {
     this.stopped = true;
     this.stopSwitcher();
-    this.websiteRetry.cancel();
+    this.websiteRetry.forget();
     this.colorCycle?.stop();
     await this.manager?.stop();
   }
@@ -229,6 +242,7 @@ export class ContentRuntime implements SourceControl {
    */
   private async retryWebsite(error: unknown): Promise<void> {
     if (!(await this.usableModes()).includes("website") || this.stopped) return;
-    this.websiteRetry.begin(error);
+    this.websiteRetry.forget();
+    this.websiteRetry.begin(this.options.settings().websiteUrl, error);
   }
 }

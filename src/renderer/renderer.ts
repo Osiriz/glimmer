@@ -17,7 +17,7 @@ import { wireGalleryControls } from "./controls/gallery";
 import { wireInfoHints } from "./controls/infoHints";
 import { wireLanguageSelect } from "./controls/languageSelect";
 import { redrawPreview, wirePreviewControls } from "./controls/preview";
-import { selectScreenMode, wireScreenModeControls } from "./controls/screenMode";
+import { wireScreenModeControls } from "./controls/screenMode";
 import { wireRenderingMode } from "./controls/renderingMode";
 import { wireSettingsDialog } from "./controls/settingsDialog";
 import { wireUpdateCheck } from "./controls/updateCheck";
@@ -40,6 +40,7 @@ import { beginHwTest, endHwTest, hwTestInfo, listHwTestSteps, runHwTestStep } fr
 import { drawClock, ensureScene, renderDiff, resetScene } from "./scene";
 import { applySettings, hasCompleteSettings, loadSettingsRaw } from "./settings";
 import { connection } from "./connectionMachine";
+import { selectScreenMode } from "./contentSwitch";
 import { sceneState } from "./sceneState";
 import { state } from "./state";
 import { TEMPLATE_SOURCES } from "./templateSources";

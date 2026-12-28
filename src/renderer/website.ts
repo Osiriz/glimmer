@@ -25,9 +25,8 @@ import { sceneState } from "./sceneState";
 import { websiteState } from "./websiteState";
 import { state } from "./state";
 import { viewBridgeFor } from "./viewBridge";
-import { describeDuration } from "../shared/diagnostics/duration";
 import { bgraToRgba } from "../shared/display/bgra";
-import { websiteRetryDelayMs } from "../shared/content/websiteRetry";
+import { WebsiteRetry } from "../shared/content/websiteRetry";
 import { WebsiteCaptureResultSchema } from "../shared/ipc";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -52,16 +51,33 @@ let cardHoldUntil: number | null = null;
 /** The RGBA copy of the last capture, reused while the capture keeps its size. */
 let rgbaBuffer: Uint8ClampedArray<ArrayBuffer> | null = null;
 
-/** The next try of a page that could not be loaded. */
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
+/** What the address field said when the page could not be loaded. */
+let typedAtFailure = "";
 
-/** The address whose loads fail in a row: how often, since when and the reason in the log. It outlives a mode switch:
- *  the Content Source Switcher comes back to the page again and again, and an unreachable one must not be logged with
- *  every rotation. */
-let failing: { readonly href: string; readonly since: number; count: number; reason: string } | null = null;
+/** Tries a page again that could not be loaded. */
+const retry = new WebsiteRetry({
+  load: () => openWebsite(new URL(websiteState.url)),
+  wanted: () => state.screenMode === "website",
+  // The user is typing another address: do not lock the form for the old one.
+  postponed: () => websiteUrlInput.value !== typedAtFailure,
+  describe: ipcErrorMessage,
+  wallClock: () => Date.now(),
+  log: logger,
+});
 
 /** The load that is running: an older one that ends later must not touch the page of the newer one. */
 let currentLoad = 0;
+
+/** Whether the current load has not ended yet. */
+let loading = false;
+
+/**
+ * Whether a webpage is being loaded for the display.
+ * @returns true until the newest load ended, with or without the page
+ */
+export function isWebsiteLoading(): boolean {
+  return loading;
+}
 
 /**
  * Keep frames off the device for a moment after a screen switch, so the
@@ -274,38 +290,14 @@ export async function loadWebsite(event: SubmitEvent): Promise<void> {
     return;
   }
   // The user asks for it: a failure counts, and is logged, from the beginning again.
-  failing = null;
+  retry.forget();
   await loadWebsiteUrl(url);
 }
 
 /** Do not try the failed page again: another mode, load or the setup window takes over. */
 export function cancelWebsiteRetry(): void {
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
+  retry.cancel();
   websiteStatus.textContent = "";
-}
-
-/**
- * Tell the user that the page could not be loaded and try it again later (at the start of Windows the network is
- * often not up yet).
- * @param url the address that failed
- * @param error why
- */
-function retryLater(url: URL, error: unknown): void {
-  if (failing?.href !== url.href) failing = { href: url.href, since: Date.now(), count: 0, reason: "" };
-  failing.count++;
-  const reason = ipcErrorMessage(error);
-  if (reason !== failing.reason) logger.error(`Webpage could not be loaded, trying again: ${reason}`);
-  failing.reason = reason;
-  websiteStatus.textContent = t("website.loadFailed");
-  const typed = websiteUrlInput.value;
-  const wait = websiteRetryDelayMs(failing.count);
-  const retry = (): void => {
-    // The user is typing another address: do not lock the form for the old one.
-    if (websiteUrlInput.value === typed) void loadWebsiteUrl(url);
-    else retryTimer = setTimeout(retry, wait);
-  };
-  retryTimer = setTimeout(retry, wait);
 }
 
 /** Load a validated website URL into the offscreen website page and start
@@ -313,13 +305,26 @@ function retryLater(url: URL, error: unknown): void {
  *  startup load. A page that cannot be loaded is tried again until another mode or address takes over.
  *  @param url the validated target URL */
 export async function loadWebsiteUrl(url: URL): Promise<void> {
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
+  retry.cancel();
+  try {
+    await openWebsite(url);
+  } catch (error) {
+    typedAtFailure = websiteUrlInput.value;
+    websiteStatus.textContent = t("website.loadFailed");
+    if (retry.begin(url.href, error))
+      logger.error(`Webpage could not be loaded, trying again: ${ipcErrorMessage(error)}`);
+  }
+}
+
+/** Load a page and show it. Ends without an error when another mode or a newer load took over.
+ *  @param url the validated URL
+ *  @throws when the page cannot be loaded */
+async function openWebsite(url: URL): Promise<void> {
   const load = ++currentLoad;
+  loading = true;
   // Neither a second load nor a setup while this one runs: both would load into the same page.
   websiteLoadBtn.disabled = true;
   websiteSetupBtn.disabled = true;
-  state.screenMode = "website";
   state.activeView = null;
   websiteState.url = url.href;
   holdDeviceFrames();
@@ -333,13 +338,9 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     holdDeviceFrames();
     state.activeView = "website";
     websiteStatus.textContent = "";
-    if (failing?.href === url.href) {
-      const duration = describeDuration(Date.now() - failing.since);
-      logger.notice(`Webpage loads again (failed attempts: ${failing.count}, first one ${duration} ago).`);
-    }
-    failing = null;
+    retry.loaded(url.href);
     await sleep(1500);
-    if (state.screenMode !== "website") return;
+    if (state.screenMode !== "website" || load !== currentLoad) return;
     await captureWebsiteFrame();
     saveSettings();
     previewTitle.textContent = screenModeTitle("website", []);
@@ -350,9 +351,10 @@ export async function loadWebsiteUrl(url: URL): Promise<void> {
     if (state.screenMode !== "website" || load !== currentLoad) return;
     state.activeView = null;
     websiteCapture.clear();
-    retryLater(url, error);
+    throw error;
   } finally {
     if (load === currentLoad) {
+      loading = false;
       websiteLoadBtn.disabled = false;
       websiteSetupBtn.disabled = false;
     }

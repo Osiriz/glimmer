@@ -96,9 +96,9 @@ vi.mock("./controls/preview", () => ({
   wirePreviewControls: h.wirePreviewControls,
 }));
 vi.mock("./controls/screenMode", () => ({
-  selectScreenMode: h.selectScreenMode,
   wireScreenModeControls: h.wireScreenModeControls,
 }));
+vi.mock("./contentSwitch", () => ({ selectScreenMode: h.selectScreenMode }));
 vi.mock("./controls/settingsDialog", () => ({ wireSettingsDialog: h.wireSettingsDialog }));
 vi.mock("./controls/renderingMode", () => ({ wireRenderingMode: h.wireRenderingMode }));
 vi.mock("./controls/updateCheck", () => ({ wireUpdateCheck: h.wireUpdateCheck }));
