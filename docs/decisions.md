@@ -127,6 +127,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D118. One settings storage for both variants (2026-12-28)](#d118-one-settings-storage-for-both-variants-2026-12-28)
 - [D119. Own content sources of a newer version are kept (2026-12-28)](#d119-own-content-sources-of-a-newer-version-are-kept-2026-12-28)
 - [D120. Custom API: the history in cells (2026-12-28)](#d120-custom-api-the-history-in-cells-2026-12-28)
+- [D121. Custom API: area, blocks, rings and columns (2026-12-28)](#d121-custom-api-area-blocks-rings-and-columns-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1444,7 +1445,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Limits:** a DNS name that resolves to a refused address is not caught. A list row or a field that does not fit is left out and counted, not made smaller.
 - **After the second review (2026-12-26):** an answer with none of the picked values (an error body sent with 200) is a failure, not "Live"; after three of them the card says so instead of keeping stale values. An API that answers is asked no more often than the interval, and `Retry-After` is kept; an unreachable one is still looked for sooner. A redirect has a kind and a text of its own, but is still not followed and its target is not shown. In XML an empty element, or one with attributes only, is an empty list where a path goes on by an element name, a path goes into the first of repeated elements, and an object row offers the list button. A typed end of a graph axis is exactly its end. Whole numbers beyond the safe integers keep their digits as text. The logic of the editor dialog moved into `editor/dialogLogic.ts`, which is tested; the dialog is split into a few DOM files.
 - **After the review of the editor (2026-12-26):** a number that cannot be used stays marked through every redraw, and its options cannot be closed. A typed `1.000` is read as 1 with a hint instead of being refused, because it is a valid factor or limit. Saving does not wait for a sample; one of another address that arrives later is dropped (`EditorSession.ask`/`arrived`). A host says whether the setup is saved apart from whether the card started. The hint about a login over `http://` leaves out the own machine.
-- **Kilobytes and megabytes (2026-12-26):** the limits of an amount of data are stored in the unit the user picked, so 500 MB is typed as 500 and an empty "Bar full at" means 100 MB. Durations keep their limits in seconds, because saved cards have them so. Bytes saved without a unit are bytes. The shortest interval is 2 s; a pause of up to 25 s is no gap in a graph, because a slow answer or a retry takes longer than 2.5 short intervals.
+- **Kilobytes and megabytes (2026-12-26):** the limits of an amount of data are stored in the unit the user picked, so 500 MB is typed as 500 and an empty "Full at" means 100 MB. Durations keep their limits in seconds, because saved cards have them so. Bytes saved without a unit are bytes. The shortest interval is 2 s; a pause of up to 25 s is no gap in a graph, because a slow answer or a retry takes longer than 2.5 short intervals.
 - **Lists** became normal fields with conditions, attributes and calculations: [D109](#d109-custom-api-lists-are-fields-with-options-that-come-only-from-the-answer-2026-12-26).
 
 ## D109. Custom API: lists are fields, with options that come only from the answer (2026-12-26)
@@ -1571,3 +1572,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **States are stored as they were understood** (good, bad, on, off, unknown), never as the text of the API. When the meaning, the good text or the expression changes, the strip starts anew.
 - **Not done:** a history for each entry of a list, and one the API sends itself.
 - **Consequence:** a version before this one cannot read a card with `show: "history"`; from D119 on it keeps it. The strip of a state is only an addition: an older version drops it with its next save and shows the dot.
+
+## D121. Custom API: area, blocks, rings and columns (2026-12-28)
+
+- **Decision:** four more looks: `area` (a graph with its area filled), `segments` (a bar of blocks) and `ring` for a number, `chart` (columns side by side) for a list. They are variants of what is there: an area is a graph, blocks and rings are bars with another drawing, so ends, limits, colours and hints are the same.
+- **An area starts at 0**, as the bars of a history do (D120): a filled area says how much there is, and from anywhere else small differences would look large. A line may start higher.
+- **Blocks are 20, 10 or 5**, so that each is a round share. Only an empty bar has none lit, and only a full one has all of them.
+- **Rings hold their number** and stand side by side where the first one is, whatever the order of the values. A ring for each value on its own line would leave most of the width empty. The text is drawn in the SVG, so its size follows the ring without measuring.
+- **Columns show one attribute**, the first that is a number, and an axis or the numbers themselves, never both. Several attributes per entry would be too narrow at 320 pixels. Their axis follows the entries that are shown, unlike the bars of a table, because its labels tell what it goes by.
+- **The words of the ends** ("Empty at", "Full at") no longer name the bar, because a ring has them too.
+- **Not done:** a half circle, which needs as much width for less, and rings in lists.
+- **Consequence:** as in D120, a version before this one keeps such a card but cannot show it.

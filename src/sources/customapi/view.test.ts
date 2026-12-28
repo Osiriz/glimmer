@@ -9,6 +9,7 @@ const figure = (text: string, unit = ""): ValueReading => ({ kind: "figure", tex
 const list = (changes: Partial<EntriesReading>): EntriesReading => ({
   kind: "entries",
   show: "table",
+  chart: null,
   labels: ["Load"],
   total: 5,
   rows: [{ name: { kind: "text", text: "Cellar" }, cells: [figure("7", "%")] }],
@@ -166,5 +167,12 @@ describe("pageView", () => {
     expect(empty?.note).not.toBe("");
     expect(none?.note).not.toBe("");
     expect(none?.note).not.toBe(empty?.note);
+    const chart = { cell: 0, axis: ["2", "1", "0"] } satisfies EntriesReading["chart"];
+    const notes = [chart, null].map((each) => {
+      const field = { label: "", reading: list({ show: "chart", chart: each }) };
+      return pageView(data([{ title: "", fields: [field] }]), NOW).cards[0]?.fields[0]?.entries?.note;
+    });
+    expect(notes[0]).toBe("");
+    expect(notes[1]).not.toBe("");
   });
 });

@@ -19,6 +19,7 @@ import {
   hasGrowing,
 } from "./boardPlan";
 import type { BlockPlan, SectionPlan, Fit, Section } from "./boardPlan";
+import { chartSection, isChart } from "./boardChart";
 import type { CardView, EntriesView, ValueView } from "./view";
 
 /** A row of a list, with and without a bar, and the space to the next one. */
@@ -338,6 +339,7 @@ function placeEntries(box: ListBox, height: number, stretched: boolean): Section
  */
 export function entriesSection(box: ListBox, fit: Fit): Section {
   const { label, list, width } = box;
+  if (isChart(list)) return chartSection({ ...box, list }, fit);
   const { row, gap, head, columns } = gridOf(list, width, fit === "compact" ? 1 : list.labels.length);
   const rows = Math.ceil(
     Math.min(fit === "wanted" && columns > 1 ? ROWS_BESIDE : ROWS[fit], Math.max(1, list.rows.length)) /
@@ -368,7 +370,7 @@ export const listsOf = (card: CardView, width: number): ReadonlyMap<number, List
  */
 export function listIn(part: SectionPlan, lists: ReadonlyMap<number, ListBox>): ListBox | undefined {
   const block = part.blocks.at(-1);
-  return block?.type === "table" || block?.type === "boxes" ? lists.get(block.field) : undefined;
+  return block !== undefined && "shown" in block ? lists.get(block.field) : undefined;
 }
 
 /**
@@ -416,7 +418,8 @@ export function growLists(
   const growing = sections
     .flatMap((each) => {
       const list = listIn(each, lists);
-      return list === undefined
+      // Columns grow like a graph (stretch in boardCard.ts).
+      return list === undefined || isChart(list.list)
         ? []
         : [{ each, list, wish: entriesSection(list, "all").height - each.height }];
     })

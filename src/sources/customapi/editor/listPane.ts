@@ -42,6 +42,7 @@ import {
   withFilterAttribute,
   withFilterOp,
   withForm,
+  withNumber,
 } from "./listSetup";
 import type { Attribute } from "./listSetup";
 import { LIST_LOOKS, typedNumber } from "./presentations";
@@ -125,7 +126,7 @@ export function listLookControl(editing: ListEditing): HTMLSelectElement {
       if (mustStayWith(editing.deps, control)) return;
       const next = { ...editing.latest(), show };
       const entries = entriesIn(editing.value, next.form) ?? [];
-      editing.onChange(show === "single" ? next : withAttributes(next, entries), true);
+      editing.onChange(show === "single" ? next : withNumber(withAttributes(next, entries), entries), true);
     },
     `${editing.focusKey}look`,
   );
@@ -502,6 +503,7 @@ function columnsGroup(context: ListContext): ListPart {
         entries.length === 0 ? el("p", { class: "capi-hint", text: t(empty) }) : null,
         naming?.controls ?? null,
         naming?.hint ?? null,
+        display.show === "chart" ? el("p", { class: "capi-about", text: t("customapi.chartInfo") }) : null,
         rows.length === 0 ? null : el("ul", { class: "capi-fields" }, ...rows.map(({ row }) => row)),
         more.length === 0 ? null : el("div", { class: "capi-add-row capi-attributes" }, ...more),
       ),

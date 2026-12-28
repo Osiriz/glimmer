@@ -27,6 +27,7 @@ const entries = (total: number, changes: Partial<EntriesView> = {}): EntriesView
   const { labels = [""] } = changes;
   return {
     show: "table",
+    chart: null,
     labels,
     total,
     rows: Array.from({ length: Math.min(40, total) }, () => ({

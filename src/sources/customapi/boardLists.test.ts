@@ -14,6 +14,7 @@ const cell = (length: number, fill: number | null = null): ValueView => ({
 type Row = readonly [name: number, ...cells: ValueView[]];
 const listOf = (rows: readonly Row[], changes: Partial<EntriesView> = {}): EntriesView => ({
   show: "table",
+  chart: null,
   labels: (rows[0]?.slice(1) ?? []).map(() => ""),
   total: rows.length,
   rows: rows.map(([name, ...cells]) => ({ name: "n".repeat(name), cells })),

@@ -40,9 +40,14 @@ const NOTHING: CardPreview = { fields: [], missing: [], hidden: 0 };
 function missingOf(view: FieldView, blocks: readonly BlockPlan[], field: number): Missing | null {
   const { entries: list } = view;
   const block = blocks.find((each) => "shown" in each && each.field === field);
-  if (list === null || block === undefined || !("shown" in block)) return null;
+  // A list that shows nothing at all says why.
+  if (list === null || list.note !== "" || block === undefined || !("shown" in block)) return null;
   const entries = list.total - block.shown;
-  const columns = list.labels.slice(block.type === "table" ? block.widths.length : block.cells);
+  // Columns only ever show one attribute; the options of the list say so.
+  const columns =
+    block.type === "chart"
+      ? []
+      : list.labels.slice(block.type === "table" ? block.widths.length : block.cells);
   return entries > 0 || columns.length > 0 ? { entries, columns } : null;
 }
 

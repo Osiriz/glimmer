@@ -602,6 +602,55 @@ body {
   background: linear-gradient(to top, var(--track) 1px, transparent 1px);
 }
 
+/* ---- the entries of a list as columns, see boardChart.ts ---- */
+.chart {
+  display: flex;
+  gap: 4px;
+}
+/* The axis ends above the line with the names. */
+.chart .axis {
+  margin-bottom: 14px;
+}
+.chart-columns {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) 14px;
+  column-gap: 2px;
+}
+.chart .slot {
+  grid-row: 2;
+  justify-self: center;
+  width: 100%;
+  max-width: 40px;
+}
+.chart-value,
+.chart-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 11px;
+  line-height: 14px;
+}
+.chart-value {
+  grid-row: 1;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.chart-value:is([data-level="warn"], [data-level="critical"]) {
+  color: var(--tone);
+}
+.chart-name {
+  grid-row: 3;
+  text-overflow: ellipsis;
+  color: var(--subline-2);
+}
+/* The name of the column it starts at: the next ones have none. */
+.chart-name[data-start] {
+  text-align: left;
+}
+
 /* ---- a longer text ---- */
 .prose .label {
   display: block;

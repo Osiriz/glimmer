@@ -56,6 +56,8 @@ export interface EntryView {
 /** A list on a card. */
 export interface EntriesView {
   readonly show: EntriesReading["show"];
+  /** For the columns: the attribute they show and the labels of their axis. */
+  readonly chart: EntriesReading["chart"];
   /** The names of the attributes. */
   readonly labels: readonly string[];
   /** All entries, also those that are not carried. */
@@ -201,16 +203,18 @@ export function valueView(reading: ValueReading, now: number): ValueView {
  * @returns its texts
  */
 function entriesView(reading: EntriesReading, now: number): EntriesView {
-  const { show, labels, total, rows } = reading;
+  const { show, chart, labels, total, rows } = reading;
+  const isEmpty = show === "chart" && chart === null ? "No number to show" : "";
   return {
     show,
+    chart,
     labels,
     total: total ?? 0,
     rows: rows.map(({ name, cells }) => ({
       name: valueView(name, now).text,
       cells: cells.map((cell) => valueView(cell, now)),
     })),
-    note: total === null ? "No list in the answer" : rows.length === 0 ? "No entries" : "",
+    note: total === null ? "No list in the answer" : rows.length === 0 ? "No entries" : isEmpty,
   };
 }
 

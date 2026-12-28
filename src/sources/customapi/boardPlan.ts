@@ -22,6 +22,7 @@ export interface TilePlan {
  * - `heading`: the name of a list, and how many of its entries have no room
  * - `table`: the entries of a list, one per row with its attributes in columns
  * - `boxes`: the entries of a list as boxes
+ * - `chart`: the entries of a list as columns side by side
  */
 export type BlockPlan =
   | {
@@ -88,6 +89,17 @@ export type BlockPlan =
       /** How many have no room. */
       readonly cut: number;
       readonly shown: number;
+    }
+  | {
+      readonly type: "chart";
+      readonly field: number;
+      readonly height: number;
+      /** The entries that are shown. */
+      readonly shown: number;
+      /** Whether their numbers stand above them; else there is an axis. */
+      readonly hasValues: boolean;
+      /** Every how many columns there is room for a name. */
+      readonly every: number;
     };
 
 /** A value with all that belongs to it; the parts stand closer together than the sections. */
@@ -153,6 +165,7 @@ export const VISUALS: Readonly<Record<Visual["form"], VisualLayout>> = {
 const LAYOUTS: Readonly<Partial<Record<BlockPlan["type"], VisualLayout>>> = {
   ...VISUALS,
   rings: VISUALS.ring,
+  chart: VISUALS.plot,
 };
 
 /** A section that is being planned. */

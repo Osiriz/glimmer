@@ -102,6 +102,20 @@ export function withAttributes(display: EntriesDisplay, entries: readonly DataVa
 }
 
 /**
+ * Make sure that a list drawn as columns has a number to draw.
+ * @param display the list
+ * @param entries its entries in the sample
+ * @returns the display, with the first number among the attributes when none is picked
+ */
+export function withNumber(display: EntriesDisplay, entries: readonly DataValue[]): EntriesDisplay {
+  const { show, columns } = display;
+  if (show !== "chart" || columns.some((column) => column.display.kind === "number")) return display;
+  const number = numericAttributes(unusedAttributes(attributesOf(entries), display))[0];
+  if (number === undefined || columns.length >= CUSTOMAPI_MAX_COLUMNS) return display;
+  return { ...display, columns: [...columns, columnOf(number)] };
+}
+
+/**
  * What the entries of a new list are made of.
  * @param value the value of the sample
  * @param format the format of the answer: in XML, a list with one element looks like an object
@@ -146,7 +160,8 @@ export function withForm(
   value: DataValue | undefined,
 ): EntriesDisplay {
   const { show, number } = display;
-  return withAttributes({ ...PLAIN_ENTRIES, show, number, form }, entriesIn(value, form) ?? []);
+  const entries = entriesIn(value, form) ?? [];
+  return withNumber(withAttributes({ ...PLAIN_ENTRIES, show, number, form }, entries), entries);
 }
 
 /**

@@ -335,6 +335,50 @@ function boxesElement(list: EntriesView, block: Extract<BlockPlan, { type: "boxe
 }
 
 /**
+ * A list as columns side by side.
+ * @param list the list
+ * @param block how many there are and what is written beside them
+ * @returns the columns
+ */
+function chartElement(list: EntriesView, block: Extract<BlockPlan, { type: "chart" }>): HTMLElement {
+  const chart = copyOf("chart");
+  const axis = part(chart, ".axis");
+  if (block.hasValues) axis.remove();
+  else writeAxis(axis, list.chart?.axis ?? []);
+  const columns = part(chart, ".chart-columns");
+  chart.style.setProperty("--columns", String(block.shown));
+  list.rows.slice(0, block.shown).forEach(({ name, cells }, index) => {
+    const view = cells[list.chart?.cell ?? 0];
+    if (view?.visual?.form !== "bar") return;
+    const column = String(index + 1);
+    const slot = document.createElement("span");
+    slot.className = "slot";
+    slot.dataset["mark"] = view.level;
+    slot.style.setProperty("--fill", `${view.visual.fill}%`);
+    slot.style.gridColumn = column;
+    columns.append(slot);
+    if (block.hasValues) {
+      const value = document.createElement("span");
+      value.className = "chart-value";
+      value.dataset["level"] = view.level;
+      value.textContent = view.text;
+      value.style.gridColumn = column;
+      columns.append(value);
+    }
+    // The last name is left out when its column has less room than the others.
+    if (index % block.every === 0 && index + block.every <= Math.max(block.shown, block.every)) {
+      const label = document.createElement("span");
+      label.className = "chart-name";
+      label.textContent = name;
+      label.toggleAttribute("data-start", block.every > 1);
+      label.style.gridColumn = `${column} / span ${Math.min(block.every, block.shown)}`;
+      columns.append(label);
+    }
+  });
+  return chart;
+}
+
+/**
  * The name of a list and how many of its entries have no room.
  * @param label the name
  * @param more the entries without room
@@ -423,6 +467,8 @@ function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLEleme
       return view.entries && tableElement(view.entries, block);
     case "boxes":
       return view.entries && boxesElement(view.entries, block);
+    case "chart":
+      return view.entries && chartElement(view.entries, block);
     case "bar":
     case "plot":
     case "history":

@@ -592,6 +592,20 @@ describe("the editor of the Custom API", () => {
         }),
       );
       await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
+      // A ring has the ends of a bar; a list as columns keeps its attributes and says which of them it draws.
+      await dialog.locator('.capi-field [data-focus$=" look"]').first().selectOption("ring");
+      expect(await dialog.locator('[data-focus$=" customapi.barFull"]').first().count()).toBe(1);
+      await dialog.locator('[data-focus="tab 1"]').click();
+      await dialog.locator('.capi-field [data-focus$=" look"]').first().selectOption("chart");
+      expect(await dialog.getByText(t("customapi.chartInfo")).count()).toBe(1);
+      await dialog.locator(".capi-footer .btn-primary").click();
+      await eventually(async () =>
+        expect((await stateOf()).settings.customapiCards[0]?.setup.cards).toMatchObject([
+          { fields: [{ display: { show: "ring" } }, {}] },
+          { fields: [{ display: { show: "chart", columns: [{ path: [{ key: "humidity" }] }] } }] },
+        ]),
+      );
+      await eventually(async () => expect(await message.textContent()).toBe(t("customapi.savedAndShown")));
       // Nothing is unsaved: Esc closes. A change is not lost by it.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });

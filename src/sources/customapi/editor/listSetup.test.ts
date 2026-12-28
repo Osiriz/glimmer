@@ -26,6 +26,7 @@ import {
   withFilterAttribute,
   withFilterOp,
   withForm,
+  withNumber,
 } from "./listSetup";
 import type { Attribute } from "./listSetup";
 import { treeRows } from "./sampleTree";
@@ -159,6 +160,23 @@ describe("the attributes a list starts with", () => {
     const unnamed = { ...PLAIN_ENTRIES, columns };
     expect(withAttributes(unnamed, TRAINS)).toBe(unnamed);
     expect(withAttributes(PLAIN_ENTRIES, [])).toBe(PLAIN_ENTRIES);
+  });
+});
+
+describe("a list drawn as columns", () => {
+  const entries = [{ day: "Mon", note: "a", rain: 4, wind: 2 }];
+  const note = { label: "", path: pathOf("note"), display: { kind: "text" } } as const;
+  const chart = entriesDisplay({ show: "chart", name: { path: pathOf("day"), display: { kind: "text" } } });
+
+  it("gets the first number of its entries when none is picked", () => {
+    expect(columnsOf(withNumber({ ...chart, columns: [note] }, entries))).toEqual(["note", "rain"]);
+    const picked = withNumber(chart, entries);
+    expect(withNumber(picked, entries)).toBe(picked);
+    expect(withNumber(chart, [{ day: "Mon" }])).toBe(chart);
+    const full = { ...chart, columns: Array.from({ length: CUSTOMAPI_MAX_COLUMNS }, () => note) };
+    expect(withNumber(full, entries)).toBe(full);
+    const table = { ...chart, show: "table" } as const;
+    expect(withNumber(table, entries)).toBe(table);
   });
 });
 
