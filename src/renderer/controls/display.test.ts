@@ -62,12 +62,13 @@ describe("display controls", () => {
     expect(saveSettings).not.toHaveBeenCalled();
   });
 
-  it("brightness change without a device only clamps the UI value", async () => {
+  it("brightness change without a device is clamped and saved for the next connection", () => {
+    // Bug this catches: it was only saved along with some later change, else lost at the next start.
     el["brightnessRange"]!.value = "95";
     el["brightnessRange"]!.dispatchEvent(new Event("change"));
-    await Promise.resolve();
     expect(el["brightnessRange"]!.value).toBe("60");
-    expect(saveSettings).not.toHaveBeenCalled();
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(setBrightness).not.toHaveBeenCalled();
   });
 
   it("brightness change with a device sends the clamped level and persists", async () => {

@@ -1,5 +1,8 @@
 /** Pure gallery computations (no DOM, no state). */
 
+/** How many files one switch tries: in a folder that is gone, every file fails. The next switch goes on behind them. */
+export const GALLERY_MAX_TRIES = 10;
+
 /** Destination rectangle of a drawn image. */
 export interface DrawRect {
   readonly x: number;

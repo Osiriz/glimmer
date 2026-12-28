@@ -45,7 +45,8 @@ export function wireDisplayControls(): void {
     brightnessRange.value = String(level);
     brightnessReadout.textContent = formatBrightnessReadout(level);
     updateMeta();
-    if (!state.lcd) return;
+    // The next connection sends it.
+    if (!state.lcd) return saveSettings();
     try {
       await state.lcd.setBrightness(backlightLevel(state.lcd.capabilities, level));
     } catch (error) {

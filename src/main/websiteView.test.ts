@@ -492,6 +492,55 @@ function failLoad(
   handler({}, code, description, "https://example.com/?token=secret", isMainFrame);
 }
 
+/**
+ * Report a navigation of a page as Electron does.
+ * @param events the handlers of the page
+ * @param status the HTTP status of the answer, -1 for a page without one
+ */
+function navigated(events: Map<string, (...args: never[]) => void>, status: number): void {
+  const handler = events.get("did-navigate") as unknown as (...args: unknown[]) => void;
+  handler({}, "https://example.com/?token=secret", status, "secret");
+}
+
+describe("a page that is answered with an error", () => {
+  it("is logged with its HTTP status, once until it is answered properly", () => {
+    makeHost().ensure();
+    const { events } = latest();
+    const finished = events.get("did-finish-load") as () => void;
+    const load = (status: number): void => {
+      navigated(events, status);
+      finished();
+    };
+    load(404);
+    // The error page finishes loading, which is no recovery.
+    load(404);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenLastCalledWith(expect.stringContaining("404"));
+    load(503);
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    load(200);
+    load(503);
+    expect(log.warn).toHaveBeenCalledTimes(3);
+    for (const [message] of log.warn.mock.calls) expect(message).not.toContain("secret");
+  });
+
+  it("starts at status 400, and an unfinished error page does not count for the next one", () => {
+    makeHost().ensure();
+    const { events } = latest();
+    const finished = events.get("did-finish-load") as () => void;
+    for (const status of [-1, 200, 304, 399]) {
+      navigated(events, status);
+      finished();
+    }
+    expect(log.warn).not.toHaveBeenCalled();
+    navigated(events, 400);
+    navigated(events, 200);
+    finished();
+    navigated(events, 400);
+    expect(log.warn).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("a page that cannot be loaded", () => {
   it("is logged with its code when it fails later (its own refresh, a reload), once until it loads", () => {
     makeHost().ensure();

@@ -29,9 +29,10 @@ function frame(base: number, square = 0): { data: Uint8Array; width: number; hei
  * A pipeline over a recording panel.
  * @param lcd the panel
  * @param log the debug log of the transfers (none when absent)
+ * @param onRetry told about the first retry (nobody when absent)
  * @returns the pipeline, its history and the callbacks
  */
-function setup(lcd: FrameLcd, log?: (message: string) => void) {
+function setup(lcd: FrameLcd, log?: (message: string) => void, onRetry?: (error: Error) => void) {
   const history = new TransferHistory();
   const onFatalError = vi.fn();
   const onWrongSize = vi.fn();
@@ -47,6 +48,7 @@ function setup(lcd: FrameLcd, log?: (message: string) => void) {
     wallClock: () => 1000,
     retryBaseDelayMs: 1,
     ...(log ? { log } : {}),
+    ...(onRetry ? { onRetry } : {}),
   });
   return { pipeline, history, onFatalError, onWrongSize };
 }
@@ -181,6 +183,29 @@ describe("FramePipeline", () => {
     pipeline.submit(frame(200));
     await pipeline.flush();
     expect(lcd.displayPilImage).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports the first retry of a transfer, not every one, and again after a success", async () => {
+    const busy = new Error("busy");
+    const lcd = {
+      capabilities: DEFAULT_CAPABILITIES,
+      displayPilImage: vi
+        .fn<FrameLcd["displayPilImage"]>()
+        .mockRejectedValueOnce(busy)
+        .mockRejectedValueOnce(busy)
+        .mockResolvedValueOnce(6)
+        .mockRejectedValueOnce(busy)
+        .mockResolvedValue(6),
+    };
+    const onRetry = vi.fn();
+    const { pipeline } = setup(lcd, undefined, onRetry);
+    pipeline.submit(frame(10));
+    await pipeline.flush();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRetry.mock.calls[0]![0]).toBeInstanceOf(Error);
+    pipeline.submit(frame(20));
+    await pipeline.flush();
+    expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
   it("drops what is waiting when stopped", async () => {
