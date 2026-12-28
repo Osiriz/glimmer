@@ -77,6 +77,39 @@ describe("the first value of a card", () => {
   });
 });
 
+const ring = field({ label: "Load", visual: { form: "ring", fill: 40, lines: ["40%"] } });
+const ringsOf = (box: CardBox, height?: number): BlockPlan[] =>
+  blocksOf(box, height).filter(({ type }) => type === "rings");
+
+describe("the rings of a card", () => {
+  it("stand side by side where the first one is, in rows of about the same number", () => {
+    const fields = [field(), ring, field({ label: "Tile" }), ring];
+    expect(blocksOf(boxOf(300, fields)).map(({ type }) => type)).toEqual(["figure", "rings", "tiles"]);
+    expect(ringsOf(boxOf(300, fields))).toMatchObject([{ fields: [1, 3] }]);
+    expect(ringsOf(boxOf(260, [ring, ring, ring, ring]))).toMatchObject([{ fields: [0, 1, 2, 3] }]);
+    expect(ringsOf(boxOf(200, [ring, ring, ring, ring]))).toMatchObject([
+      { fields: [0, 1] },
+      { fields: [2, 3] },
+    ]);
+    expect(ringsOf(boxOf(30, [ring, ring]))).toHaveLength(2);
+  });
+
+  it("grow until they are as wide as their place, and leave the rest to a graph", () => {
+    const [low] = ringsOf(boxOf(206, [ring, ring, field()]), 120);
+    expect(low?.height).toBe(80);
+    const [high] = ringsOf(boxOf(206, [ring, ring, field()]), 400);
+    // Half of the width without the space between them, and the line of the names.
+    expect(high?.height).toBe(118);
+    // Without anything else on the card they stand in its middle.
+    expect(ringsOf(boxOf(206, [ring, ring]), 400)[0]?.height).toBe(400);
+    const plot = field({ visual: { form: "plot", line: "", area: "", axis: ["2", "1", "0"] } });
+    const blocks = blocksOf(boxOf(206, [ring, ring, plot]), 400);
+    const used = blocks.reduce((total, { height }) => total + height, 0);
+    expect(blocks[0]?.height).toBe(118);
+    expect(used).toBeGreaterThan(380);
+  });
+});
+
 describe("the tiles of a card", () => {
   it.each<[string, Partial<FieldView>, number]>([
     ["a value that just fits", { text: text(10) }, 1],

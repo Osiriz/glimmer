@@ -76,7 +76,7 @@ const FORMAT_TEXTS: Readonly<Record<FormatName, MessageKey>> = {
 };
 
 /** The looks without a counterpart in the entries of a list. */
-const SINGLE_LOOKS: ReadonlySet<Presentation> = new Set<Presentation>(["graph", "area", "history"]);
+const SINGLE_LOOKS: ReadonlySet<Presentation> = new Set<Presentation>(["ring", "graph", "area", "history"]);
 
 /**
  * The dropdown with the looks.

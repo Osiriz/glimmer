@@ -42,7 +42,7 @@ export const PLAIN_FIGURE: NumberDisplay = {
 };
 
 /** The looks of a number that are full or empty. The others with an end have an axis. */
-const FILLED_LOOKS: ReadonlySet<NumberDisplay["show"]> = new Set(["bar", "segments"]);
+const FILLED_LOOKS: ReadonlySet<NumberDisplay["show"]> = new Set(["bar", "segments", "ring"]);
 
 /**
  * Whether a look of a number is full at one end and empty at the other, as a bar is.

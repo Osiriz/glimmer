@@ -500,12 +500,14 @@ describe("buildBody: the history in cells", () => {
     const columns = [
       column("v", numberDisplay("history")),
       column("v", numberDisplay("segments")),
+      column("v", numberDisplay("ring")),
       column("on", { kind: "boolean", meaning: "good", history: true }),
     ];
     const { rows } = listOf({ columns }, { rooms: [{ v: 5, on: true }] });
     expect(rows[0]?.cells).toMatchObject([
-      { kind: "bar", segmented: false },
-      { kind: "bar", segmented: true },
+      { kind: "bar", look: "bar" },
+      { kind: "bar", look: "segments" },
+      { kind: "bar", look: "bar" },
       { kind: "dot" },
     ]);
   });

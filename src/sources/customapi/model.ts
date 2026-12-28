@@ -97,10 +97,11 @@ const NumberDisplaySchema = z.object({
   /**
    * - `figure`: the number alone
    * - `bar`, `segments`: a bar, the latter made of blocks
+   * - `ring`: a bar bent to a circle, with the number in it
    * - `graph`, `area`: a line over time, the latter with its area filled
    * - `history`: a bar for each part of the time
    */
-  show: z.enum(["figure", "bar", "segments", "graph", "area", "history"]),
+  show: z.enum(["figure", "bar", "segments", "ring", "graph", "area", "history"]),
   format: NumberFormatSchema,
   /** The ends of the bar (null: 0 and 100, in a list as its values need it) or of the axis (null: as needed). */
   min: z.number().nullable(),
@@ -304,8 +305,7 @@ const ValueReadingSchema = z.discriminatedUnion("kind", [
     kind: z.literal("bar"),
     ...figure,
     fill: z.number().min(0).max(100),
-    /** Whether it is made of blocks. */
-    segmented: z.boolean(),
+    look: z.enum(["bar", "segments", "ring"]),
   }),
   z.object({
     kind: z.literal("graph"),

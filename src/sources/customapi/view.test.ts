@@ -28,18 +28,24 @@ describe("withUnit", () => {
 describe("valueView", () => {
   it("keeps the level, the bar and the dot", () => {
     expect(valueView(figure("5", "A"), NOW)).toMatchObject({ text: "5 A", level: "warn", visual: null });
-    const bar: ValueReading = {
+    const bar = {
       kind: "bar",
       text: "76",
       unit: "%",
       level: "normal",
       fill: 76,
-      segmented: true,
-    };
+      look: "segments",
+    } as const;
     expect(valueView(bar, NOW)).toMatchObject({
       text: "76%",
       visual: { form: "bar", fill: 76, segmented: true },
     });
+    expect(valueView({ ...bar, look: "bar" }, NOW)).toMatchObject({ visual: { segmented: false } });
+    // In a ring, a unit stands below its number, but a percent sign belongs to it.
+    const ring = { ...bar, look: "ring" } as const;
+    expect(valueView(ring, NOW).visual).toEqual({ form: "ring", fill: 76, lines: ["76%"] });
+    expect(valueView({ ...ring, unit: "kWh" }, NOW).visual).toMatchObject({ lines: ["76", "kWh"] });
+    expect(valueView({ ...ring, unit: "" }, NOW).visual).toMatchObject({ lines: ["76"] });
     expect(valueView({ kind: "dot", tone: "bad", text: "" }, NOW)).toMatchObject({ dot: "bad", text: "" });
     expect(valueView({ kind: "text", text: "eco" }, NOW)).toMatchObject({ text: "eco", prose: true });
   });

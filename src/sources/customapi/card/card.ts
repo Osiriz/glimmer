@@ -164,15 +164,51 @@ function plotElement(graph: Extract<Visual, { form: "plot" }>): HTMLElement {
   return plot;
 }
 
+/** The largest text in a ring and the width for it, in the units of its view box, and the width of a character. */
+const RING_TEXT_SIZE = 28;
+const RING_TEXT_WIDTH = 68;
+const RING_CHARACTER = 0.62;
+
+/**
+ * Rings side by side.
+ * @param fields the values of the card
+ * @param block which of them are rings
+ * @returns the rings
+ */
+function ringsElement(
+  fields: readonly FieldView[],
+  block: Extract<BlockPlan, { type: "rings" }>,
+): HTMLElement {
+  const rings = copyOf("rings");
+  for (const field of block.fields) {
+    const view = fields[field];
+    if (view?.visual?.form !== "ring") continue;
+    const { fill, lines } = view.visual;
+    const [number = "", unit = ""] = lines;
+    const ring = copyOf("ring");
+    ring.dataset["level"] = view.level;
+    ring.toggleAttribute("data-unit", unit !== "");
+    ring.style.setProperty("--arc", String(fill));
+    const size = Math.min(RING_TEXT_SIZE, RING_TEXT_WIDTH / (number.length * RING_CHARACTER));
+    ring.style.setProperty("--size", `${size}px`);
+    part(ring, ".ring-value").textContent = number;
+    part(ring, ".ring-unit").textContent = unit;
+    part(ring, ".label").textContent = view.label;
+    rings.append(ring);
+  }
+  return rings;
+}
+
 /**
  * What is drawn for a value beside its text.
  * @param view the value
- * @returns nothing for a text alone
+ * @returns nothing for a text alone, and for a ring, which holds its text
  */
 function visualElements(view: ValueView): HTMLElement[] {
   const { visual, level } = view;
   switch (visual?.form) {
     case undefined:
+    case "ring":
       return [];
     case "bar":
       return [barElement(visual, level)];
@@ -377,6 +413,7 @@ function namedElement(
  */
 function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLElement | null {
   if (block.type === "tiles") return tilesElement(fields, block);
+  if (block.type === "rings") return ringsElement(fields, block);
   const view = fields[block.field];
   if (!view) return null;
   switch (block.type) {

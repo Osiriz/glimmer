@@ -10,7 +10,7 @@ import { numberOf } from "../values";
 
 /** The looks of a single value by its type, in the order of the dropdown. */
 export const PRESENTATION_GROUPS = [
-  { type: "number", looks: ["figure", "bar", "segments", "graph", "area", "history"] },
+  { type: "number", looks: ["figure", "bar", "segments", "ring", "graph", "area", "history"] },
   { type: "boolean", looks: ["good", "bad", "neutral"] },
   { type: "text", looks: ["text", "status"] },
   { type: "time", looks: ["relative", "clock", "date"] },
@@ -114,6 +114,7 @@ export function withPresentation(
     case "figure":
     case "bar":
     case "segments":
+    case "ring":
     case "graph":
     case "area":
     case "history": {
