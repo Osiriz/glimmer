@@ -261,6 +261,19 @@ describe("loading a file", () => {
       expect([await typed.inputValue(), await login.inputValue()]).toEqual([first.address, "basic"]);
     }));
 
+  it("ends the mark on a missing address when it brings one", () =>
+    withEditor({ power: 40 }, async (editor) => {
+      const address = editor.dialog.locator(".capi-address input");
+      await address.fill("");
+      await editor.dialog.locator(".capi-source button[type=submit]").click();
+      expect(await address.getAttribute("aria-invalid")).toBe("true");
+      const from = { address: "https://api.example.com/", placeholders: [] };
+      await load(editor, fileText({ address: from }), "customapi.fileLoaded");
+      expect(await address.inputValue()).toBe(from.address);
+      expect(await address.getAttribute("aria-invalid")).toBeNull();
+      expect(await address.getAttribute("aria-describedby")).toBeNull();
+    }));
+
   it("closes the options that were open", () =>
     withEditor({ power: 40 }, async (editor) => {
       const { dialog, control, toggle } = editor;
