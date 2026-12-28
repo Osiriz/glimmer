@@ -843,16 +843,13 @@ figcaption {
 .lineup {
   margin-top: clamp(3rem, 7vw, 6rem);
 }
-.lineup-scroll {
-  overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-}
 .lineup svg {
   display: block;
-  min-width: 56rem;
   width: 100%;
   height: auto;
+}
+.lineup .narrow {
+  display: none;
 }
 .lineup rect {
   fill: color-mix(in oklab, var(--secondary) 6%, var(--ground));
@@ -1028,6 +1025,20 @@ footer nav {
   }
   .api > .flat {
     order: -1;
+  }
+  .lineup .wide {
+    display: none;
+  }
+  .lineup .narrow {
+    display: block;
+    max-width: 40rem;
+  }
+  .lineup .narrow g:not(.tested) rect {
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
+  }
+  .lineup .narrow text {
+    font-size: 20px;
   }
   .way:first-child {
     padding: 0 0 2.5rem;
