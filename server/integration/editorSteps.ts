@@ -5,7 +5,7 @@ import { expect } from "vitest";
 import { t } from "../../src/shared/i18n/translate";
 import type { CustomapiSetup } from "../../src/sources/customapi/model";
 import { eventually } from "../src/testUtils";
-import { fakeApi, openPage, PASSWORD, removeOwnCards, stateOf } from "./testServer";
+import { fakeApi, openPage, PASSWORD, removeOwnCards, site, stateOf } from "./testServer";
 
 /** An open editor. */
 export interface OpenEditor {
@@ -73,6 +73,8 @@ export async function withEditor(answer: object, use: (editor: OpenEditor) => Pr
       undo: () => dialog.getByRole("button", { name: t("customapi.undo"), exact: true }).click(),
     });
     expect(problems).toEqual([]);
+    // Neither the address nor the key is ever in the log.
+    expect(site.output).not.toMatch(/private-path|integration-test-password/);
   } finally {
     api.close();
     await removeOwnCards();

@@ -1,9 +1,10 @@
 // Runs the integration tests (integration/) in the image: the pictures of the cards and the configuration page.
-// Needs Docker. The options of the container are those of docker/compose.yaml.
+// Needs Docker. The options of the container are those of docker/compose.yaml, but with room for the processes of two
+// servers and their browsers (`maxWorkers` in vitest.integration.config.mts).
 // Usage: node scripts/integration.mjs [--update] [--no-build]
 //   --update    write the pictures of this run into integration/references instead of comparing
 //   --no-build  use the image glimmer:integration as it is (the CI builds it before)
-// Pictures that differ are in integration/output afterwards.
+// Pictures that differ are in integration/output afterwards. At the end stands which lines of the editor the tests ran.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import * as path from "node:path";
@@ -53,10 +54,12 @@ try {
       "--memory",
       "2g",
       "--pids-limit",
-      "512",
+      "1024",
     ],
     ...["--cap-drop", "ALL", "--cap-add", "SYS_CHROOT", "--security-opt", "no-new-privileges:true"],
     ...["--security-opt", `seccomp=${path.join(root, "docker", "seccomp-chromium.json")}`],
+    // The coverage of the page reads there which files the unit tests leave out; the image has no use for it.
+    ...["-v", `${path.join(root, "..", "vitest.config.mts")}:/src/vitest.config.mts:ro`],
     ...(update ? ["-e", "UPDATE_REFERENCES=1"] : []),
     IMAGE,
   );
