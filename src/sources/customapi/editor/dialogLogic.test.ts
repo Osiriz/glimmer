@@ -154,6 +154,22 @@ describe("values of the sample", () => {
     expect(on !== null && "added" in on).toBe(true);
   });
 
+  it("tells what was taken off by the name the user gave it, if there is one", () => {
+    const session = loadedSession();
+    for (const [label, name] of [
+      ["Solar", "Solar"],
+      ["", "Power"],
+    ] as const) {
+      session.change(
+        valuesSetup([
+          { ...FIELD, path: pathOf("other") },
+          { ...FIELD, label },
+        ]),
+      );
+      expect(session.toggled(rowOf("power"))).toMatchObject({ name });
+    }
+  });
+
   it("says why a value cannot be on the card, and has nothing for an object", () => {
     const session = loadedSession();
     const fields = Array.from({ length: CUSTOMAPI_MAX_FIELDS }, (_value, index) => ({
