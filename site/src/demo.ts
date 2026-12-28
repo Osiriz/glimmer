@@ -155,7 +155,7 @@ const beszel = (look: Look): BeszelCard => {
   const rates = { downBps: 1_740_000, upBps: 312_000 } as const;
   return {
     style: look,
-    layout: ["ram", "containers", "network"],
+    layout: ["ram", "network", "containers"],
     body: {
       kind: "status",
       name: "homelab",
