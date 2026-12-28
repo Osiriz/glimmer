@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "../../../shared/i18n/translate";
 import { numberDisplay, pathOf, valuesSetup } from "../testData";
 import { NO_CONNECTION } from "./connectionForm";
 import { EditorSession } from "./dialogLogic";
@@ -138,7 +139,7 @@ describe("saving in the editor", () => {
     const empty = setup();
     empty.session.change({ ...empty.session.draft, cards: [{ type: "values", title: "", fields: [] }] });
     await empty.requests.saveAll();
-    expect(empty.parts.say).toHaveBeenCalledWith(expect.any(String), true);
+    expect(empty.parts.say).toHaveBeenCalledWith(t("customapi.empty"), true);
     expect(empty.parts.focusName).not.toHaveBeenCalled();
   });
 
@@ -178,12 +179,14 @@ describe("saving in the editor", () => {
     await first;
     expect(saved).toHaveBeenLastCalledWith(true, false);
     // Good news, and nothing new about the sample.
-    expect(vi.mocked(parts.say).mock.lastCall).toEqual([expect.stringMatching(/\S/)]);
+    expect(vi.mocked(parts.say).mock.lastCall).toEqual([t("customapi.savedWithoutEmpty")]);
     expect(parts.tellSample).not.toHaveBeenCalled();
     const second = requests.saveAll();
     answer({ saved: true, problem: "offline" });
     await second;
-    expect(parts.say).toHaveBeenLastCalledWith(expect.any(String), true);
+    const reason = t("customapi.savedNotShown", { reason: "offline" });
+    expect(parts.say).toHaveBeenLastCalledWith(reason, true);
+    expect(reason).toContain("offline");
   });
 
   it("loads a sample of a new address, and drops the one of the old address that is on its way", async () => {

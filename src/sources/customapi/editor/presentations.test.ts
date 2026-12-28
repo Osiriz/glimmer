@@ -263,6 +263,16 @@ describe("noteLimits", () => {
   });
 });
 
+/**
+ * The texts that get a colour of their own at the start.
+ * @param values the values of the sample
+ * @returns the texts
+ */
+function firstTexts(values: readonly string[]): readonly string[] {
+  const display = withPresentation(TEXT, "colors", values[0], plainMatch, values);
+  return display.kind === "colors" ? display.colors.map(({ text }) => text) : [];
+}
+
 describe("a text as a coloured dot", () => {
   const pattern = "\\[(\\w+)\\]";
   const VALUES = ["[HIGH] a", "[high] b", "no level", undefined, "[low] c"];
@@ -281,6 +291,12 @@ describe("a text as a coloured dot", () => {
     expect(DisplaySchema.safeParse(display).success).toBe(true);
     expect(withPresentation(display, "colors", "x", plainMatch)).toBe(display);
     expect(withPresentation(display, "text", "x", plainMatch)).toEqual({ kind: "text", pattern });
+  });
+
+  it("takes up to six texts of up to 24 characters for states", () => {
+    const values = ["a", "b", "c", "d", "e", "f".repeat(24)];
+    expect(firstTexts(values)).toEqual(values);
+    expect(firstTexts(["ok", "f".repeat(25)])).toEqual([""]);
   });
 
   it.each([

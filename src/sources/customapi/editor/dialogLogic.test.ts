@@ -505,6 +505,22 @@ describe("the expressions", () => {
     expect([runs(session, "a+"), session.patterns.stateOf("a+")]).toEqual([false, "slow"]);
   });
 
+  it("that replace several are tried first when only one of those took too long", () => {
+    const session = new EditorSession("main", valuesSetup([textField("a+"), textField("b")]));
+    session.loaded({ ...sampleOf("api.example"), slow: ["a+"] }, session.ask(null));
+    session.change(valuesSetup([textField("a+c")]));
+    expect([runs(session, "a+c"), session.patterns.stateOf("a+c")]).toEqual([false, "untried"]);
+  });
+
+  it("are not held up by another one that takes too long", () => {
+    const session = new EditorSession("main", valuesSetup([textField("a+")]));
+    session.loaded({ ...sampleOf("api.example"), slow: ["a+"] }, session.ask(null));
+    session.change(valuesSetup([textField("a+"), textField("c")]));
+    expect(session.patterns.stateOf("c")).toBe("fine");
+    session.change(valuesSetup([textField("a+b"), textField("c")]));
+    expect(["a+b", "c"].map((pattern) => session.patterns.stateOf(pattern))).toEqual(["untried", "fine"]);
+  });
+
   it("that are typed are run at once", () => {
     expect(runs(loadedSession(), "a")).toBe(true);
   });
@@ -560,6 +576,12 @@ describe("a file", () => {
     expect(new EditorSession("main", null).takeFile(FILE, ["file"], NO_CONNECTION, false).draft.title).toBe(
       "File (2)",
     );
+  });
+
+  it("takes spaces for an empty name and an empty address", () => {
+    const session = new EditorSession("main", { ...SETUP, title: "  " });
+    const { draft, takesAddress } = session.takeFile(FILE, [], typedAt("  "), false);
+    expect([draft.title, takesAddress]).toEqual(["File", true]);
   });
 
   it("can be undone, also its sample", () => {

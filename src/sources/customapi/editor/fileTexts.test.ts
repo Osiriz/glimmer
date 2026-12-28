@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { t } from "../../../shared/i18n/translate";
 import type { LeftOut } from "../sourceFile";
 import { leftOutTexts, tellsPrivate } from "./fileTexts";
 
@@ -30,7 +31,8 @@ describe("what was left out of a file", () => {
 
   it("is explained with the version only when the file is from a newer one", () => {
     expect(reason("0.23.0")).toContain("0.23.0");
-    for (const version of ["0.22.0", "0.9.0", "dev", null]) expect(reason(version)).toBe(reason(null));
+    for (const version of ["0.22.0", "0.9.0", "dev", "dev-9.0.0", null])
+      expect(reason(version)).toBe(t("customapi.fileLeft"));
   });
 
   it("is a short list", () => {

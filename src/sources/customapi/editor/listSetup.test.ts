@@ -172,6 +172,8 @@ describe("a list drawn as columns", () => {
     expect(columnsOf(withNumber({ ...chart, columns: [note] }, entries))).toEqual(["note", "rain"]);
     const picked = withNumber(chart, entries);
     expect(withNumber(picked, entries)).toBe(picked);
+    const mixed = { ...picked, columns: [note, ...picked.columns] };
+    expect(withNumber(mixed, [{ day: "Mon", rain: 1, wind: 2 }])).toBe(mixed);
     expect(withNumber(chart, [{ day: "Mon" }])).toBe(chart);
     const full = { ...chart, columns: Array.from({ length: CUSTOMAPI_MAX_COLUMNS }, () => note) };
     expect(withNumber(full, entries)).toBe(full);

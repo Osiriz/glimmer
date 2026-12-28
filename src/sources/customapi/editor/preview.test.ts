@@ -88,6 +88,20 @@ describe("previewOf", () => {
     expect(shown?.fields[0]?.label).toBe("Power · 1 h");
   });
 
+  it("refuses no number of columns when none was asked for", () => {
+    const shown = previewOf({ ...NEW_DRAFT, cards: [VALUES, VALUES] }, DATA, SIZE, 0, plainMatch);
+    expect(shown.map(({ refused }) => refused.columns)).toEqual([false, false]);
+  });
+
+  it("lists nothing as missing for a list that is empty or has no place at all", () => {
+    const missingIn = (card: CardDraft, data: typeof DATA, height: number) =>
+      previewOf({ ...NEW_DRAFT, cards: [card] }, data, { width: 160, height }, 0, plainMatch)[0];
+    expect(missingIn(ROOMS, { ...DATA, rooms: [] }, 480)).toMatchObject({ missing: [null], hidden: 0 });
+    const many = missingIn({ ...ROOMS, fields: Array.from({ length: 8 }, () => LIST) }, DATA, 80);
+    expect(many?.missing.at(-1)).toBeNull();
+    expect(many?.hidden).toBeGreaterThan(0);
+  });
+
   it("counts what has no place on a small display", () => {
     const card: CardDraft = { ...VALUES, fields: Array.from({ length: 8 }, () => POWER) };
     const draft = { ...NEW_DRAFT, cards: [card, card, card, card] };
