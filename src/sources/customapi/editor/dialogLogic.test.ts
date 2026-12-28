@@ -107,6 +107,7 @@ describe("cards", () => {
     const removed = session.removedCard();
     expect([removed.draft.cards.length, removed.active]).toEqual([1, 0]);
     session.openCard(0);
+    expect(session.active).toBe(0);
     expect(session.removedCard().active).toBe(0);
   });
 
@@ -233,6 +234,26 @@ describe("after saving", () => {
     expect([session.storedHost, session.sample?.host]).toEqual(["new.example", "new.example"]);
   });
 
+  it("keeps the sample of the stored connection when only the setup is saved later", () => {
+    const session = new EditorSession("main", SETUP);
+    session.loaded(sampleOf("new.example"), "typed");
+    session.saved(SETUP, session.draft, "typed");
+    expect(session.saved(SETUP, session.draft, null)).toBe(false);
+    expect(session.sample?.host).toBe("new.example");
+    // The same address again, asked for as the stored one.
+    session.loaded(sampleOf("stored.example"), null);
+    expect(session.storedHost).toBe("stored.example");
+    expect(session.saved(SETUP, session.draft, null)).toBe(false);
+    expect(session.sample?.host).toBe("stored.example");
+  });
+
+  it("does not ask again on its own when the sample of the saved address did not come", () => {
+    const session = new EditorSession("main", SETUP);
+    session.loaded(sampleOf("other.example"), "typed");
+    expect(session.saved(SETUP, session.draft, "another")).toBe(true);
+    expect(session.saved(SETUP, session.draft, null)).toBe(false);
+  });
+
   it("drops the sample of another address", () => {
     const session = loadedSession();
     expect(session.storedHost).toBe("api.example");
@@ -344,6 +365,16 @@ describe("a save and what was typed meanwhile", () => {
     expect(new EditorSession("answered", SETUP).draft).toEqual(SETUP);
   });
 
+  it("keeps what was changed after the save was sent", () => {
+    const session = new EditorSession("later", SETUP);
+    session.change(changed);
+    const later = renamed(changed, "Later");
+    session.change(later);
+    session.close();
+    session.savedClosed(changed);
+    expect(new EditorSession("later", SETUP).draft).toBe(later);
+  });
+
   it("keeps it when the save failed", () => {
     const session = new EditorSession("failed", SETUP);
     session.change(changed);
@@ -390,6 +421,8 @@ describe("hidesInSample", () => {
 
   it("tells that a list with entries without room is longer than the sample", () => {
     expect(hidesInSample(missing(1), draft, cut)).toBe(true);
+    // One card is enough.
+    expect(hidesInSample([...missing(1), ...missing(0)], draft, cut)).toBe(true);
   });
 
   it("does not when the sample is whole, only attributes have no room, or there is no sample", () => {

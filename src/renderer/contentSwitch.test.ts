@@ -378,6 +378,20 @@ describe("rotateTo", () => {
     expect(renderDiff).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a gallery picked by hand also without an image, unlike the rotation", async () => {
+    state.lcd = {} as never;
+    await activateMode("gallery");
+    expect(state.screenMode).toBe("gallery");
+    expect(renderDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not take a webpage that still loads for the start of a card", async () => {
+    vi.mocked(TEMPLATE_SOURCES.steam.autoLoad).mockResolvedValue(undefined);
+    vi.mocked(isWebsiteLoading).mockReturnValue(true);
+    await expect(rotateTo("steam")).rejects.toThrow("did not start");
+    vi.mocked(isWebsiteLoading).mockReturnValue(false);
+  });
+
   it("skips a webpage that does not open, but not one that a newer load is still opening", async () => {
     // Bug this catches: the display reconnected while the rotation was loading the page. That starts a second load, and
     // the rotation took the end of the first one for a failure.

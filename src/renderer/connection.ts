@@ -225,7 +225,6 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
     outage.clear();
     showConnection({ kind: "idle" });
     logger.info(`Connection aborted, no automatic reconnect: ${error}`);
-    portList.startPolling();
     return;
   }
 

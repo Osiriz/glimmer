@@ -75,6 +75,13 @@ describe("fieldOf", () => {
     const display = listOf(TRAINS);
     expect(display).toMatchObject({ show: "table", form: "list", name: { path: pathOf("line") } });
     expect(columnsOf(display)).toEqual(["to", "at", "delay"]);
+    expect(display.name.display).toEqual({ kind: "text" });
+    // A number that names them is not rounded or shortened.
+    const numbered = listOf([
+      { v: 5, id: 1001 },
+      { v: 5, id: 1002 },
+    ]);
+    expect(numbered.name).toEqual({ path: pathOf("id"), display: { kind: "text" } });
   });
 
   it("knows an object of similar objects and lists beside each other", () => {

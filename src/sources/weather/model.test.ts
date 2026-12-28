@@ -8,11 +8,34 @@ import {
   WeatherPlaceSchema,
   WeatherPlacesSchema,
   WeatherSearchQuerySchema,
+  WeatherSearchSchema,
   buildForecastCard,
   buildWeatherPlaces,
 } from "./model";
 import { messageCard } from "../../sourcekit/messageCard";
 import type { ForecastCard, OpenMeteoResponse } from "./model";
+
+describe("WeatherSearchSchema", () => {
+  it("accepts the places found or the reason why there are none, and nothing else", () => {
+    const place = {
+      name: "Berlin",
+      detail: "Germany",
+      latitude: 52.5,
+      longitude: 13.4,
+      timeZone: "Europe/Berlin",
+    };
+    for (const answer of [
+      { ok: true, places: [place] },
+      { ok: true, places: [] },
+      { ok: false, reason: "rate-limited" },
+    ]) {
+      expect(WeatherSearchSchema.parse(answer)).toEqual(answer);
+    }
+    for (const answer of [{ ok: true }, { ok: false }, { ok: false, reason: "x" }, { places: [] }]) {
+      expect(WeatherSearchSchema.safeParse(answer).success).toBe(false);
+    }
+  });
+});
 
 // A real-shaped answer: Berlin, 6 December 2026, 10:15 local (offset 1 h), 18 hourly entries.
 function rawBody(): Record<string, unknown> {

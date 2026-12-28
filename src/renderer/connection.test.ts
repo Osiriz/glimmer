@@ -573,6 +573,24 @@ describe("connect", () => {
       expect(nextRetryResets()).toBe(true);
     });
 
+    it("does not reconnect when the disconnect comes while the loss has only the port left to close", async () => {
+      stubSerial([turingPort()]);
+      await connect();
+      const held = heldPromise();
+      vi.mocked(closeSession).mockImplementationOnce(() => {
+        state.lcd = null;
+        state.serialPort = null;
+        return held.promise;
+      });
+      vi.mocked(openSession).mock.calls[0]?.[1]("test");
+      await vi.advanceTimersByTimeAsync(0);
+      const user = disconnect();
+      held.resolve();
+      await user;
+      expect(connection.wanted).toBe(false);
+      expect(reconnectTimer.isPending).toBe(false);
+    });
+
     it("keeps the reconnect intent of a suspend that waited for a loss teardown", async () => {
       const serial = stubSerial([turingPort()]);
       await connect();
@@ -1007,6 +1025,25 @@ describe("disconnect", () => {
     expect(nextRetryResets()).toBe(true);
   });
 
+  it("takes back the wish for a connection while a suspend is closing the session", async () => {
+    // Bug this catches: the display and its port are gone already, but the teardown still runs. A disconnect that finds
+    // nothing to close and returns would let the app connect again after the wake-up.
+    liveSession();
+    const closing = heldPromise();
+    vi.mocked(closeSession).mockImplementationOnce(() => {
+      state.lcd = null;
+      state.serialPort = null;
+      return closing.promise;
+    });
+    const suspend = disconnect({ keepWantConnected: true });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(state.serialPort).toBeNull();
+    const user = disconnect();
+    closing.resolve();
+    await Promise.all([suspend, user]);
+    expect(connection.wanted).toBe(false);
+  });
+
   it("tears down again after the previous teardown has finished", async () => {
     liveSession();
     await settled(disconnect());
@@ -1243,6 +1280,7 @@ describe("connection state details", () => {
       const connecting = connect();
       await vi.advanceTimersByTimeAsync(1500);
       const knocks = open.mock.calls.length;
+      expect(connection.isConnecting).toBe(true);
       connection.fellAsleep();
       await disconnect({ keepWantConnected: true });
       expect(connection.phase.kind).toBe("idle");
@@ -1396,6 +1434,25 @@ describe("connection state details", () => {
       await first;
       expect(connection.phase.kind).toBe("connected");
       expect(closeSession).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves an open session of the attempt after it alone when its own port opens late", async () => {
+      stubSerial([turingPort()]);
+      let openedLate: () => void = vi.fn();
+      vi.mocked(openSession).mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => (openedLate = resolve));
+        return { capabilities: DEFAULT_CAPABILITIES } as never;
+      });
+      const first = connect();
+      await vi.advanceTimersByTimeAsync(0);
+      await disconnect({ keepWantConnected: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(connection.phase.kind).toBe("connected");
+      vi.mocked(closeSession).mockClear();
+      openedLate();
+      await first;
+      expect(closeSession).not.toHaveBeenCalled();
+      expect(connection.phase.kind).toBe("connected");
     });
 
     it("does not open the port again after the RESET", async () => {

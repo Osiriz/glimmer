@@ -34,6 +34,13 @@ describe("lenientArray", () => {
 });
 
 describe("WireUserSchema", () => {
+  it.each([`${HASH}/../x`, `x/${HASH}`, `b_${HASH}`, HASH.slice(1)])(
+    "drops %s, which is no hash",
+    (avatar) => {
+      expect(WireUserSchema.parse({ id: USER, avatar }).avatar).toBeNull();
+    },
+  );
+
   it("fills missing fields with neutral values and drops odd hashes", () => {
     expect(WireUserSchema.parse({ id: USER })).toEqual({
       id: USER,

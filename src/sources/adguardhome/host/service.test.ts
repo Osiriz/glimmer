@@ -164,6 +164,13 @@ describe("AdguardhomeService polling", () => {
     s.world.protectionStatus = 200;
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     expect(s.notices).toHaveLength(1);
+
+    // With another login it is reported anew.
+    s.world.protectionStatus = 500;
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    s.service.secretChanged();
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    expect(s.warnings).toHaveLength(3);
     s.service.stop();
   });
 
@@ -195,6 +202,16 @@ describe("stopping AdguardhomeService", () => {
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2);
     expect(s.cards).toHaveLength(0);
     expect(s.refreshes()).toBe(1);
+  });
+
+  it("leaves no request planned, neither at the end nor for the server before", async () => {
+    const s = setup();
+    s.service.start("http://one");
+    await settleAll();
+    s.service.start("http://two");
+    expect(vi.getTimerCount()).toBe(1);
+    s.service.stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("drops a failure that arrives after the stop", async () => {
@@ -314,6 +331,10 @@ describe("an outage", () => {
     s.world.statsAnswer = null;
     await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
     expect(status(s.cards[2]).stale).toBe(false);
+    // The failures of the last outage do not count for the next one.
+    s.world.statsAnswer = () => new Error("down");
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    expect(s.cards).toHaveLength(3);
     s.service.stop();
   });
 

@@ -38,6 +38,8 @@ describe("CalendarStore", () => {
     expect(file).not.toBe(url);
     await expect(store().load(url)).resolves.toEqual({ kind: "url", content: ADDRESS });
     await expect(store().load(file)).resolves.toEqual({ kind: "file", content: text });
+    const plain = await added("http://192.0.2.1/a.ics");
+    await expect(store().load(plain)).resolves.toEqual({ kind: "url", content: "http://192.0.2.1/a.ics" });
     for (const name of await files()) {
       expect(await fs.readFile(path.join(dataDir, name), "utf8")).not.toMatch(/KEY|VCALENDAR/);
     }
@@ -110,13 +112,19 @@ describe("prune", () => {
   it("deletes only old calendars that are in no list", async () => {
     const listed = await added();
     const orphan = await added();
-    const others = ["settings.json", "calendar-list.bin", `calendar-${"0".repeat(31)}.bin`];
+    const others = [
+      "settings.json",
+      "calendar-list.bin",
+      `calendar-${"0".repeat(31)}.bin`,
+      `old-calendar-${"0".repeat(32)}.bin`,
+      `calendar-${"0".repeat(32)}.bin.bak`,
+    ];
     for (const name of others) await fs.writeFile(path.join(dataDir, name), "x");
     // What a crash while writing leaves behind, also of a calendar in the list.
     await fs.writeFile(path.join(dataDir, `calendar-${listed}.bin.tmp`), "x");
 
     await store().prune([listed], Date.now());
-    expect(await files()).toHaveLength(6);
+    expect(await files()).toHaveLength(3 + others.length);
 
     await store().prune([listed], Date.now() + ORPHAN_AGE_MS + 60_000);
     expect(await files()).toEqual([`calendar-${listed}.bin`, ...others].toSorted());

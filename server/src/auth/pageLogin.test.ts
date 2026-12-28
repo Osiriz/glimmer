@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIRST_LOCK_MS, FREE_ATTEMPTS } from "./attemptLock";
 import { PageLogin } from "./pageLogin";
 import { createPinRecord } from "./pinHash";
+import { SESSION_IDLE_MS } from "./sessions";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -96,11 +97,23 @@ describe("logging in", () => {
     const { login, ask, ended } = await setup();
     const cookie = sent((await ask({ action: "login", pin: PIN })).cookie);
     const session = login.sessionOf(cookie) as string;
-    login.use(session);
     expect(await ask({ action: "logout" }, session)).toEqual({ status: 200, body: { ok: true } });
     expect(ended).toEqual([session]);
     expect(login.sessionOf(cookie)).toBeNull();
     expect((await ask({ action: "logout" })).status).toBe(200);
+  });
+
+  it("keeps a session open that is used, and ends all of them when the server stops", async () => {
+    const { login, ask, ended } = await setup();
+    const cookie = sent((await ask({ action: "login", pin: PIN })).cookie);
+    const session = login.sessionOf(cookie) as string;
+    vi.advanceTimersByTime(SESSION_IDLE_MS - 1);
+    login.use(session);
+    vi.advanceTimersByTime(SESSION_IDLE_MS - 1);
+    expect(login.sessionOf(cookie)).toBe(session);
+    login.close();
+    expect(ended).toEqual([session]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.each([
@@ -205,6 +218,17 @@ describe("setting the PIN up", () => {
     expect(answers.map(({ body }) => body.error)).toEqual([undefined, "busy"]);
     expect(save).toHaveBeenCalledTimes(1);
     expect((await ask({ action: "create", ticket: second, pin: "3333" })).body.error).toBe("pinExists");
+    login.close();
+  });
+
+  it("takes a code from the display that somebody else asked for meanwhile", async () => {
+    const parts = await setup(null);
+    const { login, ask, codes } = parts;
+    const ticket = await ticketOf(parts);
+    await ask({ action: "showCode" });
+    expect(codes.at(-1)).not.toBeNull();
+    expect((await ask({ action: "create", ticket, pin: PIN })).status).toBe(200);
+    expect(codes.at(-1)).toBeNull();
     login.close();
   });
 

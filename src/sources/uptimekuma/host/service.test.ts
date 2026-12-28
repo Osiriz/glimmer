@@ -286,6 +286,9 @@ describe("the clock of the server", () => {
     s.service.start(ADDRESS, STYLE);
     await pass(0);
     expect(status(s.cards[0]).counts.up).toBe(2);
+    s.world.beats = down;
+    await pass(10 * 60_000);
+    expect(status(s.cards.at(-1)).counts).toMatchObject({ up: 0, unknown: 2 });
   });
 });
 
@@ -338,6 +341,23 @@ describe("a failure before the first card", () => {
     s.service.start(ADDRESS, STYLE);
     await pass(0);
     expect(s.cards[0]?.body).toMatchObject({ reason: "unresponsive" });
+  });
+
+  it("says that the server is off when only the page was answered", async () => {
+    s.world.beats = down;
+    s.service.start(ADDRESS, STYLE);
+    await pass(0);
+    expect(s.cards[0]?.body).toMatchObject({ reason: "offline" });
+  });
+
+  it("does not go on saying that the page has no monitors when the server goes off", async () => {
+    s.world.listed = [];
+    s.world.checked = [];
+    s.service.start(ADDRESS, STYLE);
+    await pass(0);
+    s.world.beats = down;
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    expect(s.cards.at(-1)?.body).toMatchObject({ reason: "offline" });
   });
 
   it("waits longer and longer, but at most a minute", async () => {
@@ -428,6 +448,7 @@ describe("a failure of a running card", () => {
   it("is reported once over several starts, and anew for another status page", async () => {
     s.world.page = down;
     s.world.beats = down;
+    const reported: number[] = [];
     for (const address of [
       ADDRESS,
       { ...ADDRESS },
@@ -436,7 +457,32 @@ describe("a failure of a running card", () => {
     ]) {
       s.service.start(address, STYLE);
       await pass(0);
+      reported.push(s.lines.warn.length);
     }
-    expect(s.lines.warn).toHaveLength(3);
+    expect(reported).toEqual([1, 1, 2, 3]);
+  });
+
+  it("reports missing names anew for another status page", async () => {
+    s.world.page = () => json(503);
+    await pass(UPTIMEKUMA_PAGE_INTERVAL_MS);
+    expect(s.lines.warn).toHaveLength(1);
+    s.world.page = null;
+    s.service.start({ ...ADDRESS, slug: "other" }, STYLE);
+    await pass(0);
+    s.world.page = () => json(503);
+    await pass(UPTIMEKUMA_PAGE_INTERVAL_MS);
+    expect(s.lines.warn).toHaveLength(2);
+    expect(s.lines.notice).toHaveLength(0);
+  });
+
+  it("starts with the short wait again after a success", async () => {
+    s.world.beats = down;
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS + 5 * RETRY_MAX_MS);
+    s.world.beats = null;
+    await pass(RETRY_MAX_MS);
+    const before = s.polls();
+    s.world.beats = down;
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS + RETRY_BASE_MS);
+    expect(s.polls()).toBeGreaterThanOrEqual(before + 2);
   });
 });

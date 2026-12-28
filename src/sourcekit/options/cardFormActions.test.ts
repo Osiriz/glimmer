@@ -80,7 +80,7 @@ function setup(options: Options = {}) {
   const spec = {
     mode: "pihole",
     label: "Pi-hole",
-    form: form as unknown as CardForm<"piholeUrl" | "clockUseAppColors">,
+    form: form as unknown as CardForm<"piholeUrl" | "clockUseAppColors" | "discordChannelId">,
     bridge,
     start: vi.fn(({ piholeUrl }: { piholeUrl: string }) => (piholeUrl === "" ? null : open)),
   } as const;
@@ -91,8 +91,9 @@ function setup(options: Options = {}) {
       ? {
           ...spec,
           apply,
-          // The address stands in for what is picked: the card has something to show while it is not empty.
-          content: { keys: ["piholeUrl"], empty: "rss.noFeeds" },
+          // The address stands in for what is picked: the card has something to show while it is not empty. It is one
+          // of two settings, and each of them alone changes the content.
+          content: { keys: ["piholeUrl", "discordChannelId"], empty: "rss.noFeeds" },
           look: {
             colors: {
               follow: "clockUseAppColors",

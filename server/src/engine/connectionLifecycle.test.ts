@@ -339,6 +339,24 @@ describe("another display model", () => {
     expect(deps.openLink).toHaveBeenCalledTimes(2);
   });
 
+  it("goes on connecting when it was picked during the wait after a reset, also after a failed try", async () => {
+    // Bug this catches: only a stop may break off that wait. Broken off by the new model, the server would give up.
+    let obeyed!: (value: boolean) => void;
+    const check = new Promise<boolean>((resolve) => (obeyed = resolve));
+    const missing = new DeviceMissingError(new Error("gone"));
+    const { lifecycle, deps, opened } = setup([missing, new FakeLink(), new FakeLink()], {
+      watchReset: vi.fn(() => check),
+    });
+    lifecycle.start();
+    // The init is over once the second link took its last command; then only the check of the reset is left.
+    await until(() => opened[1]?.commands.length === INIT.length);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    lifecycle.changeModel();
+    obeyed(true);
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 2);
+    await lifecycle.stop();
+  });
+
   it("tries it at once instead of waiting for the next retry", async () => {
     let fail = true;
     const link = new FakeLink();

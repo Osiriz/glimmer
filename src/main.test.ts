@@ -67,6 +67,7 @@ const m = vi.hoisted(() => {
       isTrustedRendererFrame: vi.fn(() => state.frameTrusted),
       applyMainSessionPolicy: vi.fn((_contents: unknown) => undefined),
       applyWebsiteSessionPolicy: vi.fn(),
+      refuseClientCertificates: vi.fn(),
       registerDisplayChangeKick: vi.fn((_options: unknown) => undefined),
       registerPowerEvents: vi.fn((_options: unknown) => undefined),
       registerWebsiteIpc: vi.fn((..._args: unknown[]) => undefined),
@@ -152,7 +153,7 @@ vi.mock("./main/appProtocol", () => ({
 }));
 vi.mock("./main/settingsMove", () => ({ moveSettings: m.fns.moveSettings }));
 vi.mock("./main/sessionPolicy", () => ({
-  refuseClientCertificates: vi.fn(),
+  refuseClientCertificates: m.fns.refuseClientCertificates,
   applyMainSessionPolicy: m.fns.applyMainSessionPolicy,
   applyWebsiteSessionPolicy: m.fns.applyWebsiteSessionPolicy,
 }));
@@ -419,6 +420,7 @@ describe("start", () => {
     expect(m.fns.registerContentSources).toHaveBeenCalledTimes(1);
     expect(m.fns.applyMainSessionPolicy).toHaveBeenCalledTimes(1);
     expect(m.fns.applyWebsiteSessionPolicy).toHaveBeenCalledTimes(1);
+    expect(m.fns.refuseClientCertificates).toHaveBeenCalledTimes(1);
     expect(m.windows.create).toHaveBeenCalledTimes(1);
     expect(m.fns.registerWindowFit).toHaveBeenCalledTimes(1);
     expect(m.tray.setup).toHaveBeenCalledTimes(1);

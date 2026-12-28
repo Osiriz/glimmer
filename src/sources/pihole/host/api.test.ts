@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
 import { PiholeApi, PiholeApiError, closePiholeSession } from "./api";
 
@@ -40,6 +40,17 @@ function res(status: number, body?: unknown, options: ResOptions = {}): FetchRes
     arrayBuffer: () =>
       options.readError ? Promise.reject(options.readError) : Promise.resolve(bytes as ArrayBuffer),
   };
+}
+
+/**
+ * Give an answer a body that tells when it is thrown away unread.
+ * @param answer the answer
+ * @returns the answer and the call that ends its body
+ */
+function withBody(answer: FetchResponse) {
+  const cancel = vi.fn(() => Promise.resolve());
+  const getReader = () => ({ read: () => Promise.resolve({ done: true }), cancel });
+  return { response: { ...answer, body: { getReader } } satisfies FetchResponse, cancel };
 }
 
 type Handler = (url: string, init: FetchInit) => FetchResponse | Error;
@@ -297,6 +308,19 @@ describe("PiholeApi.status", () => {
   });
 });
 
+describe("the answer to a login", () => {
+  it.each([
+    [400, true],
+    [503, true],
+    // Its text says what was wrong.
+    [401, false],
+  ])("with HTTP %i is thrown away unread: %s", async (status, isUnread) => {
+    const { response, cancel } = withBody(res(status, { session: { valid: false, sid: null } }));
+    await failureOf(setup(() => response).api.status());
+    expect(cancel).toHaveBeenCalledTimes(isUnread ? 1 : 0);
+  });
+});
+
 describe("closePiholeSession", () => {
   it("sends a DELETE with the session id", async () => {
     const { requests, fetchFn } = setup(() => res(204));
@@ -309,21 +333,9 @@ describe("closePiholeSession", () => {
   });
 
   it("releases the connection when the answer has a body", async () => {
-    let cancelled = false;
-    const response: FetchResponse = {
-      ...res(204),
-      body: {
-        getReader: () => ({
-          read: () => Promise.resolve({ done: true }),
-          cancel: () => {
-            cancelled = true;
-            return Promise.resolve();
-          },
-        }),
-      },
-    };
+    const { response, cancel } = withBody(res(204));
     await closePiholeSession(() => Promise.resolve(response), ORIGIN, SID);
-    expect(cancelled).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("never throws", async () => {

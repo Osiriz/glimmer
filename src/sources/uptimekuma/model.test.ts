@@ -67,6 +67,7 @@ describe("parseStatusPageUrl", () => {
     "http://kuma.example/status/a b",
     "http://kuma.example/status/a\nb",
     "http://kuma.example/status/a_b",
+    "kuma.example/status/a://b",
     "http://kuma.example/status/-home",
     "http://kuma.example/status/home-",
     "http://kuma.example/status/a--b",

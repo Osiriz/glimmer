@@ -147,6 +147,11 @@ describe("LcdCommRevC", () => {
     expect(await finish(lcd.initSize())).toEqual(REV_C_SIZES.round);
   });
 
+  it("ignores what follows the name", async () => {
+    const port = new FakePort(() => ascii("chs_5inch.dev1_rom1.90 chs_88inch.dev1_rom1.90"));
+    expect(await finish(new LcdCommRevC(port).initSize())).toEqual(REV_C_SIZES.fiveInch);
+  });
+
   it("accepts a name that is shorter than usual once nothing more comes", async () => {
     const port = new FakePort(() => ascii("chs_88inch"));
     expect(await finish(new LcdCommRevC(port).initSize())).toEqual(REV_C_SIZES.bar);
@@ -159,6 +164,7 @@ describe("LcdCommRevC", () => {
     const size = lcd.initSize();
     await vi.advanceTimersByTimeAsync(10);
     port.say(ascii("\0\0chs_"));
+    await vi.advanceTimersByTimeAsync(10);
     port.say(ascii("88inch.dev1_rom1.90"));
     expect(await finish(size)).toEqual(REV_C_SIZES.bar);
     expect(port.writes).toHaveLength(1);

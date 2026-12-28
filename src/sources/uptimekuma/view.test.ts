@@ -71,6 +71,8 @@ function only(value: UptimekumaStatus) {
 
 const side = (rest: Partial<Monitor>) => only(status([failed("down", rest)])).side;
 const box = (width: number, height: number) => ({ width, height, gap: 6 });
+const tilesOf = (width: number, height: number, count: number) =>
+  boardLayout(box(width, height), false, many(count)).tiles;
 
 describe("the figures", () => {
   it("give a duration in one whole unit, never more than has passed", () => {
@@ -172,6 +174,7 @@ describe("the tiles", () => {
 
   it("compare the mean response with the slowest monitor that is up", () => {
     const tile = tiles(status([monitor()], { pingMs: 20, slowestPingMs: 80 })).response;
+    expect(digits(tile.figure)).toEqual(["20"]);
     expect(tile.fill).toBe(25);
     expect(digits(tile.note)).toEqual(["80"]);
     expect(tiles(status([monitor()], { pingMs: 0, slowestPingMs: 0 })).response.fill).toBe(0);
@@ -182,7 +185,7 @@ describe("the tiles", () => {
     const unknown = { uptime: null, lowestUptime: null, pingMs: null, slowestPingMs: null };
     const { uptime, response } = tiles(status(list, unknown));
     for (const tile of [uptime, response]) {
-      expect(digits(tile.figure)).toEqual([]);
+      expect(tile.figure).toBe("—");
       expect(tile.note).toBe("");
       expect(tile.fill).toBe(0);
       expect(tile.tone).toBe("normal");
@@ -203,7 +206,7 @@ describe("a monitor", () => {
     const beside = only(status([blank, monitor()]));
     expect(beside.main).not.toBe("");
     expect(digits(beside.main + beside.side)).toEqual([]);
-    expect(beside.side).not.toBe("");
+    expect(beside.side).toBe("—");
     // The old response time of a monitor that is not up does not count.
     expect(only(status([blank, { ...failed("down"), pingMs: 5 }])).side).toBe("");
   });
@@ -231,6 +234,9 @@ describe("a monitor", () => {
     const never = only(status([failed("unknown", { sinceMinutes: null, checks: [] })]));
     expect(never.main).not.toBe(old.main);
     expect(never.tone).toBe("warn");
+    // A failure is one, also when nobody knows since when.
+    const down = failed("down", { sinceMinutes: null });
+    expect(only(status([down])).main).toBe(only(status([failed("down")])).main);
   });
 });
 
@@ -255,6 +261,9 @@ describe("moreText", () => {
       ["2"],
       ["1"],
     ]);
+    // The problem is behind a shown monitor that has none.
+    const last = status([monitor(), failed("maintenance"), failed("down")]);
+    expect(digits(moreText(last, 2))).toEqual(["1", "1"]);
   });
 });
 
@@ -350,6 +359,17 @@ describe("listLayout", () => {
     expect(listLayout(box(2000, 256), 1)).toMatchObject({ columns: 1, span: 1 });
   });
 
+  it("uses the room to the last pixel", () => {
+    const large = [box(480, 224), box(479, 224), box(480, 223)].map((room) => listLayout(room, 1).scale);
+    expect(large).toEqual([2, 1.75, 1.75]);
+    // Two panels of 240 x 112 side by side with their gap.
+    expect(listLayout(box(486, 112), 2)).toMatchObject({ form: "panel", columns: 2 });
+    expect(listLayout(box(485, 112), 2)).toMatchObject({ form: "row" });
+    // Below each other as long as the column is not too wide.
+    expect(listLayout(box(620, 286), 2)).toMatchObject({ form: "panel", scale: 1.25, columns: 1 });
+    expect(listLayout(box(621, 286), 2)).toMatchObject({ columns: 2 });
+  });
+
   it("shows one monitor even where there is hardly any room", () => {
     expect(listLayout(box(100, 20), 4)).toMatchObject({ form: "row", columns: 1, rows: 1, shown: 1 });
   });
@@ -396,6 +416,27 @@ describe("boardLayout", () => {
     expect(one.tilesSize).toBeLessThan(long.height * 0.6);
     expect(boardLayout(long, false, many(12)).tiles).toBe("row");
     expect(boardLayout({ ...long, width: 900 }, false, many(1)).tiles).toBe("row");
+  });
+
+  it("leaves the monitors exactly what the tiles, the last line and the gaps do not need", () => {
+    // Beside the tiles: 124 and two panels.
+    expect(boardLayout(box(616, 112), true, many(2))).toMatchObject({ form: "panel", columns: 2 });
+    expect(boardLayout(box(615, 112), true, many(2))).toMatchObject({ form: "row" });
+    // Below them: 74 and a panel at twice its size.
+    expect(boardLayout(box(480, 304), false, many(1))).toMatchObject({ tilesSize: 74, scale: 2 });
+    expect(boardLayout(box(480, 303), false, many(1))).toMatchObject({ tilesSize: 74, scale: 1.75 });
+    // Three rows and the last line.
+    const shown = [248, 247].map((height) => boardLayout(box(296, height), false, many(60)).shown);
+    expect(shown).toEqual([3, 2]);
+  });
+
+  it("stacks the tiles from the size on that leaves every monitor 230", () => {
+    expect([tilesOf(620, 512, 1), tilesOf(620, 511, 1), tilesOf(621, 512, 1)]).toEqual([
+      "stack",
+      "row",
+      "row",
+    ]);
+    expect([tilesOf(620, 748, 2), tilesOf(620, 747, 2)]).toEqual(["stack", "row"]);
   });
 
   it("limits the width of the tiles beside the monitors", () => {

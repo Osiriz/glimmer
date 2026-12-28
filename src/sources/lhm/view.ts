@@ -752,7 +752,7 @@ function foot(box: LhmCardBox, room: number, graph: boolean, withTiles: boolean)
     tiles = fits(base + tilesHeight(box.tiles), PLOT_SHARE.extras) ? box.tiles : box.tiles - box.extras;
   } else if (withTiles && !graph && box.second === "bar" && base + TILE_ROW_HEIGHT <= room) {
     // A narrow card without a graph: one full row of tiles instead of a hole (the CPU has its strip there).
-    tiles = Math.min(box.tiles - box.extras, Math.floor((box.width + 6) / TILE_WIDTH));
+    tiles = Math.floor((box.width + 6) / TILE_WIDTH);
   }
   let height = base + tilesHeight(tiles);
   let others = 0;
@@ -780,7 +780,7 @@ export function planLhmCards(
   plotLimit: number,
 ): LhmPlan {
   const width = Math.min(...boxes.map((box) => box.width));
-  const step = headStep(lowest, width, history && lowest >= MIN_GRAPH_CARD);
+  const step = headStep(lowest, width, history);
   const hasGraph = (box: LhmCardBox): boolean => history && box.height >= MIN_GRAPH_CARD;
   const room = (box: LhmCardBox): number =>
     box.height - HEAD_HEIGHT[step] - (hasGraph(box) ? LEGEND_HEIGHT : 0);

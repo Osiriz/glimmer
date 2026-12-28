@@ -44,7 +44,7 @@ describe("previewOf", () => {
 
   it("tells the entries and the attributes a list has no place for", () => {
     const rooms = Array.from({ length: 30 }, (_value, index) => ({ name: `Room ${index}`, a: 12345678901 }));
-    const shown = (show: "table" | "tiles", height: number) => {
+    const shown = (show: "table" | "tiles", height: number, count = rooms.length) => {
       const display = { kind: "text" } as const;
       const list = entriesDisplay({
         show,
@@ -52,15 +52,30 @@ describe("previewOf", () => {
       });
       const card: CardDraft = { ...ROOMS, fields: [POWER, { ...LIST, display: list }] };
       const size = { width: 320, height };
-      return previewOf({ ...NEW_DRAFT, cards: [card] }, { power: 1, rooms }, size, 0)[0];
+      return previewOf(
+        { ...NEW_DRAFT, cards: [card] },
+        { power: 1, rooms: rooms.slice(0, count) },
+        size,
+        0,
+      )[0];
     };
     const table = shown("table", 480);
     expect(table?.missing[0]).toBeNull();
     expect(table?.missing[1]?.entries).toBeGreaterThan(0);
     expect(table?.missing[1]?.columns).toEqual(["C", "D"]);
     expect(table?.hidden).toBe((table?.missing[1]?.entries ?? 0) + 2);
+    expect(shown("table", 480, 1)?.missing[1]).toEqual({ entries: 0, columns: ["C", "D"] });
     expect(shown("tiles", 480)?.missing[1]?.columns).toEqual([]);
     expect(shown("tiles", 170)?.missing[1]?.columns.length).toBeGreaterThan(0);
     expect(previewOf({ ...NEW_DRAFT, cards: [ROOMS] }, DATA, SIZE, 0)[0]?.missing).toEqual([null]);
+  });
+
+  it("counts what is missing for each list of a card on its own", () => {
+    const many = Array.from({ length: 30 }, (_value, index) => ({ name: `Shelf ${index}` }));
+    const card: CardDraft = { ...ROOMS, fields: [LIST, { ...LIST, path: pathOf("shelves") }] };
+    const [shown] = previewOf({ ...NEW_DRAFT, cards: [card] }, { ...DATA, shelves: many }, SIZE, 0);
+    expect(shown?.missing[0]).toBeNull();
+    expect(shown?.missing[1]?.entries).toBeGreaterThan(0);
+    expect(shown?.hidden).toBe(shown?.missing[1]?.entries);
   });
 });

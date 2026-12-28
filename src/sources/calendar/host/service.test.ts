@@ -312,6 +312,27 @@ describe("forget", () => {
     s.service.stop();
   });
 
+  it("reads a calendar anew that was deleted while the card was off", async () => {
+    const s = setup({ [A]: ics({ a1: START + DAY }) });
+    s.service.start([a], STYLE);
+    await settle();
+    s.service.stop();
+    s.service.forget(a.id);
+    s.service.start([a], STYLE);
+    await settle();
+    expect(s.requested).toHaveLength(2);
+    s.service.stop();
+  });
+
+  it("takes the deleted calendar, wherever it stands in the list", async () => {
+    const s = setup({ [A]: ics({ a1: START + DAY }), [B]: ics({ b1: START + DAY }) });
+    s.service.start([a, b], STYLE);
+    await settle();
+    s.service.forget(b.id);
+    expect(titles(s.cards.at(-1))).toEqual(["a1"]);
+    s.service.stop();
+  });
+
   it("ignores the answer that is still on its way, also a failure", async () => {
     for (const answer of [ics({ a1: START + DAY }), 500]) {
       const s = setup({ [A]: answer, [B]: ics({ b1: START + DAY }) });
@@ -419,6 +440,8 @@ describe("refreshSoon", () => {
     s.service.refreshSoon();
     expect(shown(s.cards.at(-1)).today).toBe("2026-12-28");
     expect(titles(s.cards.at(-1))).toEqual(["a1"]);
+    // The card is renewed by one timer, however often it was published: the other one asks the address.
+    expect(vi.getTimerCount()).toBe(2);
     await vi.advanceTimersByTimeAsync(RESUME_DELAY_MS);
     expect(s.requested).toHaveLength(2);
     expect(s.load.mock.calls.filter(([id]) => id === file.id)).toHaveLength(1);
@@ -435,5 +458,13 @@ describe("the log over several runs", () => {
       s.service.stop();
     }
     expect(s.log.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("names a calendar by its place in the list", async () => {
+    const s = setup({ [A]: ics({}), [B]: 500 });
+    s.service.start([a, b], STYLE);
+    await settle();
+    expect(s.log.warn.mock.calls.join()).toMatch(/^Calendar 2\b/);
+    s.service.stop();
   });
 });

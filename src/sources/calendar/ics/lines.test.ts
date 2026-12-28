@@ -40,7 +40,17 @@ describe("readLine", () => {
 
   it("takes the first of several values and an unclosed quote as far as it goes", () => {
     expect(readLine("X;A=one,two:")?.parameters.get("A")).toBe("one");
+    expect(readLine('X;A=one,"two":')?.parameters.get("A")).toBe("one");
     expect(readLine('X;A=1;B=x"y"z:')?.parameters.get("B")).toBe('x"y"z');
+  });
+
+  it("forgives blanks around the parts", () => {
+    const line = readLine('dtstart ; tzid = " Europe/Berlin " ; X = one ,two:v');
+    expect(line?.name).toBe("DTSTART");
+    expect([...(line?.parameters ?? [])]).toEqual([
+      ["TZID", "Europe/Berlin"],
+      ["X", "one"],
+    ]);
   });
 
   it("passes over a parameter without a value", () => {
@@ -73,6 +83,8 @@ describe("plainText", () => {
       "one two three four",
     );
     expect(plainText("\\n")).toBe("");
+    // The ends of the ranges of characters that show nothing.
+    expect(plainText("a\u007fb\u2069c")).toBe("a b c");
   });
 
   it("cuts a long text without splitting a character", () => {
@@ -104,5 +116,7 @@ describe("decodeCalendarBytes", () => {
     ]) {
       expect(decodeCalendarBytes(folded(lineBreak))).toBe("Mü\r\n\n\rN");
     }
+    // A blank inside a line is no fold.
+    expect(decodeCalendarBytes(Uint8Array.of(...folded([0x0a, 0x20]), 0x20, 0x4e))).toBe("Mü\r\n\n\rN N");
   });
 });

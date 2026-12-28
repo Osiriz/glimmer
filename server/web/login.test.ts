@@ -45,7 +45,10 @@ describe("the requests of the login window", () => {
     expect(await status.api.status()).toEqual({ kind: "ok", value: { digits: 6, lockedMs: 12 } });
     const fresh = answering(200, '{"ok":true,"digits":null,"lockedMs":0}');
     expect(await fresh.api.status()).toEqual({ kind: "ok", value: { digits: null, lockedMs: 0 } });
-    expect(await answering(200, '{"ok":true,"validMs":5}').api.showCode()).toEqual({ kind: "ok", value: 5 });
+    expect(status.send.mock.calls[0]?.[1]?.body).toBe('{"action":"status"}');
+    const shown = answering(200, '{"ok":true,"validMs":5}');
+    expect(await shown.api.showCode()).toEqual({ kind: "ok", value: 5 });
+    expect(shown.send.mock.calls[0]?.[1]?.body).toBe('{"action":"showCode"}');
     const code = answering(200, '{"ok":true,"ticket":"abc"}');
     expect(await code.api.enterCode("123456")).toEqual({ kind: "ok", value: "abc" });
     expect(code.send.mock.calls[0]?.[1]?.body).toBe('{"action":"enterCode","code":"123456"}');
@@ -90,7 +93,10 @@ describe("the texts", () => {
     const keys = failures.map((why) => loginProblemText({ kind: "failed", why }).key);
     expect(new Set(keys).size).toBe(failures.length);
     for (const key of keys) expect(MESSAGES.en[key]).toBeTruthy();
-    expect(loginProblemText({ kind: "locked", retryMs: 61_000 }).params).toEqual({ time: "1:01" });
+    expect(loginProblemText({ kind: "locked", retryMs: 61_000 })).toEqual({
+      key: "web.login.locked",
+      params: { time: "1:01" },
+    });
   });
 
   it.each([

@@ -68,7 +68,8 @@ describe("small formatters", () => {
 
   it("name the period with its unit", () => {
     expect(digitGroups(periodText({ unit: "hours", count: 24 }))).toEqual(["24"]);
-    expect(periodText({ unit: "hours", count: 7 })).not.toBe(periodText({ unit: "days", count: 7 }));
+    expect(periodText({ unit: "hours", count: 7 })).toMatch(/7 h$/);
+    expect(periodText({ unit: "days", count: 7 })).toMatch(/7 d$/);
   });
 
   it("name an hour by its clock time and a day by its date in UTC", () => {

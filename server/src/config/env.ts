@@ -40,7 +40,7 @@ const PublicUrlSchema = z
   .refine((value) => {
     if (!URL.canParse(value)) return false;
     const url = new URL(value);
-    return url.username === "" && url.password === "" && (url.pathname === "/" || url.pathname === "");
+    return url.username === "" && url.password === "" && url.pathname === "/";
   })
   .transform((value) => new URL(value).origin);
 

@@ -77,9 +77,10 @@ describe("SourceManager.redraw", () => {
 
   it("does nothing while no source is on the display", async () => {
     const events: string[] = [];
-    const { value } = manager({ clock: fakeSource(events, "clock") });
+    const { value, log } = manager({ clock: fakeSource(events, "clock") });
     await value.redraw();
     expect(events).toEqual([]);
+    expect(log.warn).not.toHaveBeenCalled();
   });
 
   it("logs a source that does not start again", async () => {

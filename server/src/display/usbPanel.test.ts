@@ -47,6 +47,7 @@ describe("openUsbPanel", () => {
     const list = vi.fn(async () => (lists.shift() ?? (async () => []))());
     const onLost = vi.fn();
     const link = await openUsbPanel({ device, model: await modelOf(device), list, onLost });
+    expect(link.usb).toBe(true);
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS * 2);
     expect(onLost).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS);

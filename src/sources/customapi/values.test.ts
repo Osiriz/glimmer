@@ -15,6 +15,8 @@ describe("numberOf", () => {
     ["76%", 76],
     ["1,234", null],
     ["1.234", 1.234],
+    ["1.234 kWh", 1.234],
+    ["1,234 kWh", null],
     ["1.2.3", null],
     // The start of something longer is not its value.
     ["1 234", null],

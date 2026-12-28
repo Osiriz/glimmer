@@ -95,6 +95,8 @@ describe("the formats of a number", () => {
     expect(formatOf("plain")).toEqual({ type: "plain", unit: "", factor: 1, decimals: null });
     expect(formatOf("bytes")).toEqual({ type: "bytes", unit: "B", perSecond: false });
     expect(formatOf("kilobytes")).toEqual({ type: "bytes", unit: "KB", perSecond: false });
+    expect(formatOf("gigabytes")).toEqual({ type: "bytes", unit: "GB", perSecond: false });
+    expect(formatOf("gigabytesPerSecond")).toEqual({ type: "bytes", unit: "GB", perSecond: true });
     expect(formatOf("bytesPerSecond")).toEqual({ type: "bytes", unit: "B", perSecond: true });
     expect(formatOf("megabytesPerSecond")).toEqual({ type: "bytes", unit: "MB", perSecond: true });
     expect(formatOf("min")).toEqual({ type: "duration", unit: "min" });
@@ -127,6 +129,7 @@ describe("mixedUnits", () => {
   it("finds nothing with one unit or none", () => {
     expect(mixedUnits(["900 MB", "2MB", "7", 5])).toEqual([]);
     expect(mixedUnits(["ok", "failed"])).toEqual([]);
+    expect(mixedUnits(["2.5e10 B", "-1e+3 B", "7 B"])).toEqual([]);
   });
 });
 
@@ -158,7 +161,9 @@ describe("typedNumber", () => {
     ["-1.5", -1.5],
     [".5", 0.5],
     ["5.", 5],
+    [".25", 0.25],
     ["1e3", 1000],
+    ["1e12", 1e12],
     ["abc", undefined],
     ["1.000,5", undefined],
     ["1e999", undefined],
@@ -180,6 +185,7 @@ const number = (changes: Partial<NumberDisplay>): NumberDisplay => ({ ...PLAIN_F
 describe("limitUnit", () => {
   it.each<[NumberFormat, string]>([
     [PLAIN_FIGURE.format, ""],
+    [{ type: "plain", unit: "W", factor: 1, decimals: null }, ""],
     [formatOf("bytes"), "B"],
     [formatOf("bytesPerSecond"), "B/s"],
     [formatOf("kilobytesPerSecond"), "KB/s"],

@@ -311,7 +311,8 @@ describe("hintOf", () => {
       values: { read: 1, thousands: 1000 },
       isWrong: false,
     });
-    expect(hint({ ...right, typed: ["5"] })).toMatchObject({ text: "customapi.limitsKept" });
+    expect(hint({ ...right, typed: ["5", "2.000"] })).toMatchObject({ values: { read: 2, thousands: 2000 } });
+    expect(hint({ ...right, typed: ["5"] })).toMatchObject({ text: "customapi.limitsKept", isWrong: false });
     expect(hint({ ...right, typed: [], hasOldLimits: false })).toMatchObject({
       text: "customapi.mixedUnits",
       values: { units: "MB, GB" },

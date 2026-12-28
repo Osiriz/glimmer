@@ -65,6 +65,7 @@ describe("formatInteger", () => {
 describe("formatCount", () => {
   it("groups the thousands and gets compact when the figure is long", () => {
     expect(digitGroups(formatCount(9_999_999))).toEqual(["9", "999", "999"]);
+    expect(formatCount(10_000_000)).toBe("10M");
     expect(digitGroups(formatCount(12_345_678))).toEqual(["12", "3"]);
   });
 });

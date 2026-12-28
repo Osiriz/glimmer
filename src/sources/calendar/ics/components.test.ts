@@ -34,6 +34,7 @@ describe("readComponents", () => {
   it("accepts a calendar without events and names in any case", () => {
     expect(readComponents(calendar())).toEqual({ name: null, events: [], zones: [] });
     expect(titles("begin:vcalendar\nBegin:vEvent\nsummary:a\nend:vevent\nend:vcalendar")).toEqual(["a"]);
+    expect(titles(calendar("BEGIN: VEVENT ", "SUMMARY:a", "END: VEVENT "))).toEqual(["a"]);
   });
 
   it("keeps the lines that matter, repeated ones together", () => {
@@ -117,6 +118,8 @@ describe("readComponents", () => {
       "<!DOCTYPE html><html></html>",
       "BEGIN:VCARD\nEND:VCARD",
       "BEGIN:VEVENT\nEND:VEVENT",
+      // Inside of something else it is no calendar either.
+      "BEGIN:VCARD\nBEGIN:VCALENDAR\nEND:VCALENDAR\nEND:VCARD",
     ]) {
       expect(failureOf(text)).toBe("not-calendar");
     }

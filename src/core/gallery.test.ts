@@ -104,6 +104,18 @@ const folder = (): Record<string, FakeEntry> => ({
 });
 
 describe("GalleryAccess.scan", () => {
+  it("takes every image format the settings name", async () => {
+    const images = ["1.jpg", "2.jpeg", "3.png", "4.gif", "5.bmp", "6.webp"].map((name) =>
+      path.join(ROOT, name),
+    );
+    const files = [...images, path.join(ROOT, "7.svg"), path.join(ROOT, "webp")];
+    const { gallery } = setup({
+      [ROOT]: { dir: true },
+      ...Object.fromEntries(files.map((file) => [file, {}])),
+    });
+    expect((await gallery.scan(ROOT)).files).toEqual(images);
+  });
+
   it("lists only images, in natural order", async () => {
     const { gallery } = setup(folder());
     const result = await gallery.scan(ROOT);

@@ -32,6 +32,11 @@ describe("shortened", () => {
     expect(shortened("x".repeat(500)).data).toHaveLength(CUSTOMAPI_TEXT_MAX_LENGTH);
   });
 
+  it("says where a list inside of a list was cut", () => {
+    const list = Array.from({ length: SAMPLE_MAX_ENTRIES + 1 }, () => 1);
+    expect(shortened([0, { list }]).partial).toEqual([{ at: [1, "list"], total: SAMPLE_MAX_ENTRIES + 1 }]);
+  });
+
   it("leaves out the deepest values first when there are too many", () => {
     const wide = Object.fromEntries(
       Array.from({ length: 50 }, (_, index) => [`k${index}`, Array.from({ length: 99 }, () => 1)]),
@@ -44,8 +49,9 @@ describe("shortened", () => {
 
   it("leaves out the last values of an object that is too large itself", () => {
     const names = Array.from({ length: SAMPLE_MAX_VALUES + 5 }, (_, index) => `k${index}`);
-    const { data, cut } = shortened(Object.fromEntries(names.map((name) => [name, 1])));
+    const { data, cut, partial } = shortened(Object.fromEntries(names.map((name) => [name, 1])));
     expect(cut).toBe(true);
+    expect(partial).toEqual([{ at: [], total: SAMPLE_MAX_VALUES + 5 }]);
     expect(Object.keys(data as object)).toEqual(names.slice(0, SAMPLE_MAX_VALUES));
   });
 
@@ -92,6 +98,11 @@ describe("wholeEntries", () => {
   it("goes by the longest of lists side by side", () => {
     const sample = sampleOf({ table: { time: long, rain: long.slice(0, 200) } });
     expect(wholeEntries(sample, listOf(sample, "table"), "columns")).toBe(250);
+  });
+
+  it("goes by the object itself when its values are the entries, not by the lists in it", () => {
+    const sample = sampleOf({ map: { a: long, b: [1] } });
+    expect(wholeEntries(sample, listOf(sample, "map"), "map")).toBeNull();
   });
 
   it("knows nothing of a place the copy does not have", () => {

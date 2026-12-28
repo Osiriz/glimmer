@@ -5,6 +5,7 @@ import {
   CalendarCardSchema,
   CalendarIdSchema,
   CalendarListSchema,
+  CALENDAR_URL_MAX_LENGTH,
   normalizeCalendarUrl,
 } from "./model";
 import { CalendarParseError } from "./ics/types";
@@ -20,12 +21,19 @@ const card = (events: unknown[]) => ({
   body: { kind: "agenda", today: "2026-12-25", calendars: 1, stale: false, events },
 });
 
+/** An address as long as one may be. */
+const LONGEST = "https://example.org/".padEnd(CALENDAR_URL_MAX_LENGTH, "a");
+
 describe("normalizeCalendarUrl", () => {
   it.each([
     ["https://example.org/a.ics", "https://example.org/a.ics"],
     ["  http://192.168.1.2/a.ics#part ", "http://192.168.1.2/a.ics"],
     ["webcal://example.org/a.ics", "https://example.org/a.ics"],
     ["WEBCALS://example.org/a.ics?key=1", "https://example.org/a.ics?key=1"],
+    // Only at the start it is the kind of the address.
+    ["https://example.org/?of=webcal://b", "https://example.org/?of=webcal://b"],
+    // As long as an address may be.
+    [LONGEST, LONGEST],
   ])("takes %s", (typed, url) => expect(normalizeCalendarUrl(typed)).toBe(url));
 
   it.each([
@@ -40,6 +48,8 @@ describe("normalizeCalendarUrl", () => {
     "https://:secret@example.org/a.ics",
     "https://example.org/a b.ics",
     `https://example.org/${"a".repeat(2048)}`,
+    // Too long as typed, although the end would be cut off.
+    `${LONGEST}#part`,
     // Short enough as typed, too long once it is encoded.
     `https://example.org/${"ä".repeat(1000)}`,
   ])("refuses %s", (typed) => expect(normalizeCalendarUrl(typed)).toBeNull());
@@ -104,6 +114,14 @@ describe("the answer and the card", () => {
     expect(CalendarCardSchema.safeParse(card([])).success).toBe(false);
     expect(CalendarCardSchema.safeParse(card([{ ...event, startDay: "25.12.2026" }])).success).toBe(false);
     expect(CalendarCardSchema.safeParse(card([{ ...event, startTime: "9:30" }])).success).toBe(false);
+    for (const bad of [
+      { startDay: "+2026-12-25" },
+      { startDay: "2026-12-25T10" },
+      { startTime: "109:30" },
+      { startTime: "09:300" },
+    ]) {
+      expect(CalendarCardSchema.safeParse(card([{ ...event, ...bad }])).success).toBe(false);
+    }
   });
 
   it("names why a text is no calendar", () => {

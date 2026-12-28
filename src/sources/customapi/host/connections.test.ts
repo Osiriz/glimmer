@@ -60,6 +60,12 @@ describe("the stored addresses", () => {
     expect(await second.stored()).toEqual(["0123abcd"]);
   });
 
+  it("have one store per card, so what one part saves the other reads", () => {
+    const all = stores();
+    expect(all.of("main")).toBe(all.of("main"));
+    expect(all.of("main")).not.toBe(all.of("0123abcd"));
+  });
+
   it("count only when they can be used", async () => {
     writeFileSync(join(dataDir, "customapi-0123abcd.bin"), "nonsense");
     expect(await stores().stored()).toEqual([]);

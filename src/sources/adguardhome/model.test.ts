@@ -122,6 +122,11 @@ describe("shortUpstream", () => {
     ["192.0.2.53", "192.0.2.53"],
     ["quic://[2001:db8::1]:853", "[2001:db8::1]"],
     ["2001:db8::1", "2001:db8::1"],
+    ["h3://dns.example/dns-query", "dns.example"],
+    // The last part of a bare IPv6 address is no port.
+    ["2001:db8:0:0:0:0:0:53", "2001:db8:0:0:0:0:0:53"],
+    ["2001:4860::8888", "2001:4860::8888"],
+    [`${"x".repeat(300)}:53`, "x".repeat(253)],
     ["https://", "https://"],
   ])("shortens %s to %s", (address, short) => {
     expect(shortUpstream(address)).toBe(short);
@@ -140,6 +145,15 @@ function state(answer: Record<string, unknown> | null) {
 }
 
 describe("buildStatusCard", () => {
+  it.each([
+    ["disabled", { protection_enabled: false }],
+    ["disabled", { protection_enabled: false, protection_disabled_duration: 300_000 }],
+    ["stopped", { protection_enabled: true, running: false }],
+  ])("builds a valid card while the protection is %s", (shown, answer) => {
+    const card = buildStatusCard(data({ protection: ProtectionResponseSchema.parse(answer) }), false);
+    expect(AdguardhomeCardSchema.parse(card)).toMatchObject({ protection: shown });
+  });
+
   it("builds a valid card from a full answer", () => {
     const card = buildStatusCard(data(), false);
     expect(AdguardhomeCardSchema.parse(card)).toEqual(card);

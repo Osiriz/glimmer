@@ -320,6 +320,14 @@ describe("the parts of a rule", () => {
     expect(dates("FREQ=DAILY;BYMONTHDAY=-1", "2026-01-31", 2)).toEqual(["2026-01-31", "2026-02-28"]);
   });
 
+  it("leaves an ordinal aside in a week", () => {
+    expect(dates("FREQ=WEEKLY;BYDAY=2TU", "2026-12-22", 3)).toEqual([
+      "2026-12-22",
+      "2026-12-29",
+      "2027-01-05",
+    ]);
+  });
+
   it("picks positions out of the whole period, also before the first date", () => {
     expect(dates("FREQ=WEEKLY;BYDAY=MO,WE,FR;BYSETPOS=2,-1", "2026-12-23", 4)).toEqual([
       ...days("2026-12: 23 25 30"),
@@ -362,12 +370,27 @@ describe("the end of a COUNT", () => {
     ["FREQ=WEEKLY;BYDAY=MO,WE,SU", "2026-01-04", 7],
     ["FREQ=WEEKLY;BYDAY=MO,WE,SU", "2026-01-04", 2],
     ["FREQ=WEEKLY;BYMONTH=2,3", "2026-01-01", 40],
+    // Parts that leave days out: the periods do not all have the same number of dates.
+    ["FREQ=DAILY;BYMONTHDAY=1,15", "2026-01-01", 40],
+    ["FREQ=DAILY;BYYEARDAY=1,-1", "2026-01-01", 40],
+    ["FREQ=DAILY;BYWEEKNO=2,30", "2026-01-05", 40],
+    ["FREQ=WEEKLY;BYDAY=MO,WE,SU;BYSETPOS=1", "2026-01-05", 40],
+    ["FREQ=WEEKLY;BYDAY=MO,WE;BYHOUR=8,9", "2026-01-05", 41],
+    ["FREQ=DAILY;BYHOUR=8,9", "2026-01-01", 3],
     ["FREQ=MONTHLY;BYDAY=-1FR", "2026-01-01", 300],
     ["FREQ=YEARLY", "2026-01-01", 50],
   ])("%s from %s, %i dates", (rule, start, count) => {
     const all = dates(rule, start, count);
     expect(all).toHaveLength(count);
     expect(dates(`${rule};COUNT=${count}`, start)).toEqual(all);
+  });
+
+  it("takes only what it needed from the budget", () => {
+    const parsed = parseRule("FREQ=MONTHLY;COUNT=10");
+    const budget = { left: 1000 };
+    if (parsed) bindRule(parsed, wall("2026-01-01"), false, budget);
+    expect(budget.left).toBeLessThan(1000);
+    expect(budget.left).toBeGreaterThan(900);
   });
 
   it("does not matter when it is centuries away", () => {
@@ -407,6 +430,22 @@ describe("datesBetween", () => {
     const recurrence = bind("FREQ=DAILY;INTERVAL=3", "2010-01-01");
     const [first] = datesBetween(recurrence, wall("2026-01-01"), wall("2026-01-10"), plenty());
     expect((Number(first) - recurrence.first) % (3 * DAY_MS)).toBe(0);
+    expect(dates("FREQ=MONTHLY;INTERVAL=5", "2026-02-10", 4)).toEqual([
+      "2026-02-10",
+      "2026-07-10",
+      "2026-12-10",
+      "2027-05-10",
+    ]);
+  });
+
+  it("takes the first and the last moment of the span", () => {
+    const recurrence = bind("FREQ=DAILY", "2026-01-01");
+    const { first } = recurrence;
+    expect(datesBetween(recurrence, first, first, plenty())).toEqual([first]);
+    expect(datesBetween(recurrence, first + DAY_MS, first + 2 * DAY_MS, plenty())).toEqual([
+      first + DAY_MS,
+      first + 2 * DAY_MS,
+    ]);
   });
 
   it("finds nothing after a huge interval or outside the span", () => {
@@ -429,6 +468,14 @@ describe("parseRule", () => {
     expect(rule?.frequency).toBe("MONTHLY");
     expect(rule?.weekdays.size).toBe(1);
     expect(rule?.until).toBe("20270101");
+    // A part without a value is none, whatever it looks like.
+    expect(parseRule("FREQ=DAILY;COUNTX")?.count).toBeNull();
+  });
+
+  it("reads a rule as long as one may be, and no longer one", () => {
+    const longest = "FREQ=DAILY;X-OTHER=".padEnd(10_000, "1");
+    expect(parseRule(longest)?.frequency).toBe("DAILY");
+    expect(parseRule(`${longest}1`)).toBeNull();
   });
 
   it.each([
@@ -440,6 +487,14 @@ describe("parseRule", () => {
     "FREQ=DAILY;INTERVAL=x",
     "FREQ=DAILY;COUNT=0",
     "FREQ=DAILY;COUNT=-1",
+    "FREQ=DAILY;COUNT=12x",
+    "FREQ=MONTHLY;BYMONTHDAY=1.5",
+    "FREQ=MONTHLY;BYMONTHDAY=x1",
+    "FREQ=MONTHLY;BYMONTHDAY=1x",
+    "FREQ=DAILY;BYHOUR=-1",
+    "FREQ=DAILY;BYMINUTE=-1",
+    "FREQ=DAILY;BYSECOND=-1",
+    "FREQ=WEEKLY;BYDAY=XMO",
     "FREQ=WEEKLY;WKST=XX",
     "FREQ=YEARLY;BYMONTH=13",
     "FREQ=YEARLY;BYMONTH=-1",

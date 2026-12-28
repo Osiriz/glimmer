@@ -79,11 +79,16 @@ describe("saving in the editor", () => {
   });
 
   it("tells what was typed while it ran, and does not load a sample with it", async () => {
-    const { requests, world, saved, loadSample, answer } = setup();
+    const { requests, world, session, saved, loadSample, answer } = setup();
     world.typed = "first";
     const running = requests.saveAll();
     world.typed = "second";
     expect(requests.isAllSent()).toBe(false);
+    world.typed = "first";
+    expect(requests.isAllSent()).toBe(true);
+    session.change({ ...session.draft, title: "Roof" });
+    expect(requests.isAllSent()).toBe(false);
+    world.typed = "second";
     answer();
     await running;
     expect(saved).toHaveBeenCalledWith(false, true);
@@ -116,6 +121,10 @@ describe("saving in the editor", () => {
     await unnamed.requests.saveAll();
     expect(unnamed.parts.say).toHaveBeenCalledWith(expect.any(String), true);
     expect(unnamed.parts.focusName).toHaveBeenCalledOnce();
+    const host = { ...unnamed.parts.host, otherNames: () => [SETUP.title] };
+    const taken = setup({ host });
+    await taken.requests.saveAll();
+    expect(taken.parts.focusName).toHaveBeenCalledOnce();
     const empty = setup();
     empty.session.change({ ...empty.session.draft, cards: [{ type: "values", title: "", fields: [] }] });
     await empty.requests.saveAll();
@@ -158,6 +167,9 @@ describe("saving in the editor", () => {
     answer();
     await first;
     expect(saved).toHaveBeenLastCalledWith(true, false);
+    // Good news, and nothing new about the sample.
+    expect(vi.mocked(parts.say).mock.lastCall).toEqual([expect.stringMatching(/\S/)]);
+    expect(parts.tellSample).not.toHaveBeenCalled();
     const second = requests.saveAll();
     answer({ saved: true, problem: "offline" });
     await second;
@@ -235,5 +247,18 @@ describe("loading a sample in the editor", () => {
     vi.stubGlobal("document", { activeElement: isLost ? body : {}, body });
     await running;
     expect(buttons.load.focus).toHaveBeenCalledTimes(times);
+  });
+
+  it("gives the focus back to the button that had it", async () => {
+    const body = {} as HTMLElement;
+    const { requests, buttons, answer } = setup();
+    vi.stubGlobal("document", { activeElement: buttons.save, body });
+    const running = requests.saveAll();
+    vi.stubGlobal("document", { activeElement: body, body });
+    answer();
+    await running;
+    expect([buttons.save.focus, buttons.load.focus].map((each) => vi.mocked(each).mock.calls.length)).toEqual(
+      [1, 0],
+    );
   });
 });

@@ -91,7 +91,10 @@ describe("applyOrientation", () => {
     state.screenMode = "weather";
     state.activeView = "weather";
     const done = applyOrientation();
-    await vi.advanceTimersByTimeAsync(250);
+    // The page needs a moment to follow the new size.
+    await vi.advanceTimersByTimeAsync(249);
+    expect(captureWebsiteFrame).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     await done;
     expect(resetScene).toHaveBeenCalledTimes(1);
     expect(prepareWebsiteScene).toHaveBeenCalledTimes(1);
