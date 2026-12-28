@@ -6,7 +6,7 @@ import { build, context } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cardPages } from "../scripts/source-pages.mjs";
+import { cardMarkup, cardPages, cardStyles } from "../scripts/source-pages.mjs";
 import { lineup } from "./lineup.mjs";
 
 const site = path.dirname(fileURLToPath(import.meta.url));
@@ -56,7 +56,7 @@ function copyPages() {
   for (const { name, dir } of cardPages(root)) {
     const folder = path.join(out, "cards", name);
     mkdirSync(folder, { recursive: true });
-    let card = readFileSync(path.join(dir, "index.html"), "utf8");
+    let card = cardMarkup(dir);
     card = replaced(card, "style-src 'self';", "style-src 'self'; font-src 'self';");
     card = replaced(
       card,
@@ -64,7 +64,7 @@ function copyPages() {
       '<script src="../bridge.js"></script>\n    <script src="./card.js">',
     );
     writeFileSync(path.join(folder, "index.html"), card);
-    const css = readFileSync(path.join(dir, "card.css"), "utf8")
+    const css = cardStyles(dir)
       .replaceAll('"Segoe UI", system-ui', '"Segoe UI", "Glimmer Card Sans", system-ui')
       .replaceAll("Consolas, monospace", 'Consolas, "Glimmer Card Mono", monospace');
     writeFileSync(path.join(folder, "card.css"), `${CARD_FONTS}\n${css}`);

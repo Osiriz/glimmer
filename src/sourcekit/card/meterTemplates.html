@@ -1,0 +1,40 @@
+<template id="entry-row">
+  <div class="entry">
+    <div class="row entry-head">
+      <span class="entry-name"></span>
+      <span class="entry-temp"></span>
+    </div>
+    <span class="detail entry-detail"></span>
+    <div class="bar bar--thin"><div class="bar-fill"></div></div>
+  </div>
+</template>
+<!-- The graph of a card: legend, two axes and the plot with its two lines (filled in by meterCard.ts). -->
+<template id="graph">
+  <div class="row graph-head">
+    <span class="legend">
+      <span class="legend-item"
+        ><span class="key key--load"></span><span class="legend-text">Load</span></span
+      >
+      <span class="legend-item legend-item--second"
+        ><span class="key key--temp"></span><span class="legend-text">Temp</span></span
+      >
+    </span>
+    <span class="graph-span"></span>
+  </div>
+  <div class="graph-body">
+    <span class="axis axis--load" aria-hidden="true"><span></span><span></span><span></span></span>
+    <svg class="graph-plot" preserveAspectRatio="none" aria-hidden="true">
+      <path class="graph-grid" />
+      <path class="graph-midline" />
+      <path class="graph-temp" />
+      <path class="graph-load" />
+    </svg>
+    <span class="axis axis--temp" aria-hidden="true"><span></span><span></span><span></span></span>
+  </div>
+</template>
+<template id="stat">
+  <div class="stat">
+    <span class="stat-label"></span>
+    <span class="stat-value"></span>
+  </div>
+</template>

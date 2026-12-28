@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
-import { cardPages } from "../../../scripts/source-pages.mjs";
+import { cardMarkup, cardPages, cardStyles } from "../../../scripts/source-pages.mjs";
 
 // What every card page has to keep, whatever it shows. The page scripts are not run in the unit tests (no DOM), but
 // they fail at runtime when the markup lacks something they ask for. A new card is found by its folder; what only
@@ -24,9 +24,13 @@ it("finds the card pages", () => {
 });
 
 describe.each(PAGES)("the card page $name", ({ dir }) => {
-  const markup = readFileSync(`${dir}/index.html`, "utf8").replace(/<!--[\s\S]*?-->/g, "");
-  const script = readFileSync(`${dir}/card.ts`, "utf8");
-  const styles = readFileSync(`${dir}/card.css`, "utf8");
+  const markup = cardMarkup(dir).replace(/<!--[\s\S]*?-->/g, "");
+  // With the shared script of the sensor cards, which looks up elements of the page as well.
+  const own = readFileSync(`${dir}/card.ts`, "utf8");
+  const script = own.includes("sourcekit/card/meterCard")
+    ? own + readFileSync(new URL("./meterCard.ts", import.meta.url), "utf8")
+    : own;
+  const styles = cardStyles(dir);
   const ids = new Set(captures(markup, /\bid="([^"]+)"/g));
 
   it("bundles no zod: a card gets checked data and needs only the types of the schemas", async () => {

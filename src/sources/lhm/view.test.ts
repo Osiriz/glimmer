@@ -1,22 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LhmLayout, LhmStatusCard } from "./model";
-import {
-  LHM_GRAPH_GRID,
-  LHM_GRAPH_MIDLINE,
-  LHM_GRAPH_VIEWBOX,
-  buildLhmStatusView,
-  formatGbPair,
-  formatRate,
-  graphView,
-  lhmGraphCard,
-  lhmPlotLimit,
-  lhmSmallDisplay,
-  planLhmCards,
-  planLhmDrives,
-  rateGraphView,
-} from "./view";
-import { LHM_HISTORY_POINTS } from "./intervals";
-import type { LhmMeterView } from "./view";
+import { LHM_SPAN, buildLhmStatusView, lhmGraphCard } from "./view";
+import { formatGbPair, formatRate, graphView, rateGraphView } from "../../sourcekit/meterView";
+import type { MeterView } from "../../sourcekit/meterView";
 import { digitGroups } from "../../testUtils";
 import { PLACEHOLDER } from "../../sourcekit/format";
 
@@ -86,29 +72,6 @@ const EMPTY: LhmStatusCard = {
   history: { cpu: null, gpu: null, ram: null, network: null },
 };
 
-describe("formatGbPair", () => {
-  it("shows whole totals from 10 GB, one decimal below, and TB from 10 000 GB", () => {
-    expect(digitGroups(formatGbPair(18.5, 63.1, " / "))).toEqual(["18", "5", "63"]);
-    expect(digitGroups(formatGbPair(640, 1000, "/"))).toEqual(["640", "1000"]);
-    expect(digitGroups(formatGbPair(1.84, 2, "/"))).toEqual(["1", "8", "2"]);
-    expect(digitGroups(formatGbPair(9216, 12288, "/"))).toEqual(["9", "12"]);
-    expect(formatGbPair(640, 1000, "/")).toContain("GB");
-    expect(formatGbPair(9216, 12288, "/")).toContain("TB");
-  });
-});
-
-describe("formatRate", () => {
-  it("picks KB/s, MB/s or GB/s with at most one decimal", () => {
-    expect(formatRate(0)).toBe("0 KB/s");
-    expect(formatRate(1536)).toBe("2 KB/s");
-    expect(formatRate(12.7 * 1024 ** 2)).toBe("12.7 MB/s");
-    expect(formatRate(250 * 1024 ** 2)).toBe("250 MB/s");
-    expect(formatRate(1.5 * 1024 ** 3)).toBe("1.5 GB/s");
-    // A value just below 1000 KB/s stays in KB/s, not "1000 KB/s" in MB.
-    expect(formatRate(999 * 1024)).toBe("999 KB/s");
-  });
-});
-
 describe("buildLhmStatusView", () => {
   it("fills every card of a complete answer", () => {
     const view = buildLhmStatusView(FULL, ALL);
@@ -126,14 +89,14 @@ describe("buildLhmStatusView", () => {
     );
     expect(digitGroups(view.ram.detailText)).toEqual(["18", "5", "63"]);
     expect(digitGroups(view.ram.tempText)).toEqual(["46"]);
-    expect(digitGroups(view.drivesCountText)).toEqual(["2"]);
-    expect(view.drives).toHaveLength(2);
-    expect(view.drives[0]?.nameText).toBe("NVMe");
-    expect(digitGroups(view.drives[0]?.detailText ?? "")).toEqual(["64", "640", "1000"]);
-    expect(digitGroups(view.drives[0]?.tempText ?? "")).toEqual(["39"]);
-    expect(view.drives[1]?.tempText).toBe("");
-    expect(view.drives[1]?.bar).toEqual({ percent: 95, level: "critical" });
-    expect(digitGroups(view.drives[1]?.detailText ?? "")).toEqual(["95", "1900", "2000"]);
+    expect(digitGroups(view.drives.countText)).toEqual(["2"]);
+    expect(view.drives.rows).toHaveLength(2);
+    expect(view.drives.rows[0]?.nameText).toBe("NVMe");
+    expect(digitGroups(view.drives.rows[0]?.detailText ?? "")).toEqual(["64", "640", "1000"]);
+    expect(digitGroups(view.drives.rows[0]?.tempText ?? "")).toEqual(["39"]);
+    expect(view.drives.rows[1]?.tempText).toBe("");
+    expect(view.drives.rows[1]?.bar).toEqual({ percent: 95, level: "critical" });
+    expect(digitGroups(view.drives.rows[1]?.detailText ?? "")).toEqual(["95", "1900", "2000"]);
   });
 
   it("uses the singular for one core and one drive", () => {
@@ -142,7 +105,7 @@ describe("buildLhmStatusView", () => {
       ALL,
     );
     expect(view.cpu.titleText).not.toBe(buildLhmStatusView(FULL, ALL).cpu.titleText.replace("8", "1"));
-    expect(view.drivesCountText).not.toBe(buildLhmStatusView(FULL, ALL).drivesCountText.replace("2", "1"));
+    expect(view.drives.countText).not.toBe(buildLhmStatusView(FULL, ALL).drives.countText.replace("2", "1"));
   });
 
   it("shows placeholders without data and marks a stale card", () => {
@@ -155,8 +118,8 @@ describe("buildLhmStatusView", () => {
     }
     expect(view.ram.tempText).toBe("");
     expect(view.cpu.tempText).not.toBe("");
-    expect(view.drives).toEqual([]);
-    expect(view.drivesCountText).not.toBe("");
+    expect(view.drives.rows).toEqual([]);
+    expect(view.drives.countText).not.toBe("");
   });
 
   it("leaves out unknown parts of a line", () => {
@@ -211,9 +174,9 @@ describe("buildLhmStatusView", () => {
     expect(digitGroups(view.gpu.detailText)).toEqual([]);
     expect(view.ram.tempText).toBe("");
     expect(digitGroups(view.ram.detailText)).toEqual([]);
-    expect(digitGroups(view.drives[0]?.detailText ?? "")).toEqual([]);
-    expect(digitGroups(view.drives[0]?.tempText ?? "")).toEqual(["30"]);
-    expect(view.drives[0]?.bar).toEqual({ percent: 0, level: "normal" });
+    expect(digitGroups(view.drives.rows[0]?.detailText ?? "")).toEqual([]);
+    expect(digitGroups(view.drives.rows[0]?.tempText ?? "")).toEqual(["30"]);
+    expect(view.drives.rows[0]?.bar).toEqual({ percent: 0, level: "normal" });
   });
 });
 
@@ -410,7 +373,7 @@ describe("number formats: boundaries", () => {
  * @param patch the CPU values to replace
  * @returns the CPU view
  */
-function cpuViewWith(patch: Partial<NonNullable<LhmStatusCard["cpu"]>>): LhmMeterView {
+function cpuViewWith(patch: Partial<NonNullable<LhmStatusCard["cpu"]>>): MeterView {
   return buildLhmStatusView({ ...FULL, cpu: { ...FULL.cpu!, ...patch } }, ALL).cpu;
 }
 
@@ -419,7 +382,7 @@ function cpuViewWith(patch: Partial<NonNullable<LhmStatusCard["cpu"]>>): LhmMete
  * @param patch the GPU values to replace
  * @returns the GPU view
  */
-function gpuViewWith(patch: Partial<NonNullable<LhmStatusCard["gpu"]>>): LhmMeterView {
+function gpuViewWith(patch: Partial<NonNullable<LhmStatusCard["gpu"]>>): MeterView {
   return buildLhmStatusView({ ...FULL, gpu: { ...FULL.gpu!, ...patch } }, ALL).gpu;
 }
 
@@ -429,7 +392,7 @@ function gpuViewWith(patch: Partial<NonNullable<LhmStatusCard["gpu"]>>): LhmMete
  * @param upBps the upload speed in bytes per second, null when unknown
  * @returns the network view
  */
-function networkViewWith(downBps: number | null, upBps: number | null): LhmMeterView {
+function networkViewWith(downBps: number | null, upBps: number | null): MeterView {
   return buildLhmStatusView(
     {
       ...FULL,
@@ -471,7 +434,7 @@ describe("unknown parts of a line", () => {
       ALL,
     );
     expect(view.ram.detailText).toBe(PLACEHOLDER);
-    expect(view.drives[0]?.detailText).toBe(PLACEHOLDER);
+    expect(view.drives.rows[0]?.detailText).toBe(PLACEHOLDER);
   });
 
   it("shows the placeholder for every meter without data", () => {
@@ -580,8 +543,8 @@ describe("the structure of the texts", () => {
   it("leaves the temperature of the network card empty and shows no count without drives", () => {
     const view = buildLhmStatusView(EMPTY, ALL);
     expect(view.network.tempText).toBe("");
-    expect(digitGroups(view.drivesCountText)).toEqual([]);
-    expect(digitGroups(buildLhmStatusView({ ...EMPTY, drives: FULL.drives }, ALL).drivesCountText)).toEqual([
+    expect(digitGroups(view.drives.countText)).toEqual([]);
+    expect(digitGroups(buildLhmStatusView({ ...EMPTY, drives: FULL.drives }, ALL).drives.countText)).toEqual([
       "2",
     ]);
   });
@@ -604,445 +567,6 @@ describe("lhmGraphCard", () => {
   });
 });
 
-/** A CPU card with its thread strip and three tiles. */
-const CPU_BOX = { width: 266, height: 326, second: "threads", tiles: 3, extras: 0, others: 0 } as const;
-/** A GPU card with its memory bar, five tiles and two more GPUs. */
-const GPU_BOX = { width: 266, height: 326, second: "bar", tiles: 5, extras: 2, others: 2 } as const;
-const RAM_BOX = { width: 266, height: 326, second: "bar", tiles: 2, extras: 0, others: 0 } as const;
-const NETWORK_BOX = { width: 266, height: 326, second: null, tiles: 3, extras: 0, others: 2 } as const;
-
-/**
- * The size of the head of a RAM card alone on the screen.
- * @param height its content height
- * @param width its content width
- * @param history whether it has a history
- * @returns the step
- */
-function step(height: number, width: number, history: boolean): string {
-  return planLhmCards([{ ...RAM_BOX, height, width }], height, history, Infinity).step;
-}
-
-// How many tiles a card shows that is alone on the screen.
-function tiles(box: Parameters<typeof planLhmCards>[0][number], history: boolean): number | undefined {
-  return planLhmCards([box], box.height, history, Infinity).cards[0]?.tiles;
-}
-
-const columnsAt = (width: number) =>
-  planLhmCards([{ ...CPU_BOX, width, tiles: 2 }], 326, false, Infinity).cards[0]?.columns;
-const graphAt = (height: number) =>
-  planLhmCards([{ ...RAM_BOX, height }], height, true, Infinity).cards[0]?.graphHeight;
-const graphsOf = (boxes: Parameters<typeof planLhmCards>[0]) => {
-  const { cards } = planLhmCards(boxes, 326, true, Infinity);
-  return cards.map((card) => card.graphHeight);
-};
-
-describe("planLhmCards", () => {
-  it("takes the size of the head from the lowest card, not from each card", () => {
-    const low = { ...RAM_BOX, height: 150 };
-    const beside = planLhmCards([low, { ...CPU_BOX, height: 150 }, GPU_BOX], 150, true, Infinity);
-    expect(beside.step).toBe("m");
-    expect(planLhmCards([GPU_BOX], 326, true, Infinity).step).toBe("l");
-    // A drives card can be the lowest one.
-    expect(planLhmCards([GPU_BOX], 150, true, Infinity).step).toBe("m");
-  });
-
-  it("has bigger figures without a graph, as far as the width allows", () => {
-    expect([90, 110, 150, 246, 326, 800].map((height) => step(height, 270, false))).toEqual([
-      "m",
-      "s",
-      "m",
-      "l",
-      "xl",
-      "xxl",
-    ]);
-    expect([246, 326, 800].map((height) => step(height, 270, true))).toEqual(["m", "l", "xl"]);
-    expect(step(326, 220, false)).toBe("l");
-    expect(step(326, 190, false)).toBe("m");
-    expect(step(60, 270, false)).toBe("s");
-  });
-
-  it.each([
-    [700, 270, false, "xxl", "xl"],
-    [300, 264, false, "xl", "l"],
-    [200, 200, false, "l", "m"],
-    [114, 270, false, "m", "s"],
-    // Below 94 nothing stands under the head: the larger one may take the room.
-    [68, 270, false, "m", "s"],
-    [520, 264, true, "xl", "l"],
-    [300, 200, true, "l", "m"],
-  ])(
-    "changes the head exactly at %i px (width %i, graph %s): %s, before it %s",
-    (height, width, graph, from, below) => {
-      expect(step(height, width, graph)).toBe(from);
-      expect(step(height - 1, width, graph)).toBe(below);
-    },
-  );
-
-  it("needs the exact width for the larger heads", () => {
-    expect([264, 263].map((width) => step(326, width, false))).toEqual(["xl", "l"]);
-    expect([200, 199].map((width) => step(246, width, false))).toEqual(["l", "m"]);
-  });
-
-  it("uses the room to the last pixel", () => {
-    // Head 64, second block 30.
-    const [exact, less] = [94, 93].map((height) =>
-      planLhmCards([{ ...RAM_BOX, height }], height, false, Infinity),
-    );
-    expect(exact).toMatchObject({ step: "s", headOnly: false, cards: [{ second: true }] });
-    expect(less).toMatchObject({ step: "m", headOnly: true, cards: [{ second: false }] });
-    // Head 68, second block 30, one row of tiles 40; two tiles of 76 with one gap of 6 less.
-    expect(tiles({ ...GPU_BOX, width: 146, height: 138 }, false)).toBe(2);
-    expect(tiles({ ...GPU_BOX, width: 145, height: 138 }, false)).toBe(1);
-    expect(tiles({ ...GPU_BOX, width: 146, height: 137 }, false)).toBe(0);
-    expect([146, 145].map(columnsAt)).toEqual([2, 1]);
-    // Head 68, legend 21, plot 46.
-    expect([135, 134].map(graphAt)).toEqual([67, 0]);
-  });
-
-  it("reports cards without room for anything below the head", () => {
-    expect(planLhmCards([CPU_BOX], 90, false, Infinity).headOnly).toBe(true);
-    expect(planLhmCards([CPU_BOX], 110, false, Infinity).headOnly).toBe(false);
-    const low = planLhmCards([{ ...CPU_BOX, height: 90 }], 90, false, Infinity).cards[0];
-    expect(low).toMatchObject({ second: false, tiles: 0, others: 0, graphHeight: 0 });
-  });
-
-  it("gives the room of a high card to the graph before the extra tiles and the other devices", () => {
-    const [gpu] = planLhmCards([{ ...GPU_BOX }], 150, true, Infinity).cards;
-    expect(gpu).toMatchObject({ second: true, tiles: 5, columns: 3, rows: 2, others: 0 });
-    expect(gpu?.graphHeight).toBeGreaterThan(326 / 3);
-    const [high] = planLhmCards([{ ...GPU_BOX, height: 1200 }], 1200, true, Infinity).cards;
-    expect(high).toMatchObject({ tiles: 5, others: 2 });
-    expect(high?.graphHeight).toBeGreaterThan(600);
-  });
-
-  it("draws a graph only in a card that is high enough", () => {
-    const { cards } = planLhmCards([{ ...RAM_BOX, height: 110 }, GPU_BOX], 110, true, Infinity);
-    expect(cards.map((card) => card.graphHeight > 0)).toEqual([false, true]);
-    expect(planLhmCards([GPU_BOX], 326, false, Infinity).cards[0]?.graphHeight).toBe(0);
-  });
-
-  it("gives cards of the same height plots of the same height", () => {
-    const { cards } = planLhmCards([CPU_BOX, GPU_BOX, RAM_BOX, NETWORK_BOX], 326, true, Infinity);
-    expect(new Set(cards.map((card) => card.graphHeight)).size).toBe(1);
-    // Blocks that differ by much keep their own heights.
-    const high = [GPU_BOX, RAM_BOX].map((box) => ({ ...box, height: 600 }));
-    const plans = planLhmCards(high, 600, true, Infinity).cards;
-    expect(plans[1]?.graphHeight).toBeGreaterThan(plans[0]?.graphHeight ?? 0);
-  });
-
-  it("does so only for cards of the same height, and only when the blocks below differ by 48 px at most", () => {
-    const bare = { ...RAM_BOX, tiles: 0 };
-    const [tiled, plain] = graphsOf([RAM_BOX, bare]);
-    expect(plain).toBe(tiled);
-    // One pixel higher is another height.
-    expect(graphsOf([{ ...RAM_BOX, height: 327 }, bare])).toEqual([(tiled ?? 0) + 1, (tiled ?? 0) + 40]);
-    // The thread strip takes 78 px, the memory bar 30 px.
-    const high = [{ ...CPU_BOX, tiles: 0 }, bare].map((box) => ({ ...box, height: 780 }));
-    expect(new Set(graphsOf(high)).size).toBe(1);
-  });
-
-  it("keeps the tiles beside a card of the same height that has none", () => {
-    const { cards } = planLhmCards([RAM_BOX, { ...RAM_BOX, tiles: 0 }], 326, true, Infinity);
-    expect(cards.map((card) => card.tiles)).toEqual([2, 0]);
-  });
-
-  it("shows the tiles of cards of the same height together or not at all beside a graph", () => {
-    // Too narrow for three tiles in a row: the second row does not fit.
-    const narrow = { width: 180, height: 246 };
-    const { cards } = planLhmCards(
-      [
-        { ...CPU_BOX, ...narrow },
-        { ...RAM_BOX, ...narrow },
-        { ...NETWORK_BOX, ...narrow },
-      ],
-      246,
-      true,
-      Infinity,
-    );
-    expect(cards.map((card) => card.tiles)).toEqual([0, 0, 0]);
-    // Nothing stands below the plot of the network card: it takes the room.
-    expect(cards[2]?.graphHeight).toBeGreaterThan(cards[0]?.graphHeight ?? 0);
-  });
-
-  it("keeps the plot below its limit and leaves the rest to the blocks", () => {
-    const [free, limited] = [Infinity, 96].map(
-      (limit) => planLhmCards([GPU_BOX], 326, true, limit).cards[0]?.graphHeight ?? 0,
-    );
-    expect(limited).toBeLessThan(free ?? 0);
-    expect(limited).toBeGreaterThan(96);
-  });
-
-  it("splits high tiles into more rows, but not beside the thread strip", () => {
-    const tall = 326;
-    expect(planLhmCards([RAM_BOX], tall, false, Infinity).cards[0]).toMatchObject({ columns: 1, rows: 2 });
-    expect(planLhmCards([{ ...RAM_BOX, width: 590 }], tall, false, Infinity).cards[0]).toMatchObject({
-      columns: 2,
-      rows: 1,
-    });
-    expect(planLhmCards([CPU_BOX], tall, false, Infinity).cards[0]).toMatchObject({ columns: 3, rows: 1 });
-    // The rows of the other GPUs take their part first.
-    expect(planLhmCards([{ ...GPU_BOX, height: 340 }], 340, false, Infinity).cards[0]).toMatchObject({
-      columns: 3,
-      rows: 2,
-      others: 2,
-    });
-    // One tile stays one row, however high it gets.
-    const single = { ...NETWORK_BOX, tiles: 1, others: 0, height: 800 };
-    expect(planLhmCards([single], 800, false, Infinity).cards[0]).toMatchObject({ columns: 1, rows: 1 });
-  });
-
-  it("shows one row of tiles in a narrow GPU card without a graph", () => {
-    const box = { ...GPU_BOX, width: 192, height: 150 };
-    expect(planLhmCards([box], 150, false, Infinity).cards[0]).toMatchObject({ tiles: 2, rows: 1 });
-  });
-
-  it("shows no single row of tiles beside a graph, beside the thread strip or without the room for it", () => {
-    const narrow = { width: 192, height: 200 };
-    expect(tiles({ ...GPU_BOX, ...narrow }, true)).toBe(0);
-    expect(tiles({ ...CPU_BOX, ...narrow, height: 150 }, false)).toBe(0);
-    expect(tiles({ ...GPU_BOX, ...narrow, height: 130 }, false)).toBe(0);
-  });
-
-  it("chooses the head for the narrowest card", () => {
-    const boxes = [
-      { ...GPU_BOX, width: 590 },
-      { ...RAM_BOX, width: 240 },
-    ];
-    expect(planLhmCards(boxes, 326, false, Infinity).step).toBe("l");
-    expect(planLhmCards(boxes.slice(0, 1), 326, false, Infinity).step).toBe("xl");
-  });
-
-  it("keeps the tiles of a high card beside a low one that has no room for them", () => {
-    const { cards } = planLhmCards([{ ...GPU_BOX, height: 150 }, RAM_BOX], 150, true, Infinity);
-    expect(cards.map((card) => card.tiles)).toEqual([0, 2]);
-  });
-
-  it("takes a card without any data", () => {
-    const empty = { width: 266, height: 326, second: null, tiles: 0, extras: 0, others: 0 };
-    expect(planLhmCards([empty], 326, false, Infinity).cards[0]).toMatchObject({ tiles: 0, second: false });
-    expect(planLhmCards([], 326, false, Infinity).cards).toEqual([]);
-  });
-});
-
-describe("planLhmDrives", () => {
-  const box = { width: 266, height: 150 };
-
-  it("shows as many drives as fit and ends at the bottom of the card", () => {
-    const plan = planLhmDrives(12, box, "m", false);
-    expect(plan).toMatchObject({ shown: 3, columns: 1, zoom: 1 });
-    expect(18 + plan.shown * (40 * plan.zoom + plan.gap)).toBeCloseTo(150);
-    // The higher title of the large step takes from the room.
-    for (const head of ["xl", "xxl"] as const) expect(planLhmDrives(12, box, head, false).shown).toBe(2);
-  });
-
-  it("uses more columns only when one is not enough", () => {
-    const wide = { width: 590, height: 326 };
-    expect(planLhmDrives(4, wide, "l", false).columns).toBe(1);
-    expect(planLhmDrives(12, wide, "l", false)).toMatchObject({ shown: 12, columns: 2 });
-  });
-
-  it("enlarges few rows, less beside other cards and in a narrow card", () => {
-    const wide = { width: 590, height: 326 };
-    const zoom = (width: number, alone: boolean): number =>
-      planLhmDrives(1, { ...wide, width }, "l", alone).zoom;
-    expect(zoom(590, true)).toBeGreaterThan(zoom(590, false));
-    expect(zoom(590, false)).toBeGreaterThan(zoom(200, false));
-    expect(zoom(150, false)).toBe(1);
-    // Two columns: each row has half of the width for its name.
-    expect(planLhmDrives(8, { width: 540, height: 326 }, "l", true)).toMatchObject({
-      columns: 2,
-      zoom: 540 / 2 / 190,
-    });
-  });
-
-  it("never needs more room than there is, and fills it unless the gaps get too large", () => {
-    for (const width of [266, 590, 900]) {
-      for (const height of [100, 150, 326, 700]) {
-        for (const drives of [1, 2, 3, 5, 8, 12]) {
-          const plan = planLhmDrives(drives, { width, height }, "l", false);
-          const rows = Math.ceil(plan.shown / plan.columns);
-          const used = 18 + rows * (40 * plan.zoom + plan.gap);
-          expect(used).toBeLessThanOrEqual(height + 1e-6);
-          expect(plan.gap).toBeGreaterThanOrEqual(3 - 1e-6);
-          if (plan.gap < 36) expect(used).toBeCloseTo(height);
-          else expect(plan.gap).toBe(36);
-          expect(plan.columns * 190 * plan.zoom).toBeLessThanOrEqual(Math.max(width, plan.columns * 190));
-        }
-      }
-    }
-  });
-
-  it("takes an empty list and a card that is too low", () => {
-    expect(planLhmDrives(0, box, "m", true).shown).toBe(0);
-    expect(planLhmDrives(3, { width: 266, height: 30 }, "m", false)).toMatchObject({ shown: 1, zoom: 1 });
-  });
-});
-
-describe("lhmSmallDisplay", () => {
-  it("is true for the 3.5 inch and the round 2.1 inch only", () => {
-    for (const [width, height] of [
-      [320, 480],
-      [480, 320],
-      [480, 480],
-    ] as const) {
-      expect(lhmSmallDisplay(width, height), `${width}x${height}`).toBe(true);
-    }
-    expect(lhmSmallDisplay(480, 800)).toBe(false);
-    expect(lhmSmallDisplay(960, 320)).toBe(false);
-  });
-});
-
-describe("lhmPlotLimit", () => {
-  it("limits the plot to 30 % of the height up to 7 inch", () => {
-    expect(lhmPlotLimit(480, 800, 1.5)).toBeCloseTo(160);
-    expect(lhmPlotLimit(1024, 600, 1.5)).toBeCloseTo(120);
-  });
-
-  it("has no limit from a short side of 640 or a long side of 1280 on", () => {
-    expect(lhmPlotLimit(1024, 768, 1.92)).toBe(Infinity);
-    expect(lhmPlotLimit(640, 640, 1.6)).toBe(Infinity);
-    expect(lhmPlotLimit(480, 1280, 1.5)).toBe(Infinity);
-  });
-});
-
-describe("graphView", () => {
-  const right = LHM_HISTORY_POINTS - 1;
-
-  it("has no graph without a history and draws nothing for an empty one", () => {
-    expect(graphView(null)).toBeNull();
-    expect(graphView({ load: [], temp: [] })).toMatchObject({
-      primaryPath: "",
-      secondaryPath: "",
-      hasSecondary: false,
-    });
-  });
-
-  it("labels the lines and has the same axis of 100, 50 and 0 on both sides", () => {
-    expect(graphView({ load: [], temp: [] })).toMatchObject({
-      primaryLabel: "Load",
-      secondaryLabel: "Temp",
-      primaryAxis: ["100", "50", "0"],
-      secondaryAxis: ["100", "50", "0"],
-    });
-    expect(graphView({ load: [], temp: [] }, "Used")?.primaryLabel).toBe("Used");
-  });
-
-  it("puts the newest point at the right edge, 100 % at the top, and clamps", () => {
-    const graph = graphView({ load: [0, 40, 120], temp: [50, -5, 60] });
-    expect(graph?.primaryPath).toBe(`M${right - 2} 100L${right - 1} 60L${right} 0`);
-    expect(graph?.secondaryPath).toBe(`M${right - 2} 50L${right - 1} 100L${right} 40`);
-    expect(graph?.hasSecondary).toBe(true);
-    expect(digitGroups(graph?.spanText ?? "")).toEqual(["2", "5"]);
-  });
-
-  it("breaks the lines where a value is unknown", () => {
-    const graph = graphView({ load: [10, null, 20, 30], temp: [null, null, null, null] });
-    const x = right - 3;
-    expect(graph?.primaryPath).toBe(`M${x} 90M${x + 2} 80L${x + 3} 70`);
-    expect(graph?.secondaryPath).toBe("");
-    expect(graph?.hasSecondary).toBe(false);
-  });
-
-  it("breaks the temperature line where a value is unknown, like the load line", () => {
-    const graph = graphView({ load: [], temp: [10, null, 20, 30] });
-    const x = right - 3;
-    expect(graph?.secondaryPath).toBe(`M${x} 90M${x + 2} 80L${x + 3} 70`);
-    expect(graph?.hasSecondary).toBe(true);
-  });
-
-  it("fills the whole width with a full history and draws its grid in the same box", () => {
-    const load = Array.from({ length: LHM_HISTORY_POINTS }, () => 50);
-    expect(graphView({ load, temp: [] })?.primaryPath.startsWith("M0 50L1 50")).toBe(true);
-    expect(LHM_GRAPH_VIEWBOX.split(" ").map(Number)).toEqual([0, -3, right, 106]);
-    expect(LHM_GRAPH_GRID).toBe(`M0 25H${right}M0 75H${right}`);
-    expect(LHM_GRAPH_MIDLINE).toBe(`M0 50H${right}`);
-  });
-});
-
-describe("rateGraphView", () => {
-  const right = LHM_HISTORY_POINTS - 1;
-  const KB = 1024;
-  const MB = 1024 ** 2;
-
-  it("has no graph without a history and draws nothing for an empty one", () => {
-    expect(rateGraphView(null)).toBeNull();
-    expect(rateGraphView({ down: [], up: [] })).toEqual({
-      primaryPath: "",
-      secondaryPath: "",
-      hasSecondary: false,
-      primaryLabel: "Down",
-      secondaryLabel: "Up",
-      primaryAxis: ["100K", "50K", "0"],
-      secondaryAxis: ["100K", "50K", "0"],
-      spanText: graphView({ load: [], temp: [] })?.spanText,
-    });
-  });
-
-  it("scales each line to the smallest axis that holds its highest speed, with the newest point at the right", () => {
-    const graph = rateGraphView({ down: [0, 50 * KB, 100 * KB], up: [MB, 3 * MB, 0] });
-    // 100 KB/s is exactly the top of the first axis.
-    expect(graph?.primaryAxis).toEqual(["100K", "50K", "0"]);
-    expect(graph?.primaryPath).toBe(`M${right - 2} 100L${right - 1} 50L${right} 0`);
-    // 3 MB/s needs the 4 MB/s axis.
-    expect(graph?.secondaryAxis).toEqual(["4M", "2M", "0"]);
-    expect(graph?.secondaryPath).toBe(`M${right - 2} 75L${right - 1} 25L${right} 100`);
-    expect(graph?.hasSecondary).toBe(true);
-  });
-
-  it("keeps an idle line near the bottom, and moves up one step when a speed passes an axis", () => {
-    expect(rateGraphView({ down: [0, 0], up: [] })?.primaryAxis).toEqual(["100K", "50K", "0"]);
-    expect(rateGraphView({ down: [100 * KB + 1], up: [] })?.primaryAxis).toEqual(["200K", "100K", "0"]);
-    expect(rateGraphView({ down: [], up: [800 * KB] })?.secondaryAxis).toEqual(["800K", "400K", "0"]);
-    expect(rateGraphView({ down: [800 * KB + 1], up: [] })?.primaryAxis).toEqual(["2M", "1M", "0"]);
-    expect(rateGraphView({ down: [11 * MB], up: [] })?.primaryAxis).toEqual(["20M", "10M", "0"]);
-    expect(rateGraphView({ down: [800 * MB], up: [] })?.primaryAxis).toEqual(["800M", "400M", "0"]);
-  });
-
-  it("has an axis for every step between 100 KB/s and 800 MB/s, and goes up only past the top", () => {
-    const tops: [number, string, string][] = [
-      [100 * KB, "100K", "50K"],
-      [200 * KB, "200K", "100K"],
-      [400 * KB, "400K", "200K"],
-      [800 * KB, "800K", "400K"],
-      [2 * MB, "2M", "1M"],
-      [4 * MB, "4M", "2M"],
-      [10 * MB, "10M", "5M"],
-      [20 * MB, "20M", "10M"],
-      [40 * MB, "40M", "20M"],
-      [100 * MB, "100M", "50M"],
-      [200 * MB, "200M", "100M"],
-      [400 * MB, "400M", "200M"],
-      [800 * MB, "800M", "400M"],
-    ];
-    for (const [speed, top, middle] of tops) {
-      expect(rateGraphView({ down: [speed], up: [] })?.primaryAxis, top).toEqual([top, middle, "0"]);
-      expect(rateGraphView({ down: [], up: [speed] })?.secondaryAxis, top).toEqual([top, middle, "0"]);
-      // One byte more needs the next axis (the last one, 800M, needs the 2G axis).
-      const next = tops[tops.findIndex(([, name]) => name === top) + 1]?.[1] ?? "2G";
-      expect(rateGraphView({ down: [speed + 1], up: [] })?.primaryAxis[0], top).toBe(next);
-    }
-  });
-
-  it("cuts a speed beyond the largest axis at the top", () => {
-    const graph = rateGraphView({ down: [900 * MB], up: [] });
-    expect(graph?.primaryAxis).toEqual(["2G", "1G", "0"]);
-    // 900 MB/s of 2 GB/s is 43.9 %, rounded to a tenth.
-    expect(graph?.primaryPath).toBe(`M${right} 56.1`);
-  });
-
-  it("breaks the lines where a speed is unknown, and hides the upload while it is unknown", () => {
-    const graph = rateGraphView({ down: [50 * KB, null, 100 * KB, 0], up: [null, null, null, null] });
-    const x = right - 3;
-    expect(graph?.primaryPath).toBe(`M${x} 50M${x + 2} 0L${x + 3} 100`);
-    expect(graph?.secondaryPath).toBe("");
-    expect(graph?.hasSecondary).toBe(false);
-  });
-
-  it("rounds the line to a tenth of a percent", () => {
-    expect(rateGraphView({ down: [70_000], up: [] })?.primaryPath).toBe(`M${right} 31.6`);
-  });
-});
-
 describe("a card with a graph", () => {
   const cpuHistory = { load: [10, 20], temp: [40, 41] };
   const gpuHistory = { load: [70, 80], temp: [60, 61] };
@@ -1052,16 +576,16 @@ describe("a card with a graph", () => {
 
   it("gives the graph to the card that is alone, and to no other", () => {
     const cpuOnly = buildLhmStatusView({ ...FULL, history }, ["cpu"]);
-    expect(cpuOnly.cpu.graph?.primaryPath).toBe(graphView(cpuHistory)?.primaryPath);
+    expect(cpuOnly.cpu.graph?.primaryPath).toBe(graphView(cpuHistory, LHM_SPAN)?.primaryPath);
     expect(cpuOnly.gpu.graph).toBeNull();
     const gpuOnly = buildLhmStatusView({ ...FULL, history }, ["gpu"]);
-    expect(gpuOnly.gpu.graph).toEqual(graphView(gpuHistory));
+    expect(gpuOnly.gpu.graph).toEqual(graphView(gpuHistory, LHM_SPAN));
     expect(gpuOnly.cpu.graph).toBeNull();
     const ramOnly = buildLhmStatusView({ ...FULL, history }, ["ram"]);
-    expect(ramOnly.ram.graph).toEqual(graphView(ramHistory, "Used"));
+    expect(ramOnly.ram.graph).toEqual(graphView(ramHistory, LHM_SPAN, "Used"));
     expect([ramOnly.cpu.graph, ramOnly.gpu.graph, ramOnly.network.graph]).toEqual([null, null, null]);
     const networkOnly = buildLhmStatusView({ ...FULL, history }, ["network"]);
-    expect(networkOnly.network.graph).toEqual(rateGraphView(networkHistory));
+    expect(networkOnly.network.graph).toEqual(rateGraphView(networkHistory, LHM_SPAN));
     expect([networkOnly.cpu.graph, networkOnly.gpu.graph, networkOnly.ram.graph]).toEqual([null, null, null]);
     expect(buildLhmStatusView(FULL, ["cpu"]).cpu.graph).toBeNull();
     expect(buildLhmStatusView(EMPTY, ["cpu"]).cpu.graph).toBeNull();
@@ -1083,14 +607,14 @@ describe("a card with a graph", () => {
 
   it("gives each of two cards its own graph, and none to the cards without one", () => {
     const both = buildLhmStatusView({ ...FULL, history }, ["cpu", "gpu"]);
-    expect(both.cpu.graph).toEqual(graphView(cpuHistory));
-    expect(both.gpu.graph).toEqual(graphView(gpuHistory));
+    expect(both.cpu.graph).toEqual(graphView(cpuHistory, LHM_SPAN));
+    expect(both.gpu.graph).toEqual(graphView(gpuHistory, LHM_SPAN));
     expect(both.ram.graph).toBeNull();
     expect(both.network.graph).toBeNull();
     const withRam = buildLhmStatusView({ ...FULL, history }, ["ram", "gpu"]);
     expect([withRam.cpu.graph, withRam.network.graph]).toEqual([null, null]);
-    expect(withRam.ram.graph).toEqual(graphView(ramHistory, "Used"));
-    expect(withRam.gpu.graph).toEqual(graphView(gpuHistory));
+    expect(withRam.ram.graph).toEqual(graphView(ramHistory, LHM_SPAN, "Used"));
+    expect(withRam.gpu.graph).toEqual(graphView(gpuHistory, LHM_SPAN));
   });
 
   it("draws a graph on every card of a full layout, but none for a history the card does not carry", () => {
@@ -1124,17 +648,5 @@ describe("a card with a graph", () => {
       "gpu",
     ]).gpu;
     expect(noFps.stats).toHaveLength(5);
-  });
-});
-
-describe("planLhmCards with four cards", () => {
-  it.each([
-    [326, [154, 154, 154, 154]],
-    [600, [344, 274, 376, 344]],
-  ])("gives the graphs in cards of %i px their exact heights", (height, heights) => {
-    const boxes = [CPU_BOX, GPU_BOX, RAM_BOX, NETWORK_BOX].map((box) => ({ ...box, height }));
-    expect(planLhmCards(boxes, height, true, Infinity).cards.map((card) => card.graphHeight)).toEqual(
-      heights,
-    );
   });
 });

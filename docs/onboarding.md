@@ -143,12 +143,12 @@ Start with the name in `src/sources/names.ts`; the compiler then asks for every 
 
 ### Add a card to the LibreHardwareMonitor screen
 
-The screen shows up to four of the cards (CPU, GPU, RAM, Drives, Network) the user picks and orders in the "Cards" badge boxes (`LHM_MAX_CARDS`). A new card needs:
+The screen shows up to four of the cards (CPU, GPU, RAM, Drives, Network) the user picks and orders in the "Cards" badge boxes (`LHM_MAX_CARDS`). The page of these cards is shared (D126): `src/sourcekit/meterView.ts` (texts, bars, graphs), `meterPlan.ts` (what has room), `card/meterCard.ts` (puts it on the page), `card/meterCard.css` and the panels in `card/meterPanels.html`. A new card needs:
 
 1. an id in `LHM_CARD_IDS` and a badge label key in `LHM_CARD_TITLE_KEYS` (`src/sources/lhm/model.ts`); the badge boxes, the `lhmLayout` setting and the IPC schemas pick it up from there;
 2. its values in `LhmStatusCardSchema`, built by `buildLhmStatus` only when the id is in the layout (a card that is not shown must not change the JSON), with tests against `src/sources/lhm/fixtures/lhm-data.json`;
 3. its texts in `buildLhmStatusView` (`view.ts`);
-4. a panel with `data-card="<id>"` in `src/sources/lhm/card/index.html` (inside `#stash`) and the lines in `showStatus` (`card.ts`). Give it a `min-height` for its basic block in `card.css` and put what it can additionally
+4. a panel with `data-card="<id>"` in `src/sources/lhm/card/index.html` (inside `#stash`; in `meterPanels.html` when another source shows it too) and its entry under `meters` or `lists` in `card.ts`. A list gets the class `drives`, all others `meter`. Put what it can additionally
    show on a taller card into blocks with `from-m` / `from-l` / `from-xl`; the panel shares the height equally and is a size container, so nothing else is needed for the responsive layout.
 
 ### Change display behavior
