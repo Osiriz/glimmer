@@ -15,7 +15,7 @@ export interface TilePlan {
  * A part of a card, over its whole width.
  * - `figure`: a large value with its name beside it, or below it when it has the card for itself
  * - `line`: a name and a value in one line
- * - `bar`, `plot`: the bar and the graph of the value above
+ * - `bar`, `plot`, `history`, `states`: what is drawn for the value above
  * - `prose`: a name and below it a longer text
  * - `tiles`: small boxes side by side
  * - `heading`: the name of a list, and how many of its entries have no room
@@ -32,7 +32,7 @@ export type BlockPlan =
       readonly alone: boolean;
     }
   | { readonly type: "line"; readonly field: number; readonly height: number }
-  | { readonly type: "bar" | "plot"; readonly field: number; readonly height: number }
+  | { readonly type: "bar" | "plot" | "history" | "states"; readonly field: number; readonly height: number }
   | { readonly type: "prose"; readonly field: number; readonly height: number; readonly lines: number }
   | {
       readonly type: "tiles";
@@ -122,6 +122,7 @@ interface VisualLayout {
 }
 
 const BAR_HEIGHT = 9;
+const STATES_HEIGHT = 16;
 /** The height a form that grows should have. */
 export const GROWN_HEIGHT = 64;
 
@@ -132,6 +133,11 @@ export const VISUALS: Readonly<Record<Visual["form"], VisualLayout>> = {
     grows: false,
   },
   plot: { height: { all: GROWN_HEIGHT, wanted: GROWN_HEIGHT, least: 40, compact: 28 }, grows: true },
+  history: { height: { all: GROWN_HEIGHT, wanted: GROWN_HEIGHT, least: 40, compact: 28 }, grows: true },
+  states: {
+    height: { all: STATES_HEIGHT, wanted: STATES_HEIGHT, least: STATES_HEIGHT, compact: STATES_HEIGHT },
+    grows: false,
+  },
 };
 
 /** The same for any part of a card: most of them are no form. */

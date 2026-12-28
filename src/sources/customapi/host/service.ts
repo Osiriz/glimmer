@@ -171,7 +171,7 @@ export class CustomapiService {
     // An answer that is overdue waits for the next one; it is only shown when that fails.
     if (!fresh) return;
     if (memo.last !== null) {
-      seedGraphs(memo.history, setup, memo.last.data, memo.last.at);
+      seedGraphs(memo.history, setup, memo.last.data, memo.last.at, limitedMatch());
       this.publishAnswer(run, memo.last);
     } else if (memo.message !== null) {
       // The next request can be an hour away: until then the display says what is wrong.
@@ -259,7 +259,7 @@ export class CustomapiService {
       if (this.run !== run) return;
       if (!hasPickedValues(setup, data)) throw new SourceApiError("Custom API request", "mismatch", 0);
       const last = { data, at: this.now() };
-      recordGraphs(memo.history, setup, data, last.at);
+      recordGraphs(memo.history, setup, data, last.at, limitedMatch());
       // Built first: only an answer that makes a card is a success and may be shown again later.
       const body = buildBody(setup, data, memo.history, last.at, false, limitedMatch());
       memo.last = last;

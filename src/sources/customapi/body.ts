@@ -7,9 +7,11 @@ import type {
   CustomapiData,
   CustomapiSetup,
   Display,
+  DotTone,
   EntriesDisplay,
   EntriesReading,
   Field,
+  HistoryTrack,
   NumberDisplay,
   Path,
   Reading,
@@ -23,7 +25,7 @@ import { entriesOf, scalarText, valueAt } from "./paths";
 import { extracted, plainMatch } from "./pattern";
 import type { MatchRunner } from "./pattern";
 import { booleanOf, numberOf, timeOf } from "./values";
-import type { CustomapiHistory } from "./history";
+import type { CustomapiHistory, HistoryPoint } from "./history";
 
 /** A larger number is taken for unknown: with it, the axis of a graph could leave the range of numbers. */
 const LARGEST = 1e300;
@@ -158,6 +160,58 @@ function graphReading(
 }
 
 /**
+ * What was read of a value within the time that is shown.
+ * @param graph where the history is
+ * @returns the points, oldest first
+ */
+const pointsOf = (graph: GraphSource): readonly HistoryPoint[] =>
+  graph.history.points(seriesKey(graph.field)).filter(({ at }) => at >= graph.now - graph.history.spanMs);
+
+/**
+ * The history of a value for its strip.
+ * @param graph where the history is
+ * @param pointOf the height and the mark of a value
+ * @returns the history as the card carries it
+ */
+function trackOf(
+  graph: GraphSource,
+  pointOf: (value: HistoryPoint["value"]) => readonly [number | null, HistoryTrack["points"][number][2]],
+): HistoryTrack {
+  const points = pointsOf(graph).map(({ at, value }): HistoryTrack["points"][number] => [
+    at,
+    ...pointOf(value),
+  ]);
+  return { points, end: graph.now, spanMs: graph.history.spanMs };
+}
+
+/**
+ * A number with a bar for each part of the time.
+ * @param display how it is shown
+ * @param figure the current number and its unit
+ * @param graph where its history is
+ * @returns the reading
+ */
+function historyReading(
+  display: NumberDisplay,
+  figure: Pick<Extract<ValueReading, { kind: "history" }>, "text" | "unit" | "level">,
+  graph: GraphSource,
+): ValueReading {
+  const { format, min, max, alert } = display;
+  const numbers = pointsOf(graph)
+    .map(({ value }) => scaledNumber(value, display))
+    .filter((number) => number !== null);
+  // Bars start at 0: from anywhere else, small differences would look large.
+  const isBelow = numbers.some((number) => number < 0) || (max !== null && max <= 0);
+  const axis = axisOf(numbers, format, min ?? (isBelow ? null : 0), max);
+  const track = trackOf(graph, (value) => {
+    const number = scaledNumber(value, display);
+    if (number === null) return [null, "unknown"];
+    return [thousandths((number - axis.bottom) / (axis.top - axis.bottom)), levelOf(number, alert)];
+  });
+  return { kind: "history", ...figure, track, axis: axis.labels, span: durationText(track.spanMs / 1000) };
+}
+
+/**
  * A number on the card.
  * @param value the value of the answer
  * @param display how it is shown
@@ -175,14 +229,44 @@ function numberReading(
   const number = scaledNumber(value, display);
   const figure = { ...figureOf(number, format), level: levelOf(number, alert) };
   if (display.show === "graph" && graph !== null) return graphReading(display, figure, graph);
+  if (display.show === "history" && graph !== null) return historyReading(display, figure, graph);
   switch (display.show) {
     case "figure":
       return { kind: "figure", ...figure };
-    // A list has no graphs: a bar is the nearest to it.
+    // A list has no history: a bar is the nearest to it.
     case "graph":
+    case "history":
     case "bar":
       return { kind: "bar", ...figure, fill: barFill(number, min ?? ends.from, max ?? ends.to) };
   }
+}
+
+/** A value that is a state: a yes or no, or a text with a dot. */
+type StateDisplay = Extract<ValueDisplay, { kind: "boolean" | "status" }>;
+
+/**
+ * The state of a value.
+ * @param value the value of the answer
+ * @param display how it is shown
+ * @param match runs the expressions of texts
+ * @returns the colour of its dot and its text, empty for a yes or no
+ */
+function stateOf(
+  value: DataValue | undefined,
+  display: StateDisplay,
+  match: MatchRunner,
+): { readonly tone: DotTone; readonly text: string } {
+  if (display.kind === "boolean") {
+    const state = booleanOf(value);
+    if (state === null) return { tone: "unknown", text: "" };
+    if (display.meaning === "neutral") return { tone: state ? "on" : "off", text: "" };
+    return { tone: state === (display.meaning === "good") ? "good" : "bad", text: "" };
+  }
+  const text = lineOf(value, display.pattern, match);
+  if (text === PLACEHOLDER) return { tone: "unknown", text };
+  // Cleaned like the text of the answer, or two spaces in it could never match.
+  const isGood = text.toLowerCase() === lineOf(display.good).toLowerCase();
+  return { tone: isGood ? "good" : "bad", text };
 }
 
 /**
@@ -204,18 +288,13 @@ function valueReading(
   switch (display.kind) {
     case "number":
       return numberReading(value, display, ends, graph);
-    case "boolean": {
-      const state = booleanOf(value);
-      if (state === null) return { kind: "dot", tone: "unknown", text: "" };
-      if (display.meaning === "neutral") return { kind: "dot", tone: state ? "on" : "off", text: "" };
-      return { kind: "dot", tone: state === (display.meaning === "good") ? "good" : "bad", text: "" };
-    }
+    case "boolean":
     case "status": {
-      const text = lineOf(value, display.pattern, match);
-      if (text === PLACEHOLDER) return { kind: "dot", tone: "unknown", text };
-      // Cleaned like the text of the answer, or two spaces in it could never match.
-      const isGood = text.toLowerCase() === lineOf(display.good).toLowerCase();
-      return { kind: "dot", tone: isGood ? "good" : "bad", text };
+      const state = stateOf(value, display, match);
+      if (display.history !== true || graph === null) return { kind: "dot", ...state };
+      // Only states are stored below the key of a state.
+      const track = trackOf(graph, (before) => [null, before as DotTone]);
+      return { kind: "states", ...state, track, span: durationText(track.spanMs / 1000) };
     }
     case "time":
       return { kind: "time", show: display.show, at: timeOf(value) };
@@ -296,12 +375,22 @@ function entriesReading(
 }
 
 /**
+ * Whether a value is shown as a state.
+ * @param display how it is shown
+ * @returns true for a yes or no and for a text with a dot
+ */
+const isState = (display: Display): display is StateDisplay =>
+  display.kind === "boolean" || display.kind === "status";
+
+/**
  * The key of a graph in the history: what its values are, not how they are drawn.
  * @param field the value
  * @returns the key
  */
 function seriesKey(field: Field): string {
   const { path, display } = field;
+  // A state is stored as it was understood, so it starts anew when that changes.
+  if (isState(display)) return JSON.stringify([path, display]);
   if (display.kind !== "entries") return JSON.stringify(path);
   const { form, filters, fn, of, number, columns } = display;
   // A number that stands for "not known" is left out of the calculation.
@@ -313,15 +402,17 @@ function seriesKey(field: Field): string {
 }
 
 /**
- * The number a graph gets from an answer.
+ * What a graph gets from an answer.
  * @param field the value
  * @param data the answer
  * @param at when it was read
- * @returns the number, null when it is missing
+ * @param match runs the expressions of texts
+ * @returns the number, null when it is missing, or the state
  */
-function seriesNumber(field: Field, data: DataValue, at: number): number | null {
+function seriesValue(field: Field, data: DataValue, at: number, match: MatchRunner): HistoryPoint["value"] {
   const { path, display } = field;
   const value = valueAt(data, path);
+  if (isState(display)) return stateOf(value, display, match).tone;
   return display.kind === "entries" ? calculate(value, display, at).number : numberOf(value);
 }
 
@@ -365,14 +456,15 @@ function readingOf(
 const fieldsOf = (setup: CustomapiSetup): readonly Field[] => setup.cards.flatMap((card) => card.fields);
 
 /**
- * The fields that are drawn as a graph, by their keys: two graphs can show the same value.
+ * The fields that are drawn over time, by their keys: two graphs can show the same value.
  * @param setup what the source shows
  * @returns the fields
  */
 function graphFields(setup: CustomapiSetup): ReadonlyMap<string, Field> {
   const fields = fieldsOf(setup).filter(({ display }) => {
+    if (isState(display)) return display.history === true;
     const number = display.kind === "entries" && display.show === "single" ? display.number : display;
-    return number.kind === "number" && number.show === "graph";
+    return number.kind === "number" && (number.show === "graph" || number.show === "history");
   });
   return new Map(fields.map((field) => [seriesKey(field), field]));
 }
@@ -422,15 +514,17 @@ export function changesWithTime(setup: CustomapiSetup): boolean {
  * @param setup what the source shows
  * @param data the answer
  * @param at when it was read
+ * @param match runs the expressions of texts
  */
 export function seedGraphs(
   history: CustomapiHistory,
   setup: CustomapiSetup,
   data: DataValue,
   at: number,
+  match: MatchRunner = plainMatch,
 ): void {
   for (const [key, field] of graphFields(setup)) {
-    if (!history.has(key)) history.add(key, at, seriesNumber(field, data, at));
+    if (!history.has(key)) history.add(key, at, seriesValue(field, data, at, match));
   }
 }
 
@@ -440,16 +534,18 @@ export function seedGraphs(
  * @param setup what the source shows
  * @param data the answer
  * @param at when it was read
+ * @param match runs the expressions of texts
  */
 export function recordGraphs(
   history: CustomapiHistory,
   setup: CustomapiSetup,
   data: DataValue,
   at: number,
+  match: MatchRunner = plainMatch,
 ): void {
   const fields = graphFields(setup);
   history.keep([...fields.keys()]);
-  for (const [key, field] of fields) history.add(key, at, seriesNumber(field, data, at));
+  for (const [key, field] of fields) history.add(key, at, seriesValue(field, data, at, match));
 }
 
 /**

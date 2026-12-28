@@ -268,27 +268,6 @@ export function stripView(checks: readonly Check[], count: number): StripView {
   };
 }
 
-/** The most cells of a strip: the checks a card carries (UPTIMEKUMA_MAX_CHECKS of the model, which brings zod). */
-const MOST_CELLS = 50;
-/** From this share of the possible cells on, fewer are taken when they divide the strip better. */
-const LEAST_CELLS = 0.8;
-
-/**
- * The number of cells of a strip: as many as fit, a few less when their width comes closer to whole pixels then.
- * Otherwise some cells would be a pixel wider than their neighbours.
- * @param length the length of the strip and one gap in pixels of the display
- * @param pitch the least width of a cell and its gap in these pixels
- * @returns the number of cells, at least one
- */
-export function cellCount(length: number, pitch: number): number {
-  const fitting = Math.max(1, Math.min(MOST_CELLS, Math.floor(length / pitch)));
-  let best = fitting;
-  for (let count = fitting; count >= fitting * LEAST_CELLS; count--) {
-    if (Math.floor(length) % count < Math.floor(length) % best) best = count;
-  }
-  return best;
-}
-
 /** The two forms of a monitor: a row of one line and its strip, or a panel with a large figure. */
 const FORMS = {
   /** Three parts, and a strip high enough to read a curve from it. */

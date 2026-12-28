@@ -94,9 +94,9 @@ export type Alert = z.infer<typeof AlertSchema>;
 
 const NumberDisplaySchema = z.object({
   kind: z.literal("number"),
-  show: z.enum(["figure", "bar", "graph"]),
+  show: z.enum(["figure", "bar", "graph", "history"]),
   format: NumberFormatSchema,
-  /** The ends of the bar (null: 0 and 100, in a list as its values need it) or of the graph (null: as needed). */
+  /** The ends of the bar (null: 0 and 100, in a list as its values need it) or of the axis (null: as needed). */
   min: z.number().nullable(),
   max: z.number().nullable(),
   alert: AlertSchema,
@@ -108,14 +108,17 @@ export type NumberDisplay = z.infer<typeof NumberDisplaySchema>;
 /** An optional regular expression that takes a part out of the text; without a match the value is not known. */
 const pattern = Key.optional();
 
+/** Whether a state also has a strip with its history. In a list there is none. */
+const history = z.literal(true).optional();
+
 /** How a single value is shown, which also says what type it has to have. */
 const ValueDisplaySchema = z.discriminatedUnion("kind", [
   NumberDisplaySchema,
   /** A dot. `good`: green when true, else red. `bad`: the other way round (a fault). `neutral`: on or off. */
-  z.object({ kind: z.literal("boolean"), meaning: z.enum(["good", "bad", "neutral"]) }),
+  z.object({ kind: z.literal("boolean"), meaning: z.enum(["good", "bad", "neutral"]), history }),
   z.object({ kind: z.literal("text"), pattern }),
   /** The text with a dot: green when it is `good`, else red. */
-  z.object({ kind: z.literal("status"), good: Key, pattern }),
+  z.object({ kind: z.literal("status"), good: Key, pattern, history }),
   z.object({ kind: z.literal("time"), show: z.enum(["clock", "date", "relative"]) }),
   /** The number of entries of a list that is itself in an entry. */
   z.object({ kind: z.literal("count") }),
@@ -266,6 +269,28 @@ const PointSchema = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(
 export const DotToneSchema = z.enum(["good", "bad", "on", "off", "unknown"]);
 export type DotTone = z.infer<typeof DotToneSchema>;
 
+/** What was read over time, for a strip of cells. */
+const HistoryTrackSchema = z.object({
+  /**
+   * When it was read (epoch ms), the height of a number in thousandths of the strip and what its colour says; the height is
+   * null for a state and for a number that is not known.
+   */
+  points: z.array(
+    z.tuple([
+      z.number(),
+      z.number().min(0).max(1000).nullable(),
+      z.enum([...LevelSchema.options, ...DotToneSchema.options]),
+    ]),
+  ),
+  /** The right end of the strip (epoch ms) and the time it covers. */
+  end: z.number(),
+  spanMs: z.number().positive(),
+});
+export type HistoryTrack = z.infer<typeof HistoryTrackSchema>;
+
+/** The labels of the top, the middle and the bottom. */
+const axis = z.tuple([Text, Text, Text]);
+
 /** A single value on the card. An unknown one keeps its kind, so that the card keeps its layout. */
 const ValueReadingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("figure"), ...figure }),
@@ -275,12 +300,21 @@ const ValueReadingSchema = z.discriminatedUnion("kind", [
     ...figure,
     /** The points without a pause between them, oldest first. */
     runs: z.array(z.array(PointSchema)),
-    /** The labels of the top, the middle and the bottom. */
-    axis: z.tuple([Text, Text, Text]),
+    axis,
     /** The time the graph covers, for example "1 h". */
     span: Text,
   }),
+  /** A number with a bar for each part of the time. */
+  z.object({ kind: z.literal("history"), ...figure, track: HistoryTrackSchema, axis, span: Text }),
   z.object({ kind: z.literal("dot"), tone: DotToneSchema, text: Text }),
+  /** A dot with the states of the time before. */
+  z.object({
+    kind: z.literal("states"),
+    tone: DotToneSchema,
+    text: Text,
+    track: HistoryTrackSchema,
+    span: Text,
+  }),
   z.object({ kind: z.literal("text"), text: Text }),
   z.object({
     kind: z.literal("time"),

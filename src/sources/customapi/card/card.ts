@@ -11,11 +11,13 @@ import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 import type { MessageCard } from "../../../sourcekit/messageCard";
+import { stripCells } from "../../../sourcekit/strip";
 import { boardOf, planBoard } from "../board";
 import type { CardPlan } from "../boardCard";
 import { hasOwnBars } from "../boardLists";
 import type { BlockPlan } from "../boardPlan";
-import type { CustomapiCard } from "../model";
+import type { CustomapiCard, HistoryTrack } from "../model";
+import { historyCells } from "../cells";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
 import type { CardView, EntriesView, EntryView, FieldView, PageView, ValueView, Visual } from "../view";
 
@@ -92,6 +94,48 @@ function barElement(fill: number, level: ValueView["level"]): HTMLElement {
   return bar;
 }
 
+/** The strips that are not divided into cells yet: how many fit is only known on the page. */
+let strips: { readonly strip: HTMLElement; readonly track: HistoryTrack }[] = [];
+
+/**
+ * A strip with the history of a value.
+ * @param strip the empty strip
+ * @param track the history
+ */
+function fillLater(strip: HTMLElement, track: HistoryTrack): void {
+  strips.push({ strip, track });
+}
+
+/** Divide the new strips into as many cells as they are wide. */
+function fillStrips(): void {
+  for (const { strip, track } of strips) {
+    const width = Number.parseFloat(getComputedStyle(strip).width);
+    const { count, gap } = stripCells(width, strip.currentCSSZoom);
+    strip.style.setProperty("--slot-gap", `${gap}px`);
+    strip.replaceChildren(
+      ...historyCells(track, count).map(({ mark, fill }) => {
+        const slot = document.createElement("span");
+        slot.className = "slot";
+        slot.dataset["mark"] = mark;
+        slot.style.setProperty("--fill", `${fill}%`);
+        return slot;
+      }),
+    );
+  }
+  strips = [];
+}
+
+/**
+ * Write the names of an axis.
+ * @param axis the element for them
+ * @param labels the names, the top first
+ */
+function writeAxis(axis: Element, labels: readonly string[]): void {
+  [...axis.children].forEach((label, index) => {
+    label.textContent = labels[index] ?? "";
+  });
+}
+
 /**
  * A graph.
  * @param graph its line and the names of its axis
@@ -103,9 +147,7 @@ function plotElement(graph: Extract<Visual, { form: "plot" }>): HTMLElement {
   part(plot, ".plot-grid").setAttribute("d", PLOT_GRID);
   part(plot, ".plot-midline").setAttribute("d", PLOT_MIDLINE);
   part(plot, ".plot-line").setAttribute("d", graph.line);
-  [...part(plot, ".axis").children].forEach((label, index) => {
-    label.textContent = graph.axis[index] ?? "";
-  });
+  writeAxis(part(plot, ".axis"), graph.axis);
   return plot;
 }
 
@@ -123,6 +165,20 @@ function visualElements(view: ValueView): HTMLElement[] {
       return [barElement(visual.fill, level)];
     case "plot":
       return [plotElement(visual)];
+    case "history": {
+      const history = copyOf("history");
+      writeAxis(part(history, ".axis"), visual.axis);
+      const strip = document.createElement("div");
+      strip.className = "strip";
+      history.append(strip);
+      fillLater(strip, visual.track);
+      return [history];
+    }
+    case "states": {
+      const states = copyOf("states");
+      fillLater(states, visual.track);
+      return [states];
+    }
   }
 }
 
@@ -319,6 +375,8 @@ function blockElement(fields: readonly FieldView[], block: BlockPlan): HTMLEleme
       return view.entries && boxesElement(view.entries, block);
     case "bar":
     case "plot":
+    case "history":
+    case "states":
       return visualElements(view)[0] ?? null;
     default:
       return namedElement(view, block);
@@ -386,6 +444,7 @@ function draw(view: PageView): void {
     if (place) grid.append(panelElement(card, place));
   });
   board.replaceChildren(grid);
+  fillStrips();
 }
 
 /**

@@ -5,12 +5,13 @@
  */
 
 import { CUSTOMAPI_GRAPH_INTERVALS } from "./intervals";
+import type { DotTone } from "./model";
 
 /** One value and when it was read. */
 export interface HistoryPoint {
   readonly at: number;
-  /** As it is in the answer, null when it was missing. */
-  readonly value: number | null;
+  /** A number as it is in the answer, or a state; null when it was missing. */
+  readonly value: number | DotTone | null;
 }
 
 /** A pause of more than this many intervals is a gap: one failed request is none. */
@@ -57,7 +58,7 @@ export class CustomapiHistory {
    * @param at when it was read
    * @param value the value, null when it is missing
    */
-  add(key: string, at: number, value: number | null): void {
+  add(key: string, at: number, value: HistoryPoint["value"]): void {
     const points = this.series.get(key) ?? [];
     // A point after this one: the clock was set back, and the times before no longer fit.
     const last = points.at(-1);
@@ -74,7 +75,16 @@ export class CustomapiHistory {
   }
 
   /**
-   * The known values of a graph, divided where there is a gap.
+   * Everything that was read of a value.
+   * @param key the key of the graph
+   * @returns the points, oldest first
+   */
+  points(key: string): readonly HistoryPoint[] {
+    return this.series.get(key) ?? [];
+  }
+
+  /**
+   * The known numbers of a graph, divided where there is a gap.
    * @param key the key of the graph
    * @returns the runs, oldest first, none of them empty
    */
@@ -82,12 +92,12 @@ export class CustomapiHistory {
     const gapMs = Math.max(this.intervalMs * GAP_INTERVALS, GAP_MIN_MS);
     const runs: { at: number; value: number }[][] = [];
     let before: number | null = null;
-    for (const { at, value } of this.series.get(key) ?? []) {
-      if (value !== null) {
+    for (const { at, value } of this.points(key)) {
+      if (typeof value === "number") {
         if (before === null || at - before > gapMs) runs.push([]);
         runs.at(-1)?.push({ at, value });
       }
-      before = value === null ? null : at;
+      before = typeof value === "number" ? at : null;
     }
     return runs;
   }

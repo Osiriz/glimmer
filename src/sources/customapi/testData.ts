@@ -31,7 +31,7 @@ export const pathOf = (...keys: string[]): Path => keys.map((key) => ({ step: "k
  * @returns the display
  */
 export function numberDisplay(
-  show: "figure" | "bar" | "graph",
+  show: NumberDisplay["show"],
   changes: Partial<NumberDisplay> = {},
 ): NumberDisplay {
   return {

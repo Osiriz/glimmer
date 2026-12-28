@@ -39,7 +39,7 @@ function rangeProblem(display: NumberDisplay, inList: boolean): Problem | null {
     return from < to ? null : { text: "customapi.barRange", values: { from, to }, controls };
   }
   // The other end follows the values, so only two typed ends can contradict each other.
-  if (show !== "graph" || min === null || max === null || min < max) return null;
+  if (show === "figure" || show === "bar" || min === null || max === null || min < max) return null;
   const controls = ["customapi.axisFrom", "customapi.axisTo"] as const;
   return { text: "customapi.axisRange", values: { from: min, to: max }, controls };
 }

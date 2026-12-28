@@ -10,6 +10,7 @@ import type { Choice } from "./dom";
 import {
   FORMATS,
   formatName,
+  historyOf,
   limitUnit,
   noteLimits,
   patternOf,
@@ -79,7 +80,7 @@ export function lookControl(editing: DisplayEditing): HTMLSelectElement {
     ({ type, looks }) => ({
       label: t(`customapi.type.${type}`),
       choices: looks
-        .filter((look) => role !== "column" || look !== "graph")
+        .filter((look) => role !== "column" || (look !== "graph" && look !== "history"))
         .map((look) => ({ value: look, text: t(`customapi.look.${look}`) })),
     }),
   );
@@ -244,6 +245,35 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
 }
 
 /**
+ * The choice whether a state is shown with its history.
+ * @param editing the display
+ * @returns the dropdown, none in a list, which has no history
+ */
+function historyControl(editing: DisplayEditing): HTMLElement[] {
+  if (editing.role !== "single") return [];
+  const choices = [
+    { value: "off", text: t("customapi.historyOff") },
+    { value: "on", text: t("customapi.historyOn") },
+  ] as const;
+  const now = historyOf(editing.display).history === true ? "on" : "off";
+  const pick = (choice: "on" | "off"): void => {
+    const latest = editing.latest();
+    if (latest.kind !== "boolean" && latest.kind !== "status") return;
+    const { history: _history, ...plain } = latest;
+    editing.onChange(choice === "on" ? { ...plain, history: true } : plain, true);
+  };
+  return [
+    labelledDropdown(
+      t("customapi.history"),
+      [{ choices }],
+      now,
+      pick,
+      `${editing.focusKey}customapi.history`,
+    ),
+  ];
+}
+
+/**
  * The controls only some looks have.
  * @param editing the display
  * @returns the controls, none for a look without any
@@ -251,6 +281,7 @@ function numberControls(display: NumberDisplay, editing: DisplayEditing): HTMLEl
 export function detailControls(editing: DisplayEditing): HTMLElement[] {
   const { display } = editing;
   if (display.kind === "number") return numberControls(display, editing);
+  if (display.kind === "boolean") return historyControl(editing);
   if (display.kind !== "text" && display.kind !== "status") return [];
   const pattern = labelledText(
     {
@@ -275,7 +306,11 @@ export function detailControls(editing: DisplayEditing): HTMLElement[] {
       value: display.good,
       maxLength: CUSTOMAPI_KEY_MAX_LENGTH,
       focusKey: `${editing.focusKey}customapi.goodText`,
-      onInput: (good) => editing.onChange({ kind: "status", good, ...patternOf(editing.latest()) }, false),
+      onInput: (good) => {
+        const latest = editing.latest();
+        editing.onChange({ kind: "status", good, ...patternOf(latest), ...historyOf(latest) }, false);
+      },
     }),
+    ...historyControl(editing),
   ];
 }

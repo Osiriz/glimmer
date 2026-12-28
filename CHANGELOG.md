@@ -6,6 +6,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- Your own content sources: numbers can be shown as **History (bars)**, with the average and the worst warning of several requests per bar. Yes/no values and texts with a status dot can show their history as a strip, in which a short outage stays visible.
+
 ### Changed
 
 - App: the settings are now in the file `settings.json` in the data folder, with a backup of the version before, as in the Docker variant. Your settings are taken over at the first start; passwords and keys stay where they are. An older version that you start again shows the settings from before the update.
