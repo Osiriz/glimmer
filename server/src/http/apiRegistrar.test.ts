@@ -88,10 +88,10 @@ describe("callChannel", () => {
     expect(d.secretChanged).not.toHaveBeenCalled();
   });
 
-  it("does not store or delete the address of an own card by itself: it belongs to the card", async () => {
+  it("does not change an own card: that has a route of its own, which also decides about the display", async () => {
     const d = deps();
-    expect((await callChannel(d, "customapi:saveSecret", ["main", "{}"])).status).toBe(404);
-    expect((await callChannel(d, "customapi:clearSecret", ["main"])).status).toBe(404);
+    const remove = { action: "remove", id: "main" };
+    expect((await callChannel(d, "customapi:change", [remove])).status).toBe(404);
     expect(d.invoke).not.toHaveBeenCalled();
   });
 

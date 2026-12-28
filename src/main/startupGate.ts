@@ -2,8 +2,8 @@
  * Decides whether the main window may be shown during start-up.
  *
  * A launch at login must not pop a window into the foreground when the app is
- * already configured. The renderer reports whether the settings are complete;
- * until then the window stays hidden ("deciding"). Pure state, no Electron.
+ * already configured. Until the page is ready the window stays hidden
+ * ("deciding"). Pure state, no Electron.
  */
 
 /** What to do with the window once the settings verdict is in. */
@@ -36,7 +36,7 @@ export class StartupGate {
   }
 
   /**
-   * The renderer reported whether the settings are complete.
+   * The page is ready, and it is known whether the settings are complete.
    * @param complete true when everything needed to run unattended is configured
    * @returns "hide" to go to the tray, "show" to reveal the window now,
    *          "wait" when ready-to-show will reveal it

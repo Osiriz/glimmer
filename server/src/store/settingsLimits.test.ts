@@ -22,7 +22,12 @@ describe("what the server offers", () => {
   });
 
   it("turns off what a file edited by hand turns on", () => {
-    const saved = { ...DEFAULT_SETTINGS, brightness: 20, appUseWindowColors: true, mediaplayerPriority: true };
+    const saved = {
+      ...DEFAULT_SETTINGS,
+      brightness: 20,
+      appUseWindowColors: true,
+      mediaplayerPriority: true,
+    };
     expect(SERVER_LIMITS.adjust(saved)).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
   });
 });

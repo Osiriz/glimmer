@@ -68,6 +68,7 @@ describe("LanguageService", () => {
       language: "de",
       updateCheck: true,
       settingsMoved: false,
+      settingsInFile: false,
     });
     // Another choice that gives the same language is no change for the texts.
     expect(s.set("de")).toBe(false);

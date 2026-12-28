@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { app } from "electron";
 import { electronSourceEnvironment } from "../main/electronSourceEnvironment";
+import { DEFAULT_SETTINGS } from "../shared/settings";
 import type { ContractCase } from "./contract";
 import { FETCH_CONTRACT, startContractServer } from "./fetchContract";
 import { SAFE_STORAGE_CONTRACT } from "./safeStorageContract";
@@ -43,7 +44,10 @@ async function run(): Promise<boolean> {
   const dir = await fs.mkdtemp(path.join(tmpdir(), "glimmer-contracts-"));
   app.setPath("userData", dir);
   await app.whenReady();
-  const { fetchFn, safeStorage: safe } = electronSourceEnvironment(() => null);
+  const { fetchFn, safeStorage: safe } = electronSourceEnvironment(() => null, {
+    get: () => DEFAULT_SETTINGS,
+    update: () => Promise.resolve({ ok: false, reason: "refused" }),
+  });
   let passed = true;
   for (const entry of FETCH_CONTRACT) {
     const server = await startContractServer();

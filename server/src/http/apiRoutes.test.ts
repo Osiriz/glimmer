@@ -134,7 +134,13 @@ describe("the routes of the page", () => {
   });
 
   it("takes own cards one by one only, and none while the sources do not run", async () => {
-    const { routes, store, controller, publish } = setup();
+    const { customapiCards, screenMode, switcherOrder } = DEFAULT_SETTINGS;
+    const invoke = vi.fn(async () => ({
+      ok: true,
+      changed: [],
+      settings: { customapiCards, screenMode, switcherOrder },
+    }));
+    const { routes, store, controller, publish } = setup({ invoke });
     expect(await routes.updateSettings({ brightness: 20, customapiCards: [] })).toEqual({
       status: 400,
       body: { ok: false, error: "invalidSettings", invalid: ["customapiCards"] },
@@ -142,6 +148,7 @@ describe("the routes of the page", () => {
     expect(store.update).not.toHaveBeenCalled();
     const remove = { action: "remove", id: "main" };
     expect((await routes.ownCard(remove)).status).toBe(200);
+    expect(invoke).toHaveBeenCalledWith("customapi:change", remove);
     expect(controller.applyChange).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith("state");
     for (const off of [{ stopping: () => true }, { sourcesReady: () => false }]) {

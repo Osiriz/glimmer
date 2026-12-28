@@ -5,6 +5,7 @@ import type {
   LanguageBridge,
   GalleryBridge,
   LoggerBridge,
+  SettingsBridge,
   StartupBridge,
   SystemBridge,
   TrayBridge,
@@ -80,14 +81,21 @@ const cardSources: CardSourcesBridge = {
 
 contextBridge.exposeInMainWorld("cardSources", cardSources);
 
-// Lets the renderer tell the main process whether complete settings exist, so
-// an autostart launch can stay hidden in the tray (no setup needed).
+// Lets the renderer tell the main process that the page is complete: the window is fitted to it then, and an
+// autostart launch decides whether it stays hidden in the tray.
 const startup: StartupBridge = {
-  reportSettingsComplete: (complete: boolean) => ipcRenderer.send("app:settings-ready", complete),
-  settingsSaved: () => ipcRenderer.send("app:settingsSaved"),
+  reportReady: () => ipcRenderer.send("app:settings-ready"),
 };
 
 contextBridge.exposeInMainWorld("startup", startup);
+
+// The settings are in a file of the main process: the page reads them once and sends what it changes.
+const settings: SettingsBridge = {
+  load: () => ipcRenderer.invoke("settings:load") as Promise<unknown>,
+  save: (patch) => ipcRenderer.invoke("settings:save", patch) as Promise<unknown>,
+};
+
+contextBridge.exposeInMainWorld("settings", settings);
 
 // Tray menu shortcuts: the renderer reports which content modes are usable,
 // the main process asks it to switch when one is picked in the tray menu.

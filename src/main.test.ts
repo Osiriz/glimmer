@@ -17,6 +17,8 @@ const m = vi.hoisted(() => {
     startupProblem: null as string | null,
     portableDir: null as string | null,
     portableExe: null as string | null,
+    complete: true,
+    store: null as { options: unknown } | null,
   };
   const sources = { invalidate: vi.fn(), refreshSoon: vi.fn(), stopAll: vi.fn(() => Promise.resolve()) };
   return {
@@ -53,7 +55,7 @@ const m = vi.hoisted(() => {
       runAutostartFlow: vi.fn((_options: unknown) => undefined),
       registerContentSources: vi.fn((_options: unknown) => sources),
       registerGalleryIpc: vi.fn((..._args: unknown[]) => undefined),
-      electronSourceEnvironment: vi.fn((getMainWindow: () => unknown) => ({
+      electronSourceEnvironment: vi.fn((getMainWindow: () => unknown, _settings?: unknown) => ({
         kind: "environment",
         fetchFn: "fetch",
         getMainWindow,
@@ -80,7 +82,9 @@ const m = vi.hoisted(() => {
       registerAppScheme: vi.fn(),
       serveAppPages: vi.fn(),
       moveSettings: vi.fn((_options: unknown) => Promise.resolve()),
-      registerSettingsFlush: vi.fn((_options: unknown) => undefined),
+      loadSettings: vi.fn((_options: unknown) => Promise.resolve({ settings: {}, complete: state.complete })),
+      registerSettingsIpc: vi.fn((_options: unknown) => undefined),
+      settingsIdle: vi.fn(() => Promise.resolve()),
       registerQuitDisplay: vi.fn((_options: unknown) => m.fns.turnDisplayOff),
       readStartupConfig: vi.fn((_file: string, _fs?: unknown, onUnreadable?: (code: string) => void) => {
         if (state.startupProblem !== null) onUnreadable?.(state.startupProblem);
@@ -123,7 +127,21 @@ vi.mock("./main/language", () => ({
     }
   },
 }));
-vi.mock("./main/settingsFlush", () => ({ registerSettingsFlush: m.fns.registerSettingsFlush }));
+vi.mock("./core/settingsFile", () => ({
+  loadSettings: m.fns.loadSettings,
+  settingsFiles: (dir: string) => ({ settingsFile: `${dir}/settings.json` }),
+}));
+vi.mock("./core/settingsStore", () => ({
+  SettingsStore: class {
+    idle = m.fns.settingsIdle;
+    options: unknown;
+    constructor(options: unknown) {
+      this.options = options;
+      m.state.store = this;
+    }
+  },
+}));
+vi.mock("./main/settingsIpc", () => ({ registerSettingsIpc: m.fns.registerSettingsIpc }));
 vi.mock("./main/quitDisplay", () => ({ registerQuitDisplay: m.fns.registerQuitDisplay }));
 vi.mock("./main/renderingIpc", () => ({ registerRenderingIpc: m.fns.registerRenderingIpc }));
 vi.mock("./core/startupConfig", () => ({ readStartupConfig: m.fns.readStartupConfig }));
@@ -236,6 +254,8 @@ beforeEach(() => {
     startupProblem: null,
     portableDir: null,
     portableExe: null,
+    complete: true,
+    store: null,
   });
   processHandlers = [];
   vi.spyOn(process, "on").mockImplementation(((event: string, handler: (...args: unknown[]) => void) => {
@@ -391,21 +411,30 @@ describe("start", () => {
     // A second start meanwhile must not open a window of its own.
     m.appHandlers.get("second-instance")!();
     expect(m.windows.show).not.toHaveBeenCalled();
-    const { file, flush } = m.fns.moveSettings.mock.calls[0]![0] as { file: string; flush: () => void };
-    expect(file).toContain("startup.json");
+    const { startupFile, flush } = m.fns.moveSettings.mock.calls[0]![0] as {
+      startupFile: string;
+      flush: () => void;
+    };
+    expect(startupFile).toContain("startup.json");
     flush();
     expect(m.fns.flushStorageData).toHaveBeenCalledTimes(1);
+    expect(m.fns.loadSettings).not.toHaveBeenCalled();
     held.release?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(m.windows.create).toHaveBeenCalledTimes(1);
   });
 
-  it("writes the saved settings of the main window to the disk", async () => {
+  it("gives one store of the settings to the window and the sources, before either exists", async () => {
     await boot();
-    const { flush } = m.fns.registerSettingsFlush.mock.calls[0]![0] as { flush: () => void };
-    expect(m.fns.flushStorageData).not.toHaveBeenCalled();
-    flush();
-    expect(m.fns.flushStorageData).toHaveBeenCalledTimes(1);
+    const { store } = m.state;
+    const files = { settingsFile: "/userData/settings.json" };
+    expect(m.fns.loadSettings).toHaveBeenCalledWith(expect.objectContaining({ files }));
+    expect(store!.options).toMatchObject({ initial: { settings: {} }, files });
+    expect(m.fns.registerSettingsIpc).toHaveBeenCalledWith(expect.objectContaining({ store }));
+    expect(m.fns.electronSourceEnvironment.mock.calls[0]![1]).toBe(store);
+    // The hidden window of the move already loads pages of the app.
+    expect(order(m.fns.applyMainSessionPolicy)).toBeLessThan(order(m.fns.moveSettings));
+    expect(order(m.fns.registerSettingsIpc)).toBeLessThan(order(m.windows.create));
   });
 
   it("wires every module once the app is ready", async () => {
@@ -492,6 +521,7 @@ describe("start", () => {
     expect(m.fns.registerGalleryIpc.mock.calls[0]![0]).toBe(check);
     expect(m.fns.registerContentSources.mock.calls[0]![0]).toMatchObject({ isMainRenderer: check });
     expect(m.fns.registerSystemColors.mock.calls[0]![0]).toMatchObject({ isMainRenderer: check });
+    expect(m.fns.registerSettingsIpc.mock.calls[0]![0]).toMatchObject({ isMainRenderer: check });
     expect(m.state.trayArgs![1]).toBe(check);
   });
 
@@ -719,6 +749,15 @@ describe("autostart", () => {
     expect(m.windows.moveToTray).toHaveBeenCalledTimes(1);
     expect(m.windows.show).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, false])(
+    "tells the hidden start whether the app was set up before (%s)",
+    async (complete) => {
+      Object.assign(m.state, { autostart: true, complete });
+      await boot();
+      expect(m.fns.runAutostartFlow.mock.calls[0]![0]).toMatchObject({ settingsComplete: complete });
+    },
+  );
 });
 
 describe("window-all-closed", () => {
@@ -766,6 +805,25 @@ describe("before-quit", () => {
     expect(m.app.quit).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the settings the window sends last", async () => {
+    const display: { release?: () => void } = {};
+    const written: { release?: () => void } = {};
+    m.fns.turnDisplayOff.mockReturnValueOnce(new Promise<void>((done) => (display.release = done)));
+    m.fns.settingsIdle.mockReturnValueOnce(new Promise<void>((done) => (written.release = done)));
+    await boot();
+    const handler = m.appHandlers.get("before-quit") as (event: { preventDefault: () => void }) => void;
+    handler({ preventDefault: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.fns.settingsIdle).not.toHaveBeenCalled();
+    display.release?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.fns.settingsIdle).toHaveBeenCalledTimes(1);
+    expect(m.app.quit).not.toHaveBeenCalled();
+    written.release?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.app.quit).toHaveBeenCalledTimes(1);
+  });
+
   it("gives the release of the display the window", async () => {
     await boot();
     const options = m.fns.registerQuitDisplay.mock.calls[0]![0] as {
@@ -783,6 +841,7 @@ describe("before-quit", () => {
   it.each([
     ["the clean-up of a source", m.sources.stopAll],
     ["the display", m.fns.turnDisplayOff],
+    ["writing the settings", m.fns.settingsIdle],
   ])("quits after 8 s even when %s hangs", async (_name, step) => {
     step.mockReturnValueOnce(new Promise<void>(() => undefined));
     await boot();
@@ -804,6 +863,7 @@ describe("before-quit", () => {
       [m.sources.stopAll],
       [m.fns.turnDisplayOff],
       [m.sources.stopAll, m.fns.turnDisplayOff],
+      [m.fns.settingsIdle],
     ]) {
       for (const step of steps) step.mockReturnValueOnce(new Promise<void>(() => undefined));
       m.logger.warn.mockClear();
@@ -813,7 +873,7 @@ describe("before-quit", () => {
       await vi.advanceTimersByTimeAsync(8000);
       warned.push(m.logger.warn.mock.calls[0]?.[0]);
     }
-    expect(new Set(warned).size).toBe(3);
+    expect(new Set(warned).size).toBe(4);
   });
 });
 

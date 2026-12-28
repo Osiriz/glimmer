@@ -1,7 +1,7 @@
 /**
- * Settings schema + types for the renderer's persisted configuration.
+ * Settings schema + types of the app and the server.
  *
- * Settings are stored in localStorage (external data: can be tampered with,
+ * Settings are stored in `settings.json` (external data: can be edited by hand,
  * corrupted, or written by an older app version), so they are validated at
  * runtime with Zod before use. The TypeScript type is derived from the schema
  * (`z.infer`), so the schema is the single source of truth.
@@ -209,9 +209,6 @@ export type SourceSettings = ClockSettings &
   CustomapiSettings &
   MediaplayerSettings;
 
-/** localStorage key of the settings. Kept from the old app name "ts-turing-screen" so saved settings survive the rename to Glimmer. */
-export const SETTINGS_KEY = "ts-turing-screen-settings";
-
 /** The settings of a new installation. The fields without a value here take the default of their schema. */
 export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({
   brightness: BRIGHTNESS_DEFAULT,
@@ -254,12 +251,12 @@ const LenientSettingsSchema = z.object({
 }) satisfies z.ZodType<AppSettings>;
 
 /**
- * Validate an unknown raw value (e.g. the parsed localStorage payload) as
+ * Validate an unknown raw value (e.g. the parsed settings file) as
  * settings. Valid fields are kept; each missing or invalid field falls back
  * to its DEFAULT_SETTINGS value individually. `null` is returned when the
  * value is not an object at all (e.g. corrupted JSON that parsed to a
  * string/number/array).
- * @param raw the unvalidated payload (typically JSON.parse of localStorage)
+ * @param raw the unvalidated payload (typically JSON.parse of the settings file)
  * @returns the validated settings, or null when the payload is not an object
  */
 export function parseSettings(raw: unknown): AppSettings | null {

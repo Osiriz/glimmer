@@ -1,6 +1,6 @@
 /**
- * The few choices the main process needs before the app is ready, i.e. before any window or the
- * renderer's `localStorage` exists. They live in a small JSON file of their own in the user data
+ * The few choices the main process needs before the app is ready, i.e. before the settings are
+ * read. They live in a small JSON file of their own in the user data
  * directory. Reading never fails: a missing, unreadable, oversized or malformed file means the
  * defaults, which are the behaviour the app always had.
  */
@@ -11,7 +11,7 @@ import { DEFAULT_LANGUAGE_PREFERENCE, LanguagePreferenceSchema } from "../i18n/l
 /** File name in the user data directory. */
 export const STARTUP_CONFIG_FILE = "startup.json";
 
-/** A file larger than this is not a config file of ours (it has four short keys). */
+/** A file larger than this is not a config file of ours (it has a handful of short keys). */
 export const STARTUP_CONFIG_MAX_CHARS = 1024;
 
 /** The start-up choices. */
@@ -22,8 +22,10 @@ export const StartupConfigSchema = z.object({
   language: LanguagePreferenceSchema.catch(DEFAULT_LANGUAGE_PREFERENCE),
   /** Look for a new version by itself (D84). A file from before it existed means yes. */
   updateCheck: z.boolean().catch(true),
-  /** The settings of a version up to 0.20.0 were taken over, or there were none (D115). */
+  /** Written by 0.21.0: it took over the settings of a version up to 0.20.0, or there were none (D115). */
   settingsMoved: z.boolean().catch(false),
+  /** The settings of a version up to 0.21.0 were taken over into `settings.json`, or there were none (D118). */
+  settingsInFile: z.boolean().catch(false),
 });
 export type StartupConfig = z.infer<typeof StartupConfigSchema>;
 
@@ -33,6 +35,7 @@ export const DEFAULT_STARTUP_CONFIG: StartupConfig = {
   language: DEFAULT_LANGUAGE_PREFERENCE,
   updateCheck: true,
   settingsMoved: false,
+  settingsInFile: false,
 };
 
 /**

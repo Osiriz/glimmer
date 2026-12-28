@@ -3,23 +3,15 @@
 import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
 import { cardChannels, NO_ARGS } from "../../sourcekit/ipcSchemas";
-import { CONNECTION_PATTERN } from "./connection";
-import { CustomapiSetupSchema, fitsSettings } from "./model";
+import { ConnectionTextSchema, OwnCardChangeSchema, SetupToShowSchema } from "./cardChange";
 import { OwnCardIdSchema } from "./ownCards";
-
-// Shape only; the main process checks the address and the login in it (readConnection).
-export const ConnectionTextSchema = z.string().regex(CONNECTION_PATTERN);
-
-// Small enough to be saved with the request of the configuration page.
-export const SetupToShowSchema = CustomapiSetupSchema.refine((setup) => fitsSettings(setup));
 
 export const customapiIpc = {
   ...cardChannels("customapi"),
   // Which cards have a stored address.
   "customapi:status": NO_ARGS,
-  // The address and the login of a card are saved together, as the text of connectionText.
-  "customapi:saveSecret": z.tuple([OwnCardIdSchema, ConnectionTextSchema]),
-  "customapi:clearSecret": z.tuple([OwnCardIdSchema]),
+  // Save, recolour or delete one card together with its address and login (the text of connectionText).
+  "customapi:change": z.tuple([OwnCardChangeSchema]),
   // Ask the API once and answer with a shortened copy (sample.ts); null asks with the stored connection of the card.
   "customapi:sample": z.tuple([OwnCardIdSchema, ConnectionTextSchema.nullable()]),
   // The card, what is shown, the two accent positions and the theme.

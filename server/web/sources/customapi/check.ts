@@ -2,7 +2,7 @@
 
 import type { CustomapiSetup } from "../../../../src/sources/customapi/model";
 import type { OwnCard, OwnCardLook } from "../../../../src/sources/customapi/ownCards";
-import type { OwnCardChange } from "../../../src/http/ownCardChange";
+import type { OwnCardChange } from "../../../../src/sources/customapi/cardChange";
 
 /**
  * The change that saves what the editor hands over, and shows the card.

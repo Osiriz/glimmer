@@ -3,6 +3,7 @@ import type { SafeStorageLike } from "../../../src/core/keyStore";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { ownCard } from "../../../src/sources/customapi/testData";
+import { memorySettings } from "../../../src/sources/customapi/host/testSettings";
 import type { CardBrowser } from "../render/chromiumCardHost";
 import { InProcessIpc } from "./inProcessIpc";
 import { nodeSourceEnvironment } from "./nodeEnvironment";
@@ -109,7 +110,12 @@ describe("the source catalog", () => {
 
   it("registers every module on one registrar without a clash", () => {
     const ipc = new InProcessIpc();
-    const env = nodeSourceEnvironment({ ipc, dataDir: "/data", safeStorage: {} as SafeStorageLike });
+    const env = nodeSourceEnvironment({
+      ipc,
+      dataDir: "/data",
+      safeStorage: {} as SafeStorageLike,
+      settings: memorySettings(),
+    });
     const sources = templateSources(
       {
         ipc,
@@ -395,7 +401,12 @@ function managed(status: () => Promise<unknown>) {
   return templateSources(
     {
       ipc,
-      env: nodeSourceEnvironment({ ipc, dataDir: "/data", safeStorage: {} as SafeStorageLike }),
+      env: nodeSourceEnvironment({
+        ipc,
+        dataDir: "/data",
+        safeStorage: {} as SafeStorageLike,
+        settings: memorySettings(),
+      }),
       browser: {} as CardBrowser,
       templatesDir: "/app/dist/templates",
       display: { submit: vi.fn(), frameSize: () => ({ width: 320, height: 480 }) },

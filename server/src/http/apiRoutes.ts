@@ -98,7 +98,6 @@ const WebsiteSetupSchema = z.discriminatedUnion("action", [
 export function createApiRoutes(deps: ApiRoutesDeps): ApiRoutes {
   const notRunning: ApiResult = { status: 503, body: { ok: false, error: "sourcesNotRunning" } };
   const ownCard = createOwnCardRoute({
-    store: deps.store,
     controller: deps.controller,
     current: deps.current,
     invoke: deps.invoke,

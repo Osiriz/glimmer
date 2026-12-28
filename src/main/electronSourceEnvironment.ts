@@ -6,6 +6,7 @@
 import { app, dialog, ipcMain, net, safeStorage } from "electron";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { FetchInit, FetchResponse } from "../core/http";
+import type { SettingsStore } from "../core/settingsStore";
 import type { PathPickRequest, SourceEnvironment } from "../sourcekit/host/sourceEnvironment";
 
 /**
@@ -70,9 +71,13 @@ async function fetchThroughChromium(url: string, init: FetchInit): Promise<Fetch
 /**
  * Build the environment from Electron. Call it once the app's data folder is final (after the userData migration).
  * @param getMainWindow the current main window (the parent of the open dialog)
+ * @param settings the settings of the app
  * @returns the environment of the source modules
  */
-export function electronSourceEnvironment(getMainWindow: () => BrowserWindow | null): SourceEnvironment {
+export function electronSourceEnvironment(
+  getMainWindow: () => BrowserWindow | null,
+  settings: Pick<SettingsStore, "get" | "update">,
+): SourceEnvironment {
   return {
     ipc: ipcMain,
     fetchFn: fetchThroughChromium,
@@ -80,6 +85,7 @@ export function electronSourceEnvironment(getMainWindow: () => BrowserWindow | n
     openWebSocket: (url) => new net.WebSocket(url),
     safeStorage,
     dataDir: app.getPath("userData"),
+    settings,
     allowLoopback: true,
     pickPath: async (request) => {
       const window = getMainWindow();

@@ -1,10 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../shared/settings";
 import type { AppSettings } from "../shared/settings";
-import { ownCard } from "../sources/customapi/testData";
-import { loadSettings } from "./settingsFile";
-import { SETTINGS_SCHEMA_VERSION, SettingsStore } from "./settingsStore";
-import type { SettingsWriteFs } from "./settingsStore";
+import { loadSettings, SETTINGS_SCHEMA_VERSION } from "./settingsFile";
+import type { SettingsWriteFs } from "./settingsFile";
+import { SettingsStore } from "./settingsStore";
+
+/**
+ * An own card.
+ * @param id its id
+ * @param title its name
+ * @returns the card, with one value
+ */
+function card(id: string, title: string): AppSettings["customapiCards"][number] {
+  return {
+    id,
+    setup: {
+      title,
+      intervalS: 30,
+      cards: [
+        {
+          type: "values",
+          title: "",
+          fields: [{ label: "Power", path: [{ step: "key", key: "power" }], display: { kind: "text" } }],
+        },
+      ],
+    },
+    hue: 1,
+    hue2: 2,
+    theme: "dark",
+    useAppColors: true,
+  };
+}
 
 const PATHS = { settingsFile: "/data/settings.json", settingsBackupFile: "/data/settings.json.bak" };
 
@@ -85,8 +111,8 @@ beforeEach(() => void vi.stubGlobal("setTimeout", (run: () => void) => queueMicr
 afterEach(() => void vi.unstubAllGlobals());
 
 describe("the own cards", () => {
-  const solar = ownCard("main", "Solar");
-  const heating = ownCard("00000001", "Heating");
+  const solar = card("main", "Solar");
+  const heating = card("00000001", "Heating");
 
   it("can be chosen only while they are there", async () => {
     const { store } = setup();

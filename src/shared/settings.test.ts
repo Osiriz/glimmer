@@ -16,7 +16,6 @@ import {
   sourceOf,
   withoutGoneCards,
   OrientationSchema,
-  SETTINGS_KEY,
   SwitcherIntervalSchema,
   SwitcherOrderSchema,
   SwitcherSourceSchema,
@@ -861,10 +860,6 @@ describe("what the saved settings accept", () => {
       expect(accepts({ [field]: "a".repeat(max) }), field).toBe(true);
       expect(accepts({ [field]: "a".repeat(max + 1) }), field).toBe(false);
     }
-  });
-
-  it("keeps the storage key that saved settings of the old app name live under", () => {
-    expect(SETTINGS_KEY).toBe("ts-turing-screen-settings");
   });
 
   it("starts with these defaults", () => {

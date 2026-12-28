@@ -180,7 +180,7 @@ afterwards: `drivers.golden.test.ts` and `rgb565.golden.test.ts` compare the byt
 - **JSDoc rules apply to test files too.** Use `//` comments for test helpers; a `/** */` block without `@param`/`@returns` fails lint.
 - **`--deny-warnings`:** a lint warning (for example `any`, a missing `import type`, an import cycle) fails the build in CI.
 - **Prettier checks `docs/` and `README.md`.** Run `npm run format` after editing Markdown, or `format:check` fails in CI.
-- **Settings in `localStorage`** are validated with per-field fallbacks; a new field needs a default and a `.default()`/`.catch()` so old saved settings stay valid.
+- **Settings** (`settings.json`, D118) are validated with per-field fallbacks; a new field needs a default and a `.default()`/`.catch()` so old saved settings stay valid.
 - **Windows sleep/exclusive fullscreen games** can freeze the compositor; the app re-primes capture on `display:changed` and reconnects on resume.
 - **Cookie encryption fuse is one-way:** switching it off later invalidates saved website logins.
 - **Language:** write all text in English ([conventions.md](conventions.md) section 6).

@@ -8,7 +8,7 @@
 
 import * as z from "zod";
 import { type UpdateCheckResult, UpdateCheckResultSchema } from "../../src/shared/app/update";
-import type { OwnCardChange } from "../src/http/ownCardChange";
+import type { OwnCardChange } from "../../src/sources/customapi/cardChange";
 import type { NumberedInput } from "./setupInput";
 import { type PageState, StateSchema } from "./state";
 

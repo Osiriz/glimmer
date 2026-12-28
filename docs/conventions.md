@@ -90,7 +90,7 @@ English. Numbers in the window follow the language (`en-US`, `de-DE`, `fr-FR`, `
   clients report only a `kind`, an HTTP status and a cause code (`networkCause`, `shapeCause` in `src/core/http.ts`: `ERR_CERT_AUTHORITY_INVALID`, `ECONNREFUSED`,
   `at players.*.steamid (invalid_type)`), never the message of the original error: it can quote the address or a header. `shapeCause` needs schemas without `z.record`. A user-supplied server URL (Unraid) is re-validated in main (`normalizeServerUrl`), only its origin is used, and requests to it
   refuse redirects and are bounded in time and size. The place picked in Weather is re-validated in main (channel schema), its coordinates are rounded to 2 decimals in the request, and neither they nor the search term appear in logs or errors (the place name is only the card label). The LibreHardwareMonitor host and port are re-validated in main (`normalizeLhmEndpoint`), the path is fixed and the login is never logged or sent to the renderer.
-- Validate at boundaries and fail closed: IPC arguments, localStorage, HTTP responses, results returned over IPC to the renderer.
+- Validate at boundaries and fail closed: IPC arguments, saved files, HTTP responses, results returned over IPC to the renderer.
   Settings use per-field fallbacks (`.catch(default)`) so one bad value does not discard the others.
 - Handlers that return values (`ipcMain.handle`) throw; fire-and-forget handlers (`ipcMain.on`) drop invalid messages.
 - Best-effort side effects (log writes, cache cleanup) must never throw into the caller (`RotatingLogFile.append` never rejects, `writeConsole` swallows EPIPE).

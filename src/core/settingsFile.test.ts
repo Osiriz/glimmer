@@ -90,16 +90,13 @@ describe("loadSettings", () => {
   });
 
   it("tells whether the app was set up before", async () => {
-    const complete = async (saved: object): Promise<boolean> =>
-      (
-        await loadSettings({
-          files: PATHS,
-          fs: filesystem({ [PATHS.settingsFile]: JSON.stringify(saved) }),
-          log: log(),
-        })
-      ).complete;
-    expect(await complete(DEFAULT_SETTINGS)).toBe(true);
-    expect(await complete({ brightness: 20 })).toBe(false);
+    for (const [saved, complete] of [
+      [DEFAULT_SETTINGS, true],
+      [{ brightness: 20 }, false],
+    ] as const) {
+      const fs = filesystem({ [PATHS.settingsFile]: JSON.stringify(saved) });
+      expect((await loadSettings({ files: PATHS, fs, log: log() })).complete).toBe(complete);
+    }
   });
 
   it("waits a moment for a file that another program holds", async () => {

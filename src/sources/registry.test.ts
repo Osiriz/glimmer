@@ -96,7 +96,9 @@ describe("the secrets", () => {
 
   it("are saved, deleted and asked for over channels of their own source", () => {
     for (const mode of SECRET_MODES) {
-      for (const action of ["status", "saveSecret", "clearSecret"]) {
+      // The address of an own card is saved and deleted with the card.
+      const actions = mode === "customapi" ? ["change"] : ["saveSecret", "clearSecret"];
+      for (const action of ["status", ...actions]) {
         expect(IpcArgsSchemas).toHaveProperty([`${mode}:${action}`]);
       }
     }

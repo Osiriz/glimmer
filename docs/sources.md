@@ -85,7 +85,7 @@ unraid-api apikey --create --name "turing-screen" --roles VIEWER
 Enter the **server address** (for example `tower.local`, `192.168.1.10` or `https://tower.example.lan`) and the API key in the app, then click **Load**. Without a scheme `http://` is assumed.
 The app keeps only the origin (scheme, host, port) of the address and always appends the fixed `/graphql` path itself; addresses with a user name or password are rejected.
 
-- The key is stored encrypted and never sent back to the renderer. The address is a normal setting (`localStorage`).
+- The key is stored encrypted and never sent back to the renderer. The address is a normal setting (`settings.json`).
 - **Network scope: built for a server in your LAN**, reached over `http://` or over `https://` with a certificate your system trusts. There is **no bypass for self-signed certificates**: a server that uses one is not reachable
   (not implemented; a possible future opt-in). A server behind a VPN or a reverse proxy works as long as its origin is reachable and the certificate is valid. The app never exposes anything itself.
 - Redirects are refused (the key must not follow a redirect to another host), a request times out after 8 s and the response is capped at 256 KiB. Private addresses are not blocked: a host you type is the point of this source.

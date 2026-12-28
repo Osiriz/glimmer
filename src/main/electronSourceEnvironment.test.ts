@@ -22,6 +22,7 @@ vi.mock("electron", () => electron);
 import { electronSourceEnvironment } from "./electronSourceEnvironment";
 
 let window: { isDestroyed: () => boolean } | null;
+const settings = { get: vi.fn(), update: vi.fn() };
 const getMainWindow = vi.fn(() => window as never);
 
 /**
@@ -30,7 +31,7 @@ const getMainWindow = vi.fn(() => window as never);
  * @returns the picked path or null
  */
 function pick(request: PathPickRequest): Promise<string | null> {
-  return electronSourceEnvironment(getMainWindow).pickPath!(request);
+  return electronSourceEnvironment(getMainWindow, settings).pickPath!(request);
 }
 
 beforeEach(() => {
@@ -40,17 +41,18 @@ beforeEach(() => {
 
 describe("electronSourceEnvironment", () => {
   it("registers on ipcMain and encrypts with Electron's safeStorage", () => {
-    const env = electronSourceEnvironment(getMainWindow);
+    const env = electronSourceEnvironment(getMainWindow, settings);
     expect(env.ipc).toBe(electron.ipcMain);
     expect(env.safeStorage).toBe(electron.safeStorage);
+    expect(env.settings).toBe(settings);
   });
 
   it("lets a source ask this computer: only its user types the address", () => {
-    expect(electronSourceEnvironment(getMainWindow).allowLoopback).toBe(true);
+    expect(electronSourceEnvironment(getMainWindow, settings).allowLoopback).toBe(true);
   });
 
   it("stores the secrets in the app's data folder", () => {
-    expect(electronSourceEnvironment(getMainWindow).dataDir).toBe("C:\\userData");
+    expect(electronSourceEnvironment(getMainWindow, settings).dataDir).toBe("C:\\userData");
     expect(electron.app.getPath).toHaveBeenCalledWith("userData");
   });
 
@@ -58,7 +60,7 @@ describe("electronSourceEnvironment", () => {
     electron.net.fetch.mockImplementation(
       async () => new Response('{"a":1}', { status: 201, headers: { x: "y" } }),
     );
-    const { fetchFn } = electronSourceEnvironment(getMainWindow);
+    const { fetchFn } = electronSourceEnvironment(getMainWindow, settings);
     const init = { method: "GET", redirect: "error", signal: new AbortController().signal } as const;
     const answer = await fetchFn("https://x", init);
     expect(electron.net.fetch).toHaveBeenCalledWith("https://x", {
@@ -77,7 +79,7 @@ describe("electronSourceEnvironment", () => {
 
   it("ends the request when its signal is aborted or its body is dropped, not before", async () => {
     electron.net.fetch.mockImplementation(async () => new Response("rest"));
-    const { fetchFn } = electronSourceEnvironment(getMainWindow);
+    const { fetchFn } = electronSourceEnvironment(getMainWindow, settings);
     const signalOf = (call: number): AbortSignal => electron.net.fetch.mock.calls[call]![1].signal;
     const outer = new AbortController();
     await fetchFn("https://x", { signal: outer.signal });
@@ -93,12 +95,12 @@ describe("electronSourceEnvironment", () => {
 
   it("hands over an answer without a body", async () => {
     electron.net.fetch.mockResolvedValue(new Response(null, { status: 204 }));
-    const { fetchFn } = electronSourceEnvironment(getMainWindow);
+    const { fetchFn } = electronSourceEnvironment(getMainWindow, settings);
     expect((await fetchFn("https://x", { signal: new AbortController().signal })).body).toBeNull();
   });
 
   it("opens the gateway socket through Chromium's network stack", () => {
-    const socket = electronSourceEnvironment(getMainWindow).openWebSocket("wss://x") as unknown as {
+    const socket = electronSourceEnvironment(getMainWindow, settings).openWebSocket("wss://x") as unknown as {
       url: string;
     };
     expect(socket).toBeInstanceOf(electron.net.WebSocket);

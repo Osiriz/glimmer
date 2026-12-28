@@ -55,7 +55,7 @@ describe("tryParseIpcArgs", () => {
       const size = [native.width, native.height];
       expect(tryParseIpcArgs("view:setLayoutSize", size)).toEqual(size);
     }
-    expect(tryParseIpcArgs("app:settings-ready", [false])).toEqual([false]);
+    expect(tryParseIpcArgs("app:settings-ready", [])).toEqual([]);
     const report = [
       ["test", "customapi:main"],
       "customapi:main",
@@ -473,7 +473,13 @@ describe("customapi channels", () => {
     expect(parseIpcArgs("customapi:start", start)).toEqual(start);
     expect(parseIpcArgs("customapi:sample", ["main", null])).toEqual(["main", null]);
     expect(parseIpcArgs("customapi:sample", ["main", text])).toEqual(["main", text]);
-    expect(parseIpcArgs("customapi:saveSecret", ["main", text])).toEqual(["main", text]);
+    const changes = [
+      { action: "save", id: "main", isNew: true, setup, connection: text },
+      { action: "save", id: "main", isNew: false, setup, connection: null },
+      { action: "look", id: "main", hue: 0, hue2: 255, theme: "dark", useAppColors: true },
+      { action: "remove", id: "main" },
+    ];
+    for (const change of changes) expect(parseIpcArgs("customapi:change", [change])).toEqual([change]);
     expect(tryParseIpcArgs("customapi:setStyle", [255, 3, "light"])).toEqual([255, 3, "light"]);
   });
 
@@ -482,11 +488,13 @@ describe("customapi channels", () => {
     expect(() => parseIpcArgs("customapi:start", ["main", setup, 256, 2, "dark"])).toThrow();
     for (const id of ["../x", "MAIN", "0000000g", ""]) {
       expect(() => parseIpcArgs("customapi:start", [id, setup, 1, 2, "dark"])).toThrow();
-      expect(() => parseIpcArgs("customapi:clearSecret", [id])).toThrow();
+      expect(() => parseIpcArgs("customapi:change", [{ action: "remove", id }])).toThrow();
     }
     expect(() => parseIpcArgs("customapi:sample", ["main", "http://api.example/"])).toThrow();
     expect(() => parseIpcArgs("customapi:sample", ["main"])).toThrow();
-    expect(() => parseIpcArgs("customapi:saveSecret", ["main", ""])).toThrow();
+    const save = { action: "save", id: "main", isNew: true, setup, connection: "" };
+    expect(() => parseIpcArgs("customapi:change", [save])).toThrow();
+    expect(() => parseIpcArgs("customapi:change", [{ action: "remove", id: "main", more: 1 }])).toThrow();
     expect(tryParseIpcArgs("customapi:setStyle", [1, -1, "dark"])).toBeNull();
   });
 });

@@ -5,6 +5,7 @@
 
 import type { MessageKey } from "../../src/shared/i18n/messages";
 import type { Say } from "../../src/sourcekit/form/check";
+import { OWN_CARD_PROBLEM_TEXTS } from "../../src/sources/customapi/cardChange";
 import type { Problem } from "./api";
 import type { DisplayStateName, PageState } from "./state";
 
@@ -69,13 +70,10 @@ export function problemText(problem: Problem): Say {
     case "invalid":
       return { key: "web.error.invalid" };
     case "ownCardGone":
-      return { key: "customapi.gone" };
-    // Only when the new card could not move to another id (form.ts).
     case "ownCardExists":
     case "ownCardName":
-      return { key: "customapi.nameTaken" };
     case "ownCardsFull":
-      return { key: "customapi.tooMany" };
+      return { key: OWN_CARD_PROBLEM_TEXTS[problem.kind] };
     case "writeFailed":
       return { key: "web.error.writeFailed" };
     case "sourcesNotRunning":

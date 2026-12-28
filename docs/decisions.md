@@ -124,6 +124,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D115. The pages come from glimmer:// instead of file:// (2026-12-28)](#d115-the-pages-come-from-glimmer-instead-of-file-2026-12-28)
 - [D116. What a card starts with is worked out once (2026-12-28)](#d116-what-a-card-starts-with-is-worked-out-once-2026-12-28)
 - [D117. One rotation and one webpage retry; one owner of the content mode in the app (2026-12-28)](#d117-one-rotation-and-one-webpage-retry-one-owner-of-the-content-mode-in-the-app-2026-12-28)
+- [D118. One settings storage for both variants (2026-12-28)](#d118-one-settings-storage-for-both-variants-2026-12-28)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1509,6 +1510,8 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 ## D114. Saved settings go to the disk at once (2026-12-28)
 
+> Replaced by D118: the settings are no longer in `localStorage`.
+
 - **Why:** Chromium writes `localStorage` late: 5 s after a change, and after 80 quick saves (a dragged slider) not within 25 s. Whoever ended the app hard meanwhile (Ctrl+C in the terminal, a crash) found the old settings at the next start, for example without the calendar just added.
 - **Decision:** the renderer tells the main process after every save (`app:settingsSaved`), which calls `flushStorageData()` a second later, once for all saves of that second (`main/settingsFlush.ts`).
 - **Along with it:** a card whose content is picked in the form says what is missing also when it starts by itself (source chosen, display connected), and starts with the first pick. Before, the display stayed black without a word.
@@ -1517,7 +1520,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 - **Why:** Electron advises against `file://` for local pages: they get more privileges than a website, and all files share one origin. The fuse that takes these privileges away could not be set as long as the app used it.
 - **Decision:** `glimmer://app/<folder>/<file>` (`main/appProtocol.ts`), registered as `standard` and `secure` and nothing else (no fetch, no CORS, no CSP bypass). An address must match one pattern (letters, one or two folders, known file types), so no path can lead out of the bundle folder. Each session gets only its own folders; the website partition gets no handler. The sender check of the IPC compares the address of the page instead of a file path. The fuse `grantFileProtocolExtraPrivileges` is off.
-- **The settings move once** (`main/settingsMove.ts`): localStorage belongs to the origin. Before the window opens, a hidden one reads the old settings at `file://`, writes them at the new address, and `startup.json` remembers it (`settingsMoved`). A mark next to the new settings says that they were copied: after a failed try the app has saved its defaults there, and the next try replaces them. The old ones stay for a return to an older version. After 5 s, or with an error, the app starts without them and logs it. The move can be removed once nobody updates from 0.20.0 or older any more.
+- **The settings move once** (`main/settingsMove.ts`): localStorage belongs to the origin. Before the window opens, a hidden one reads the old settings at `file://`, writes them at the new address, and `startup.json` remembers it (`settingsMoved`). A mark next to the new settings says that they were copied: after a failed try the app has saved its defaults there, and the next try replaces them. The old ones stay for a return to an older version. After 5 s, or with an error, the app starts without them and logs it. The move can be removed once nobody updates from 0.20.0 or older any more. Since D118 it writes `settings.json` instead.
 - **`webSecurity: false` in that hidden window only:** with the fuse off, Chromium refuses `file://` pages their localStorage; found in a packaged build, a development build does not show it. The window opens two pages of the app without a script and is destroyed at once.
 - **The Docker variant** has no window of Electron: its page comes over HTTP, and its cards are opened by its own Chromium from the image. Nothing changes there.
 - **Checked:** settings written by the previous version, then a packaged build (`--win dir`) on the same data folder: all settings there, serial ports listed, cards, setup window and a second start fine.
@@ -1536,3 +1539,13 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Webpage retry:** `WebsiteRetry` in `shared/content/websiteRetry.ts`. The app keeps the failures of an address over a switch (`cancel`), so that a rotation does not log an unreachable page every round; the server starts from the beginning (`forget`), as before.
 - **Content mode in the app:** `renderer/contentSwitch.ts` is the only place that switches. `state.screenMode` is written in one function (`applyScreenModeUi`), from the dropdown. The start of a card or a webpage no longer selects its mode; when another one was selected meanwhile, it does nothing.
 - **`SourceManager` stays on the server:** it runs one change after the other. In the app a click must win at once over a webpage that is still loading, so a newer switch replaces an older one instead of waiting for it. Only the rotation brings the source before back: who picks a source by hand sees in its form why it does not start and can correct it there.
+
+## D118. One settings storage for both variants (2026-12-28)
+
+- **Why:** the app kept its settings in the `localStorage` of its window, the server in `settings.json`. The app had no backup, wrote all settings with every change, and what was saved belonged to the window: nothing else in the app could read or change it. Everything that protects saved data had to be built twice.
+- **Decision:** `src/core/settingsFile.ts` and `settingsStore.ts` (they come from the server) are used by both: `settings.json` in the data folder, checked field by field, written to a second file first and then renamed, the version before in `settings.json.bak`. The main process owns the settings of the app as the server owns its own. The limits of the server (smaller requests, no Media Player) stay in `server/src/store/settingsLimits.ts`.
+- **The window** gets the settings once (`settings:load`) and sends only what is different (`settings:save`, `renderer/settingsSaver.ts`), one call after the other. A setting that the main process changed meanwhile is not overwritten. What could not be saved goes along with the next change, and the settings dialog says so.
+- **Own cards** are saved, recoloured and deleted one at a time and together with their address, in both variants with the same code (`customapi:change`, `src/sources/customapi/host/cardChanges.ts`). Before, the app saved the address and the list in two steps from the window. The server only decides what belongs on the display afterwards.
+- **The move** (`main/settingsMove.ts`) runs once per data folder, before the window opens. It takes the settings of 0.21.0 from `glimmer://`, or those of 0.20.0 and older from `file://`. The old ones stay where they are: an older version that is started again shows the settings of the day of the move. Marks in `startup.json` (`settingsInFile`) and next to the old settings say that it is done; one of them is enough.
+- **Errors found on the way, corrected for both:** the backup was overwritten with a damaged `settings.json` before the new one was written, so a write that then failed lost all settings. A file that another program holds for a moment (a virus scanner) counted as damaged; now it is tried again for about 0.8 s, and nothing is written over a file that still cannot be read.
+- **Not done:** settings are not carried from one variant to the other. Secrets are encrypted for the computer they are on, and folders and addresses differ.

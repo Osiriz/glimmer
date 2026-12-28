@@ -267,6 +267,7 @@ describe("setAutomatic", () => {
       language: "de",
       updateCheck: true,
       settingsMoved: false,
+      settingsInFile: false,
     });
   });
 
