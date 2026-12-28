@@ -7,6 +7,7 @@ import {
   changeCard,
   columnKey,
   draftPatterns,
+  changeFields,
   duplicateField,
   fieldKey,
   hasRoomForCard,
@@ -111,14 +112,27 @@ describe("the fields of a card", () => {
   it("can be there twice, are taken off together, and need room", () => {
     const one = withField(withField(NEW_DRAFT, ROOMS), field("power"));
     const two = duplicateField(one, 0, 0);
-    expect(two?.cards[0]?.fields).toEqual([ROOMS, ROOMS, field("power")]);
-    expect(withField(two ?? NEW_DRAFT, ROOMS).cards[0]?.fields).toEqual([field("power")]);
+    expect(two?.draft.cards[0]?.fields).toEqual([ROOMS, ROOMS, field("power")]);
+    expect(two?.place).toBe(1);
+    // Behind the last view, whichever was copied: the views are told apart by their order.
+    const large = changeFields(two?.draft ?? NEW_DRAFT, 0, (all) =>
+      all.map((each, at) => (at === 1 ? { ...each, label: "Second" } : each)),
+    );
+    const three = duplicateField(large, 0, 0);
+    expect(three?.draft.cards[0]?.fields.map(({ label }) => label)).toEqual([
+      "Rooms",
+      "Second",
+      "Rooms",
+      "power",
+    ]);
+    expect(three?.place).toBe(2);
+    expect(withField(two?.draft ?? NEW_DRAFT, ROOMS).cards[0]?.fields).toEqual([field("power")]);
     const full = names(CUSTOMAPI_MAX_FIELDS).reduce(
       (draft, name) => withField(draft, field(name)),
       NEW_DRAFT,
     );
     expect(duplicateField(full, 0, 0)).toBeNull();
-    expect(duplicateField(NEW_DRAFT, 9, 0)).toEqual(NEW_DRAFT);
+    expect(duplicateField(NEW_DRAFT, 9, 0)).toBeNull();
   });
 });
 

@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { DataValue } from "../answer";
 import { connectionText } from "../connection";
 import { CUSTOMAPI_MAX_FIELDS } from "../constants";
+import type { CustomapiSetup } from "../model";
 import type { Sample } from "../sample";
 import { entriesDisplay, numberDisplay, pathOf, valuesSetup } from "../testData";
+import { NO_CONNECTION } from "./connectionForm";
+import type { ConnectionState } from "./connectionForm";
 import { EditorSession, fitOf, hidesInSample, intervalChoices } from "./dialogLogic";
 import { CUSTOMAPI_MIN_INTERVAL_S } from "../intervals";
 import { NEW_DRAFT } from "./draft";
@@ -11,6 +14,7 @@ import type { Draft } from "./draft";
 import { treeRows } from "./sampleTree";
 import type { TreeRow } from "./sampleTree";
 
+const NOTHING_TYPED = NO_CONNECTION.typed;
 const GRANTED = { columns: false, wide: false, large: [] };
 
 const FIELD = { label: "Power", path: pathOf("power"), display: numberDisplay("figure") };
@@ -117,15 +121,15 @@ describe("cards", () => {
 
   it("goes back to what was there before a removal, until something else happens", () => {
     const session = new EditorSession("main", SETUP);
-    expect(session.undo()).toBeNull();
+    expect(session.undo(NOTHING_TYPED)).toBeNull();
     const before = session.snapshot();
     session.change(renamed(session.draft, "Less"), 0);
     session.offerUndo(before);
     session.openCard(3);
-    expect(session.undo()).toBe(before.draft);
+    expect(session.undo(NOTHING_TYPED)?.draft).toBe(before.draft);
     expect(session.active).toBe(0);
     session.forgetUndo();
-    expect(session.undo()).toBeNull();
+    expect(session.undo(NOTHING_TYPED)).toBeNull();
   });
 });
 
@@ -455,18 +459,18 @@ describe("the expressions", () => {
     const session = new EditorSession("main", valuesSetup([textField("a/a"), textField("(")]));
     expect(runs(session, "a/a")).toBe(false);
     // Without a sample there is nothing to say about it.
-    expect(session.patterns.isSlow("a/a")).toBe(false);
+    expect(session.patterns.stateOf("a/a")).toBe("fine");
     const request = session.ask(null);
     expect(request.patterns).toEqual(["a/a", "("]);
     session.loaded(sampleOf("api.example"), request);
-    expect([runs(session, "a/a"), session.patterns.isSlow("a/a")]).toEqual([true, false]);
-    expect([session.patterns.isSlow("("), session.patterns.isSlow(undefined)]).toEqual([false, false]);
+    expect([runs(session, "a/a"), session.patterns.stateOf("a/a")]).toEqual([true, "fine"]);
+    expect([session.patterns.stateOf("("), session.patterns.stateOf(undefined)]).toEqual(["fine", "fine"]);
   });
 
   it("that take too long are not run", () => {
     const session = new EditorSession("main", valuesSetup([textField("a+")]));
     session.loaded({ ...sampleOf("api.example"), slow: ["a+"] }, session.ask(null));
-    expect([runs(session, "a+"), session.patterns.isSlow("a+")]).toEqual([false, true]);
+    expect([runs(session, "a+"), session.patterns.stateOf("a+")]).toEqual([false, "slow"]);
   });
 
   it("that are typed are run at once", () => {
@@ -474,39 +478,160 @@ describe("the expressions", () => {
   });
 });
 
+/**
+ * What the fields hold after somebody typed an address and a login.
+ * @param address the address
+ * @returns the state of the fields
+ */
+const typedAt = (address: string): ConnectionState => ({
+  ...NO_CONNECTION,
+  typed: { ...NOTHING_TYPED, address, login: "basic", user: "me" },
+});
+
+/**
+ * A source with one text.
+ * @param pattern its expression
+ * @returns the setup
+ */
+const withPattern = (pattern: string) =>
+  valuesSetup([{ label: "", path: pathOf("power"), display: { kind: "text", pattern } }]);
+
+/**
+ * Take a file as the dialog does.
+ * @param session the session
+ * @param setup the setup of the file
+ * @param now what the fields hold
+ * @param filled what they hold after the file brought its address
+ * @returns whether its address was taken
+ */
+function take(session: EditorSession, setup: Draft, now: ConnectionState, filled = now): boolean {
+  const { draft, takesAddress, before } = session.takeFile(setup as CustomapiSetup, [], now, false);
+  session.change(draft, 0);
+  session.filledIn((takesAddress ? filled : now).typed);
+  session.offerUndo(before);
+  return takesAddress;
+}
+
 describe("a file", () => {
   const FILE = { ...SETUP, title: "File", cards: [...SETUP.cards, ...SETUP.cards] };
 
   it("takes the place of the sections but not of a typed name", () => {
     const session = loadedSession();
     session.ask(null);
-    const { draft } = session.takeFile(FILE, []);
+    const { draft } = session.takeFile(FILE, [], NO_CONNECTION, false);
     expect(draft).toEqual({ ...FILE, title: SETUP.title });
     // Its expressions were not tried on the sample, and nobody waits for the one on its way.
     expect([session.sample, session.isLoading]).toEqual([null, false]);
   });
 
   it("brings a name, with a number when it is taken", () => {
-    expect(new EditorSession("main", null).takeFile(FILE, ["file"]).draft.title).toBe("File (2)");
+    expect(new EditorSession("main", null).takeFile(FILE, ["file"], NO_CONNECTION, false).draft.title).toBe(
+      "File (2)",
+    );
   });
 
   it("can be undone, also its sample", () => {
     const session = loadedSession();
-    const { draft, before } = session.takeFile(FILE, []);
+    const { draft, before } = session.takeFile(FILE, [], NO_CONNECTION, false);
     session.change(draft, 1);
     session.offerUndo(before);
-    expect(session.undo()).toEqual(SETUP);
+    expect(session.undo(NOTHING_TYPED)?.draft).toEqual(SETUP);
     expect([session.active, session.sample?.host]).toEqual([0, "api.example"]);
+  });
+
+  it("leaves a typed or a stored address alone, also when it is undone", () => {
+    const session = new EditorSession("main", null);
+    const mine = typedAt("https://mine.example/");
+    expect(take(session, FILE, mine)).toBe(false);
+    expect(session.undo(mine.typed)).toMatchObject({ isFile: true, connection: null });
+    const stored = new EditorSession("main", SETUP).takeFile(FILE, [], NO_CONNECTION, true);
+    expect(stored.takesAddress).toBe(false);
+  });
+
+  it("brings an address that goes again with it, but not after the user went on with it", () => {
+    const session = new EditorSession("main", null);
+    const first = typedAt("https://one.example/");
+    expect(take(session, FILE, NO_CONNECTION, first)).toBe(true);
+    const { before } = session.takeFile(FILE, [], first, false);
+    session.offerUndo(before);
+    expect(session.undo(typedAt("https://other.example/").typed)?.connection).toBeNull();
+
+    const other = new EditorSession("main", null);
+    take(other, FILE, NO_CONNECTION, first);
+    expect(other.undo(first.typed)?.connection).toEqual(NO_CONNECTION);
+  });
+
+  it("takes the place of what an earlier file filled in, and gives it back", () => {
+    const session = new EditorSession("main", null);
+    const [first, second] = [typedAt("https://one.example/"), typedAt("https://two.example/")];
+    take(session, FILE, NO_CONNECTION, first);
+    expect(take(session, renamed(FILE, "Two"), first, second)).toBe(true);
+    expect(session.draft.title).toBe("Two");
+    expect(session.undo(second.typed)).toMatchObject({ draft: { title: "File" }, connection: first });
+    // A name the user typed stays, and so does that of a source that was saved meanwhile.
+    session.change(renamed(session.draft, "Mine"));
+    take(session, FILE, first, second);
+    expect(session.draft.title).toBe("Mine");
+    const saved = new EditorSession("main", null);
+    take(saved, FILE, NO_CONNECTION);
+    saved.saved(FILE, saved.draft, null);
+    take(saved, renamed(FILE, "Two"), NO_CONNECTION);
+    expect(saved.draft.title).toBe("File");
+  });
+
+  it("leaves the address alone when something else is undone, and nobody waits for its sample then", () => {
+    const session = new EditorSession("main", null);
+    const first = typedAt("https://one.example/");
+    take(session, FILE, NO_CONNECTION, first);
+    const request = session.ask(null);
+    const less = session.snapshot();
+    session.change(NEW_DRAFT);
+    session.offerUndo(less);
+    expect(session.undo(first.typed)).toEqual({ draft: less.draft, isFile: false, connection: null });
+    expect(session.isLoading).toBe(true);
+    const { before } = session.takeFile(FILE, [], first, false);
+    session.offerUndo(before);
+    const late = session.ask(null);
+    session.undo(first.typed);
+    expect([session.arrived(request), session.arrived(late)]).toEqual([false, false]);
   });
 
   it("does not run its expressions before they were tried", () => {
     const session = loadedSession();
     const field = { label: "", path: pathOf("power"), display: { kind: "text" as const, pattern: "a" } };
-    session.change(session.takeFile(valuesSetup([field]), []).draft);
+    session.change(session.takeFile(valuesSetup([field]), [], NO_CONNECTION, false).draft);
     session.loaded(sampleOf("api.example"), { from: null, patterns: [] });
-    expect(session.patterns.isSlow("a")).toBe(true);
+    expect(session.patterns.stateOf("a")).toBe("untried");
     session.loaded(sampleOf("api.example"), session.ask(null));
-    expect(session.patterns.isSlow("a")).toBe(false);
+    expect(session.patterns.stateOf("a")).toBe("fine");
+  });
+
+  it("tries an expression that is not in the draft at the moment as well: undoing brings it back", () => {
+    const field = { label: "", path: pathOf("power"), display: { kind: "text" as const, pattern: "a" } };
+    const session = new EditorSession("main", valuesSetup([field]));
+    const before = session.snapshot();
+    session.change(NEW_DRAFT);
+    session.offerUndo(before);
+    session.loaded(sampleOf("api.example"), session.ask(null));
+    session.undo(NOTHING_TYPED);
+    expect(session.patterns.stateOf("a")).toBe("fine");
+  });
+
+  it("does not run an edited version of an expression that takes too long before it was tried", () => {
+    const session = new EditorSession("main", withPattern("(a+)+$"));
+    const request = session.ask(null);
+    session.loaded({ ...sampleOf("api.example"), slow: ["(a+)+$"] }, request);
+    expect(session.patterns.stateOf("(a+)+$")).toBe("slow");
+    for (const typed of ["(a+)+", "(a+)+:"]) {
+      session.change(withPattern(typed));
+      expect(session.patterns.stateOf(typed)).toBe("untried");
+      expect(session.patterns.match(new RegExp(typed), "aaa:")).toBeNull();
+    }
+    session.loaded(sampleOf("api.example"), session.ask(null));
+    expect(session.patterns.stateOf("(a+)+:")).toBe("fine");
+    // One that is typed from the start, or in place of a good one, is run at once.
+    session.change(withPattern("(a+):"));
+    expect(session.patterns.stateOf("(a+):")).toBe("fine");
   });
 });
 

@@ -40,9 +40,26 @@ export interface FileCard {
   /** The buttons that load and save a file. */
   readonly buttons: HTMLElement;
   readonly card: HTMLElement;
-  /** Show the text for an AI. */
-  readonly showAi: () => void;
+  /** The button that shows the text for an AI. */
+  readonly forAi: HTMLButtonElement;
   readonly close: () => void;
+}
+
+/**
+ * Copy the selected text.
+ * @param text the text
+ * @returns whether it worked
+ */
+async function copyText(text: string): Promise<boolean> {
+  // Without https a browser has no clipboard at all, and the app does not allow it: the old command is left.
+  const { clipboard } = navigator as Partial<Pick<Navigator, "clipboard">>;
+  try {
+    if (clipboard === undefined) return document.execCommand("copy");
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return document.execCommand("copy");
+  }
 }
 
 /**
@@ -73,10 +90,15 @@ export function fileCard(deps: FileCardDeps): FileCard {
     isSaving = false;
     card.scrollTop = 0;
   };
-  const leave = (): HTMLButtonElement =>
+  /**
+   * The way out of the card.
+   * @param opener the button that opened it, which has the focus again then
+   * @returns the button
+   */
+  const leave = (opener: HTMLButtonElement): HTMLButtonElement =>
     button(t("common.close"), () => {
       close();
-      save.focus();
+      opener.focus();
     });
 
   /** Show what goes into a file. */
@@ -179,7 +201,7 @@ export function fileCard(deps: FileCardDeps): FileCard {
       el(
         "div",
         { class: "capi-file-actions" },
-        leave(),
+        leave(save),
         button(t("customapi.fileSaveNow"), () => void write(), { class: "btn-primary" }),
       ),
     );
@@ -213,7 +235,7 @@ export function fileCard(deps: FileCardDeps): FileCard {
             el("p", { text: missing.reason }),
             el("ul", {}, ...missing.parts.map((text) => el("li", { text }))),
           ),
-      el("div", { class: "capi-file-actions" }, leave()),
+      el("div", { class: "capi-file-actions" }, leave(open)),
     );
   };
 
@@ -244,11 +266,7 @@ export function fileCard(deps: FileCardDeps): FileCard {
     const state = el("span", { class: "capi-about", attrs: { role: "status" } });
     const copy = async (): Promise<void> => {
       text.select();
-      // Without https there is no clipboard, only the old command.
-      const isCopied = await navigator.clipboard.writeText(text.value).then(
-        () => true,
-        () => document.execCommand("copy"),
-      );
+      const isCopied = await copyText(text.value);
       announce(state, t(isCopied ? "customapi.aiCopied" : "customapi.aiNotCopied"));
     };
     show(
@@ -261,7 +279,7 @@ export function fileCard(deps: FileCardDeps): FileCard {
         "div",
         { class: "capi-file-actions" },
         state,
-        leave(),
+        leave(forAi),
         button(t("customapi.aiCopy"), () => void copy(), { class: "btn-primary" }),
       ),
     );
@@ -270,10 +288,11 @@ export function fileCard(deps: FileCardDeps): FileCard {
     text.scrollTop = 0;
   };
 
+  const forAi = iconButton("sparkles", t("customapi.aiOpen"), showAi);
   const open = iconButton("folder", t("customapi.fileOpen"), () => picker.click());
   const save = iconButton("disk", t("customapi.fileSave"), () => {
     if (isSaving) close();
     else showSave();
   });
-  return { buttons: el("div", { class: "capi-buttons" }, picker, open, save), card, showAi, close };
+  return { buttons: el("div", { class: "capi-buttons" }, picker, open, save), card, forAi, close };
 }

@@ -140,11 +140,14 @@ const BEYOND_TEXTS = {
   graph: { low: "customapi.graphStaysLow", high: "customapi.graphStaysHigh" },
 } as const;
 
+/** Whether an expression is run on this sample: it is not when it takes too long, or was not tried on it by the host. */
+export type PatternState = "fine" | "slow" | "untried";
+
 /** Runs the expressions of the editor. */
 export interface PatternRunner {
   readonly match: MatchRunner;
-  /** Whether an expression is not run, because it takes too long on this sample. */
-  readonly isSlow: (pattern: string | undefined) => boolean;
+  /** Whether an expression is run, and why not. */
+  readonly stateOf: (pattern: string | undefined) => PatternState;
 }
 
 /** What the hint about a value depends on. */
@@ -189,9 +192,9 @@ export function hintOf(source: HintSource): Hint | null {
   if (problem) return { text: problem.text, values: problem.values, isWrong: true };
   const unclear = typed.map(thousandsIn).find((each) => each !== null);
   if (unclear) return { text: "customapi.numberRead", values: { ...unclear }, isWrong: false };
-  if (display !== undefined && patterns.isSlow(patternOf(display).pattern)) {
-    return { text: "customapi.patternSlow", values: {}, isWrong: true };
-  }
+  const state = display === undefined ? "fine" : patterns.stateOf(patternOf(display).pattern);
+  if (state === "slow") return { text: "customapi.patternSlow", values: {}, isWrong: true };
+  if (state === "untried") return { text: "customapi.patternUntried", values: {}, isWrong: false };
   if (display !== undefined && findsNothing(values, display, patterns.match)) {
     return { text: "customapi.patternMissed", values: {}, isWrong: false };
   }

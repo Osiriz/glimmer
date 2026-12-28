@@ -7,8 +7,15 @@ import type { LoginKind } from "../connection";
 import { placesOf } from "../fileAddress";
 import type { FileAddress } from "../fileAddress";
 import { findToken } from "./addressToken";
-import { connectionToSend, LOGIN_FIELDS, LOGIN_TYPES, loginView, sendsLoginOpenly } from "./connectionForm";
-import type { ConnectionField, LoginType, TypedConnection } from "./connectionForm";
+import {
+  connectionToSend,
+  LOGIN_FIELDS,
+  LOGIN_TYPES,
+  loginView,
+  NO_CONNECTION,
+  sendsLoginOpenly,
+} from "./connectionForm";
+import type { ConnectionField, ConnectionState, LoginType, TypedConnection } from "./connectionForm";
 import { announce, button, dropdown, el, labelled, markInvalid, textField } from "./dom";
 
 /** The fields of all kinds of login; two kinds have a token. */
@@ -45,6 +52,10 @@ export interface ConnectionFields {
   readonly origin: HTMLElement;
   /** The address of the file was asked: the user knows where it leads. */
   readonly trust: () => void;
+  /** @returns what the controls hold, for {@link restore} */
+  readonly state: () => ConnectionState;
+  /** Go back to what the controls held; nothing is marked as wrong then. */
+  readonly restore: (state: ConnectionState) => void;
   /** Empty the fields. */
   readonly clear: () => void;
 }
@@ -127,9 +138,18 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
     token: controls.token.value,
   });
   const names = Object.keys(controls) as ConnectionField[];
-  /** The placeholders of the address of a file; other braces are part of an address. */
-  let places: readonly string[] = [];
-  let isFromFile = false;
+  let { places, isFromFile } = NO_CONNECTION;
+  const unmark = (): void => {
+    for (const name of names) {
+      markInvalid(controls[name], false);
+      controls[name].removeAttribute("aria-describedby");
+    }
+  };
+  const restore = (state: ConnectionState): void => {
+    ({ places, isFromFile } = state);
+    for (const name of names) controls[name].value = state.typed[name];
+    unmark();
+  };
   const origin = el("p", { class: "capi-hint capi-origin", attrs: { "aria-live": "polite" } });
   const showOrigin = (): void => {
     if (address.value.trim() === "") isFromFile = false;
@@ -170,14 +190,19 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       return type === "header" ? { type, name: controls.header.value.trim() } : { type };
     },
     fill: (from, kind) => {
-      places = from?.placeholders ?? [];
-      isFromFile = from !== null;
-      address.value = from?.address ?? "";
-      for (const name of ALL_LOGIN_FIELDS) controls[name].value = "";
-      login.value = kind?.type ?? "none";
-      if (kind?.type === "header") controls.header.value = kind.name;
-      for (const name of names) markInvalid(controls[name], false);
+      restore({
+        typed: {
+          ...NO_CONNECTION.typed,
+          address: from?.address ?? "",
+          login: kind?.type ?? "none",
+          header: kind?.type === "header" ? kind.name : "",
+        },
+        places: from?.placeholders ?? [],
+        isFromFile: from !== null,
+      });
     },
+    state: () => ({ typed: typed(), places, isFromFile }),
+    restore,
     trust: () => {
       isFromFile = false;
       showOrigin();
@@ -203,10 +228,7 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       }
     },
     read: (isStored, allowLoopback) => {
-      for (const name of names) {
-        markInvalid(controls[name], false);
-        controls[name].removeAttribute("aria-describedby");
-      }
+      unmark();
       const missing = placesOf(address.value, places);
       if (missing.length > 0) {
         const text = t("customapi.filePlaces", { names: missing.map((name) => `{${name}}`).join(", ") });
@@ -227,11 +249,6 @@ export function connectionFields(events: ConnectionEvents): ConnectionFields {
       }
       return undefined;
     },
-    clear: () => {
-      places = [];
-      address.value = "";
-      for (const name of ALL_LOGIN_FIELDS) controls[name].value = "";
-      login.value = "none";
-    },
+    clear: () => restore(NO_CONNECTION),
   };
 }

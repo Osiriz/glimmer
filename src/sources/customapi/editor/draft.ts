@@ -173,13 +173,20 @@ export function toggleField(draft: Draft, index: number, field: Field, data: Dat
  * @param draft the draft
  * @param index the place of the open card
  * @param at the place of the field
- * @returns the new draft with the copy behind the field, null when the card is full
+ * @returns the new draft and the place of the copy, null when the card is full or has no such field. The copy comes
+ *   behind the last view of the list: the others keep their keys ({@link fieldKey}), and with them what is typed there.
  */
-export function duplicateField(draft: Draft, index: number, at: number): Draft | null {
-  if ((draft.cards[index]?.fields.length ?? 0) >= CUSTOMAPI_MAX_FIELDS) return null;
-  return changeFields(draft, index, (fields) =>
-    fields.flatMap((field, i) => (i === at ? [field, field] : [field])),
-  );
+export function duplicateField(
+  draft: Draft,
+  index: number,
+  at: number,
+): { readonly draft: Draft; readonly place: number } | null {
+  const fields = draft.cards[index]?.fields ?? [];
+  const field = fields[at];
+  if (field === undefined || fields.length >= CUSTOMAPI_MAX_FIELDS) return null;
+  const path = JSON.stringify(field.path);
+  const place = fields.findLastIndex((each) => JSON.stringify(each.path) === path) + 1;
+  return { draft: changeFields(draft, index, (all) => all.toSpliced(place, 0, field)), place };
 }
 
 /**

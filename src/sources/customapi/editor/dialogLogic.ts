@@ -4,6 +4,7 @@
  */
 
 import { loginKind, readConnection } from "../connection";
+import { CUSTOMAPI_MAX_PATTERNS } from "../constants";
 import type { LoginKind } from "../connection";
 import type { CustomapiSetup, Field } from "../model";
 import { freeName, nameProblem } from "../ownCards";
@@ -13,7 +14,8 @@ import { expressionOf, plainMatch } from "../pattern";
 import { wholeEntries } from "../sample";
 import type { Sample } from "../sample";
 import { firstProblem } from "./checks";
-import type { PatternRunner } from "./checks";
+import type { PatternRunner, PatternState } from "./checks";
+import type { ConnectionState, TypedConnection } from "./connectionForm";
 import {
   addCard,
   draftPatterns,
@@ -43,9 +45,32 @@ export interface Snapshot {
   readonly active: number;
 }
 
-/** A state to go back to, with the sample when that went as well. */
+/** What a file filled in, to tell it from what the user typed. */
+interface FilledIn {
+  /** The name, null when the source had one. */
+  readonly title: string | null;
+  /** What was typed for the address and the login right after it. */
+  readonly typed: string;
+}
+
+/** A state to go back to. */
 export interface UndoState extends Snapshot {
-  readonly sample?: SampleState;
+  /** What else a file replaced. */
+  readonly file?: {
+    readonly sample: SampleState;
+    /** The address and the login, null when the file left them alone. */
+    readonly connection: ConnectionState | null;
+    readonly filled: FilledIn | null;
+  };
+}
+
+/** What {@link EditorSession.undo} went back to. */
+export interface Undone {
+  readonly draft: Draft;
+  /** Whether a file was taken back. */
+  readonly isFile: boolean;
+  /** The address and the login to go back to, null when they stay as they are. */
+  readonly connection: ConnectionState | null;
 }
 
 /** A sample, where it came from and which expressions were tried on it. */
@@ -151,6 +176,10 @@ export class EditorSession {
   private loadedSample = NO_SAMPLE;
   /** The expressions that were not typed in this dialog: a file can bring one that takes forever. */
   private readonly foreign = new Set<string>();
+  /** The expressions of the saved setup and of the files: tried on every sample, because they can come back. */
+  private readonly brought = new Set<string>();
+  /** What the last file filled in. */
+  private filled: FilledIn | null = null;
   private host: string | null = null;
   private login: LoginKind | null = null;
   /** The sample that is on its way. */
@@ -170,7 +199,17 @@ export class EditorSession {
     this.savedText = JSON.stringify(stored ?? NEW_DRAFT);
     this.current = kept?.key === key && kept.saved === this.savedText ? kept.draft : (stored ?? NEW_DRAFT);
     kept = null;
-    for (const source of sourcesOf(draftPatterns(this.current))) this.foreign.add(source);
+    this.bring(this.current);
+  }
+
+  /**
+   * Remember the expressions that were not typed here.
+   * @param draft the draft that has them
+   */
+  private bring(draft: Draft): void {
+    const patterns = draftPatterns(draft);
+    for (const pattern of patterns) this.brought.add(pattern);
+    for (const source of sourcesOf(patterns)) this.foreign.add(source);
   }
 
   /** @returns what the user is setting up */
@@ -196,8 +235,11 @@ export class EditorSession {
   /** Runs the expressions on the sample, but none that was not typed here before the host has tried it. */
   readonly patterns: PatternRunner = {
     match: (expression, text) => (this.isBlocked(expression.source) ? null : plainMatch(expression, text)),
-    isSlow: (pattern) =>
-      this.sample !== null && sourcesOf([pattern ?? ""]).some((source) => this.isBlocked(source)),
+    stateOf: (pattern): PatternState => {
+      const [source] = this.sample === null ? [] : sourcesOf([pattern ?? ""]);
+      if (source === undefined || !this.isBlocked(source)) return "fine";
+      return this.loadedSample.slow.has(source) ? "slow" : "untried";
+    },
   };
 
   /**
@@ -221,6 +263,14 @@ export class EditorSession {
    * @param active the card to show
    */
   change(draft: Draft, active = this.open): void {
+    // An expression that may not be run stays blocked while it is edited: the next version can take as long.
+    const before = draftPatterns(this.current);
+    const after = draftPatterns(draft);
+    const gone = before.filter((pattern) => !after.includes(pattern));
+    if (sourcesOf(gone).some((source) => this.isBlocked(source))) {
+      const added = after.filter((pattern) => !before.includes(pattern));
+      for (const source of sourcesOf(added)) this.foreign.add(source);
+    }
     this.current = draft;
     this.open = active;
   }
@@ -253,32 +303,72 @@ export class EditorSession {
 
   /**
    * Go back to what was there before the last removal; its open card is open again.
-   * @returns the draft to take, null when there is nothing to undo
+   * @param typed what is typed for the address and the login now
+   * @returns what to take, null when there is nothing to undo
    */
-  undo(): Draft | null {
+  undo(typed: TypedConnection): Undone | null {
     if (this.before === null) return null;
-    const { active, draft, sample } = this.before;
+    const { active, draft, file } = this.before;
+    this.current = draft;
     this.open = active;
-    if (sample !== undefined) this.loadedSample = sample;
-    return draft;
+    if (file === undefined) return { draft, isFile: false, connection: null };
+    // What the user typed since stays.
+    const connection = this.isFilledIn(typed) ? file.connection : null;
+    this.loadedSample = file.sample;
+    this.filled = file.filled;
+    // Nobody waits for the sample of the file any more.
+    this.request = null;
+    return { draft, isFile: true, connection };
+  }
+
+  /**
+   * Whether the address and the login are still as the last file left them.
+   * @param typed what is typed now
+   * @returns false when the user went on with them, or without a file
+   */
+  private isFilledIn(typed: TypedConnection): boolean {
+    return this.filled?.typed === JSON.stringify(typed);
   }
 
   /**
    * Take what a file brings. The sample goes: the expressions of the file were not tried on it.
    * @param setup the setup of the file
    * @param otherNames the names of the other cards
-   * @returns the draft, in which a name that was typed already stays, and the state to go back to
+   * @param connection what is typed for the address and the login
+   * @param isStored whether an address is stored
+   * @returns the draft, whether the address of the file is to be filled in, and the state to go back to. What the user
+   *   typed or saved stays, but not what an earlier file filled in.
    */
   takeFile(
     setup: CustomapiSetup,
     otherNames: readonly string[],
-  ): { readonly draft: Draft; readonly before: UndoState } {
-    const before = { ...this.snapshot(), sample: this.loadedSample };
+    connection: ConnectionState,
+    isStored: boolean,
+  ): { readonly draft: Draft; readonly takesAddress: boolean; readonly before: UndoState } {
+    const { typed } = connection;
+    const takesAddress = !isStored && (typed.address.trim() === "" || this.isFilledIn(typed));
+    const file = {
+      sample: this.loadedSample,
+      connection: takesAddress ? connection : null,
+      filled: this.filled,
+    };
+    const before = { ...this.snapshot(), file };
     this.loadedSample = NO_SAMPLE;
     this.request = null;
-    for (const source of sourcesOf(draftPatterns(setup))) this.foreign.add(source);
-    const title = this.current.title.trim() === "" ? freeName(setup.title, otherNames) : this.current.title;
-    return { draft: { ...setup, title }, before };
+    this.bring(setup);
+    const { title } = this.current;
+    const isNamed = title.trim() !== "" && title !== this.filled?.title;
+    const name = isNamed ? title : freeName(setup.title, otherNames);
+    this.filled = { title: isNamed ? null : name, typed: JSON.stringify(typed) };
+    return { draft: { ...setup, title: name }, takesAddress, before };
+  }
+
+  /**
+   * The address and the login of the file were filled in.
+   * @param typed what the fields hold now
+   */
+  filledIn(typed: TypedConnection): void {
+    this.filled = { title: this.filled?.title ?? null, typed: JSON.stringify(typed) };
   }
 
   /**
@@ -343,7 +433,9 @@ export class EditorSession {
    * @returns the request, for {@link arrived}
    */
   ask(from: string | null): SampleRequest {
-    this.request = { from, patterns: draftPatterns(this.current) };
+    // Those of the draft first: the host stops when all together take too long.
+    const patterns = [...new Set([...draftPatterns(this.current), ...this.brought])];
+    this.request = { from, patterns: patterns.slice(0, CUSTOMAPI_MAX_PATTERNS) };
     return this.request;
   }
 
@@ -409,6 +501,7 @@ export class EditorSession {
    */
   saved(setup: CustomapiSetup, sent: Draft, connection: string | null): boolean {
     this.savedText = JSON.stringify(setup);
+    this.filled = null;
     // What was changed while it was saved stays, as an unsaved change.
     if (this.current === sent) {
       this.current = setup;
