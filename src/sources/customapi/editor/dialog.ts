@@ -108,19 +108,20 @@ export function openCustomapiEditor(host: EditorHost): void {
 
   const footer = editorFooter({
     undo: () => {
-      const { sample } = session;
-      const before = session.undo();
-      if (before === null) return;
+      const now = connection.state();
+      const undone = session.undo(now.typed);
+      if (undone === null) return;
       forgetFormats();
       forgetRows();
-      if (session.sample !== sample) tellSample();
-      // What a file brought goes with it, unless the user went on with it.
-      if (filled !== null && connection.stamp() === filled) connection.clear();
-      if (filled !== null) files.close();
-      filled = null;
+      if (undone.isFile) {
+        requests.release();
+        connection.restore(undone.connection ?? now);
+        files.close();
+        tellSample();
+      }
       showConnection();
       drawTree();
-      change(before, true);
+      change(undone.draft, true);
       drawTop();
       pane.querySelector("input")?.focus();
     },
@@ -162,9 +163,6 @@ export function openCustomapiEditor(host: EditorHost): void {
   };
   const isDirty = (): boolean => session.isDirty(connection.address(), wrongNumber() !== null);
 
-  /** The address and the login right after a file was loaded, null without one to undo. */
-  let filled: string | null = null;
-
   // ---- the address and the login ----
   const connection = connectionFields({
     input: () => {
@@ -203,7 +201,6 @@ export function openCustomapiEditor(host: EditorHost): void {
     showPreview();
   };
   const load = iconButton("refresh", t("customapi.loadSample"), () => void requests.loadSample());
-  const forAi = iconButton("sparkles", t("customapi.aiOpen"), () => files.showAi());
 
   const showConnection = (): void => connection.show(host.hasConnection(), session.storedHost);
   const readTyped = (): string | null | undefined =>
@@ -226,7 +223,7 @@ export function openCustomapiEditor(host: EditorHost): void {
   const drawTree = (): void => {
     marks = session.marks();
     values.draw();
-    forAi.disabled = session.sample === null;
+    files.forAi.disabled = session.sample === null;
   };
 
   /**
@@ -400,11 +397,15 @@ export function openCustomapiEditor(host: EditorHost): void {
    * @param file the file
    */
   const takeFile = (file: SourceFile): void => {
-    const { draft, before } = session.takeFile(file.setup, host.otherNames());
+    const { draft, takesAddress, before } = session.takeFile(
+      file.setup,
+      host.otherNames(),
+      connection.state(),
+      host.hasConnection(),
+    );
     requests.release();
-    const keepsAddress = host.hasConnection() || connection.address().trim() !== "";
-    if (!keepsAddress) connection.fill(file.address, file.login);
-    filled = connection.stamp();
+    if (takesAddress) connection.fill(file.address, file.login);
+    session.filledIn(connection.state().typed);
     forgetFormats();
     forgetRows();
     expanded.clear();
@@ -413,7 +414,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     drawTree();
     change(draft, true, 0);
     drawTop();
-    say(t(keepsAddress ? "customapi.fileLoadedKept" : "customapi.fileLoaded"));
+    say(t(takesAddress ? "customapi.fileLoaded" : "customapi.fileLoadedKept"));
     session.offerUndo(before);
     footer.offerUndo();
   };
@@ -504,7 +505,7 @@ export function openCustomapiEditor(host: EditorHost): void {
     connection.offer,
     connection.origin,
     connection.note,
-    el("div", { class: "capi-load" }, el("div", { class: "capi-buttons" }, load, forAi), files.buttons),
+    el("div", { class: "capi-load" }, el("div", { class: "capi-buttons" }, load, files.forAi), files.buttons),
   );
   load.type = "submit";
   top.addEventListener("submit", (event) => event.preventDefault());

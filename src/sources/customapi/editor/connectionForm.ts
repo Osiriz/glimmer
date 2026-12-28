@@ -20,6 +20,22 @@ export interface TypedConnection {
 }
 export type ConnectionField = keyof TypedConnection;
 
+/** The controls of the address and the login, to go back to. */
+export interface ConnectionState {
+  readonly typed: TypedConnection;
+  /** The placeholders of the address of a file; other braces are part of an address. */
+  readonly places: readonly string[];
+  /** Whether the address is that of a file, which was not asked yet. */
+  readonly isFromFile: boolean;
+}
+
+/** Nothing is typed. */
+export const NO_CONNECTION: ConnectionState = {
+  typed: { address: "", login: "none", user: "", password: "", header: "", token: "" },
+  places: [],
+  isFromFile: false,
+};
+
 /** The kinds of login in the order of the dropdown, and the fields each one has. */
 export const LOGIN_FIELDS: Readonly<Record<LoginType, readonly ConnectionField[]>> = {
   none: [],

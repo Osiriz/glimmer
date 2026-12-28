@@ -206,6 +206,8 @@ export const customapiTexts = defineTexts({
     "customapi.patternMissed": "The regular expression doesn't match anything in the sample.",
     "customapi.patternSlow":
       "The regular expression takes too long on this sample, so it isn't run. Simplify it.",
+    "customapi.patternUntried":
+      "This regular expression wasn't tried on the sample yet. Load the sample to see what it finds.",
     "customapi.fileOpen": "Load file…",
     "customapi.fileSave": "Save as…",
     "customapi.fileSaveTitle": "Save as a file",
@@ -564,6 +566,8 @@ export const customapiTexts = defineTexts({
     "customapi.patternMissed": "Der reguläre Ausdruck findet im Beispiel nichts.",
     "customapi.patternSlow":
       "Der reguläre Ausdruck braucht für dieses Beispiel zu lange und wird nicht ausgeführt. Vereinfache ihn.",
+    "customapi.patternUntried":
+      "Dieser reguläre Ausdruck wurde am Beispiel noch nicht geprüft. Lade das Beispiel, um zu sehen, was er findet.",
     "customapi.fileOpen": "Datei laden…",
     "customapi.fileSave": "Speichern unter…",
     "customapi.fileSaveTitle": "Als Datei speichern",
@@ -930,6 +934,8 @@ export const customapiTexts = defineTexts({
     "customapi.patternMissed": "L'expression régulière ne trouve rien dans l'exemple.",
     "customapi.patternSlow":
       "L'expression régulière prend trop de temps sur cet exemple et n'est pas exécutée. Simplifiez-la.",
+    "customapi.patternUntried":
+      "Cette expression régulière n'a pas encore été essayée sur l'exemple. Chargez l'exemple pour voir ce qu'elle trouve.",
     "customapi.fileOpen": "Charger un fichier…",
     "customapi.fileSave": "Enregistrer sous…",
     "customapi.fileSaveTitle": "Enregistrer dans un fichier",
@@ -1291,6 +1297,8 @@ export const customapiTexts = defineTexts({
     "customapi.patternMissed": "La expresión regular no encuentra nada en el ejemplo.",
     "customapi.patternSlow":
       "La expresión regular tarda demasiado con este ejemplo y no se ejecuta. Simplifícala.",
+    "customapi.patternUntried":
+      "Esta expresión regular aún no se ha probado con el ejemplo. Carga el ejemplo para ver qué encuentra.",
     "customapi.fileOpen": "Cargar archivo…",
     "customapi.fileSave": "Guardar como…",
     "customapi.fileSaveTitle": "Guardar como archivo",

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { numberDisplay, pathOf, valuesSetup } from "../testData";
+import { NO_CONNECTION } from "./connectionForm";
 import { EditorSession } from "./dialogLogic";
 import type { SaveResult } from "./dialogLogic";
 import type { SampleAnswer } from "../sample";
@@ -223,7 +224,7 @@ it("frees the buttons when nobody waits for the sample any more", () => {
   const { requests, session, buttons } = setup();
   void requests.loadSample();
   expect(buttons.load.disabled).toBe(true);
-  session.takeFile(SETUP, []);
+  session.takeFile(SETUP, [], NO_CONNECTION, false);
   requests.release();
   expect(buttons.load.disabled).toBe(false);
 });

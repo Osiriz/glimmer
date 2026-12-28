@@ -3,6 +3,7 @@ import { PLAIN_FIGURE } from "../constants";
 import type { Alert, Display, EntriesDisplay, NumberDisplay, ValueDisplay } from "../model";
 import { entriesDisplay, pathOf } from "../testData";
 import { plainMatch } from "../pattern";
+import type { PatternRunner } from "./checks";
 import { findsNothing, firstProblem, hintOf, problemsOf } from "./checks";
 import { NEW_DRAFT } from "./draft";
 import type { CardDraft, Draft } from "./draft";
@@ -284,7 +285,7 @@ function hint(changes: Partial<Parameters<typeof hintOf>[0]>): ReturnType<typeof
     hasOldLimits: false,
     isUnusable: false,
     typed: [],
-    patterns: { match: plainMatch, isSlow: () => false },
+    patterns: { match: plainMatch, stateOf: () => "fine" },
     ...changes,
   });
 }
@@ -298,12 +299,19 @@ describe("hintOf", () => {
     expect(hint({ display: { kind: "text" }, values: ["1 GB", "2 MB"] })).toBeNull();
   });
 
-  it("does not run an expression that takes too long", () => {
+  it("does not run an expression that takes too long or was not tried", () => {
     const match = vi.fn(() => null);
-    const patterns = { match, isSlow: (pattern: string | undefined) => pattern === "x(\\d)" };
+    const patterns: PatternRunner = {
+      match,
+      stateOf: (pattern) => (pattern === "x(\\d)" ? "slow" : pattern === "y" ? "untried" : "fine"),
+    };
     expect(hint({ display: PATTERN, values: ["x"], patterns })).toMatchObject({
       text: "customapi.patternSlow",
       isWrong: true,
+    });
+    expect(hint({ display: { kind: "text", pattern: "y" }, values: ["x"], patterns })).toMatchObject({
+      text: "customapi.patternUntried",
+      isWrong: false,
     });
     expect(match).not.toHaveBeenCalled();
   });

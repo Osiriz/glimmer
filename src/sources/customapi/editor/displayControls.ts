@@ -383,7 +383,8 @@ function colorControls(display: ColorsDisplay, editing: DisplayEditing): HTMLEle
     () => change((latest) => ({ colors: withColor(latest.colors, missing(latest)[0] ?? "") }), true),
     { class: "capi-add", attrs: { "data-focus": `${focusKey}addColor` } },
   );
-  add.hidden = display.colors.length >= CUSTOMAPI_MAX_COLORS;
+  // Not hidden: the focus would be lost with it.
+  add.disabled = display.colors.length >= CUSTOMAPI_MAX_COLORS;
   const shown = labelledDropdown(
     t("customapi.colorShow"),
     [
