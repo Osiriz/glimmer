@@ -15,13 +15,18 @@ import type {
 /**
  * What is drawn for a number beside its text. How high each form is and whether it grows is in boardPlan.ts.
  * - `bar`: its length in percent
- * - `plot`: a graph; the line is in {@link PLOT_VIEWBOX}
+ * - `plot`: a graph; the line and the area below it, empty for none, are in {@link PLOT_VIEWBOX}
  * - `history`: a bar for each part of the time
  * - `states`: a strip with the states of the time before
  */
 export type Visual =
-  | { readonly form: "bar"; readonly fill: number }
-  | { readonly form: "plot"; readonly line: string; readonly axis: readonly [string, string, string] }
+  | { readonly form: "bar"; readonly fill: number; readonly segmented: boolean }
+  | {
+      readonly form: "plot";
+      readonly line: string;
+      readonly area: string;
+      readonly axis: readonly [string, string, string];
+    }
   | {
       readonly form: "history";
       readonly track: HistoryTrack;
@@ -123,6 +128,22 @@ function linePath(runs: GraphReading["runs"]): string {
 }
 
 /**
+ * The area below the line of a graph.
+ * @param runs the points, divided at the gaps
+ * @returns the path data, down to the edge of the view box; a single point has no area
+ */
+function areaPath(runs: GraphReading["runs"]): string {
+  return runs
+    .flatMap((run) => {
+      const [first, last] = [run[0], run.at(-1)];
+      if (run.length < 2 || !first || !last) return [];
+      const top = run.map(([x, y]) => `L${x} ${1000 - y}`).join("");
+      return [`M${first[0]} 1020${top}V1020Z`];
+    })
+    .join("");
+}
+
+/**
  * A value as the card writes it.
  * @param reading the value
  * @param now the present
@@ -147,12 +168,16 @@ export function valueView(reading: ValueReading, now: number): ValueView {
     }
     default: {
       const view = { ...PLAIN, text: withUnit(reading.text, reading.unit), level: reading.level };
-      if (reading.kind === "bar") return { ...view, visual: { form: "bar", fill: reading.fill } };
+      if (reading.kind === "bar") {
+        return { ...view, visual: { form: "bar", fill: reading.fill, segmented: reading.segmented } };
+      }
       if (reading.kind === "figure") return view;
       if (reading.kind === "history") {
         return { ...view, visual: { form: "history", track: reading.track, axis: reading.axis } };
       }
-      return { ...view, visual: { form: "plot", line: linePath(reading.runs), axis: reading.axis } };
+      const { runs, filled, axis } = reading;
+      const area = filled ? areaPath(runs) : "";
+      return { ...view, visual: { form: "plot", line: linePath(runs), area, axis } };
     }
   }
 }

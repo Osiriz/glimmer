@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyCells } from "./cells";
+import { historyCells, litSegments, segmentsIn } from "./cells";
 import type { CellMark } from "./cells";
 import type { HistoryTrack } from "./model";
 
@@ -55,5 +55,22 @@ describe("historyCells", () => {
 
   it("leaves out what is older than its first cell", () => {
     expect(historyCells(track([at(11, 500, "normal")]), 5).every(({ mark }) => mark === "none")).toBe(true);
+  });
+});
+
+const lit = (fill: number): number => litSegments(fill, 10).filter(Boolean).length;
+
+describe("the blocks of a bar", () => {
+  it("are as many as can be told apart", () => {
+    expect([276, 140, 139, 70, 69, 0].map(segmentsIn)).toEqual([20, 20, 10, 10, 5, 5]);
+  });
+
+  it("are lit from the start, to the nearest one", () => {
+    expect(litSegments(40, 5)).toEqual([true, true, false, false, false]);
+    expect([44, 46].map((fill) => lit(fill))).toEqual([4, 5]);
+  });
+
+  it("are none only when the bar is empty, and all only when it is full", () => {
+    expect([0, 0.1, 99.9, 100].map((fill) => lit(fill))).toEqual([0, 1, 9, 10]);
   });
 });

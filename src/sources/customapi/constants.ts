@@ -41,6 +41,16 @@ export const PLAIN_FIGURE: NumberDisplay = {
   unknown: null,
 };
 
+/** The looks of a number that are full or empty. The others with an end have an axis. */
+const FILLED_LOOKS: ReadonlySet<NumberDisplay["show"]> = new Set(["bar", "segments"]);
+
+/**
+ * Whether a look of a number is full at one end and empty at the other, as a bar is.
+ * @param show the look
+ * @returns false for a figure and for what has an axis
+ */
+export const isFilledLook = (show: NumberDisplay["show"]): boolean => FILLED_LOOKS.has(show);
+
 /** The number of entries of a list, the display with nothing picked yet. */
 export const PLAIN_ENTRIES: EntriesDisplay = {
   kind: "entries",

@@ -7,7 +7,7 @@ const cell = (length: number, fill: number | null = null): ValueView => ({
   text: "x".repeat(length),
   level: "normal",
   dot: null,
-  visual: fill === null ? null : { form: "bar", fill },
+  visual: fill === null ? null : { form: "bar", fill, segmented: false },
   prose: false,
 });
 /** A row: the length of its name and its attributes. */

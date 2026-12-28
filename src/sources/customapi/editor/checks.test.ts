@@ -343,6 +343,10 @@ describe("hintOf", () => {
       "customapi.barStaysEmpty",
     );
     expect(hint({ display: graph, values: [5] })?.text).toBe("customapi.graphStaysLow");
+    expect(hint({ display: { ...graph, show: "area" }, values: [5] })?.text).toBe("customapi.graphStaysLow");
+    expect(hint({ display: { ...bar, show: "segments" }, values: [5] })?.text).toBe(
+      "customapi.barStaysEmpty",
+    );
     expect(hint({ display: graph, values: [50] })?.text).toBe("customapi.graphStaysHigh");
   });
 

@@ -439,7 +439,7 @@ const marksOf = (reading: Reading | undefined): unknown[] => {
 };
 const bottomOf = (changes: object, answers: number[]): string | undefined => {
   const reading = drawn(historySetup(changes), answers);
-  return reading?.kind === "history" ? reading.axis[2] : undefined;
+  return reading?.kind === "history" || reading?.kind === "graph" ? reading.axis[2] : undefined;
 };
 const stateSetup = (display: Display): CustomapiSetup =>
   valuesSetup([{ label: "x", path: pathOf("x"), display }]);
@@ -464,6 +464,14 @@ describe("buildBody: the history in cells", () => {
     expect(bottomOf({ min: 980 }, [990, 1000])).toBe("980");
     expect(Number(bottomOf({}, [-5, 5]))).toBeLessThan(0);
     expect(Number(bottomOf({ max: 0 }, [5]))).toBeLessThan(0);
+  });
+
+  it("lets an area start at 0 like the bars, but not a line", () => {
+    expect(drawn(historySetup({ show: "area" }), [990, 1000])).toMatchObject({ kind: "graph", filled: true });
+    expect(bottomOf({ show: "area" }, [990, 1000])).toBe("0");
+    expect(Number(bottomOf({ show: "area" }, [-5, 5]))).toBeLessThan(0);
+    expect(drawn(historySetup({ show: "graph" }), [990, 1000])).toMatchObject({ filled: false });
+    expect(Number(bottomOf({ show: "graph" }, [990, 1000]))).toBeGreaterThan(0);
   });
 
   it("remembers states, also the ones an expression finds", () => {
@@ -491,10 +499,15 @@ describe("buildBody: the history in cells", () => {
   it("is a bar and a dot in a list", () => {
     const columns = [
       column("v", numberDisplay("history")),
+      column("v", numberDisplay("segments")),
       column("on", { kind: "boolean", meaning: "good", history: true }),
     ];
     const { rows } = listOf({ columns }, { rooms: [{ v: 5, on: true }] });
-    expect(rows[0]?.cells.map(({ kind }) => kind)).toEqual(["bar", "dot"]);
+    expect(rows[0]?.cells).toMatchObject([
+      { kind: "bar", segmented: false },
+      { kind: "bar", segmented: true },
+      { kind: "dot" },
+    ]);
   });
 
   it("works for a number calculated from a list, and leaves out what is too old", () => {

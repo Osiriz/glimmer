@@ -10,7 +10,7 @@ import { numberOf } from "../values";
 
 /** The looks of a single value by its type, in the order of the dropdown. */
 export const PRESENTATION_GROUPS = [
-  { type: "number", looks: ["figure", "bar", "graph", "history"] },
+  { type: "number", looks: ["figure", "bar", "segments", "graph", "area", "history"] },
   { type: "boolean", looks: ["good", "bad", "neutral"] },
   { type: "text", looks: ["text", "status"] },
   { type: "time", looks: ["relative", "clock", "date"] },
@@ -113,7 +113,9 @@ export function withPresentation(
   switch (look) {
     case "figure":
     case "bar":
+    case "segments":
     case "graph":
+    case "area":
     case "history": {
       if (display.kind === "number") return { ...display, show: look };
       const format: NumberFormat = { type: "plain", unit: unitIn(value), factor: 1, decimals: null };

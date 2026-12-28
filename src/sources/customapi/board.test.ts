@@ -15,8 +15,8 @@ const PLAIN: FieldView = {
   entries: null,
 };
 const small = (changes: Partial<FieldView> = {}): FieldView => ({ ...PLAIN, ...changes });
-const graph = (): FieldView => small({ visual: { form: "plot", line: "", axis: ["2", "1", "0"] } });
-const bar = (): FieldView => small({ text: "76%", visual: { form: "bar", fill: 76 } });
+const graph = (): FieldView => small({ visual: { form: "plot", line: "", area: "", axis: ["2", "1", "0"] } });
+const bar = (): FieldView => small({ text: "76%", visual: { form: "bar", fill: 76, segmented: false } });
 const dot = (): FieldView => small({ label: "Grid", text: "", dot: "good" });
 const prose = (text: string): FieldView => small({ label: "Note", text, prose: true });
 const LONG = "a long message ".repeat(12);
@@ -429,7 +429,9 @@ describe("planBoard: a list among values", () => {
   });
 
   it("gives several bars a width of their own", () => {
-    const rows = [{ name: "a", cells: [bar(), small({ text: "1", visual: { form: "bar", fill: 5 } })] }];
+    const rows = [
+      { name: "a", cells: [bar(), small({ text: "1", visual: { form: "bar", fill: 5, segmented: false } })] },
+    ];
     const block = blockOf(
       plan([values([listField("", entries(1, { labels: ["", ""], rows }))])]).cards[0],
       "table",
@@ -439,7 +441,7 @@ describe("planBoard: a list among values", () => {
 
   it("makes a table only as wide as its own entries need, but not one with a bar", () => {
     const short = drawnWidth(small({ text: "3.52" }));
-    const full = drawnWidth(small({ text: "3.52", visual: { form: "bar", fill: 5 } }));
+    const full = drawnWidth(small({ text: "3.52", visual: { form: "bar", fill: 5, segmented: false } }));
     expect(short).toBeLessThan(full / 2);
     expect(drawnWidth(small({ text: "3.52" }), "a longer name")).toBeGreaterThan(short);
     expect(

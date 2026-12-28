@@ -102,11 +102,15 @@
       <template id="bar">
         <div class="bar"><div class="bar-fill"></div></div>
       </template>
+      <template id="segments">
+        <div class="bar segments"></div>
+      </template>
       <template id="plot">
         <div class="plot">
           <div class="axis" aria-hidden="true"><span></span><span></span><span></span></div>
           <div class="plot-area">
             <svg class="plot-lines" preserveAspectRatio="none" aria-hidden="true">
+              <path class="plot-fill" />
               <path class="plot-grid" />
               <path class="plot-midline" />
               <path class="plot-line" />

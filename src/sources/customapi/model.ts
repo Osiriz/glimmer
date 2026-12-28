@@ -94,7 +94,13 @@ export type Alert = z.infer<typeof AlertSchema>;
 
 const NumberDisplaySchema = z.object({
   kind: z.literal("number"),
-  show: z.enum(["figure", "bar", "graph", "history"]),
+  /**
+   * - `figure`: the number alone
+   * - `bar`, `segments`: a bar, the latter made of blocks
+   * - `graph`, `area`: a line over time, the latter with its area filled
+   * - `history`: a bar for each part of the time
+   */
+  show: z.enum(["figure", "bar", "segments", "graph", "area", "history"]),
   format: NumberFormatSchema,
   /** The ends of the bar (null: 0 and 100, in a list as its values need it) or of the axis (null: as needed). */
   min: z.number().nullable(),
@@ -294,12 +300,20 @@ const axis = z.tuple([Text, Text, Text]);
 /** A single value on the card. An unknown one keeps its kind, so that the card keeps its layout. */
 const ValueReadingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("figure"), ...figure }),
-  z.object({ kind: z.literal("bar"), ...figure, fill: z.number().min(0).max(100) }),
+  z.object({
+    kind: z.literal("bar"),
+    ...figure,
+    fill: z.number().min(0).max(100),
+    /** Whether it is made of blocks. */
+    segmented: z.boolean(),
+  }),
   z.object({
     kind: z.literal("graph"),
     ...figure,
     /** The points without a pause between them, oldest first. */
     runs: z.array(z.array(PointSchema)),
+    /** Whether the area below the line is filled. */
+    filled: z.boolean(),
     axis,
     /** The time the graph covers, for example "1 h". */
     span: Text,
