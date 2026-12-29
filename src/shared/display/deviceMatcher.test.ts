@@ -47,6 +47,12 @@ describe("deviceMatcher", () => {
     expect(desc).not.toContain("0123ABC");
   });
 
+  it("describePort names the maker of a display that only one maker sells", () => {
+    const desc = describePort(port({ usbVendorId: 0x1cbe, usbProductId: 0xa034 }));
+    expect(desc).toContain("Lian Li");
+    expect(desc).toContain('3.4"');
+  });
+
   it("describePort names a BeadaPanel, whose serial number says nothing", () => {
     const desc = describePort(port({ usbVendorId: 0x4e58, usbProductId: 0x1001, serialNumber: "0123ABC" }));
     expect(desc).toContain("BeadaPanel");

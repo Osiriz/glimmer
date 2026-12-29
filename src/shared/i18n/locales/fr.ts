@@ -52,6 +52,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "device.noPort": "Aucun écran autorisé – cliquez sur «\u00A0Connecter\u00A0» pour en choisir un",
   "device.portOption": "{port} – Smart Screen",
   "device.simulatedOption": "{port} – rien n'est envoyé",
+  "device.note.makerSoftware":
+    "Le logiciel du ventilateur ou du refroidissement (par exemple L-Connect, iCUE, NZXT CAM ou Armoury Crate) doit être fermé : un seul programme peut utiliser l'écran.",
+  "device.note.round": "Cet écran est rond : les coins d'une carte sont coupés.",
   "content.title": "Source de contenu",
   "content.subtitle": "Choisissez ce qui s'affiche sur le second écran",
   "content.label": "Contenu",
@@ -172,6 +175,7 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "about.turingPython": "Base des protocoles des écrans et de la conversion des couleurs.",
   "about.turzx": "Informations sur les écrans à connexion purement USB.",
   "about.beada": "Notes techniques sur les écrans BeadaPanel.",
+  "about.lianli": "Limites d'image et produits des panneaux Lian Li derrière les mêmes ID USB.",
   "about.trofeo": "Notes techniques sur l’écran Trofeo Vision.",
   "about.servicesTitle": "Données et services",
   "about.servicesIntro":

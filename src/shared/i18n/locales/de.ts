@@ -49,6 +49,9 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "device.noPort": "Kein freigegebenes Display – zum Auswählen auf „Verbinden“ klicken",
   "device.portOption": "{port} – Smart Screen",
   "device.simulatedOption": "{port} – es wird nichts gesendet",
+  "device.note.makerSoftware":
+    "Kühler- und Lüfter-Software (z. B. L-Connect, iCUE, NZXT CAM oder Armoury Crate) muss geschlossen sein: nur ein Programm kann das Display verwenden.",
+  "device.note.round": "Dieses Display ist rund: die Ecken einer Karte werden abgeschnitten.",
   "content.title": "Inhaltsquelle",
   "content.subtitle": "Festlegen, was auf dem Zweitbildschirm angezeigt wird",
   "content.label": "Inhalt",
@@ -168,6 +171,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "about.turingPython": "Vorlage für die Display-Protokolle und die Farbumrechnung.",
   "about.turzx": "Informationen zu den Displays mit reinem USB-Anschluss.",
   "about.beada": "Technische Hinweise zu den BeadaPanel-Displays.",
+  "about.lianli": "Bildgrenzen und Produkte der Lian-Li-Panels hinter denselben USB-IDs.",
   "about.trofeo": "Technische Hinweise zum Display Trofeo Vision.",
   "about.servicesTitle": "Daten und Dienste",
   "about.servicesIntro":

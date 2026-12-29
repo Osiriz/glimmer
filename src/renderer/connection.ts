@@ -30,7 +30,7 @@ import {
 } from "./displayPorts";
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, screenModeTitle } from "../shared/settings";
-import { brightnessRange, logger } from "./elements";
+import { brightnessRange, deviceNotesElement, logger } from "./elements";
 import { PortList } from "./portList";
 import { reconnectTimer } from "./reconnectTimer";
 import { startSavedContent } from "./savedContent";
@@ -407,6 +407,7 @@ async function tearDownSession(): Promise<void> {
   connection.ended();
   connectionFacts.closed();
   showConnection({ kind: "idle" });
+  deviceNotesElement.hidden = true;
   logger.info("Disconnected.");
 }
 

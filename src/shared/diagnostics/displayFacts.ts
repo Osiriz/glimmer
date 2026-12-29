@@ -112,14 +112,14 @@ export const FactsSnapshotSchema = z.strictObject({
 });
 export type FactsSnapshot = z.infer<typeof FactsSnapshotSchema>;
 
-/** A display of each protocol, in words. */
+/** A protocol of the displays, in words. */
 const PROTOCOL_NAMES: Readonly<Record<PanelProtocol, string>> = {
   revA: 'Turing 3.5" (Rev. A) or compatible',
   revB: "XuanFang (Rev. B)",
   revC: "Turing (Rev. C)",
   revD: "Kipye Qiye (Rev. D)",
   weAct: "WeAct Studio",
-  turingUsb: "Turing USB display",
+  turingUsb: "USB display, Win207 protocol (Turing/TURZX or Lian Li)",
   beadaPanel: "BeadaPanel",
   trofeo: "Thermalright HID display",
 };

@@ -117,6 +117,7 @@ describe("LcdTuringUsb", () => {
       GET_VERSION: 10,
       SET_ORIENTATION: 13,
       SET_BRIGHTNESS: 14,
+      SET_CLOCK: 51,
       STOP_CLOCK: 52,
       SHOW_JPEG: 101,
       SHOW_PNG: 102,
@@ -176,6 +177,25 @@ describe("LcdTuringUsb", () => {
       TuringUsbCmd.STOP_SLIDE_SHOW,
       TuringUsbCmd.STOP_CLOCK,
     ]);
+  });
+
+  it("takes the time before it stops the clock on a product of Lian Li", async () => {
+    const display = new FakeDisplay();
+    const noon = new Date(2026, 4, 10, 12, 0, 0, 7).getTime();
+    const lcd = new LcdTuringUsb(display, TURING_USB_MODELS.get(0xa034)!, () => noon);
+    expect(await lcd.initSize()).toEqual({ width: 480, height: 480 });
+    await lcd.screenOn();
+    expect(display.commands).toEqual([
+      TuringUsbCmd.GET_VERSION,
+      TuringUsbCmd.STOP_STREAM,
+      TuringUsbCmd.STOP_LOCAL_VIDEO,
+      TuringUsbCmd.STOP_SLIDE_SHOW,
+      TuringUsbCmd.SET_CLOCK,
+      TuringUsbCmd.STOP_CLOCK,
+    ]);
+    const clock = display.received.find(({ command }) => command === TuringUsbCmd.SET_CLOCK); // Year 2026 big-endian, then month, day, hour, minute, second and the mode that only sets the time.
+    expect([...clock!.header.subarray(8, 16)]).toEqual([7, 234, 5, 10, 12, 0, 0, 2]);
+    expect(clock!.header.subarray(16)).toEqual(Buffer.alloc(488));
   });
 
   it("puts the time since the midnight before last into the header", async () => {
@@ -294,8 +314,35 @@ describe("LcdTuringUsb", () => {
     expect(await show(smallest - 1)).toBeUndefined();
   });
 
+  it("names the abilities of a product of Lian Li and of a round panel", () => {
+    const display = new FakeDisplay();
+    const lcd = new LcdTuringUsb(display, TURING_USB_MODELS.get(0xa021)!);
+    expect(lcd.capabilities).toMatchObject({ pixelFormat: "rgba", dimming: true, round: true });
+    expect(lcd.capabilities).not.toHaveProperty("makerSoftware");
+  });
+
   it("takes pictures up to the limit of the firmware", () => {
     expect(MAX_PICTURE_BYTES).toBe(950_000);
+  });
+
+  it("keeps the picture budget of a product of Lian Li below the one of the manufacturer", async () => {
+    // 153,600 bytes: the PNG of a full-screen picture does not fit, so the JPEG takes over.
+    const display = new FakeDisplay();
+    const lcd = new LcdTuringUsb(display, TURING_USB_MODELS.get(0xa034)!);
+    await finish(lcd.setOrientation(Orientation.LANDSCAPE));
+    display.received.length = 0;
+    // One flat colour: its PNG is tiny, so it stays a PNG even under the small budget.
+    await finish(lcd.displayPilImage(new Uint8Array(480 * 480 * 4).fill(200)));
+    expect(display.commands).toEqual([TuringUsbCmd.SHOW_PNG]);
+    // Noise: its PNG is big, and JPEG quality is lowered until the JPEG fits the budget.
+    const picture = noise(480 * 480);
+    await finish(lcd.displayPilImage(picture));
+    const jpeg = display.received.at(-1)!;
+    expect(jpeg.command).toBe(TuringUsbCmd.SHOW_JPEG);
+    expect(jpeg.payload.length).toBeLessThanOrEqual(153_600);
+    expect(TURING_USB_MODELS.get(0xa088)!.maxPictureBytes).toBe(512_000);
+    // The shared rows keep the budget of the manufacturer (D137, decision of the maintainer).
+    expect(TURING_USB_MODELS.get(0xa021)!.maxPictureBytes).toBeUndefined();
   });
 
   it("shows JPEG on a model that prefers it, and does not wait for an answer to the PNG it never gets", async () => {

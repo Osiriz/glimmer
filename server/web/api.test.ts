@@ -16,6 +16,8 @@ const STATE = {
     partial: true,
     fullFrameBytes: 307206,
     baud: 115200,
+    makerSoftware: false,
+    round: false,
   },
   mode: "clock",
   modes: [{ mode: "clock", usable: true }],

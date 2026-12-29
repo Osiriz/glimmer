@@ -153,7 +153,11 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
   }
   switch (panel.protocol) {
     case "turingUsb":
-      return experimentalUsb(`Turing/TURZX ${panel.model.inches}"`, panel.model.inches);
+      // The maker is only named where the product ID belongs to one maker alone.
+      return experimentalUsb(
+        `${panel.model.maker ? `${panel.model.maker} ` : ""}${panel.model.inches}"`,
+        panel.model.inches,
+      );
     case "beadaPanel":
       return BEADA_PANEL;
     case "revA":
@@ -215,6 +219,10 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
     ['WeAct Studio Display FS V1 3.5"', "3.5"],
   ].map(([name = "", inches]) => [name, experimental(name, inches)] as const),
   ['Turing/TURZX with plain USB, 2.1" to 14.5"', experimentalUsb("Turing/TURZX with plain USB")],
+  [
+    "Lian Li displays (the coolers, the case and the screens) with plain USB",
+    experimentalUsb("Lian Li displays"),
+  ],
   ["BeadaPanel (NXElec)", BEADA_PANEL],
   ['Thermalright Trofeo Vision 6.86"', TROFEO],
   ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],

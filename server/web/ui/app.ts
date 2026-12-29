@@ -10,6 +10,7 @@
 import { applyTranslations } from "../../../src/renderer/i18n";
 import { wireModalDialog } from "../../../src/renderer/controls/modalDialog";
 import { setLanguage, t } from "../../../src/shared/i18n/translate";
+import { deviceNotes } from "../../../src/shared/display/deviceNotes";
 import { describeRefresh } from "../../../src/shared/content/refreshRate";
 import { screenModeTitle } from "../../../src/shared/settings";
 import { type FetchFn, type Result, createApi } from "../api";
@@ -311,6 +312,11 @@ function build(
     const status = byId("device-status");
     status.textContent = t(displayText(display));
     status.classList.toggle("form-status-error", displayNeedsAttention(display));
+    // What this display wants its user to know (decisions 3 and 4 of the display plan); only while it is connected.
+    const notes = deviceNotes(state.display);
+    const note = byId("device-notes");
+    note.hidden = notes.length === 0 || display !== "connected";
+    note.textContent = notes.map((key) => t(key)).join(" ");
   };
 
   /** Whether the page last said that the webpage is tried again. */

@@ -52,8 +52,12 @@ export function describePort(p: PortLike): string {
   if (simulated) return describeSimulatedDisplay(simulated);
   const info = p.getInfo();
   const usbModel = turingUsbModelOf(info.usbVendorId, info.usbProductId);
-  // The product ID names the model; the serial number would say less.
-  if (usbModel) return `Turing ${usbModel.inches}" (USB ${usbIds(info, "0x")})`;
+  // The product ID names the model; the serial number would say less. The same panels are sold by Turing/TURZX and
+  // Lian Li (D137), so the maker is only named where it is certain.
+  if (usbModel) {
+    const maker = usbModel.maker === undefined ? "" : `${usbModel.maker} `;
+    return `${maker}USB ${usbModel.inches}" (Win207, USB ${usbIds(info, "0x")})`;
+  }
   if (info.usbVendorId === BEADA_IDS.usbVendorId) return `BeadaPanel (USB ${usbIds(info, "0x")})`;
   if (info.serialNumber) {
     return `${info.serialNumber} (USB ${usbIds(info, "0x")})`;

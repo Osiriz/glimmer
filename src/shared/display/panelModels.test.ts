@@ -91,6 +91,16 @@ describe("matchPanel", () => {
     ["Kipye", revD, { protocol: "revD" }],
     ["WeAct 3.5", weAct, { protocol: "weAct" }],
     ["Turing 8.8 on USB", usb, { protocol: "turingUsb", model: TURING_USB_MODELS.get(0x0088) }],
+    [
+      "Lian Li Square on its USB IDs",
+      device(0x1cbe, 0xa034),
+      { protocol: "turingUsb", model: TURING_USB_MODELS.get(0xa034) },
+    ],
+    [
+      "Lian Li Universal Screen on its USB IDs",
+      device(0x1cbe, 0xa088),
+      { protocol: "turingUsb", model: TURING_USB_MODELS.get(0xa088) },
+    ],
     ["BeadaPanel", beada, { protocol: "beadaPanel" }],
   ])("recognises %s", (_name, found, expected) => {
     expect(matchPanel(found)).toEqual(expected);
@@ -103,6 +113,8 @@ describe("matchPanel", () => {
     ["another product of NXElec", device(0x4e58, 0x1002)],
     ["the WeAct 0.96, which is too small", device(0x1a86, 0xfe0c, "AD0123")],
     ["a USB display that is too small", device(0x1cbe, 0x0005)],
+    ["the wireless LCD fan of Lian Li", device(0x1cbe, 0x0006)],
+    ["the Flex LCD of Lian Li, not tested upstream", device(0x1cbe, 0xa019)],
   ])("does not take %s for a display", (_name, other) => {
     expect(matchPanel(other)).toBeNull();
   });

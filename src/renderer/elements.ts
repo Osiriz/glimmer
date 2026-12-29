@@ -36,6 +36,8 @@ export const galleryCoverCheckbox = mustGet("gallery-cover", HTMLInputElement);
 export const brightnessRange = mustGet("brightness", HTMLInputElement);
 export const brightnessFixedNote = mustGet("brightness-fixed", HTMLParagraphElement);
 export const brightnessReadout = mustGet("brightness-readout", HTMLSpanElement);
+/** The notes for the user that only some displays get (decisions 3 and 4 of the display plan). */
+export const deviceNotesElement = mustGet("device-notes", HTMLParagraphElement);
 export const screenViewport = mustGet("screen-viewport", HTMLDivElement);
 export const telemetryRes = mustGet("telemetry-res", HTMLElement);
 export const telemetryLink = mustGet("telemetry-link", HTMLElement);

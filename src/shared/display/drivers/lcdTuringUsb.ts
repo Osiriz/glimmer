@@ -3,13 +3,14 @@
 // Copyright (C) 2026 Leonard Flake (TypeScript port and changes)
 
 /**
- * The protocol of the Turing displays that are plain USB devices ("Win207"), after library/lcd/lcd_comm_turing_usb.py and
+ * The protocol of the displays that are plain USB devices ("Win207"), after library/lcd/lcd_comm_turing_usb.py and
  * the documentation of the manufacturer (https://github.com/xushouzun/TurzxOpenSource, docs/win207-protocol.md, MIT).
+ * The same firmware runs in the products of Turing/TURZX and of Lian Li (decision D137).
  *
  * Every command is a header of 512 bytes, encrypted with a key everybody knows, with the picture right behind it; the
  * panel answers with the number of the command. It only takes whole pictures, as PNG or JPEG. The firmware shows a PNG in a
- * layer over the JPEG, so an old PNG has to be cleared before a JPEG can be seen. Which of the two a model gets is in
- * `usb/turingUsbModels.ts`.
+ * layer over the JPEG, so an old PNG has to be cleared before a JPEG can be seen. Which of the two a model gets, how many
+ * bytes a picture may take and which of them need the clock command first are in `usb/turingUsbModels.ts`.
  */
 
 import { Orientation, type DisplaySize, type PanelCapabilities } from "../panelDriver";
@@ -26,6 +27,7 @@ export const TuringUsbCmd = {
   GET_VERSION: 10,
   SET_ORIENTATION: 13,
   SET_BRIGHTNESS: 14,
+  SET_CLOCK: 51,
   STOP_CLOCK: 52,
   SHOW_JPEG: 101,
   SHOW_PNG: 102,
@@ -65,13 +67,7 @@ const TURNS_PORTRAIT_PANEL: Readonly<Record<Orientation, QuarterTurns>> = {
 
 /** The driver of the Turing USB displays. */
 export class LcdTuringUsb extends PanelBase {
-  readonly capabilities: PanelCapabilities = {
-    dimming: true,
-    reset: false,
-    pixelFormat: "rgba",
-    partial: false,
-    rectOverheadBytes: HEADER_BYTES,
-  };
+  readonly capabilities: PanelCapabilities;
   private readonly link: UsbLink;
   private readonly model: TuringUsbModel;
   private readonly wallClock: () => number;
@@ -83,19 +79,28 @@ export class LcdTuringUsb extends PanelBase {
    * @param link the open USB device
    * @param model which display it is
    * @param wallClock the time of day in milliseconds since 1970
-   * @param maxPictureBytes the biggest picture the firmware takes
+   * @param maxPictureBytes the biggest picture the firmware takes; the model's own when none is given
    */
   constructor(
     link: UsbLink,
     model: TuringUsbModel,
     wallClock: () => number = Date.now,
-    maxPictureBytes = MAX_PICTURE_BYTES,
+    maxPictureBytes = model.maxPictureBytes ?? MAX_PICTURE_BYTES,
   ) {
     super(link, portraitSizeOf(model));
     this.link = link;
     this.model = model;
     this.wallClock = wallClock;
     this.maxPictureBytes = maxPictureBytes;
+    this.capabilities = {
+      dimming: true,
+      reset: false,
+      pixelFormat: "rgba",
+      partial: false,
+      rectOverheadBytes: HEADER_BYTES,
+      ...(model.makerSoftware ? { makerSoftware: true } : {}),
+      ...(model.round ? { round: true } : {}),
+    };
   }
 
   /**
@@ -113,9 +118,11 @@ export class LcdTuringUsb extends PanelBase {
       TuringUsbCmd.STOP_STREAM,
       TuringUsbCmd.STOP_LOCAL_VIDEO,
       TuringUsbCmd.STOP_SLIDE_SHOW,
+      // The Lian Li products first take the time, so their clock layer starts right (D137).
+      ...(this.model.lianLi ? [TuringUsbCmd.SET_CLOCK] : []),
       TuringUsbCmd.STOP_CLOCK,
     ]) {
-      await this.command(command);
+      await this.command(command, command === TuringUsbCmd.SET_CLOCK ? clockArgsOf(this.wallClock()) : []);
     }
   }
 
@@ -256,6 +263,27 @@ export class LcdTuringUsb extends PanelBase {
 function yesterday(now: number): number {
   const date = new Date(now);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1).getTime();
+}
+
+/**
+ * The arguments of the clock command: year, month, day, hour, minute, second (local time), then the mode that only
+ * sets the time, like the manufacturer documents command 51 (docs/win207-protocol.md).
+ * @param now the time of day in milliseconds since 1970
+ * @returns the eight argument bytes
+ */
+export function clockArgsOf(now: number): readonly number[] {
+  const date = new Date(now);
+  const year = date.getFullYear();
+  return [
+    year >> 8,
+    year & 0xff,
+    date.getMonth() + 1,
+    date.getDate(),
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+    2,
+  ];
 }
 
 /**
