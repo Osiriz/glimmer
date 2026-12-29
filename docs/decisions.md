@@ -1498,6 +1498,7 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **No framework and no new dependency:** esbuild is already there. Tailwind from a CDN, as in the first sketch, would load code from a third party with every visit.
 - **Motion:** one button stops all of it, and with "reduce motion" the page stands still from the start.
 - **English only,** like the documentation.
+- **Readable without the script:** the build writes the texts of all sources into the HTML, because many crawlers of AI services run no script. No `softwareVersion` in the structured data: the page is published with the version bump, before the release is.
 - **No Zod in the page:** the page takes the code of the Custom API, but never checks a card. The constants that code needs are in `customapi/constants.ts`, apart from the schemas; importing a value from `model.ts` would bring back 100 KB, two thirds of the script.
 - **Not covered by the unit tests:** `site/` is type-checked, linted and formatted with the app, and looked at in a browser.
 

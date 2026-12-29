@@ -9,6 +9,8 @@ export interface Source {
   readonly name: string;
   readonly shows: string;
   readonly needs: string;
+  /** A remark that is only true next to the display of the website. */
+  readonly here?: string;
   /** The variant that needs it, when the other one does not: it is named and the sentence stands out. */
   readonly neededBy?: string;
   /** Which card of the app it has, or what stands in for one. */
@@ -150,8 +152,9 @@ export const SOURCES: readonly Source[] = [
   {
     id: "website",
     name: "Any webpage",
-    shows: "A page of your choice, laid out at the size of the display. Yes, that is this one.",
+    shows: "A page of your choice, laid out at the size of the display.",
     needs: "its address.",
+    here: "Yes, that is this one.",
     view: { url: "./?mini" },
   },
 ];
