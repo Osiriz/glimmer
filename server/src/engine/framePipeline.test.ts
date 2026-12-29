@@ -241,3 +241,25 @@ describe("FramePipeline", () => {
     expect(history.list()[0]!.ms).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("FramePipeline for a panel that needs its picture again", () => {
+  it("repeats it without counting a transfer", async () => {
+    vi.useFakeTimers();
+    try {
+      const resend = vi.fn(async () => undefined);
+      const { pipeline, history } = setup({
+        capabilities: { ...DEFAULT_CAPABILITIES, resendMs: 500 },
+        displayPilImage: vi.fn(async () => 1),
+        resend,
+      } as FrameLcd);
+      pipeline.submit(frame(0));
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(resend).toHaveBeenCalledTimes(2);
+      expect(history.list()).toHaveLength(1);
+      pipeline.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

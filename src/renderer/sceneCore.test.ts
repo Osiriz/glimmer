@@ -298,11 +298,11 @@ describe("transferFrame", () => {
   it("does nothing when no lcd session or pixel diff exists", async () => {
     state.lcd = null;
     sceneState.pixelDiff = new PixelDiff(W, H);
-    await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBeUndefined();
+    await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBe(false);
 
     sceneState.pixelDiff = null;
     state.lcd = fakeLcd() as unknown as LcdCommRevA;
-    await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBeUndefined();
+    await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBe(false);
   });
 
   it("sends a full frame when PixelDiff emits a full command", async () => {

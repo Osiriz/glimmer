@@ -5,18 +5,19 @@
  * with backoff) and the `TransferHistory` of the status page.
  */
 
+import type { PanelDriver } from "../../../src/shared/display/panelDriver";
 import { createFrameConverter } from "../../../src/shared/display/frameConverter";
 import type { FrameConverter } from "../../../src/shared/display/frameConverter";
 import type { PixelDiff } from "../../../src/shared/display/pixelDiff";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import { createPanelDiff, sendFrame } from "../../../src/shared/display/sendFrame";
 import type { FrameLcd } from "../../../src/shared/display/sendFrame";
-import { SendLoop } from "../../../src/shared/display/sendLoop";
+import { SendLoop, idleResend } from "../../../src/shared/display/sendLoop";
 import type { TransferHistory, TransferRecord } from "../../../src/shared/display/transferHistory";
 
 /** How a pipeline is set up (one per connection and frame size). */
 export interface FramePipelineOptions {
-  readonly lcd: FrameLcd;
+  readonly lcd: FrameLcd & Pick<PanelDriver, "resend">;
   /** The frame size in the current orientation. */
   readonly width: number;
   readonly height: number;
@@ -52,6 +53,7 @@ export class FramePipeline {
     this.diff = createPanelDiff(lcd.capabilities, width, height);
     this.loop = new SendLoop((frame) => this.transfer(frame), {
       onFatalError: options.onFatalError,
+      ...idleResend(lcd),
       ...(options.onRetry ? { onRetry: options.onRetry } : {}),
       ...(options.retryBaseDelayMs === undefined ? {} : { retryBaseDelayMs: options.retryBaseDelayMs }),
     });
@@ -92,9 +94,10 @@ export class FramePipeline {
   /**
    * Send the changed rectangles of a frame (the send loop calls this, one at a time).
    * @param frame the frame in the pixel format of the panel
+   * @returns whether something was sent
    */
-  private async transfer(frame: Uint8Array): Promise<void> {
-    await sendFrame({
+  private async transfer(frame: Uint8Array): Promise<boolean> {
+    const sent = await sendFrame({
       lcd: this.options.lcd,
       diff: this.diff,
       frame,
@@ -105,6 +108,7 @@ export class FramePipeline {
       now: this.options.now ?? (() => performance.now()),
       wallClock: this.options.wallClock ?? (() => Date.now()),
     });
+    return sent !== null;
   }
 
   /**

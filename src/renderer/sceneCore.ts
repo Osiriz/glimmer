@@ -99,11 +99,12 @@ export function captureFrame(): Uint8Array {
  * transaction queue. Runs inside the SendLoop, so one transfer at a time and
  * only the newest submitted frame reaches the device (frame dropping).
  * @param frame the complete desired frame in the pixel format of the panel
+ * @returns whether something was sent
  */
-export async function transferFrame(frame: Uint8Array): Promise<void> {
+export async function transferFrame(frame: Uint8Array): Promise<boolean> {
   const lcd = state.lcd;
   const pixelDiff = sceneState.pixelDiff;
-  if (!lcd || !pixelDiff) return;
+  if (!lcd || !pixelDiff) return false;
   const sent = await sendFrame({
     lcd,
     diff: pixelDiff,
@@ -119,13 +120,14 @@ export async function transferFrame(frame: Uint8Array): Promise<void> {
     now: () => performance.now(),
     wallClock: () => Date.now(),
   });
-  if (sent === null) return;
+  if (sent === null) return false;
 
   const now = Date.now();
   if (now - sceneState.lastDiffLog > 2000) {
     sceneState.lastDiffLog = now;
     logger.debug(`diff: ${sent.kind} · ${sent.rects} rect(s) · ${(sent.bytes / 1024).toFixed(1)} KiB`);
   }
+  return true;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SendLoop } from "./sendLoop";
+import { DEFAULT_CAPABILITIES } from "./panelDriver";
+import { SendLoop, idleResend } from "./sendLoop";
 import { TransientWriteError, FatalSerialError } from "./serialErrors";
 
 // Fake timers: the loop's backoff and flush polling run on virtual time, so no test waits for real.
@@ -350,5 +351,167 @@ describe("SendLoop retry limits and backoff", () => {
     } finally {
       process.off("unhandledRejection", unhandled);
     }
+  });
+});
+
+/**
+ * A loop whose frames and repeats are written down.
+ * @param options what the transfer and the repeat do
+ * @param options.transfer the transfer of a frame
+ * @param options.send the repeat
+ * @returns the loop, the log and the fatal errors
+ */
+function repeating(options: { transfer?: () => Promise<boolean | void>; send?: () => Promise<void> } = {}) {
+  const log: string[] = [];
+  const onFatalError = vi.fn();
+  const loop = new SendLoop(
+    async (frame) => {
+      log.push(`frame ${frame[0]}`);
+      return options.transfer?.();
+    },
+    {
+      maxRetries: 2,
+      retryBaseDelayMs: 10,
+      onFatalError,
+      idle: {
+        afterMs: 100,
+        send: async () => {
+          log.push("repeat");
+          await options.send?.();
+        },
+      },
+    },
+  );
+  return { loop, log, onFatalError };
+}
+
+describe("SendLoop with a repeat of the picture", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("repeats only after something was sent, and again after every repeat", async () => {
+    const { loop, log } = repeating();
+    await sleep(500);
+    expect(log).toEqual([]);
+    loop.submit(Uint8Array.of(1));
+    await sleep(99);
+    expect(log).toEqual(["frame 1"]);
+    await sleep(201);
+    expect(log).toEqual(["frame 1", "repeat", "repeat", "repeat"]);
+    loop.stop();
+  });
+
+  it("is not put off by frames that send nothing", async () => {
+    let sends = true;
+    const { loop, log } = repeating({ transfer: async () => sends });
+    loop.submit(Uint8Array.of(1));
+    sends = false;
+    for (let i = 0; i < 3; i++) {
+      await sleep(40);
+      loop.submit(Uint8Array.of(2));
+    }
+    expect(log.filter((entry) => entry === "repeat")).toHaveLength(1);
+    loop.stop();
+  });
+
+  it("starts the wait again after a frame that sends something", async () => {
+    const { loop, log } = repeating();
+    loop.submit(Uint8Array.of(1));
+    await sleep(60);
+    loop.submit(Uint8Array.of(2));
+    await sleep(60);
+    expect(log).toEqual(["frame 1", "frame 2"]);
+    loop.stop();
+  });
+
+  it("is busy during a repeat and sends a frame that arrives meanwhile right after it", async () => {
+    const gate = deferredRelease();
+    const { loop, log } = repeating({ send: () => gate.promise });
+    loop.submit(Uint8Array.of(1));
+    await sleep(0);
+    await loop.flush();
+    expect(loop.isBusy).toBe(false);
+    await sleep(100);
+    expect(loop.isBusy).toBe(true);
+    loop.submit(Uint8Array.of(2));
+    gate.release();
+    await sleep(0);
+    expect(log).toEqual(["frame 1", "repeat", "frame 2"]);
+    loop.stop();
+  });
+
+  it("keeps the repeat that falls due while a frame that sends nothing runs", async () => {
+    const gate = deferredRelease();
+    let slow = false;
+    const { loop, log } = repeating({
+      transfer: async () => {
+        if (!slow) return true;
+        await gate.promise;
+        return false;
+      },
+    });
+    loop.submit(Uint8Array.of(1));
+    await sleep(0);
+    slow = true;
+    loop.submit(Uint8Array.of(2));
+    await sleep(150);
+    gate.release();
+    await sleep(0);
+    expect(log).toEqual(["frame 1", "frame 2", "repeat"]);
+    loop.stop();
+  });
+
+  it("leaves no timer after stop, also when stopped during a send", async () => {
+    const gate = deferredRelease();
+    const { loop, log } = repeating({ transfer: () => gate.promise });
+    loop.submit(Uint8Array.of(1));
+    loop.stop();
+    gate.release();
+    await sleep(0);
+    expect(vi.getTimerCount()).toBe(0);
+    const later = repeating();
+    later.loop.submit(Uint8Array.of(1));
+    await sleep(0);
+    later.loop.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(log).toEqual(["frame 1"]);
+  });
+
+  it("retries a failed repeat and gives up like for a frame", async () => {
+    const { loop, log, onFatalError } = repeating({
+      send: () => Promise.reject(new TransientWriteError("busy")),
+    });
+    loop.submit(Uint8Array.of(1));
+    await sleep(500);
+    expect(log).toEqual(["frame 1", "repeat", "repeat", "repeat"]);
+    expect(onFatalError).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("sends a newer frame instead of a repeat that failed", async () => {
+    let fail = true;
+    const { loop, log } = repeating({
+      send: async () => {
+        if (fail) throw new TransientWriteError("busy");
+      },
+    });
+    loop.submit(Uint8Array.of(1));
+    await sleep(100);
+    fail = false;
+    loop.submit(Uint8Array.of(2));
+    await sleep(10);
+    expect(log).toEqual(["frame 1", "repeat", "frame 2"]);
+    loop.stop();
+  });
+
+  it("is off for a panel that names no time, or has no resend", async () => {
+    const resend = vi.fn(async () => undefined);
+    expect(idleResend({ capabilities: DEFAULT_CAPABILITIES, resend })).toEqual({});
+    const capabilities = { ...DEFAULT_CAPABILITIES, resendMs: 500 };
+    expect(idleResend({ capabilities })).toEqual({});
+    const { idle } = idleResend({ capabilities, resend });
+    expect(idle?.afterMs).toBe(500);
+    await idle?.send();
+    expect(resend).toHaveBeenCalledTimes(1);
   });
 });

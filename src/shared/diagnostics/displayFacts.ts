@@ -24,7 +24,7 @@ export const UsbIdsSchema = z.strictObject({
 });
 
 /** How a display is reached. */
-export const DisplayWaySchema = z.enum(["serial", "usb", "simulated"]);
+export const DisplayWaySchema = z.enum(["serial", "usb", "hid", "simulated"]);
 
 /** The display that was found last. */
 export const DisplayFactsSchema = z.strictObject({
@@ -121,6 +121,7 @@ const PROTOCOL_NAMES: Readonly<Record<PanelProtocol, string>> = {
   weAct: "WeAct Studio",
   turingUsb: "Turing USB display",
   beadaPanel: "BeadaPanel",
+  trofeo: "Thermalright HID display",
 };
 
 /**

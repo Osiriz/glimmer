@@ -584,7 +584,7 @@ describe("a send that fails for a moment", () => {
       vi.mocked(transferFrame)
         .mockRejectedValueOnce(new Error("busy"))
         .mockRejectedValueOnce(new Error("busy"))
-        .mockResolvedValue(undefined);
+        .mockResolvedValue(true);
       const onLoss = vi.fn();
       await openSession(fakePort().port, onLoss);
       state.sendLoop?.submit(new Uint8Array(4));
@@ -619,7 +619,7 @@ describe("a stalled panel", () => {
     await openSession(port, onLoss);
     stall();
     vi.useFakeTimers();
-    vi.mocked(transferFrame).mockImplementationOnce(() => state.lcd!.setOrientation(0));
+    vi.mocked(transferFrame).mockImplementationOnce(() => state.lcd!.setOrientation(0).then(() => true));
     state.sendLoop?.submit(new Uint8Array(4));
     await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
     expect(onLoss).toHaveBeenCalledTimes(1);
