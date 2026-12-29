@@ -246,11 +246,17 @@ export class LcdTrofeo extends PanelBase {
     for (let attempt = 0; attempt < TROFEO_ATTEMPTS; attempt++) {
       this.checkOpen();
       heard.sent = true;
+      // Noted before it goes out: a page that dies while the greeting is out must not greet again. A success takes it back.
+      if (!known) this.gate.failed(TROFEO_KEY);
       await this.wire.write(initBlock());
-      const answer = await this.listen(TROFEO_REPLY_MS, REPLIES_PER_ATTEMPT, heard, (report) =>
-        Boolean(parseReply(report)),
+      // Without an earlier success, magic bytes without a full reply end it as while listening: it is another panel.
+      const answer = await this.listen(
+        TROFEO_REPLY_MS,
+        REPLIES_PER_ATTEMPT,
+        heard,
+        (report) => Boolean(parseReply(report)) || (!known && hasTrofeoMagic(report)),
       );
-      if (answer) return parseReply(answer);
+      if (answer) return parseReply(answer) ?? { code: -1, variant: 0 };
     }
     return null;
   }

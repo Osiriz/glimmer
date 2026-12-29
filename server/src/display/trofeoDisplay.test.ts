@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
-import { HandshakeGate } from "../../../src/shared/display/handshakeGate";
+import { HandshakeGate, OTHER_DISPLAY } from "../../../src/shared/display/handshakeGate";
 import { Orientation } from "../../../src/shared/display/panelDriver";
 import type { UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
 import { TROFEO_KEY } from "../../../src/shared/display/usb/trofeo";
@@ -24,6 +24,7 @@ function setup(options: FakeTrofeoOptions = {}) {
   const bus: UsbDeviceLike[] = [panel.usb()];
   const gate = new HandshakeGate();
   const facts = new ConnectionFacts(() => 0);
+  const linkWarn = vi.fn();
   const links = createDisplayLinks({
     target: { kind: "auto" },
     rtscts: false,
@@ -39,11 +40,12 @@ function setup(options: FakeTrofeoOptions = {}) {
     facts,
     pngFs: { writeFile: async () => undefined, rename: async () => undefined },
     simulatedFile: "",
-    log: { info: () => undefined, warn: () => undefined },
+    log: { info: () => undefined, warn: linkWarn },
   });
   const states: DisplayState[] = [];
   const log = { debug: vi.fn(), info: vi.fn(), notice: vi.fn(), warn: vi.fn() };
   const lifecycle = new ConnectionLifecycle({
+    allowAgain: () => gate.allowAgain(),
     openLink: links.openLink,
     settings: () => ({ brightness: 60, orientation: Orientation.LANDSCAPE }),
     resetOnStartup: false,
@@ -54,7 +56,7 @@ function setup(options: FakeTrofeoOptions = {}) {
     log,
     random: () => 0,
   });
-  return { panel, bus, gate, links, facts, lifecycle, states, log };
+  return { panel, bus, gate, links, facts, lifecycle, states, log, linkWarn };
 }
 
 /**
@@ -115,6 +117,54 @@ describe("a Trofeo Vision in the server", () => {
     expect(link.cancel).toBeUndefined();
     expect(panel.blocks).toBe(0);
     await link.close();
+  });
+
+  it("does not take the place of another display that was in use, and says so once", async () => {
+    const { panel, bus, gate, lifecycle, linkWarn } = setup();
+    gate.connected(OTHER_DISPLAY);
+    expect(bus).toHaveLength(1);
+    lifecycle.start();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(panel.blocks).toBe(0);
+    expect(lifecycle.current).toBe("missing");
+    expect(linkWarn).toHaveBeenCalledTimes(1);
+    // Picking a model lifts it.
+    gate.allowAgain();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(lifecycle.current).toBe("connected");
+    expect(panel.greetings).toBe(1);
+    await stop(lifecycle);
+  });
+
+  it("is not greeted while the display in use is away for its reset", async () => {
+    const { bus, links, gate, panel } = setup();
+    bus.unshift(new FakeUsbDevice());
+    const link = await links.openLink(() => undefined);
+    link.identified?.();
+    await link.close();
+    bus.shift();
+    await expect(links.openLink(() => undefined)).rejects.toMatchObject({ name: "DeviceMissingError" });
+    expect(panel.blocks).toBe(0);
+    gate.allowAgain();
+    const own = await links.openLink(() => undefined);
+    own.identified?.();
+    expect(gate.otherInUse(TROFEO_KEY)).toBe(false);
+    await own.close();
+  });
+
+  it("asks again at once when a model was picked while the greeting ran", async () => {
+    const { panel, gate, lifecycle, states, log } = setup({ deafFor: 3 });
+    lifecycle.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(panel.greetings).toBeGreaterThan(0);
+    gate.allowAgain();
+    lifecycle.changeModel();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(lifecycle.current).toBe("connected");
+    expect(panel.greetings).toBe(4);
+    expect(states).not.toContain("unrecognised");
+    expect(log.warn).not.toHaveBeenCalled();
+    await stop(lifecycle);
   });
 
   it("is retried after an earlier success", async () => {

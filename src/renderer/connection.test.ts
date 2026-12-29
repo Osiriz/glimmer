@@ -43,6 +43,11 @@ vi.mock("../sources/mediaplayer/options/priority", () => ({ applyMediaplayerPrio
 import { applyOrientation } from "./applyOrientation";
 import { connectionFacts } from "./connectionFacts";
 import { handshakeGate } from "./handshakeGate";
+import { HandshakeGate, OTHER_DISPLAY } from "../shared/display/handshakeGate";
+import { TROFEO_KEY } from "../shared/display/usb/trofeo";
+import { SendLoop } from "../shared/display/sendLoop";
+import { HidPort } from "./displayPorts";
+import { FakeTrofeo } from "../testContracts/fakeTrofeo";
 import { renderDiff, resetPixelDiff } from "./scene";
 import { connect, disconnect, portList, reconnectWithModel } from "./connection";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
@@ -148,6 +153,7 @@ function resetState(): void {
   Object.assign(portList, { available: [], refreshing: false, missingApiLogged: false });
   reconnectTimer.cancel();
   Object.assign(connection, new ConnectionMachine());
+  Object.assign(handshakeGate, new HandshakeGate());
   outage.clear();
   Object.assign(state, {
     lcd: null,
@@ -1681,5 +1687,171 @@ describe("what the problem report records", () => {
     stubSerial([], new Error("broken"));
     await connect({ viaUserGesture: true });
     expect(connectionFacts.snapshot().connection.lastFailure).toMatchObject({ step: "open" });
+  });
+});
+
+/**
+ * The user's serial display and a HID device with the IDs of the Trofeo Vision.
+ * @returns the connected serial ports, which a test may change
+ */
+function twoDisplays(): SerialPort[] {
+  const granted = [turingPort()];
+  const serial = stubSerial(granted);
+  const device = new FakeTrofeo().hid();
+  vi.stubGlobal("navigator", { serial, hid: { getDevices: async () => [device] } });
+  return granted;
+}
+
+/** @returns the ports that were opened, "hid" for the HID display */
+const opened = () =>
+  vi.mocked(openSession).mock.calls.map(([port]) => (port instanceof HidPort ? "hid" : "serial"));
+
+/**
+ * Connect the serial display, then lose it.
+ * @param granted the connected serial ports
+ * @returns the lost one
+ */
+async function useAndUnplug(granted: SerialPort[]): Promise<SerialPort> {
+  await connect();
+  const own = granted.pop()!;
+  await disconnect({ keepWantConnected: true });
+  portList.stopPolling();
+  return own;
+}
+
+describe("a HID display beside the display in use", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    resetState();
+    el["portSelect"]!.value = "0";
+    el["portSelect"]!.options = [];
+    el["brightnessRange"]!.value = "15";
+    state.settingsApplied = true;
+    fakeCloseSession();
+    fakeSession();
+  });
+
+  afterEach(() => {
+    resetState();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("connects by itself while no other display was in use", async () => {
+    const granted = twoDisplays();
+    granted.pop();
+    await portList.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened()).toEqual(["hid"]);
+  });
+
+  it("does not take the place of the other one while that is gone, and stays listed", async () => {
+    const granted = twoDisplays();
+    const own = await useAndUnplug(granted);
+    await connect();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(opened()).toEqual(["serial"]);
+    expect(el["portSelect"]!.replaceChildren).toHaveBeenLastCalledWith(expect.anything());
+    expect(connection.wanted).toBe(true);
+    granted.push(own);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(opened()).toEqual(["serial", "serial"]);
+  });
+
+  it("is left out by an automatic attempt also when the dropdown names it, which then names the used one", async () => {
+    twoDisplays();
+    await connect();
+    await disconnect({ keepWantConnected: true });
+    portList.stopPolling();
+    el["portSelect"]!.value = "1";
+    await connect();
+    expect(opened()).toEqual(["serial", "serial"]);
+    expect(el["portSelect"]!.value).toBe("0");
+  });
+
+  it("is used when the user picks it and clicks Connect", async () => {
+    twoDisplays();
+    await connect();
+    await disconnect();
+    // The port poll has listed the displays.
+    await vi.advanceTimersByTimeAsync(0);
+    el["portSelect"]!.value = "1";
+    await connect({ viaUserGesture: true });
+    expect(opened()).toEqual(["serial", "hid"]);
+  });
+
+  it("keeps the wish when the user's attempt is not recognised, and greets it no second time", async () => {
+    const granted = twoDisplays();
+    const own = await useAndUnplug(granted);
+    vi.mocked(openSession).mockImplementationOnce(() => {
+      handshakeGate.failed(TROFEO_KEY);
+      return Promise.reject(new UnrecognisedDisplayError());
+    });
+    el["portSelect"]!.value = "0";
+    await connect({ viaUserGesture: true });
+    expect(connection.wanted).toBe(true);
+    await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
+    expect(opened()).toEqual(["serial", "hid"]);
+    granted.push(own);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(opened()).toEqual(["serial", "hid", "serial"]);
+  });
+
+  it("is left out when it is blocked, also with nothing else in use", async () => {
+    const granted = twoDisplays();
+    granted.pop();
+    handshakeGate.failed(TROFEO_KEY);
+    await portList.refresh();
+    await connect();
+    expect(openSession).not.toHaveBeenCalled();
+  });
+
+  it("does not count a simulated display as the display in use", async () => {
+    stubSerial([]);
+    state.simulatedDisplaysEnabled = true;
+    await portList.refresh();
+    el["portSelect"]!.value = "0";
+    await connect();
+    expect(connection.phase.kind).toBe("connected");
+    expect(handshakeGate.otherInUse(TROFEO_KEY)).toBe(false);
+  });
+
+  it("tries once more when a model was picked while the greeting ran", async () => {
+    const granted = twoDisplays();
+    granted.pop();
+    vi.mocked(openSession).mockImplementationOnce(() => {
+      // What the dropdown does: the pick, which lifts the block before the greeting has failed.
+      state.displayModel = "trofeo-6.86";
+      handshakeGate.allowAgain();
+      handshakeGate.failed(TROFEO_KEY);
+      return Promise.reject(new UnrecognisedDisplayError());
+    });
+    await connect();
+    expect(opened()).toEqual(["hid", "hid"]);
+    expect(connection.phase.kind).toBe("connected");
+    expect(handshakeGate.isBlocked(TROFEO_KEY)).toBe(false);
+  });
+
+  it("does not repeat the picture while the screen is turned off", async () => {
+    twoDisplays();
+    await connect();
+    const send = vi.fn(async () => undefined);
+    const loop = new SendLoop(async () => true, { idle: { afterMs: 100, send } });
+    loop.submit(new Uint8Array(1));
+    await vi.advanceTimersByTimeAsync(0);
+    state.sendLoop = loop;
+    state.lcd = { screenOff: () => new Promise<void>((done) => setTimeout(done, 500)) } as never;
+    const running = disconnect();
+    await vi.advanceTimersByTimeAsync(1000);
+    await running;
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("names another display to the gate", async () => {
+    stubSerial([turingPort()]);
+    await connect();
+    expect(handshakeGate.otherInUse(TROFEO_KEY)).toBe(true);
+    expect(handshakeGate.otherInUse(OTHER_DISPLAY)).toBe(false);
   });
 });

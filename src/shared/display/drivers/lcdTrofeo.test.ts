@@ -59,6 +59,40 @@ function shown(panel: FakeTrofeo) {
 }
 
 describe("the handshake of the Trofeo Vision", () => {
+  it("counts a greeting that is out as failed, until it is answered", async () => {
+    let saved: string | null = null;
+    const store = { load: () => saved, save: (text: string) => void (saved = text) };
+    const { driver, panel } = await setup({ deafFor: 1 }, new HandshakeGate(store));
+    const size = driver.initSize();
+    await vi.advanceTimersByTimeAsync(TROFEO_LISTEN_MS + 100);
+    expect(panel.greetings).toBe(1);
+    // What a page that is loaded now would see.
+    expect(new HandshakeGate(store).isBlocked(TROFEO_KEY)).toBe(true);
+    await settle(size);
+    expect(new HandshakeGate(store).isBlocked(TROFEO_KEY)).toBe(false);
+  });
+
+  it("greets no further when the answer has the magic bytes and is no full reply", async () => {
+    const { driver, panel, gate } = await setup({ deafFor: 99 });
+    const size = driver.initSize();
+    await vi.advanceTimersByTimeAsync(TROFEO_LISTEN_MS + 100);
+    panel.say(trofeoReply().subarray(0, 8));
+    expect(await settle(size)).toBeInstanceOf(UnrecognisedDisplayError);
+    expect(panel.greetings).toBe(1);
+    expect(gate.isBlocked(TROFEO_KEY)).toBe(true);
+  });
+
+  it("goes on greeting a panel that answered before, whatever half reply comes", async () => {
+    const gate = new HandshakeGate();
+    gate.succeeded(TROFEO_KEY);
+    const { driver, panel } = await setup({ deafFor: 99 }, gate);
+    const size = driver.initSize();
+    await vi.advanceTimersByTimeAsync(100);
+    panel.say(trofeoReply().subarray(0, 8));
+    expect(await settle(size)).toBeInstanceOf(NoAnswerError);
+    expect(panel.greetings).toBe(3);
+  });
+
   it("listens first and sends nothing until then", async () => {
     const { driver, panel, gate } = await setup();
     const size = driver.initSize();
@@ -228,6 +262,41 @@ describe("the pictures of the Trofeo Vision", { timeout: 60_000 }, () => {
     await settle(driver.screenOff());
     expect(shown(panel)).toMatchObject({ width: 480, height: 1280, value: 0 });
   });
+
+  // The orientations as for every display that is built in landscape: LANDSCAPE goes out as drawn, the reverse one half
+  // turned, PORTRAIT a quarter turn anticlockwise and the reverse one a quarter turn clockwise. Variant 2 is turned one
+  // further quarter clockwise. The expected corner is where the top left corner of the drawn picture then lies.
+  it.each([
+    [1, "LANDSCAPE", "top left"],
+    [1, "REVERSE_LANDSCAPE", "bottom right"],
+    [1, "PORTRAIT", "bottom left"],
+    [1, "REVERSE_PORTRAIT", "top right"],
+    [2, "LANDSCAPE", "top right"],
+    [2, "REVERSE_LANDSCAPE", "bottom left"],
+    [2, "PORTRAIT", "top left"],
+    [2, "REVERSE_PORTRAIT", "bottom right"],
+  ] as const)(
+    "turns the picture of variant %s in %s: the top left corner lands %s",
+    async (variant, name, corner) => {
+      const { driver, panel } = await ready({ variant });
+      await settle(driver.setOrientation(Orientation[name]));
+      const picture = grey(driver, 0);
+      for (let y = 0; y < 64; y++)
+        picture.fill(255, y * driver.getWidth() * 4, (y * driver.getWidth() + 64) * 4);
+      await settle(driver.displayPilImage(picture));
+      const { width, height, luma } = decodeJpeg(panel.frames.at(-1)!.jpeg);
+      expect([width, height]).toEqual(variant === 1 ? [1280, 480] : [480, 1280]);
+      const corners = {
+        "top left": [32, 32],
+        "top right": [width - 32, 32],
+        "bottom left": [32, height - 32],
+        "bottom right": [width - 32, height - 32],
+      } as const;
+      for (const [place, [x, y]] of Object.entries(corners)) {
+        expect(luma[y * width + x]! > 128, place).toBe(place === corner);
+      }
+    },
+  );
 
   it("refuses a part of a picture and a brightness that is none", async () => {
     const { driver } = await ready();

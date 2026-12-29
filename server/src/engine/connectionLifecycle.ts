@@ -40,6 +40,8 @@ export interface DisplayLink {
   /** Build the driver that speaks its protocol. */
   createDriver(): PanelDriver;
   close(): Promise<void>;
+  /** The display answered: it is the one in use now. */
+  identified?(): void;
   /** End a long greeting at once; nothing is sent afterwards. Only where the greeting waits for the panel. */
   cancel?(): Promise<void>;
 }
@@ -107,6 +109,8 @@ export interface LifecycleDeps {
   readonly log: Record<"debug" | "info" | "notice" | "warn", (message: string) => void>;
   /** Records the connection for the problem report. */
   readonly facts?: ConnectionFacts;
+  /** Lets a display be asked again that did not identify itself, after the user picked a model meanwhile. */
+  readonly allowAgain?: () => void;
   /** The clock in milliseconds, for the length of an outage (default `Date.now`). */
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -282,6 +286,11 @@ export class ConnectionLifecycle {
         this.lcd = null;
         const failure = stateOfError(error);
         this.deps.facts?.failed(failure);
+        // A model picked while the greeting ran: that was the user trying again, at once and past the block.
+        if (failure === "unrecognised" && this.modelChanged) {
+          this.deps.allowAgain?.();
+          continue;
+        }
         this.setState(failure, error);
         // A stop during the wait ends it with `Stopped`; the loop condition then ends the run. Another model ends it, too.
         this.waiting = true;
@@ -379,6 +388,7 @@ export class ConnectionLifecycle {
     const lcd = link.createDriver();
     this.deps.facts?.step("greeting");
     await lcd.initSize();
+    link.identified?.();
     this.deps.facts?.sized(lcd.getPortraitSize(), lcd.capabilities);
     for (const note of lcd.notes) {
       if (this.noted.has(note)) continue;
@@ -503,7 +513,8 @@ export class ConnectionLifecycle {
     if (state === "noPermission") {
       hint = " DEVICE_GID must be the group of the device on the host (docs/docker.md).";
     } else if (state === "unrecognised") {
-      hint = " Nothing is sent to it until the display model is changed or Glimmer restarts.";
+      hint =
+        " Nothing is sent to it until the display model is changed or Glimmer restarts; other displays are still looked for.";
     }
     this.state = state;
     if (state === "notResponding" && cause === undefined) {
@@ -511,7 +522,8 @@ export class ConnectionLifecycle {
         `Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.${this.context()}`,
       );
     } else if (cause !== undefined) {
-      this.warnOutage(`Display: ${state} (${cause}); retrying.${hint}${this.context()}`, key);
+      const retrying = state === "unrecognised" ? "" : "; retrying";
+      this.warnOutage(`Display: ${state} (${cause})${retrying}.${hint}${this.context()}`, key);
     } else if (state === "connected") {
       this.logConnected();
     }

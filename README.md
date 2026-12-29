@@ -48,7 +48,7 @@ Good to know:
 - **Brightness:** some XuanFang displays (A01, A02) only know off and full brightness. The brightness setting is then locked and says so.
 - **Round displays** cut off the corners of a card. The minimal clock, the image gallery and a webpage of your own fit best.
 - **BeadaPanel:** the display tells its size itself, so there is no model to pick. Firmware older than 5.00 does not answer that question; it needs the update of the manufacturer first.
-- **Trofeo Vision:** close the software of the manufacturer first, because only one program can use the display. Its backlight cannot be set and is always at full strength; the brightness setting and the dark mode darken the picture instead. Other Thermalright displays share its USB ID: if Glimmer says that it does not recognise the display, pick the model or click **Connect** only if it really is the 6.86".
+- **Trofeo Vision:** close the software of the manufacturer first, because only one program can use the display. Its backlight cannot be set and is always at full strength; the brightness setting and the dark mode darken the picture instead. Other Thermalright displays share its USB ID: if Glimmer says that it does not recognise the display, pick the model or click **Connect** only if it really is the 6.86". While another display was in use, Glimmer does not take such a device by itself.
 - **Large displays with a serial port** need several seconds for a completely new picture. After that only the changed parts are sent.
 
 ### Does Windows need a driver?

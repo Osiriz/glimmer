@@ -37,6 +37,9 @@ export interface UsbDeviceLike {
   selectConfiguration(configurationValue: number): Promise<void>;
   /** Take an interface from the driver of the system; only the `usb` package has it, and only on Linux it does something. */
   detachKernelDriver?(interfaceNumber: number): Promise<void>;
+  /** Give the interface back to it; like {@link detachKernelDriver}. */
+  attachKernelDriver?(interfaceNumber: number): Promise<void>;
+  releaseInterface?(interfaceNumber: number): Promise<void>;
   claimInterface(interfaceNumber: number): Promise<void>;
   clearHalt(direction: "in" | "out", endpointNumber: number): Promise<void>;
   transferOut(

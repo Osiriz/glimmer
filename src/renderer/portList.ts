@@ -7,8 +7,10 @@ import { buildPortOptions, portOptionsEqual } from "../shared/display/connection
 import { describePort, portKey } from "../shared/display/deviceMatcher";
 import { connection } from "./connectionMachine";
 import { outage } from "./connectionOutage";
-import { grantedPanels, requestPanel, type DisplayPort } from "./displayPorts";
+import { grantedPanels, HidPort, requestPanel, type DisplayPort } from "./displayPorts";
 import { logger, portSelect } from "./elements";
+import { handshakeGate } from "./handshakeGate";
+import { TROFEO_KEY } from "../shared/display/usb/trofeo";
 import { simulatedPorts } from "./simulatedPort";
 import { state } from "./state";
 
@@ -25,6 +27,13 @@ function offeredSimulatedPorts(): readonly SerialPort[] {
 function pickedIndex(): number {
   const index = portSelect.value === "" ? -1 : Number(portSelect.value);
   return Number.isInteger(index) ? index : -1;
+}
+
+/** Whether an attempt the user did not start may go to the display: else it counts as not there.
+ *  @param port the display
+ *  @returns false for a HID display the gate holds back */
+function mayTryByItself(port: DisplayPort): boolean {
+  return !(port instanceof HidPort) || handshakeGate.mayAutoTry(TROFEO_KEY);
 }
 
 /** The displays of the dropdown. */
@@ -68,7 +77,8 @@ export class PortList {
     try {
       const granted = await grantedPanels();
       const picked = this.show(granted);
-      this.connectIfWanted(granted.length > 0 ? this.available[Math.max(picked, 0)] : undefined);
+      const shown = granted.length > 0 ? this.available[Math.max(picked, 0)] : undefined;
+      this.connectIfWanted(shown && !mayTryByItself(shown) ? granted.find(mayTryByItself) : shown);
     } catch (e) {
       // The poll repeats every 3 s.
       outage.once("error", `Port query failed: ${e}`);
@@ -94,14 +104,23 @@ export class PortList {
   }
 
   /** Use the selected, previously granted device or — only from a real user
-   *  gesture — let the user grant a port through the Web Serial chooser.
+   *  gesture — let the user grant a port through the Web Serial chooser. Without
+   *  a gesture a display the gate holds back counts as not there.
    *  @param viaUserGesture true when the chooser may be opened
    *  @returns the port, or null when none is available
    *  @throws UnsupportedDisplayError when the only display is one that is not supported */
   async choose(viaUserGesture: boolean): Promise<DisplayPort | null> {
-    const ports = [...(await grantedPanels()), ...offeredSimulatedPorts()];
-    const selected = ports[pickedIndex()] ?? null;
-    return selected || !viaUserGesture ? selected : requestPanel();
+    const granted = await grantedPanels();
+    const selected = [...granted, ...offeredSimulatedPorts()][pickedIndex()] ?? null;
+    if (viaUserGesture) return selected ?? requestPanel();
+    if (!selected || mayTryByItself(selected)) return selected;
+    const other = granted.find(mayTryByItself) ?? null;
+    // The dropdown names the display that is used.
+    if (other) {
+      this.show(granted);
+      portSelect.value = String(granted.indexOf(other));
+    }
+    return other;
   }
 
   /** Fill the dropdown and keep the display the user picked, also when it moved to another place in the list.

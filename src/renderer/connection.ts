@@ -15,11 +15,14 @@ import { connectionFacts } from "./connectionFacts";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
 import { handshakeGate } from "./handshakeGate";
+import { OTHER_DISPLAY } from "../shared/display/handshakeGate";
+import { TROFEO_KEY } from "../shared/display/usb/trofeo";
 import { drawConnection, showCapabilities } from "./connectionPanel";
 import type { ConnectionView } from "./connectionView";
 import {
   awakePort,
   foundDisplayOf,
+  HidPort,
   panelOf,
   seenDevices,
   waitForReappearedPort,
@@ -155,7 +158,11 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
   if (port !== chosenPort) connectionFacts.found(foundDisplayOf(port));
   const openOwned = async (): Promise<PanelDriver> => {
     try {
-      return await openSession(port, handleConnectionLoss);
+      const opened = await openSession(port, handleConnectionLoss);
+      // From now on no attempt goes by itself to a HID display that never answered.
+      if (!simulatedDisplayOf(port))
+        handshakeGate.connected(port instanceof HidPort ? TROFEO_KEY : OTHER_DISPLAY);
+      return opened;
     } finally {
       // The port may have opened only after a disconnect had closed everything: nobody else would close it.
       if (!connection.owns(attempt) && connection.phase.kind !== "connected")
@@ -230,8 +237,9 @@ async function noteUnsupportedDisplay(): Promise<void> {
 /** A connect attempt failed: clean up and decide between giving up, retrying
  *  with backoff and waiting for the device.
  *  @param error what went wrong
- *  @param attempt the attempt that failed */
-async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Promise<void> {
+ *  @param attempt the attempt that failed
+ *  @param model the display model the attempt started with */
+async function handleConnectFailure(error: unknown, attempt: ConnectAttempt, model: string): Promise<void> {
   // A disconnect (suspend) or a connection loss took over: it closes the session and decides what comes next.
   if (!connection.owns(attempt)) {
     logger.info(`Connect attempt ended: ${error}`);
@@ -265,13 +273,20 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
   }
 
   const failure = connectFailureOf(error);
+  // A model picked while the greeting ran: that was the user trying again, so the block does not count.
+  if (failure === "unrecognised" && state.displayModel !== model) {
+    handshakeGate.allowAgain();
+    await connect();
+    return;
+  }
   showConnection({ kind: "error", failure });
 
   // Another attempt would find the same panel. The port poll still notices a supported one.
   // And a display that did not identify itself must not be greeted again without the user.
   unrecognised = failure === "unrecognised";
   if (failure === "unsupported" || unrecognised) {
-    connection.dismissed();
+    // With another display in use before, the wish stays: that one connects when it is back, this one is left out.
+    if (!(unrecognised && handshakeGate.otherInUse(TROFEO_KEY))) connection.dismissed();
     outage.clear();
     portList.startPolling();
     return;
@@ -321,7 +336,7 @@ export async function connect(options: { viaUserGesture?: boolean } = {}): Promi
     // Media may be playing already: the Media Player priority waits for a display.
     applyMediaplayerPriority();
   } catch (error) {
-    await handleConnectFailure(error, attempt);
+    await handleConnectFailure(error, attempt, model);
   }
 }
 
@@ -370,8 +385,10 @@ async function tearDownSession(): Promise<void> {
   // this function awaits.
   const sendLoop = state.sendLoop;
   if (sendLoop) {
-    // Let the in-flight transfer finish first, so that no frame follows the command.
+    // Let the in-flight transfer finish first, then stop: no frame and no repeat may follow the command or be cut off
+    // by the close.
     await sendLoop.flush();
+    sendLoop.stop();
     const lcd = state.lcd;
     if (lcd) {
       try {
@@ -382,7 +399,6 @@ async function tearDownSession(): Promise<void> {
         logger.warn(`Screen could not be turned off: ${error}`);
       }
     }
-    sendLoop.stop();
     if (state.sendLoop === sendLoop) state.sendLoop = null;
   }
 
