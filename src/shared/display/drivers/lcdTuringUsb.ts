@@ -98,7 +98,6 @@ export class LcdTuringUsb extends PanelBase {
       pixelFormat: "rgba",
       partial: false,
       rectOverheadBytes: HEADER_BYTES,
-      ...(model.makerSoftware ? { makerSoftware: true } : {}),
       ...(model.round ? { round: true } : {}),
     };
   }

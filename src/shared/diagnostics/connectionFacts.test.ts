@@ -126,6 +126,22 @@ describe("ConnectionFacts, the first picture and a close on purpose", () => {
   });
 });
 
+describe("ConnectionFacts and the display the connection is about", () => {
+  it("names its USB IDs after a loss, and none once the connection was closed", () => {
+    const facts = recorder();
+    expect(facts.currentIds()).toBeNull();
+    facts.found(display);
+    facts.lost();
+    expect(facts.currentIds()).toEqual(display.ids);
+    facts.closed();
+    expect(facts.currentIds()).toBeNull();
+    // The report keeps the display.
+    expect(facts.snapshot().display?.ids).toEqual(display.ids);
+    facts.found({ ids: null, way: "simulated", protocol: "revA" });
+    expect(facts.currentIds()).toBeNull();
+  });
+});
+
 describe("ConnectionFacts and a display that is not supported", () => {
   const ids = { vendor: 0x1a86, product: 0xfe0c };
 

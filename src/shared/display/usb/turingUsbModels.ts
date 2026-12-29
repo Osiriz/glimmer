@@ -38,9 +38,9 @@ export interface TuringUsbModel {
    * panels are sold by Turing/TURZX and by Lian Li under different names; there the name stays without a maker.
    */
   readonly maker?: string;
-  /** A cooler or a case of Lian Li: its own software must be closed (decision 3 of the display plan). */
+  /** A cooler or a case of Lian Li: its own software must be closed (D137). */
   readonly makerSoftware?: true;
-  /** A round panel: the corners of a card are cut off (decision 4 of the display plan). */
+  /** A round panel: the corners of a card are cut off (D137). */
   readonly round?: true;
 }
 
@@ -58,7 +58,7 @@ function describe(inches: string, width: number, height: number): TuringUsbModel
 /** The displays by their USB product ID. */
 export const TURING_USB_MODELS: ReadonlyMap<number, TuringUsbModel> = new Map<number, TuringUsbModel>([
   [0x0021, { ...describe("2.1", 480, 480), prefersJpeg: true, round: true }],
-  [0xa021, { ...describe("2.1", 480, 480), round: true }],
+  [0xa021, { ...describe("2.1", 480, 480), round: true, makerSoftware: true }],
   [0xb021, { ...describe("2.1", 480, 480), round: true }],
   [0x0016, describe("2.8", 400, 400)],
   [0x0028, { ...describe("2.8", 480, 480), round: true }],

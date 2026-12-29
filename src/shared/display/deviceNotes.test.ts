@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PanelCapabilities } from "./panelDriver";
-import { deviceNotes } from "./deviceNotes";
+import { deviceNoteFlags, deviceNotes } from "./deviceNotes";
 
 const base: PanelCapabilities = {
   dimming: true,
@@ -16,11 +16,27 @@ describe("deviceNotes", () => {
   });
 
   it("explains the maker's software and the round shape, in this order", () => {
-    expect(deviceNotes({ ...base, makerSoftware: true })).toEqual(["device.note.makerSoftware"]);
+    expect(deviceNotes({ makerSoftware: true })).toEqual(["device.note.makerSoftware"]);
     expect(deviceNotes({ ...base, round: true })).toEqual(["device.note.round"]);
-    expect(deviceNotes({ ...base, makerSoftware: true, round: true })).toEqual([
+    expect(deviceNotes({ makerSoftware: true, round: true })).toEqual([
       "device.note.makerSoftware",
       "device.note.round",
     ]);
+  });
+});
+
+describe("deviceNoteFlags", () => {
+  const cooler = { vendor: 0x1cbe, product: 0xa021 };
+
+  it("takes the software note from the recognised model, connected or not", () => {
+    expect(deviceNoteFlags(cooler, false, {})).toEqual({ makerSoftware: true, round: false });
+    expect(deviceNoteFlags({ vendor: 0x1cbe, product: 0x0088 }, false, {}).makerSoftware).toBe(false);
+    expect(deviceNoteFlags({ vendor: 0x1a86, product: 0xa021 }, false, {}).makerSoftware).toBe(false);
+    expect(deviceNoteFlags(null, true, {}).makerSoftware).toBe(false);
+  });
+
+  it("takes the corner note from a connected panel only", () => {
+    expect(deviceNoteFlags(cooler, true, { round: true }).round).toBe(true);
+    expect(deviceNoteFlags(cooler, false, { round: true }).round).toBe(false);
   });
 });

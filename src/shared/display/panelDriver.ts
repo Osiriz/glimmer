@@ -53,9 +53,7 @@ export interface PanelCapabilities {
   readonly rectOverheadBytes: number;
   /** The panel needs its picture again when nothing else was sent for this long, in milliseconds. */
   readonly resendMs?: number;
-  /** The panel belongs to a cooler or a case whose own software must be closed (decision 3 of the display plan). */
-  readonly makerSoftware?: true;
-  /** A round panel: the corners of a card are cut off (decision 4 of the display plan). */
+  /** A round panel: the corners of a card are cut off (D137). */
   readonly round?: true;
 }
 

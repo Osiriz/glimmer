@@ -314,11 +314,10 @@ describe("LcdTuringUsb", () => {
     expect(await show(smallest - 1)).toBeUndefined();
   });
 
-  it("names the abilities of a product of Lian Li and of a round panel", () => {
+  it("names the abilities of a round panel", () => {
     const display = new FakeDisplay();
     const lcd = new LcdTuringUsb(display, TURING_USB_MODELS.get(0xa021)!);
     expect(lcd.capabilities).toMatchObject({ pixelFormat: "rgba", dimming: true, round: true });
-    expect(lcd.capabilities).not.toHaveProperty("makerSoftware");
   });
 
   it("takes pictures up to the limit of the firmware", () => {

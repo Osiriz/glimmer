@@ -25,6 +25,7 @@ function deps(answers: Record<string, unknown> = {}): StateDeps {
       retentionRemainingMs: 1500,
     },
     wallClock: () => 42,
+    displayIds: () => null,
     settings: () => DEFAULT_SETTINGS,
     current: () => "clock",
     usableModes: async () => ["clock", "weather"],
@@ -40,6 +41,9 @@ function deps(answers: Record<string, unknown> = {}): StateDeps {
     transfers: () => [],
   };
 }
+
+/** @returns the USB IDs of a cooler with a round panel */
+const displayIds = () => ({ vendor: 0x1cbe, product: 0xa021 });
 
 describe("buildState", () => {
   it("reports the display, the settings and which sources are set up", async () => {
@@ -101,6 +105,16 @@ describe("buildState", () => {
       stored: ["00000001"],
       kept: [{ id: "main", name: "Solar" }],
     });
+  });
+
+  it("says to close the maker's software while a recognised display is not open, the corners only when it is", async () => {
+    const base = deps();
+    const display = { ...base.display, capabilities: { ...DEFAULT_CAPABILITIES, round: true as const } };
+    const failed = await buildState({ ...base, displayIds, display: { ...display, state: "error" } });
+    expect(failed.display).toMatchObject({ makerSoftware: true, round: false });
+    const connected = await buildState({ ...base, displayIds, display });
+    expect(connected.display).toMatchObject({ makerSoftware: true, round: true });
+    expect((await buildState(base)).display.makerSoftware).toBe(false);
   });
 
   it("names no speed for a display without a serial port", async () => {

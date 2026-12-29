@@ -43,6 +43,8 @@ function rank(device: SeenDevice): number {
 export class ConnectionFacts {
   private readonly now: () => number;
   private display: DisplayFacts | null = null;
+  /** Whether the connection is still about that display; a report keeps it after the connection was closed. */
+  private present = false;
   private currentStep: ConnectionStep = "open";
   private connection: ConnectionFactsReport = {
     state: "idle",
@@ -81,6 +83,7 @@ export class ConnectionFacts {
       height: same ? last.height : null,
       capabilities: same ? last.capabilities : null,
     };
+    this.present = true;
     this.currentStep = "open";
     this.connection.state = "connecting";
   }
@@ -137,6 +140,7 @@ export class ConnectionFacts {
 
   /** The connection was closed on purpose: it is no loss, and no reconnect follows from it. */
   closed(): void {
+    this.present = false;
     this.lossPending = false;
     this.connection.state = "idle";
     this.connection.connectedSince = null;
@@ -171,6 +175,11 @@ export class ConnectionFacts {
       .toSorted((a, b) => rank(a) - rank(b))
       .slice(0, SEEN_DEVICES_MAX)
       .map(({ ids, way, verdict }) => ({ ids: ids === null ? null : { ...ids }, way, verdict }));
+  }
+
+  /** @returns the USB IDs of the display the connection is about, null without one or once it was closed on purpose */
+  currentIds(): DisplayFacts["ids"] {
+    return this.present ? (this.display?.ids ?? null) : null;
   }
 
   /** @returns the display that was found last; without one, a seen display that is not supported */
