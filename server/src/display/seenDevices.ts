@@ -44,12 +44,10 @@ export function seenDevices(
     const { vendorId: vendor, productId: product, path } = entry;
     if (vendor === null || product === null) return [];
     ttys.add(`${vendor}:${product}`);
-    const verdict =
-      used && "path" in used && used.path === path
-        ? "used"
-        : entry.nodeExists
-          ? verdictOf(portOf(entry))
-          : "noAccess";
+    let verdict: SeenDevice["verdict"] = verdictOf(portOf(entry));
+    // Only a display without a node is missing something; another adapter without one is simply not used.
+    if (verdict === "available" && !entry.nodeExists) verdict = "noAccess";
+    if (used && "path" in used && used.path === path) verdict = "used";
     return [{ ids: { vendor, product }, way: "serial", verdict }];
   });
   const fromUsb = usb.flatMap((device): SeenDevice[] => {

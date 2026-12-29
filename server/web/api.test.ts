@@ -252,9 +252,9 @@ describe("the setup of the webpage", () => {
 });
 
 describe("report", () => {
-  it("reads the text of the problem report", async () => {
-    const send = vi.fn(async () => new Response("the report"));
-    expect(await createApi(send).report()).toBe("the report");
+  it("reads the text of the problem report and the address of its issue form", async () => {
+    const send = vi.fn(async () => new Response("the report", { headers: { "X-Issue-Url": "an address" } }));
+    expect(await createApi(send).report()).toEqual({ text: "the report", issueUrl: "an address" });
     expect(send).toHaveBeenCalledWith("api/report");
   });
 

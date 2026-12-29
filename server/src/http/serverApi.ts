@@ -5,6 +5,8 @@
 
 import type { UpdateCheck } from "../../../src/core/updateCheck";
 import type { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
+import { displayName } from "../../../src/shared/diagnostics/displayFacts";
+import { issueUrl } from "../../../src/shared/diagnostics/issueUrl";
 import { buildReport, reportSettingsOf } from "../../../src/shared/diagnostics/report";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
@@ -139,6 +141,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
       preview: createPreview(engine),
       diagnostics: () => diagnosticsText(options),
       report: () => reportText(options),
+      issueUrl: () => issueUrl({ variant: "Docker", display: displayName(options.facts.snapshot().display) }),
     },
   });
   const listen = deps.listen ?? ((requests, port) => startHttpServer(requests, port, config.BIND_ADDRESS));

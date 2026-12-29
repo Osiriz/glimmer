@@ -189,24 +189,6 @@ h1 {
   align-items: center;
   gap: var(--gutter-md);
 }
-/* The short note after the report button ("Report copied") floats under the buttons, so that the
-   connection badge does not jump to the left while it is shown. */
-.report-status {
-  position: absolute;
-  top: calc(100% + var(--gutter-sm));
-  right: 0;
-  z-index: 1;
-  padding: 4px 12px;
-  border: var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface-container-highest);
-  white-space: nowrap;
-  font-size: var(--text-xs);
-  color: var(--on-surface-variant);
-}
-.report-status[data-state="failed"] {
-  color: var(--error);
-}
 .connection-badge {
   display: inline-flex;
   align-items: center;
@@ -367,6 +349,32 @@ main {
 }
 .info-link {
   color: var(--primary);
+}
+/* The popover of the report button: the look of an info text. The button keeps its click for the
+   report, so the popover is tied to it by name; it sits at the right edge and opens to the left. */
+#report-open {
+  anchor-name: --report;
+}
+.report-panel {
+  position-anchor: --report;
+  position-area: block-end span-inline-start;
+  max-width: min(320px, calc(100vw - 2 * var(--gutter-md)));
+}
+.report-panel .report-status {
+  color: var(--on-surface);
+  font-weight: 600;
+}
+.report-panel .report-status[data-state="failed"] {
+  color: var(--error);
+}
+.report-panel .btn-primary {
+  display: inline-flex;
+  margin-top: var(--gutter-sm);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-decoration: none;
 }
 .form-row {
   display: grid;

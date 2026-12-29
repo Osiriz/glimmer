@@ -60,6 +60,7 @@ function routes(): HttpRoutes {
     preview: () => preview,
     diagnostics: () => diagnostics(),
     report: () => "the report\n",
+    issueUrl: () => "https://github.com/Osiriz/glimmer/issues/new?template=bug_report.yml",
     state: () => state(),
     updateSettings,
     setRetention,
@@ -770,6 +771,7 @@ describe("changing", () => {
   it("answers the problem report as text", async () => {
     const answer = await send(await start(), "GET", "/api/report");
     expect(answer).toMatchObject({ status: 200, text: "the report\n" });
+    expect(answer.headers["x-issue-url"]).toContain("/issues/new?template=");
     expect(answer.headers["content-type"]).toMatch(/^text\/plain/);
     expect(answer.headers["cache-control"]).toBe("no-store");
   });

@@ -2,6 +2,12 @@
 
 Problems of the Docker variant are in [docker.md](docker.md).
 
+## Report a problem
+
+Click the flag button in the top bar, then **Create issue on GitHub**, and paste the copied report with Ctrl+V ([what it holds](privacy.md#the-problem-report)). In the Docker variant, do it before you restart the container, because the report holds the log of the running server.
+
+If the app does not start, open an issue directly: [new bug report](https://github.com/Osiriz/glimmer/issues/new?template=bug_report.yml). Attach or paste the end of the log file `%APPDATA%\Glimmer\logs\Glimmer.log` (Docker: `docker compose logs --tail 100`) and read it before you send it.
+
 ## Troubleshooting
 
 | Symptom                                                                           | Fix                                                                                                                                                                                                                                                                  |

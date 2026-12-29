@@ -26,9 +26,8 @@ where to find the value and where it is in the menu of the other program. A clic
 
 ## Report a problem
 
-The flag button in the top bar copies a **problem report** to the clipboard (a short note next to the button says that it worked). Paste it where you ask for help. The app sends nothing itself.
-The report holds the app version and whether it is an installed or a development build, the versions of Electron, Chromium and Node, the Windows version, the active content, whether the display is connected, and the end of the log file (60 lines at most, repeated ones counted)
-(app starts, outages, warnings and errors, which contain no keys, passwords, addresses or names). In the Docker variant it names the server and its system instead. The version is also shown at the bottom of the settings dialog.
+The flag button in the top bar copies a **problem report** to the clipboard. A small panel says that it worked and offers **Create issue on GitHub**, which opens the issue form in your browser; paste the report there with Ctrl+V. The issue is public, so read the report before you send it. Without a GitHub account you can paste it wherever you ask for help. The app sends the report nowhere itself; what it holds and what opening the form sends is in [privacy.md](privacy.md#the-problem-report).
+In the Docker variant on a plain `http://` address a browser may refuse to copy; the page then saves the report as a file, which you attach to the issue. The version is also shown at the bottom of the settings dialog.
 
 ## Display settings
 

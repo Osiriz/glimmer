@@ -15,6 +15,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: "Paste the report of the flag button in the top bar. Docker: copy it before the container is restarted. Leave this empty if the app does not start."
+      render: text
+  - type: textarea
     id: what
     attributes:
       label: What happens, and what did you expect?
@@ -24,16 +30,12 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
+      description: When did it start (start of the app, sleep, plugging in, a changed setting, an update), and does it happen every time?
     validations:
       required: true
-  - type: textarea
-    id: report
-    attributes:
-      label: Problem report or log
-      description: "Windows: the flag button in the top bar copies a report. Docker: `docker compose logs --tail 100`."
-      render: text
   - type: input
     id: display
     attributes:
       label: Display
+      description: "The name on the box. If the display is not found, add its hardware ID - Windows: Device Manager, the display, Details, Hardware Ids. Linux: lsusb."
       placeholder: Turing Smart Screen 3.5" Rev. A

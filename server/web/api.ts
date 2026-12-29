@@ -7,6 +7,7 @@
  */
 
 import * as z from "zod";
+import { ISSUE_URL_HEADER } from "../../src/shared/diagnostics/issueUrl";
 import { type UpdateCheckResult, UpdateCheckResultSchema } from "../../src/shared/app/update";
 import type { OwnCardChange } from "../../src/sources/customapi/cardChange";
 import type { NumberedInput } from "./setupInput";
@@ -48,6 +49,13 @@ export type Problem =
 export type Result<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: Problem };
 
+/** The problem report and the address of the issue form that goes with it. */
+export interface ProblemReport {
+  readonly text: string;
+  /** Unchecked: the page takes it only as an address of the issue form. */
+  readonly issueUrl: string | null;
+}
+
 /** What saving settings did on the server. */
 export interface SaveOutcome {
   /** The names of the settings that changed. */
@@ -81,7 +89,7 @@ export interface Api {
   /** Say that the editor of a source is (still) open or was closed: the rotation waits meanwhile. */
   setEditor(open: boolean): Promise<Result<null>>;
   /** Read the problem report; null when it could not be read. */
-  report(): Promise<string | null>;
+  report(): Promise<ProblemReport | null>;
   /** Look for a newer version now; a call without an answer counts as failed. */
   checkForUpdate(): Promise<UpdateCheckResult>;
   /**
@@ -259,7 +267,8 @@ export function createApi(send: FetchFn): Api {
     async report() {
       try {
         const response = await send("api/report");
-        return response.ok ? await response.text() : null;
+        if (!response.ok) return null;
+        return { text: await response.text(), issueUrl: response.headers.get(ISSUE_URL_HEADER) };
       } catch {
         return null;
       }

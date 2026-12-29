@@ -30,6 +30,9 @@ export const en = {
   "report.title": "Report a problem (copies a report to the clipboard)",
   "report.copied": "Report copied",
   "report.copyFailed": "Couldn't copy the report",
+  "report.issuePublic": "The issue is public. Read the report before you send it.",
+  "report.issuePaste": "Paste it into the issue with Ctrl+V.",
+  "report.createIssue": "Create issue on GitHub",
   "about.openLabel": "About Glimmer",
   "about.openTitle": "About",
   "settings.openLabel": "Open settings",
@@ -356,6 +359,7 @@ export const en = {
     "The setup has ended: nothing was entered for a while, or something else was loaded. Open it again to continue.",
   "web.reportTitle": "Report a problem (copies a report to the clipboard or saves it as a file)",
   "web.reportSaved": "Report saved as a file",
+  "web.reportAttach": "Attach the saved file to the issue.",
   "web.updateInfo":
     "Shortly after the start and once a day, the server asks GitHub for the latest version. GitHub sees the IP address of your network and the name of the app; nothing else is sent. Nothing is downloaded or installed: the notice opens the release page in your browser.",
   "web.languageInfo":

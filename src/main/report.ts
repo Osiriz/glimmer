@@ -1,9 +1,10 @@
 /**
  * The problem report: collects the facts of the app (version, system, end of the log file) and puts the text on
- * the clipboard. Nothing leaves the PC; the person pastes the text where they want to send it.
+ * the clipboard. The report is not sent anywhere; the person pastes it where they want. On request the browser opens
+ * the issue form, filled with the variant and the display name.
  */
 
-import { app, clipboard, ipcMain } from "electron";
+import { app, clipboard, ipcMain, shell } from "electron";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -12,6 +13,8 @@ import type { IsMainRenderer } from "../core/ipcAuth";
 import type { SettingsStore } from "../core/settingsStore";
 import { errorCode } from "../core/security";
 import { parseIpcArgs } from "../shared/ipc";
+import { displayName } from "../shared/diagnostics/displayFacts";
+import { issueUrl } from "../shared/diagnostics/issueUrl";
 import { buildReport, reportSettingsOf } from "../shared/diagnostics/report";
 
 /**
@@ -30,7 +33,7 @@ async function readLog(file: string): Promise<{ text: string | null; error: stri
 }
 
 /**
- * Register the `app:copyReport` channel.
+ * Register the `app:copyReport` and `app:openIssue` channels.
  * @param isMainRenderer the sender check of the main window
  * @param store the settings, a part of which the report names
  */
@@ -54,6 +57,13 @@ export function registerReportIpc(isMainRenderer: IsMainRenderer, store: Pick<Se
         logError: current.error,
         createdAt: new Date(),
       }),
+    );
+  });
+  ipcMain.handle("app:openIssue", async (event, ...args: unknown[]) => {
+    if (!isMainRenderer(event)) throw new Error("Unauthorized renderer.");
+    const [context] = parseIpcArgs("app:openIssue", args);
+    await shell.openExternal(
+      issueUrl({ variant: "Windows app", display: displayName(context.facts.display) }),
     );
   });
 }

@@ -73,6 +73,8 @@ export const IpcArgsSchemas = {
   "app:getAccentColor": z.tuple([]),
   // The problem report goes to the clipboard; the renderer only adds what the main process cannot know.
   "app:copyReport": z.tuple([ReportContextSchema]),
+  // The browser opens a new issue; the main process builds the address, the renderer passes no text of its own.
+  "app:openIssue": z.tuple([ReportContextSchema]),
   // An address of an info text, opened in the browser (only the allowed ones, see infoLinks.ts).
   "app:openExternal": z.tuple([InfoLinkUrlSchema]),
   // The page shows the saved settings and is complete.
