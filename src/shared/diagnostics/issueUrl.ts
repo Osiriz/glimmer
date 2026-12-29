@@ -3,7 +3,7 @@
  * clipboard: GitHub refuses a long address.
  */
 
-/** The values of the `variant` dropdown of the issue form. */
+/** What goes into the `variant` field of the issue form. */
 export type IssueVariant = "Windows app" | "Docker";
 
 /** The header of the server's report answer that carries the address of the issue form. */
