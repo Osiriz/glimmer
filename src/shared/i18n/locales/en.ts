@@ -15,12 +15,15 @@ export const en = {
   "connection.failure.usbUnavailable": "USB display unavailable. Trying again…",
   "connection.failure.notResponding": "Display not responding. Trying again…",
   "connection.failure.unsupported": "This display isn't supported.",
+  "connection.failure.unrecognised": "The display did not identify itself.",
   "connection.failure.other": "Connection failed. Trying again…",
   "connection.hint.portUnavailable": "Close other programs that use the display, or unplug it briefly.",
   "connection.hint.usbUnavailable":
     "On Windows the display needs the WinUSB driver (see the README). Also close other programs that use it.",
   "connection.hint.notResponding": "Unplug the display briefly.",
   "connection.hint.unsupported": "The screen of this model is too small for the content.",
+  "connection.hint.unrecognised":
+    "The display with this ID did not identify itself as a supported one. Close the software of the manufacturer, unplug the display briefly, then pick the model or press Connect.",
   "connection.connect": "Connect",
   "connection.disconnect": "Disconnect",
   "connection.live": "LIVE",
@@ -322,6 +325,8 @@ export const en = {
   "web.display.notASerialPort": "The configured path isn't a serial device.",
   "web.display.noPermission": "The container isn't allowed to open the display. Check DEVICE_GID.",
   "web.display.error": "The display connection failed. Trying again…",
+  "web.display.unrecognised":
+    "The display with this ID did not identify itself as a supported one. Close the software of the manufacturer, unplug the display briefly, then change the model or restart Glimmer.",
   "web.display.stopped": "Stopped",
   "web.preview": "Preview of the display",
   "web.saved": "Saved.",

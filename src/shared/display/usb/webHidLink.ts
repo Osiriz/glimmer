@@ -32,6 +32,7 @@ const REPORT_ID = 0;
 export class WebHidLink implements UsbChannels {
   private readonly device: HidDeviceLike;
   private readonly reports = new ReportQueue();
+  private isClosed = false;
   private readonly onReport = ({ data }: HidInputReportLike): void => {
     this.reports.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice());
   };
@@ -59,6 +60,11 @@ export class WebHidLink implements UsbChannels {
     return link;
   }
 
+  /** @returns whether the link was closed; nothing is sent after that */
+  get closed(): boolean {
+    return this.isClosed;
+  }
+
   /** @returns null: a HID display has no further connections */
   channel(): null {
     return null;
@@ -70,6 +76,7 @@ export class WebHidLink implements UsbChannels {
    * @throws FatalSerialError when the panel is gone or takes nothing any more
    */
   async write(data: Uint8Array): Promise<void> {
+    if (this.isClosed) throw new FatalSerialError(new Error("The display was closed."));
     try {
       await within(this.device.sendReport(REPORT_ID, Uint8Array.from(data)), USB_WRITE_TIMEOUT_MS, () => {
         throw new Error(`USB write timed out after ${USB_WRITE_TIMEOUT_MS / 1000} s.`);
@@ -90,6 +97,7 @@ export class WebHidLink implements UsbChannels {
 
   /** Give the display back. */
   async close(): Promise<void> {
+    this.isClosed = true;
     this.device.removeEventListener("inputreport", this.onReport);
     this.reports.release();
     await this.device.close();

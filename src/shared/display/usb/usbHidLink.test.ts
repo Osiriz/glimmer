@@ -185,3 +185,15 @@ describe("UsbHidLink", () => {
     expect(device.transferIn).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("UsbHidLink after close", () => {
+  it("says so and sends nothing", async () => {
+    const { device } = fakeDevice();
+    const link = await UsbHidLink.open(device);
+    expect(link.closed).toBe(false);
+    await link.close();
+    expect(link.closed).toBe(true);
+    await expect(link.write(new Uint8Array(512))).rejects.toBeInstanceOf(FatalSerialError);
+    expect(device.transferOut).not.toHaveBeenCalled();
+  });
+});

@@ -1,11 +1,12 @@
 /**
- * The displays the window can reach: serial ports (Web Serial) and USB devices (WebUSB). Both look the same to
+ * The displays the window can reach: serial ports (Web Serial), USB devices (WebUSB) and HID devices (WebHID). All look the same to
  * connection.ts: something with an identity that can be opened by serialSession.ts, be lost and be closed.
  */
 
 import { pickReappearedPort } from "../shared/display/connectionLogic";
 import type { PortInfoLike } from "../shared/display/deviceMatcher";
 import {
+  HID_PANEL_IDS,
   isAwakeRevC,
   isUnsupportedPanel,
   isUsbPanel,
@@ -21,6 +22,7 @@ import type { SeenDevice } from "../shared/diagnostics/displayFacts";
 import { wakePanel } from "../shared/display/panelWakeUp";
 import { FatalSerialError, UnsupportedDisplayError } from "../shared/display/serialErrors";
 import type { UsbDeviceLike } from "../shared/display/usb/usbBulkLink";
+import { WebHidLink, type HidDeviceLike } from "../shared/display/usb/webHidLink";
 import { BAUDRATE } from "./constants";
 import { logger } from "./elements";
 import { state } from "./state";
@@ -113,8 +115,142 @@ export class UsbPort {
   }
 }
 
+/** A collection of a HID device, as far as it is read. */
+interface HidCollectionLike {
+  readonly outputReports?: readonly unknown[];
+  readonly children?: readonly HidCollectionLike[];
+}
+
+/** A `HIDDevice` as `navigator.hid` lists it. */
+interface HidEntry extends HidDeviceLike {
+  readonly collections?: readonly HidCollectionLike[];
+}
+
+/** The part of `navigator.hid` that is used (TypeScript has no types for WebHID). */
+interface HidApi {
+  getDevices(): Promise<HidEntry[]>;
+  addEventListener(event: "disconnect", listener: (event: { readonly device: HidEntry }) => void): void;
+  removeEventListener(event: "disconnect", listener: (event: { readonly device: HidEntry }) => void): void;
+}
+
+/** @returns WebHID, null where the browser has none */
+function hidApi(): HidApi | null {
+  return "hid" in navigator ? (navigator.hid as HidApi) : null;
+}
+
+/** A HID display, with the few members of a `SerialPort` the connection needs. */
+export class HidPort {
+  readonly device: HidEntry;
+  private link: WebHidLink | null = null;
+  /** How often it was closed: an open that was overtaken by a close gives the device back. */
+  private closes = 0;
+  private readonly watching = new Map<() => void, (event: { readonly device: HidEntry }) => void>();
+
+  /** @param device the device */
+  constructor(device: HidEntry) {
+    this.device = device;
+  }
+
+  /** @returns the identity, like a serial port tells it */
+  getInfo(): PortInfoLike {
+    const { vendorId, productId } = this.device;
+    return { usbVendorId: vendorId, usbProductId: productId };
+  }
+
+  /**
+   * Open the device.
+   * @returns the link, closed again by {@link close}
+   * @throws whatever the browser throws, or an Error when it was closed meanwhile
+   */
+  async open(): Promise<WebHidLink> {
+    const closes = this.closes;
+    const link = await WebHidLink.open(this.device);
+    if (closes !== this.closes) {
+      await link.close();
+      throw new Error("The display was closed while it was opened.");
+    }
+    this.link = link;
+    return link;
+  }
+
+  /** @returns resolves once the device is closed; the link sends nothing after this call */
+  close(): Promise<void> {
+    this.closes++;
+    const { link } = this;
+    this.link = null;
+    return link ? link.close() : this.device.close();
+  }
+
+  /**
+   * Watch for the device being unplugged.
+   * @param event always "disconnect"
+   * @param listener called when this device is gone
+   */
+  addEventListener(event: "disconnect", listener: () => void): void {
+    const forThis = ({ device }: { readonly device: HidEntry }) => {
+      if (device === this.device) listener();
+    };
+    this.watching.set(listener, forThis);
+    hidApi()?.addEventListener(event, forThis);
+  }
+
+  /**
+   * End {@link addEventListener}.
+   * @param event always "disconnect"
+   * @param listener the listener
+   */
+  removeEventListener(event: "disconnect", listener: () => void): void {
+    const forThis = this.watching.get(listener);
+    this.watching.delete(listener);
+    if (forThis) hidApi()?.removeEventListener(event, forThis);
+  }
+}
+
 /** Anything the app can show a picture on. */
-export type DisplayPort = SerialPort | UsbPort;
+export type DisplayPort = SerialPort | UsbPort | HidPort;
+
+const hidPorts = new WeakMap<HidEntry, HidPort>();
+
+/**
+ * Wrap a HID device.
+ * @param device the device
+ * @returns its port, the same one on every call
+ */
+function hidPortOf(device: HidEntry): HidPort {
+  let port = hidPorts.get(device);
+  if (!port) {
+    port = new HidPort(device);
+    hidPorts.set(device, port);
+  }
+  return port;
+}
+
+/**
+ * Whether a collection or one inside it takes output reports.
+ * @param collection the collection
+ * @returns true when something can be written to it
+ */
+function takesOutput(collection: HidCollectionLike): boolean {
+  return Boolean(collection.outputReports?.length) || (collection.children ?? []).some(takesOutput);
+}
+
+/**
+ * The HID displays. One physical device can be listed several times, once per collection: the one that can be written to
+ * counts, once for each pair of IDs.
+ * @returns their ports
+ */
+async function hidDisplays(): Promise<HidPort[]> {
+  const devices = (await hidApi()?.getDevices()) ?? [];
+  return HID_PANEL_IDS.flatMap(({ usbVendorId, usbProductId }) => {
+    const device = devices.find(
+      (candidate) =>
+        candidate.vendorId === usbVendorId &&
+        candidate.productId === usbProductId &&
+        (candidate.collections ?? []).some(takesOutput),
+    );
+    return device ? [hidPortOf(device)] : [];
+  });
+}
 
 /** The same object for the same device, so that a port can be found again. */
 const usbPorts = new WeakMap<UsbDeviceLike, UsbPort>();
@@ -137,7 +273,7 @@ function usbPortOf(device: UsbDeviceLike): UsbPort {
 async function allPorts(): Promise<DisplayPort[]> {
   const serial = await navigator.serial.getPorts();
   const devices = (await usbApi()?.getDevices()) ?? [];
-  return [...serial, ...devices.map(usbPortOf)];
+  return [...serial, ...devices.map(usbPortOf), ...(await hidDisplays())];
 }
 
 /**
@@ -150,7 +286,7 @@ function reachOf(port: DisplayPort): Pick<FoundDisplay, "ids" | "way"> {
   const { usbVendorId: vendor, usbProductId: product } = port.getInfo();
   return {
     ids: vendor === undefined || product === undefined ? null : { vendor, product },
-    way: port instanceof UsbPort ? "usb" : "serial",
+    way: port instanceof HidPort ? "hid" : port instanceof UsbPort ? "usb" : "serial",
   };
 }
 
@@ -221,7 +357,7 @@ export async function awakePort(
   sleep: (ms: number) => Promise<void>,
 ): Promise<DisplayPort> {
   const panel = panelOf(port);
-  if (isUsbPanel(panel) || !panel.asleep || port instanceof UsbPort) return port;
+  if (isUsbPanel(panel) || !panel.asleep || port instanceof UsbPort || port instanceof HidPort) return port;
   logger.info("The display sleeps, waking it up.");
   state.wokenSize = panel.size ?? null;
   // The device that sleeps can stay visible while the panel is awake: one that is there already is the right one.

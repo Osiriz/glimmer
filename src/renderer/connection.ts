@@ -14,6 +14,7 @@ import { applyOrientation } from "./applyOrientation";
 import { connectionFacts } from "./connectionFacts";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
+import { handshakeGate } from "./handshakeGate";
 import { drawConnection, showCapabilities } from "./connectionPanel";
 import type { ConnectionView } from "./connectionView";
 import {
@@ -43,6 +44,9 @@ const SCREEN_OFF_WAIT_MS = 50;
 
 /** The displays the window can connect to; it connects by itself through here. */
 export const portList = new PortList(() => void connect());
+
+/** The last attempt met a display that did not identify itself; picking its model tries again. */
+let unrecognised = false;
 
 /** Show the state of the connection. The displays are only looked for while none is connected.
  *  @param view the connection view to show */
@@ -264,7 +268,9 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
   showConnection({ kind: "error", failure });
 
   // Another attempt would find the same panel. The port poll still notices a supported one.
-  if (failure === "unsupported") {
+  // And a display that did not identify itself must not be greeted again without the user.
+  unrecognised = failure === "unrecognised";
+  if (failure === "unsupported" || unrecognised) {
     connection.dismissed();
     outage.clear();
     portList.startPolling();
@@ -288,6 +294,8 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
  *  @returns a promise that resolves once the session is up or the attempt ends */
 export async function connect(options: { viaUserGesture?: boolean } = {}): Promise<void> {
   if (!portList.isSerialAvailable()) return;
+  // The user tries again.
+  if (options.viaUserGesture) handshakeGate.allowAgain();
   // Auto-reconnect after an unplanned loss (USB pulled, error): the panel may
   // hold garbage or be in an undefined state, so the init sequence starts
   // with a hardware RESET — but only once per loss episode, because the RESET
@@ -296,6 +304,7 @@ export async function connect(options: { viaUserGesture?: boolean } = {}): Promi
   const attempt = connection.beginConnect();
   if (!attempt) return;
   enterConnectingState();
+  unrecognised = false;
   const model = state.displayModel;
   try {
     const port = await portList.choose(options.viaUserGesture ?? false).catch(async (error: unknown) => {
@@ -389,6 +398,7 @@ async function tearDownSession(): Promise<void> {
  *  connection fails. An attempt that is running looks for a new model itself, and nothing connects against the wish of the user. */
 export async function reconnectWithModel(): Promise<void> {
   if (state.lcd) await disconnect();
-  else if (!connection.shouldReconnect) return;
+  // Picking its model is the way to try a display again that did not identify itself.
+  else if (!connection.shouldReconnect && !(unrecognised && state.displayModel === "trofeo-6.86")) return;
   await connect();
 }

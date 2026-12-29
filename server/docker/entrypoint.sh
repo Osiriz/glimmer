@@ -12,8 +12,9 @@ if [ "$display" = auto ]; then
   display="$(echo /dev/ttyACM*)"
   # The displays without a serial port.
   for usb in /sys/bus/usb/devices/*; do
-    case "$(cat "$usb/idVendor" 2>/dev/null)" in
-      1cbe | 4e58)
+    # 0416 makes many other devices: the HID display needs vendor and product.
+    case "$(cat "$usb/idVendor" 2>/dev/null):$(cat "$usb/idProduct" 2>/dev/null)" in
+      1cbe:* | 4e58:* | 0416:5302)
         display="$display $(printf '/dev/bus/usb/%03d/%03d' "$(cat "$usb/busnum")" "$(cat "$usb/devnum")")"
         ;;
     esac

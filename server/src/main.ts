@@ -40,6 +40,7 @@ import type { DisplayTarget } from "./config/displayTarget";
 import { parseServerEnv, SERVER_ENV_EXPECTED } from "./config/env";
 import type { ServerConfig } from "./config/env";
 import { createDisplayLinks } from "./display/displayLinks";
+import { HandshakeGate } from "../../src/shared/display/handshakeGate";
 import { DisplayEngine } from "./engine/displayEngine";
 import { EventHub } from "./http/eventHub";
 import { startServerApi } from "./http/serverApi";
@@ -166,8 +167,11 @@ function createDisplay(
   // The schema of the environment has checked the value already.
   const target = parseDisplayTarget(config.DISPLAY_PATH) as DisplayTarget;
   const facts = new ConnectionFacts(deps.wallClock);
+  // One per run: the links leave a blocked display alone, a picked model clears it.
+  const gate = new HandshakeGate();
   const links = createDisplayLinks({
     facts,
+    gate,
     target,
     rtscts: config.SERIAL_RTSCTS !== "off",
     resetOnStartup: config.RESET_ON_STARTUP,
@@ -189,6 +193,7 @@ function createDisplay(
   });
   const engine = new DisplayEngine({
     facts,
+    gate,
     openLink: links.openLink,
     size: panelSize(target),
     settings,

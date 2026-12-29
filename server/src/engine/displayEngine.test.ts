@@ -1,3 +1,4 @@
+import { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Orientation } from "../../../src/shared/display/panelDriver";
 import type { PanelDriver, SerialWriter } from "../../../src/shared/display/panelDriver";
@@ -491,6 +492,15 @@ describe("DisplayEngine", () => {
     engine.applyModel();
     await until(() => vi.mocked(options.openLink).mock.calls.length === 2 && engine.state === "connected");
     expect(engine.capabilities.dimming).toBe(true);
+    await engine.stop();
+  });
+
+  it("lets a blocked display be asked again when a model is picked", async () => {
+    const gate = new HandshakeGate();
+    gate.failed("0416:5302");
+    const { engine } = setup({}, { gate });
+    engine.applyModel();
+    expect(gate.isBlocked("0416:5302")).toBe(false);
     await engine.stop();
   });
 

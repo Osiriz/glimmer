@@ -63,6 +63,7 @@ const CHOICES: Readonly<Record<NamedDisplayModel, (PanelMatch & { protocol: Seri
   "turing-2.1": { protocol: "revC", size: REV_C_SIZES.round },
   "turing-5": { protocol: "revC", size: REV_C_SIZES.fiveInch },
   "turing-8.8": { protocol: "revC", size: REV_C_SIZES.bar },
+  "trofeo-6.86": { protocol: "trofeo", unsure: true },
 };
 
 /** The protocols whose panels cannot be told apart for sure. */
@@ -178,6 +179,7 @@ function identify(port: PortLike): PanelMatch | null {
   if (simulated) return { protocol: "revA", size: simulated.size };
   const info = port.getInfo();
   if (isUnsupportedPanel(info)) return null;
+  if (HID_PANEL_IDS.some((ids) => hasIds(info, ids))) return { protocol: "trofeo", unsure: true };
   const model = turingUsbModelOf(info.usbVendorId, info.usbProductId);
   if (model) return { protocol: "turingUsb", model };
   if (hasIds(info, BEADA_IDS)) return { protocol: "beadaPanel" };

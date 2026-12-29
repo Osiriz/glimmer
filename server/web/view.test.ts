@@ -25,6 +25,7 @@ describe("displayText", () => {
     expect(DISPLAY_STATES.filter(displayNeedsAttention)).toEqual([
       "notResponding",
       "unsupported",
+      "unrecognised",
       "missing",
       "locked",
       "notASerialPort",

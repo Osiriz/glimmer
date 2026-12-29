@@ -4,6 +4,7 @@ import { BRIGHTNESS_MAX, parseDisplayModel } from "../../shared/settings";
 import { backlightLevel } from "../../shared/display/panelDriver";
 import { applyOrientation } from "../applyOrientation";
 import { reconnectWithModel } from "../connection";
+import { handshakeGate } from "../handshakeGate";
 import { brightnessRange, brightnessReadout, btnOrient, displayModelSelect, logger } from "../elements";
 import { clampBrightness, formatBrightnessReadout } from "../format";
 import { saveSettings, updateMeta } from "../settings";
@@ -16,6 +17,8 @@ export function wireDisplayControls(): void {
     state.displayModel = parseDisplayModel(displayModelSelect.value);
     saveSettings();
     logger.info(`Display model: ${state.displayModel}.`);
+    // Picking a model lets a display be asked again that did not identify itself.
+    handshakeGate.allowAgain();
     void reconnectWithModel();
   });
 

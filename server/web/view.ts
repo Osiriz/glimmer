@@ -26,6 +26,7 @@ const DISPLAY_TEXTS: Readonly<Record<DisplayStateName, MessageKey>> = {
   connected: "web.display.connected",
   notResponding: "web.display.notResponding",
   unsupported: "connection.failure.unsupported",
+  unrecognised: "web.display.unrecognised",
   missing: "web.display.missing",
   locked: "web.display.locked",
   notASerialPort: "web.display.notASerialPort",

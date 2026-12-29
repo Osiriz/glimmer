@@ -6,9 +6,14 @@
  */
 
 import type { PanelDriver, SerialWriter } from "../shared/display/panelDriver";
-import { createSerialDriver, createUsbDriver, type SerialPanel } from "../shared/display/panelDrivers";
+import {
+  createHidDriver,
+  createSerialDriver,
+  createUsbDriver,
+  type SerialPanel,
+} from "../shared/display/panelDrivers";
 import { SendLoop, idleResend } from "../shared/display/sendLoop";
-import { isUsbPanel, type UsbPanel } from "../shared/display/panelModels";
+import { isHidPanel, isUsbPanel, type HidPanel, type UsbPanel } from "../shared/display/panelModels";
 import { UsbBulkLink } from "../shared/display/usb/usbBulkLink";
 import {
   FatalSerialError,
@@ -20,7 +25,8 @@ import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import { connectionFacts } from "./connectionFacts";
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";
-import { panelOf, UsbPort, withSerialTimeout, type DisplayPort } from "./displayPorts";
+import { handshakeGate } from "./handshakeGate";
+import { HidPort, panelOf, UsbPort, withSerialTimeout, type DisplayPort } from "./displayPorts";
 import { logger } from "./elements";
 import { setCapabilities, setDisplaySize, transferFrame } from "./scene";
 import { updateMeta } from "./settings";
@@ -141,7 +147,7 @@ export function createSerialWriter(port: SerialPort): SerialWriter {
  * @returns the driver
  * @throws UsbOpenError when it cannot be opened, FatalSerialError when that did not finish in time
  */
-async function openUsbDriver(port: UsbPort, panel: UsbPanel): Promise<PanelDriver> {
+async function openUsbDriver(port: UsbPort, panel: Exclude<UsbPanel, HidPanel>): Promise<PanelDriver> {
   let link: UsbBulkLink;
   try {
     link = await withSerialTimeout(UsbBulkLink.open(port.device), "Opening the USB display");
@@ -150,6 +156,22 @@ async function openUsbDriver(port: UsbPort, panel: UsbPanel): Promise<PanelDrive
   }
   state.serialPort = port;
   return createUsbDriver(panel, link);
+}
+
+/**
+ * Open a HID display and build its driver.
+ * @param port the display
+ * @returns the driver
+ * @throws PortOpenError when it cannot be opened, FatalSerialError when that did not finish in time
+ */
+async function openHidDriver(port: HidPort): Promise<PanelDriver> {
+  // Before the open, so that a disconnect during it closes the port.
+  state.serialPort = port;
+  try {
+    return createHidDriver(await withSerialTimeout(port.open(), "Opening the HID display"), handshakeGate);
+  } catch (error) {
+    throw error instanceof FatalSerialError ? error : new PortOpenError(error);
+  }
 }
 
 /**
@@ -217,8 +239,10 @@ async function openSerialDriver(port: SerialPort, panel: SerialPanel): Promise<P
  */
 async function openDriver(port: DisplayPort): Promise<PanelDriver> {
   const panel = panelOf(port);
-  if (port instanceof UsbPort) {
-    if (isUsbPanel(panel)) return openUsbDriver(port, panel);
+  if (port instanceof HidPort) {
+    if (isHidPanel(panel)) return openHidDriver(port);
+  } else if (port instanceof UsbPort) {
+    if (isUsbPanel(panel) && !isHidPanel(panel)) return openUsbDriver(port, panel);
   } else if (!isUsbPanel(panel)) {
     return openSerialDriver(port, panel);
   }

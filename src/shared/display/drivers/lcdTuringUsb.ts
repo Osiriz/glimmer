@@ -13,9 +13,8 @@
  */
 
 import { Orientation, type DisplaySize, type PanelCapabilities } from "../panelDriver";
-import { TransientWriteError } from "../serialErrors";
 import { desCbcEncrypt } from "../usb/des";
-import { encodeJpeg } from "../usb/jpeg";
+import { jpegWithinLimit } from "../usb/jpeg";
 import { encodePng } from "../usb/png";
 import { portraitSizeOf, type TuringUsbModel } from "../usb/turingUsbModels";
 import type { UsbLink } from "../usb/usbBulkLink";
@@ -46,8 +45,6 @@ const HEADER_BYTES = 512;
 const HEADER_END = [0xa1, 0x1a] as const;
 /** The biggest picture the firmware takes. */
 export const MAX_PICTURE_BYTES = 950_000;
-/** The qualities a JPEG is tried with until it is small enough. */
-const JPEG_QUALITIES = [90, 75, 55, 35, 15] as const;
 /** How long a command waits for its answer. A command without one is not an error: not every firmware answers to all. */
 export const REPLY_WAIT_MS = 2000;
 /** The same after a picture, like the manufacturer: a later answer would be taken for the one of the next picture. */
@@ -259,22 +256,6 @@ export class LcdTuringUsb extends PanelBase {
 function yesterday(now: number): number {
   const date = new Date(now);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1).getTime();
-}
-
-/**
- * Encode a picture as the best JPEG the firmware takes.
- * @param rgba the pixels
- * @param size the size of the picture
- * @param maxBytes the biggest file
- * @returns the file
- * @throws TransientWriteError when even the worst quality is too big
- */
-function jpegWithinLimit(rgba: Uint8Array, size: DisplaySize, maxBytes: number): Uint8Array {
-  for (const quality of JPEG_QUALITIES) {
-    const jpeg = encodeJpeg(rgba, size.width, size.height, quality);
-    if (jpeg.length <= maxBytes) return jpeg;
-  }
-  throw new TransientWriteError(new Error("The picture does not fit into a frame of the display."));
 }
 
 /**

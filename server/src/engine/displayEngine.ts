@@ -14,6 +14,7 @@
  * settings change); the brightness is clamped to `BRIGHTNESS_MAX` once more right before it reaches the panel.
  */
 
+import type { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { orientationFromString } from "../../../src/shared/display/connectionLogic";
 import { darkenedCopy, isDarkModeActive } from "../../../src/shared/display/darkMode";
 import { RetentionRun } from "../../../src/shared/display/imageRetention";
@@ -44,6 +45,8 @@ export interface DisplayEngineOptions {
   readonly log: LifecycleDeps["log"];
   /** Records the connection for the problem report. */
   readonly facts?: ConnectionFacts;
+  /** The memory of failed handshakes; a picked model clears it. */
+  readonly gate?: HandshakeGate;
   readonly onState?: (state: DisplayState) => void;
   /** A new picture arrived (the preview changed). */
   readonly onFrame?: () => void;
@@ -190,6 +193,8 @@ export class DisplayEngine {
 
   /** Apply a changed display model: the connection is opened again, and the panel may turn out to have another size. */
   applyModel(): void {
+    // Picking a model lets a display be asked again that did not identify itself.
+    this.options.gate?.allowAgain();
     this.lifecycle.changeModel();
   }
 

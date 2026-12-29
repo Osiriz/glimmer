@@ -7,6 +7,7 @@
  * packet follows: a report that fills its packets exactly ends with nothing that says so.
  */
 
+import { FatalSerialError } from "../serialErrors";
 import { ReportQueue } from "./reportQueue";
 import { within, writeOut, type UsbChannels, type UsbDeviceLike } from "./usbBulkLink";
 
@@ -30,7 +31,7 @@ export class UsbHidLink implements UsbChannels {
   private readonly input: InEndpoint;
   private readonly reports = new ReportQueue();
   private reading = false;
-  private closed = false;
+  private isClosed = false;
 
   private constructor(device: UsbDeviceLike, outEndpoint: number, input: InEndpoint) {
     this.device = device;
@@ -70,6 +71,11 @@ export class UsbHidLink implements UsbChannels {
     }
   }
 
+  /** @returns whether the link was closed; nothing is sent after that */
+  get closed(): boolean {
+    return this.isClosed;
+  }
+
   /** @returns null: a HID display has no further connections */
   channel(): null {
     return null;
@@ -82,6 +88,7 @@ export class UsbHidLink implements UsbChannels {
    * @throws FatalSerialError when the panel is gone or takes nothing any more, TransientWriteError when it took only a part
    */
   write(data: Uint8Array): Promise<void> {
+    if (this.isClosed) return Promise.reject(new FatalSerialError(new Error("The display was closed.")));
     return writeOut(this.device, this.outEndpoint, data);
   }
 
@@ -93,7 +100,7 @@ export class UsbHidLink implements UsbChannels {
   read(timeoutMs: number): Promise<Uint8Array | null> {
     const next = this.reports.next(timeoutMs);
     // After a failed read the next request tries again.
-    if (!this.reading && !this.closed) void this.receive();
+    if (!this.reading && !this.isClosed) void this.receive();
     return next;
   }
 
@@ -106,7 +113,7 @@ export class UsbHidLink implements UsbChannels {
       if (packets.length > 0) this.reports.push(Uint8Array.from(packets.splice(0)));
     };
     try {
-      while (!this.closed) {
+      while (!this.isClosed) {
         const transfer = this.device.transferIn(endpointNumber, packetSize);
         if (packets.length > 0)
           await within(
@@ -130,7 +137,7 @@ export class UsbHidLink implements UsbChannels {
 
   /** Give the display back; the waiting read ends with it. */
   async close(): Promise<void> {
-    this.closed = true;
+    this.isClosed = true;
     this.reports.release();
     await this.device.close();
   }
