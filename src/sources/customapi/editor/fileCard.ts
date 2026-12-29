@@ -4,6 +4,7 @@
  */
 
 import { t } from "../../../shared/i18n/translate";
+import { copyText } from "../../../sourcekit/form/copyText";
 import { saveTextFile } from "../../../sourcekit/form/saveFile";
 import { CUSTOMAPI_ADDRESS_MAX_LENGTH } from "../connection";
 import type { LoginKind } from "../connection";
@@ -43,23 +44,6 @@ export interface FileCard {
   /** The button that shows the text for an AI. */
   readonly forAi: HTMLButtonElement;
   readonly close: () => void;
-}
-
-/**
- * Copy the selected text.
- * @param text the text
- * @returns whether it worked
- */
-async function copyText(text: string): Promise<boolean> {
-  // Without https a browser has no clipboard at all, and the app does not allow it: the old command is left.
-  const { clipboard } = navigator as Partial<Pick<Navigator, "clipboard">>;
-  try {
-    if (clipboard === undefined) return document.execCommand("copy");
-    await clipboard.writeText(text);
-    return true;
-  } catch {
-    return document.execCommand("copy");
-  }
 }
 
 /**
@@ -265,8 +249,7 @@ export function fileCard(deps: FileCardDeps): FileCard {
     text.value = deps.aiText();
     const state = el("span", { class: "capi-about", attrs: { role: "status" } });
     const copy = async (): Promise<void> => {
-      text.select();
-      const isCopied = await copyText(text.value);
+      const isCopied = await copyText(text);
       announce(state, t(isCopied ? "customapi.aiCopied" : "customapi.aiNotCopied"));
     };
     show(

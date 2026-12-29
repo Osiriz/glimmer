@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { issueUrl } from "./issueUrl";
+import { isIssueUrl, issueUrl } from "./issueUrl";
 
 describe("issueUrl", () => {
   it("points at the issue form and encodes the values", () => {
@@ -15,5 +15,20 @@ describe("issueUrl", () => {
 
   it("names the Docker variant", () => {
     expect(new URL(issueUrl({ variant: "Docker", display: "x" })).searchParams.get("variant")).toBe("Docker");
+  });
+});
+
+describe("isIssueUrl", () => {
+  it("takes the address of a new issue and nothing else", () => {
+    expect(isIssueUrl(issueUrl({ variant: "Docker" }))).toBe(true);
+    expect(new URL(issueUrl({ variant: "Docker" })).searchParams.has("display")).toBe(false);
+    for (const value of [
+      null,
+      undefined,
+      "javascript:alert(1)",
+      "https://github.com/Osiriz/glimmer/issues/newer?a=1",
+    ])
+      expect(isIssueUrl(value)).toBe(false);
+    expect(isIssueUrl("https://example.org/?https://github.com/Osiriz/glimmer/issues/new?")).toBe(false);
   });
 });

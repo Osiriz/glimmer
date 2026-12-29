@@ -51,6 +51,11 @@ describe("seenDevices", () => {
     expect(JSON.stringify(seen)).not.toContain("SECRET");
   });
 
+  it("says noAccess only for a known display without a node", () => {
+    const seen = seenDevices([entry("ttyUSB0", 0x0403, 0x6001, false)], [], undefined);
+    expect(seen.map((device) => device.verdict)).toEqual(["ignored"]);
+  });
+
   it("lists other USB devices by ID, without hubs and without the serial ones again", () => {
     const panel = usb(0x1cbe, 0x0088);
     const seen = seenDevices(

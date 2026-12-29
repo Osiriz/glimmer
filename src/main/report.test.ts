@@ -9,6 +9,7 @@ const { electron, fsMock } = vi.hoisted(() => ({
     },
     clipboard: { writeText: vi.fn() },
     ipcMain: { handle: vi.fn() },
+    shell: { openExternal: vi.fn(() => Promise.resolve()) },
   },
   fsMock: { readFile: vi.fn() },
 }));
@@ -29,9 +30,19 @@ const context = { mode: "clock", facts: new ConnectionFacts(() => 0).snapshot() 
  * @returns what the handler returns
  */
 function call(...args: unknown[]): Promise<void> {
-  const handler = electron.ipcMain.handle.mock.calls.find(
-    ([channel]) => channel === "app:copyReport",
-  )?.[1] as (...handlerArgs: unknown[]) => Promise<void>;
+  return invoke("app:copyReport", ...args);
+}
+
+/**
+ * Call the handler of a channel.
+ * @param channel the channel
+ * @param args the IPC arguments after the event
+ * @returns what the handler returns
+ */
+function invoke(channel: string, ...args: unknown[]): Promise<void> {
+  const handler = electron.ipcMain.handle.mock.calls.find(([name]) => name === channel)?.[1] as (
+    ...handlerArgs: unknown[]
+  ) => Promise<void>;
   return handler({}, ...args);
 }
 
@@ -139,5 +150,24 @@ describe("app:copyReport log files", () => {
     const text = await report("[t] [WARN] new\n", failure("EBUSY"));
     expect(text).toContain("[WARN] new");
     expect(text).not.toContain("EBUSY");
+  });
+});
+
+describe("app:openIssue", () => {
+  it("opens the issue form with the variant and the display name, and nothing else", async () => {
+    await invoke("app:openIssue", context);
+    expect(electron.shell.openExternal).toHaveBeenCalledTimes(1);
+    const url = new URL(String(electron.shell.openExternal.mock.calls[0]));
+    expect(url.origin + url.pathname).toBe("https://github.com/Osiriz/glimmer/issues/new");
+    expect([...url.searchParams.keys()]).toEqual(["template", "variant", "display"]);
+    expect(url.searchParams.get("variant")).toBe("Windows app");
+  });
+
+  it("refuses a wrong context, free text and an unauthorized sender", async () => {
+    await expect(invoke("app:openIssue", { ...context, display: "text" })).rejects.toThrow();
+    await expect(invoke("app:openIssue", "https://example.org")).rejects.toThrow();
+    authorized = false;
+    await expect(invoke("app:openIssue", context)).rejects.toThrow("Unauthorized");
+    expect(electron.shell.openExternal).not.toHaveBeenCalled();
   });
 });

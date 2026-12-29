@@ -80,8 +80,9 @@ dialog, _Language_; default: the browser's language) and is not a setting of the
 - **Update check** (in the settings dialog, on by default): the container asks GitHub once a day for the newest version
   ([what is sent](privacy.md#the-update-check)). A newer one appears in the top bar with a link to the release page; nothing is installed
   by itself. An image that was built without a version only checks on request.
-- **Problem report** (the flag in the top bar): copies a text with the version, the system, the state and the end of the log. Browsers
-  allow copying only over HTTPS and on `localhost`; otherwise the page saves the report as a file.
+- **Problem report** (the flag in the top bar): copies a text with the version, the system, the state and the end of the log, and offers to
+  create the issue on GitHub ([what it holds](privacy.md#the-problem-report)). Where the browser allows no copying (possible on a plain
+  `http://` address), the page saves the report as a file, which you attach to the issue.
 - **Set up page** (webpage source): log in or close a cookie banner on the page that is on the display, see [sources.md](sources.md#webpage).
 
 Two browsers show the same state; a change in one reaches the other without a reload.

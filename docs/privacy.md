@@ -34,6 +34,14 @@ What the Windows app protects, what each source sends and where. Security of the
 - The gallery is limited to the folder you confirmed; UNC paths are refused.
 - Dependencies: no runtime dependencies besides `zod` and `@coooookies/windows-smtc-monitor` (Media Player); `npm audit --omit=dev` runs in CI.
 
+## The problem report
+
+The flag button makes a text for a public issue, in both variants. It holds: the versions of Glimmer and of what it runs on, the system, the active content, the display (protocol, size, USB vendor and product ID, what it can do), the display settings, the state and history of the connection, counts of the pictures sent, the USB IDs of devices that were looked at, and the end of the log (200 lines at most).
+
+It never holds a serial number of your device, host names, addresses, user names, paths, or the names of cards and sources: these are masked in the log. It goes to the clipboard (or, on the Docker page, into a file); nothing is sent. **Read it before you post it.**
+
+**Create issue on GitHub** opens `github.com/Osiriz/glimmer/issues/new` in your browser. The address carries the variant (Windows app or Docker) and the name of the display (protocol, size, USB IDs), so both reach GitHub when the page opens, before you send anything. The report itself is not in the address.
+
 ## The update check
 
 The Windows app and the Docker variant contact only the services you set up as a content source, with **one exception that is on by default**: they ask GitHub whether there is a newer version.

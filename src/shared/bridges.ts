@@ -127,6 +127,8 @@ export interface AppInfoBridge {
   getVersion(): Promise<string>;
   /** Copy the problem report (versions, system, last log lines) to the clipboard. */
   copyReport(context: ReportContext): Promise<void>;
+  /** Open the issue form in the default browser, filled with the variant and the display name. */
+  openIssue(context: ReportContext): Promise<void>;
   /** Open one of the allowed addresses (shared/app/infoLinks.ts) in the default browser. */
   openExternal(url: string): Promise<void>;
   /** The saved rendering choice and the one of this run; unvalidated IPC data (parse with RenderingStatusSchema). */

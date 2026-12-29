@@ -32,6 +32,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "report.title": "Signaler un problème (copie un rapport dans le presse-papiers)",
   "report.copied": "Rapport copié",
   "report.copyFailed": "Impossible de copier le rapport",
+  "report.issuePublic": "Le ticket est public. Lisez le rapport avant de l'envoyer.",
+  "report.issuePaste": "Collez-le dans le ticket avec Ctrl+V.",
+  "report.createIssue": "Créer un ticket sur GitHub",
   "about.openLabel": "À propos de Glimmer",
   "about.openTitle": "À propos",
   "settings.openLabel": "Ouvrir les paramètres",
@@ -377,6 +380,7 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "web.reportTitle":
     "Signaler un problème (copie un rapport dans le presse-papiers ou l'enregistre dans un fichier)",
   "web.reportSaved": "Rapport enregistré dans un fichier",
+  "web.reportAttach": "Joignez le fichier enregistré au ticket.",
   "web.updateInfo":
     "Peu après le démarrage, puis une fois par jour, le serveur demande à GitHub quelle est la dernière version. GitHub voit l'adresse IP de votre réseau et le nom de l'application\u00A0; rien d'autre n'est envoyé. Rien n'est téléchargé ni installé\u00A0: le message ouvre la page de la version dans votre navigateur.",
   "web.languageInfo":

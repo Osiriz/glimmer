@@ -132,6 +132,13 @@ describe("request/response calls", () => {
     ],
     [
       "appInfo",
+      "openIssue",
+      [{ mode: "clock", connected: true }],
+      "app:openIssue",
+      [{ mode: "clock", connected: true }],
+    ],
+    [
+      "appInfo",
       "openExternal",
       ["https://steamcommunity.com/dev/apikey"],
       "app:openExternal",

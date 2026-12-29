@@ -141,6 +141,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D132. Docker: the container finds the group of the display itself (2026-12-29)](#d132-docker-the-container-finds-the-group-of-the-display-itself-2026-12-29)
 - [D133. Website: the display check asks WebUSB and never opens the device (2026-12-29)](#d133-website-the-display-check-asks-webusb-and-never-opens-the-device-2026-12-29)
 - [D134. BeadaPanel: written after the documents of the manufacturer, experimental (2026-12-29)](#d134-beadapanel-written-after-the-documents-of-the-manufacturer-experimental-2026-12-29)
+- [D135. Problem report: copied, then pasted into a prefilled issue (2026-12-29)](#d135-problem-report-copied-then-pasted-into-a-prefilled-issue-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1739,3 +1740,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not built:** a repeated picture to keep the stream alive. One program reports that some firmware needs it; the kernel driver of the manufacturer sends only changes. An owner has to tell.
 - **Checked:** the examples of checksums in the document, a strict simulated panel in the tests, and once the Docker image with a second simulated panel, written separately, behind the USB stack of Linux (`vhci_hcd`): 800x480 and 1920x480, unplugging and stopping included.
 - **Not checked:** any real panel, WebUSB on Windows with these displays, and whether Windows assigns WinUSB by itself.
+
+## D135. Problem report: copied, then pasted into a prefilled issue (2026-12-29)
+
+- **Why:** most reports arrive without the facts that are needed. The report now names the display and its connection, and a popover after copying leads to the issue form.
+- **The report goes through the clipboard**, not the address: GitHub refuses a long address (`414`). The address carries only the variant and the display name, built from fixed parts in `shared/diagnostics/issueUrl.ts`; the renderer passes no text of its own (`app:openIssue` takes the typed facts). `app:openExternal` stays an exact list.
+- **Private data is masked**, because the issue is public: serial numbers, host names, addresses, e-mail addresses and paths.
+- **The server page** gets the address in a header of `/api/report`, so both come from one read and the state is unchanged. Over plain `http` there is no clipboard API: the old copy command is tried, then the report is saved as a file.
+- **Nothing is sent by Glimmer.** Without a GitHub account nothing changes: the report is still copied.
+- **Open:** whether GitHub fills the `variant` dropdown from the address; it documents prefill for text fields only.

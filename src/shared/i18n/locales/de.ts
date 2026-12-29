@@ -29,6 +29,9 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "report.title": "Problem melden (kopiert einen Bericht in die Zwischenablage)",
   "report.copied": "Bericht kopiert",
   "report.copyFailed": "Kopieren nicht möglich",
+  "report.issuePublic": "Das Issue ist öffentlich. Den Bericht vor dem Absenden lesen.",
+  "report.issuePaste": "Mit Strg+V in das Issue einfügen.",
+  "report.createIssue": "Issue auf GitHub erstellen",
   "about.openLabel": "Info und verwendete Bibliotheken",
   "about.openTitle": "Info",
   "settings.openLabel": "Einstellungen öffnen",
@@ -367,6 +370,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "web.reportTitle":
     "Problem melden (kopiert einen Bericht in die Zwischenablage oder speichert ihn als Datei)",
   "web.reportSaved": "Bericht als Datei gespeichert",
+  "web.reportAttach": "Die gespeicherte Datei an das Issue anhängen.",
   "web.updateInfo":
     "Kurz nach dem Start und einmal am Tag fragt der Server bei GitHub nach der neuesten Version. GitHub sieht dabei die IP-Adresse des Netzwerks und den Namen der App; sonst wird nichts gesendet. Es wird nichts heruntergeladen oder installiert: Der Hinweis öffnet die Release-Seite im Browser.",
   "web.languageInfo":

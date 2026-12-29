@@ -8,10 +8,18 @@ describe("replyExcerpt", () => {
   it.each([
     ["revA", 6],
     ["revB", 10],
-    ["revC", 23],
+    ["revC", 4],
     ["beadaPanel", 20],
   ] as const)("shows at most %s bytes of %s", (protocol, limit) => {
     expect(replyExcerpt(protocol, long).split(" ")).toHaveLength(limit);
+  });
+
+  it("shows a Rev C answer further only when it starts like a panel", () => {
+    const panel = new TextEncoder().encode("chs_5inch.dev1_rom1.87 and more");
+    expect(replyExcerpt("revC", panel).split(" ")).toHaveLength(23);
+    const console = new TextEncoder().encode("myhost login: ");
+    expect(replyExcerpt("revC", console)).toBe("6d 79 68 6f");
+    expect(replyExcerpt("revC", new TextEncoder().encode("chs"))).toBe("63 68 73");
   });
 
   it("writes two digits per byte and shows a short answer whole", () => {

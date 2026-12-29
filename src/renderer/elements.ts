@@ -75,9 +75,12 @@ export const websiteLoadBtn = mustGet("website-load", HTMLButtonElement);
 export const websiteSetupBtn = mustGet("website-setup", HTMLButtonElement);
 export const aboutDialog = mustGet("about-dialog", HTMLDialogElement);
 export const aboutOpenBtn = mustGet("about-open", HTMLButtonElement);
-/** "Report a problem" button in the top bar and the short note next to it that tells what happened. */
+/** "Report a problem" button in the top bar and its popover: what happened, and the button that opens the issue form. */
 export const reportBtn = mustGet("report-open", HTMLButtonElement);
 export const reportStatus = mustGet("report-status", HTMLElement);
+export const reportPanel = mustGet("report-panel", HTMLElement);
+export const reportPaste = mustGet("report-paste", HTMLElement);
+export const reportIssueBtn = mustGet("report-issue", HTMLButtonElement);
 export const aboutCloseBtn = mustGet("about-close", HTMLButtonElement);
 export const settingsDialog = mustGet("settings-dialog", HTMLDialogElement);
 /** What went wrong with the last change in the settings dialog. */

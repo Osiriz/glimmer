@@ -158,6 +158,7 @@ const appInfo: AppInfoBridge = {
   isPackaged: () => ipcRenderer.invoke("app:isPackaged") as Promise<boolean>,
   getVersion: () => ipcRenderer.invoke("app:getVersion") as Promise<string>,
   copyReport: (context: ReportContext) => ipcRenderer.invoke("app:copyReport", context) as Promise<void>,
+  openIssue: (context: ReportContext) => ipcRenderer.invoke("app:openIssue", context) as Promise<void>,
   openExternal: (url: string) => ipcRenderer.invoke("app:openExternal", url) as Promise<void>,
   getRendering: () => ipcRenderer.invoke("app:getRendering") as Promise<unknown>,
   setSoftwareRendering: (enabled: boolean) =>

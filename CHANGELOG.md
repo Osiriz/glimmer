@@ -6,6 +6,15 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- After copying the problem report, a panel offers **Create issue on GitHub**: it opens the issue form, filled with the variant and the display, in the app and the Docker variant. The issue is public; read the report before you send it.
+
+### Changed
+
+- The problem report names the display, the settings, the connection, the pictures and the devices that were seen, and holds a longer log with serial numbers, addresses and paths masked.
+- The issue form asks for the report first and for when a problem started.
+
 ## [0.24.0] - 2026-12-29
 
 ### Added

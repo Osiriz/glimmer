@@ -929,6 +929,9 @@ describe("what the server hands to its parts", () => {
     ])
       expect(text).toContain(fact);
     expect(text).toContain("(Docker)");
+    const issue = (await visit(`http://127.0.0.1:${port}/api/report`)).headers.get("x-issue-url") ?? "";
+    expect(new URL(issue).searchParams.get("variant")).toBe("Docker");
+    expect(new URL(issue).searchParams.get("display")).toContain("Simulated display");
     expect(text).toContain("Connection: connected");
     await engine.stop();
     expect(await report()).not.toBe(text);

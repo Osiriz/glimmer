@@ -30,6 +30,7 @@ import type { EventStream } from "./eventHub";
 import { HOST_REFUSED_TEXT, PROTECTION_HEADERS } from "./requestGuard";
 import type { RefusalReason, RequestGuard } from "./requestGuard";
 import { limitedLog } from "../log/limitedLog";
+import { ISSUE_URL_HEADER } from "../../../src/shared/diagnostics/issueUrl";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 import { redactPaths } from "../../../src/shared/diagnostics/redactPaths";
 
@@ -65,6 +66,8 @@ export interface HttpRoutes {
   readonly diagnostics: () => Promise<string>;
   /** The problem report as text. */
   readonly report: () => string;
+  /** The address of the issue form that goes with the report. */
+  readonly issueUrl: () => string;
   /** The state the page shows. */
   readonly state: () => Promise<unknown>;
   /** Change settings. */
@@ -350,7 +353,9 @@ function answerRead(
       },
     );
   } else if (pathname === "/api/report") {
-    sendBody(request, response, "text/plain; charset=utf-8", routes.report());
+    sendBody(request, response, "text/plain; charset=utf-8", routes.report(), {
+      [ISSUE_URL_HEADER]: routes.issueUrl(),
+    });
   } else if (pathname === "/api/state") {
     routes.state().then(
       (state) => sendBody(request, response, "application/json; charset=utf-8", `${JSON.stringify(state)}\n`),
