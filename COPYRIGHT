@@ -10,6 +10,10 @@ protocol facts (IDs, byte layout, order of commands) come from turing-smart-scre
 (https://github.com/usausa/turing-smart-screen, MIT, Copyright (c) 2021 machi_pon) and thermalright-trcc-linux
 (https://github.com/Lexonight1/thermalright-trcc-linux, GPL-3.0-or-later); no code was copied.
 
+The picture limits and the products behind the `a`-prefixed product IDs of the Win207 displays
+(src/shared/display/usb/turingUsbModels.ts) come from lian-li-linux
+(https://github.com/sgtaziz/lian-li-linux, MIT, Copyright (c) 2026 sgtaziz); no code was copied.
+
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
 License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
 version.

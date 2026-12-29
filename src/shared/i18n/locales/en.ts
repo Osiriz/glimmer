@@ -50,6 +50,9 @@ export const en = {
   "device.noPort": "No display allowed yet — click Connect to choose one",
   "device.portOption": "{port} — Smart Screen",
   "device.simulatedOption": "{port} — nothing is sent",
+  "device.note.makerSoftware":
+    "Cooler and fan software (for example L-Connect, iCUE, NZXT CAM or Armoury Crate) must be closed: only one program can use the display.",
+  "device.note.round": "This display is round: the corners of a card are cut off.",
   "content.title": "Content source",
   "content.subtitle": "Choose what's shown on the second screen",
   "content.label": "Content",
@@ -164,6 +167,7 @@ export const en = {
   "about.protocolsTitle": "Display protocols",
   "about.turingPython": "Basis of the display protocols and the color conversion.",
   "about.turzx": "Information about the displays with a plain USB connection.",
+  "about.lianli": "The picture limits and products of the Lian Li panels behind the same USB IDs.",
   "about.beada": "Technical notes on the BeadaPanel displays.",
   "about.trofeo": "Technical notes on the Trofeo Vision display.",
   "about.servicesTitle": "Data and services",

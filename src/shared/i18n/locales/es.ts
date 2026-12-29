@@ -52,6 +52,9 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "device.noPort": "No hay ninguna pantalla autorizada: haz clic en «Conectar» para elegir una",
   "device.portOption": "{port} – Smart Screen",
   "device.simulatedOption": "{port} – no se envía nada",
+  "device.note.makerSoftware":
+    "El software del ventilador o de la refrigeración (por ejemplo L-Connect, iCUE, NZXT CAM o Armoury Crate) debe estar cerrado: solo un programa puede usar la pantalla.",
+  "device.note.round": "Esta pantalla es redonda: las esquinas de una tarjeta se recortan.",
   "content.title": "Fuente de contenido",
   "content.subtitle": "Elige qué se muestra en la segunda pantalla",
   "content.label": "Contenido",
@@ -170,6 +173,7 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "about.turingPython": "Base de los protocolos de las pantallas y de la conversión de colores.",
   "about.turzx": "Información sobre las pantallas con conexión puramente USB.",
   "about.beada": "Notas técnicas sobre las pantallas BeadaPanel.",
+  "about.lianli": "Límites de imagen y productos de los paneles Lian Li tras los mismos ID USB.",
   "about.trofeo": "Notas técnicas sobre la pantalla Trofeo Vision.",
   "about.servicesTitle": "Datos y servicios",
   "about.servicesIntro":

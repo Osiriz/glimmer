@@ -10,11 +10,13 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - **Thermalright Trofeo Vision 6.86"** (USB `0416:5302`), in the app and the Docker variant. It is **experimental and uncertain**: tested with simulated devices only, and some units are reported to stay blank with other programs. Its backlight cannot be set, so brightness and dark mode darken the picture. Close the software of the manufacturer first. In the Docker variant it needs `DISPLAY_PATH=auto` and a udev rule ([docs/docker.md](docs/docker.md#the-display)).
 - After copying the problem report, a panel offers **Create issue on GitHub**: it opens the issue form, filled with the variant and the display, in the app and the Docker variant. The issue is public; read the report before you send it.
+- **Lian Li displays** behind the same USB IDs as the Turing/TURZX ones (`1cbe`), in the app and the Docker variant. They are **experimental**: tested with simulated devices only. Newly supported: the HydroShift II LCD Square (3.4") and the Universal Screen 8.8". The app knows the picture limits of the Lian Li panels, takes the time of a HydroShift before it stops its clock layer, and shows a note for the coolers (close L-Connect) and for the round panels (the corners of a card are cut off) — in the app and on the page of the Docker variant.
 
 ### Changed
 
 - The problem report names the display, the settings, the connection, the pictures and the devices that were seen, and holds a longer log with serial numbers, addresses and paths masked.
 - The issue form asks for the report first and for when a problem started.
+- The report and the display list name the USB displays of the `1cbe` family no longer as Turing alone: they are sold by Turing/TURZX and by Lian Li under different names.
 
 ### Fixed
 

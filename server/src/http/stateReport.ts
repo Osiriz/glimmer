@@ -50,6 +50,10 @@ export interface StateReport {
     readonly fullFrameBytes: number;
     /** The speed of the serial port, null for a USB display. */
     readonly baud: number | null;
+    /** Whether the maker's software must be closed (decision 3 of the display plan). */
+    readonly makerSoftware: boolean;
+    /** Whether a round display cuts the corners of a card (decision 4 of the display plan). */
+    readonly round: boolean;
   };
   /** The source on the display, null while none is. */
   readonly mode: ServerScreenMode | null;
@@ -135,6 +139,8 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
       partial: capabilities.partial,
       fullFrameBytes: fullFrameBytes(size, capabilities),
       baud: deps.display.usb ? null : BAUD_RATE,
+      makerSoftware: capabilities.makerSoftware === true,
+      round: capabilities.round === true,
     },
     mode: deps.current(),
     modes: modes.map((mode) => ({ mode, usable: usable.has(mode) })),

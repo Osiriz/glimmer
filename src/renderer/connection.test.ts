@@ -15,6 +15,7 @@ const { FakeControlClass } = vi.hoisted(() => {
 
 vi.mock("./elements", () => ({
   brightnessFixedNote: new FakeControlClass(),
+  deviceNotesElement: new FakeControlClass(),
   telemetryLink: new FakeControlClass(),
   brightnessRange: new FakeControlClass(),
   btnConnect: new FakeControlClass(),
@@ -1212,6 +1213,18 @@ describe("connection state details", () => {
       await reconnectWithModel();
       expect(el["brightnessRange"]).toMatchObject({ disabled: false });
       expect(el["brightnessFixedNote"]).toMatchObject({ hidden: true });
+    });
+
+    it("shows the notes of a display that has some, and hides them again when it is gone", async () => {
+      stubSerial([turingPort()]);
+      state.capabilities = { ...DEFAULT_CAPABILITIES, makerSoftware: true, round: true };
+      await connect();
+      const notes = el["deviceNotesElement"]!;
+      expect(notes).toMatchObject({ hidden: false });
+      // The text of both notes is on the screen (their wording is asserted in deviceNotes.test.ts).
+      expect(notes.textContent!.split(" ").length).toBeGreaterThan(4);
+      await disconnect();
+      expect(el["deviceNotesElement"]).toMatchObject({ hidden: true });
     });
 
     it("shows the baud rate of a serial port, and USB for a display without one", async () => {

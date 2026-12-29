@@ -55,6 +55,8 @@ export const StateSchema = z.object({
     partial: z.boolean(),
     fullFrameBytes: z.number().positive(),
     baud: z.number().positive().nullable(),
+    makerSoftware: z.boolean(),
+    round: z.boolean(),
   }),
   mode: ModeSchema.nullable(),
   modes: z.array(z.object({ mode: ModeSchema, usable: z.boolean() })).max(32),
