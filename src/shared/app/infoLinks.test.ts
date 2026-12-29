@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { INFO_LINK_URLS, InfoLinkUrlSchema, isInfoLinkUrl } from "./infoLinks";
 
@@ -7,6 +8,13 @@ describe("info links", () => {
       expect(isInfoLinkUrl(url)).toBe(true);
       expect(url.startsWith("https://")).toBe(true);
     }
+  });
+
+  it("lists every address the page of the app links to", () => {
+    const page = readFileSync("src/renderer/index.html", "utf8");
+    const links = [...page.matchAll(/class="info-link"\s+href="([^"]+)"/g)].map(([, href]) => href);
+    expect(links).toContain("https://github.com/sgtaziz/lian-li-linux");
+    expect(links.filter((href) => !isInfoLinkUrl(href))).toEqual([]);
   });
 
   it("refuses everything else", () => {

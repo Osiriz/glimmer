@@ -102,6 +102,11 @@ h4 {
 p {
   text-wrap: pretty;
 }
+/* The makers of the displays, to be found at a glance. */
+.maker {
+  font-weight: 600;
+  color: var(--primary);
+}
 strong {
   font-weight: 600;
   color: var(--text);

@@ -30,7 +30,9 @@ export const INFO_LINK_URLS = [
   "https://serialport.io/",
   "https://github.com/mathoudebine/turing-smart-screen-python",
   "https://github.com/xushouzun/TurzxOpenSource",
+  "https://github.com/sgtaziz/lian-li-linux",
   "https://github.com/unawakened1986/beadapanel-python",
+  "https://github.com/emaspa/InfoPanel-linux",
   "https://github.com/usausa/turing-smart-screen",
   "https://github.com/Lexonight1/thermalright-trcc-linux",
 ] as const;
