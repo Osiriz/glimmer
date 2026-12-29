@@ -136,6 +136,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D127. Beszel: the login of a user, renewed by the app (2026-12-28)](#d127-beszel-the-login-of-a-user-renewed-by-the-app-2026-12-28)
 - [D128. Sensor cards on the 3.5": a list gets the room the others do not need (2026-12-29)](#d128-sensor-cards-on-the-35-a-list-gets-the-room-the-others-do-not-need-2026-12-29)
 - [D129. Beszel: a container that is no longer reported does not run (2026-12-29)](#d129-beszel-a-container-that-is-no-longer-reported-does-not-run-2026-12-29)
+- [D130. Docker: a smaller image on plain Debian (2026-12-29)](#d130-docker-a-smaller-image-on-plain-debian-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1681,3 +1682,13 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **A container made again** has a new id; the old record is left out when the same name is reported.
 - **"Crashed" is what a container in a restart loop shows**, which every agent reports. With "Stopped" it is also there for agents that report stopped containers (`DOCKER_STOPPED_CONTAINERS` in the development version of Beszel).
 - **The website shows only what a released version really does**, so its example has an unhealthy container.
+
+## D130. Docker: a smaller image on plain Debian (2026-12-29)
+
+- **Why:** Glimmer is a nice extra on a server and should not take much room there. The image had 930 MB (353 MB to download), and about 200 MB of that was never used: `playwright-core install --with-deps` brings xvfb for browsers with a window, and with it Mesa and LLVM.
+- **Decision:** the Dockerfile names the packages itself, without xvfb and its fonts. Chromium comes without ffmpeg and without the translations of its own menus. The image is built on plain Debian and takes only the `node` program from the Node image, so npm is not in it.
+- **Measured (amd64):** about 630 MB, 255 MB to download, and slightly less memory (201 instead of 219 MiB with the clock).
+- **The order of the layers:** Chromium gets only `playwright-core`, not `package.json`, so a new version of Glimmer keeps the large layers. That needs the build cache: a build without it makes them again.
+- **Not Alpine:** Debian is only about 75 MB of the image, and Playwright does not support musl. The browser of Alpine would have another version than the one the reference pictures were taken with.
+- **The fonts for Chinese, Japanese, Thai and emojis stay:** feeds and titles of songs need them.
+- **Consequence:** the list of the packages has to be compared when Playwright or Debian changes. A missing library stops Chromium, which the smoke test and the integration tests of the CI notice.
