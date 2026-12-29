@@ -211,6 +211,8 @@ describe("the login", () => {
     const page = await context.newPage();
     await page.goto(site.origin);
     await enterPin(page, PIN);
+    // The buttons of the page do something only once it has read the state.
+    await page.locator("#source-form form").waitFor();
     await page.locator("#own-card-new").click();
     const editor = page.locator(".capi-dialog");
     await page.request.post(`${site.origin}/login`, { data: { action: "logout" } });
@@ -231,6 +233,8 @@ describe("the login", () => {
     const page = await context.newPage();
     await page.goto(site.origin);
     await enterPin(page, PIN);
+    // The buttons of the page do something only once it has read the state.
+    await page.locator("#source-form form").waitFor();
     await page.locator("#settings-open").click();
     const change = async (from: string, to: string): Promise<void> => {
       await page.locator("#pin-change-open").click();
