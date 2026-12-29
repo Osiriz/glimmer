@@ -31,6 +31,8 @@ export const INFO_LINK_URLS = [
   "https://github.com/mathoudebine/turing-smart-screen-python",
   "https://github.com/xushouzun/TurzxOpenSource",
   "https://github.com/unawakened1986/beadapanel-python",
+  "https://github.com/usausa/turing-smart-screen",
+  "https://github.com/Lexonight1/thermalright-trcc-linux",
 ] as const;
 
 export const InfoLinkUrlSchema = z.enum(INFO_LINK_URLS);

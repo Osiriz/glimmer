@@ -168,6 +168,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "about.turingPython": "Vorlage für die Display-Protokolle und die Farbumrechnung.",
   "about.turzx": "Informationen zu den Displays mit reinem USB-Anschluss.",
   "about.beada": "Technische Hinweise zu den BeadaPanel-Displays.",
+  "about.trofeo": "Technische Hinweise zum Display Trofeo Vision.",
   "about.servicesTitle": "Daten und Dienste",
   "about.servicesIntro":
     "Die öffentlichen Dienste, von denen die Inhaltskarten ihre Daten beziehen. Die Daten anderer Karten, zum Beispiel „Unraid“, „Pi-hole“ oder „RSS-Feeds“, stammen von selbst eingerichteten Servern und Adressen.",

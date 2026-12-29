@@ -5,6 +5,11 @@ The display protocols (src/shared/display/drivers/) and the RGB565 conversion (s
 library/lcd/ of turing-smart-screen-python (https://github.com/mathoudebine/turing-smart-screen-python):
 Copyright (C) 2021 Matthieu Houdebine (mathoudebine) and contributors
 
+The driver of the Thermalright Trofeo Vision (src/shared/display/drivers/lcdTrofeo.ts) is written for Glimmer. Its
+protocol facts (IDs, byte layout, order of commands) come from turing-smart-screen
+(https://github.com/usausa/turing-smart-screen, MIT, Copyright (c) 2021 machi_pon) and thermalright-trcc-linux
+(https://github.com/Lexonight1/thermalright-trcc-linux, GPL-3.0-or-later); no code was copied.
+
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
 License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
 version.

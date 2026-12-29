@@ -8,6 +8,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Added
 
+- **Thermalright Trofeo Vision 6.86"** (USB `0416:5302`), in the app and the Docker variant. It is **experimental and uncertain**: tested with simulated devices only, and some units are reported to stay blank with other programs. Its backlight cannot be set, so brightness and dark mode darken the picture. Close the software of the manufacturer first. In the Docker variant it needs `DISPLAY_PATH=auto` and a udev rule ([docs/docker.md](docs/docker.md#the-display)).
 - After copying the problem report, a panel offers **Create issue on GitHub**: it opens the issue form, filled with the variant and the display, in the app and the Docker variant. The issue is public; read the report before you send it.
 
 ### Changed

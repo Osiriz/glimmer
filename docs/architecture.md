@@ -28,8 +28,8 @@ Bundles produced by [scripts/build.mjs](../scripts/build.mjs) (all into `dist/`)
 | `ipc.ts`                                    | Zod schemas for every IPC channel (`IpcArgsSchemas`; those of a card source come from its `ipc.ts`), `parseIpcArgs`                                                                               |
 | `bridges.ts`                                | TypeScript contracts of the preload bridges                                                                                                                                                       |
 | `display/panelDriver.ts`                    | The interface of a display (`PanelDriver`) and its `PanelCapabilities` (D101)                                                                                                                     |
-| `display/drivers/`                          | One driver per protocol: Rev A, B, C, D, WeAct, Turing USB, BeadaPanel; the shared base, transactions and pixel helpers                                                                           |
-| `display/usb/`                              | What only the USB displays need: model list, bulk link (WebUSB interface), BeadaPanel packets, DES, PNG and JPEG encoders                                                                         |
+| `display/drivers/`                          | One driver per protocol: Rev A, B, C, D, WeAct, Turing USB, BeadaPanel, Trofeo; the shared base, transactions and pixel helpers                                                                   |
+| `display/usb/`                              | What only the USB displays need: model list, bulk link (WebUSB interface), HID links (WebHID and USB), BeadaPanel and Trofeo packets, DES, PNG and JPEG encoders                                  |
 | `display/panelModels.ts`, `panelDrivers.ts` | Recognise a device and build its driver; the only places that name the protocols                                                                                                                  |
 | `display/panelWakeUp.ts`                    | Wakes a sleeping Rev C panel                                                                                                                                                                      |
 | `display/rgb565.ts`                         | RGBA to RGB565 little-endian conversion with a reusable buffer                                                                                                                                    |
@@ -198,7 +198,7 @@ content source ──> scene canvas (offscreen, 320x480 / 480x320)
    gallery image   renderDiff() ──> RGBA ──> rgb565 ──> PixelDiff ──> commands (full | region)
    template capture                                                    │
                                                                        ▼
-                                          SendLoop (newest frame wins) ──> PanelDriver ──> Web Serial / WebUSB
+                                          SendLoop (newest frame wins) ──> PanelDriver ──> Web Serial / WebUSB / WebHID
 ```
 
 - Draw tick: once per second (`loop.ts`); the website and template modes capture on demand (templates: when the card
@@ -208,6 +208,7 @@ content source ──> scene canvas (offscreen, 320x480 / 480x320)
 - Every write is drained (transmitted) before the next one, because merged USB transfers shift the picture (D26). There is no
   extra wait after a transfer.
 - `SendLoop` retries transient errors with backoff; fatal errors (USB gone) trigger the reconnect flow.
+- A panel that may go blank without new pictures names `resendMs`; `SendLoop` then repeats the last one when nothing was sent for that long (D136).
 
 ### 3.2 Content modes (`ScreenModeSchema`: `test` (hidden, dev only), `clock`, `website`, `gallery`, `steam`, `openrouter`, `unraid`, `weather`, `lhm`, `rss`, `calendar`, `discord`, `pihole`, `adguardhome`, `uptimekuma`, `beszel`, `mediaplayer`, and `customapi:<id>` for each own card)
 
@@ -330,7 +331,7 @@ The sources are `BuiltInModeSchema` without `test`, and the own cards; the badge
 - Results flowing back to the renderer are typed `unknown` in the bridge and parsed there with Zod
   (`WebsiteCaptureResultSchema`, `GalleryFolderSchema`, `SteamStatusSchema`, `UnraidStatusSchema`, `LhmStatusSchema`).
 - The pages of the app are loaded from `glimmer://app/<folder>/index.html` (`main/appProtocol.ts`, D115), never from `file://`. The default session gets only `renderer/` and `setupFrame/`, the template partition only `templates/`; in the website partition the scheme does not exist.
-- Session policy: default session allows only `serial` and `usb` (devices of the vendors `1cbe` and `4e58` only) for the main webContents; the website and template partitions deny everything.
+- Session policy: default session allows only `serial`, `usb` (devices of the vendors `1cbe` and `4e58` only) and `hid` (exactly `0416:5302`) for the main webContents; the website and template partitions deny everything.
   The template partition additionally cancels all http(s)/ws(s)/ftp requests.
 
 ## 5. Persistence

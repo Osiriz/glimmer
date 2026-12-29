@@ -22,21 +22,24 @@ Glimmer turns a **Turing Smart Screen** or a similar USB display into a small se
 
 ## Supported displays
 
-Only the first row was tested on real hardware. Everything marked **experimental** was built from the protocols of working open-source projects or the documents of the manufacturer ([credits](#credits-and-license)) and tested with simulated devices only. If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
+Only the first row was tested on real hardware. Everything marked **experimental** was built from the protocols of working open-source projects or the documents of the manufacturer ([credits](#credits-and-license)) and tested with simulated devices only. **Experimental, uncertain** means that there is also a known open point, named below the table. If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
 
-| Display                                                                    | Resolution                   | Connection   | Status            |
-| -------------------------------------------------------------------------- | ---------------------------- | ------------ | ----------------- |
-| Turing Smart Screen 3.5" **Rev. A**                                        | 320×480                      | serial       | **works, tested** |
-| UsbPCMonitor 3.5", 5" and 7"                                               | 320×480, 480×800, 600×1024   | serial       | experimental      |
-| XuanFang 3.5" (**Rev. B** and "flagship")                                  | 320×480                      | serial       | experimental      |
-| Turing 2.1" and 2.8" (round), 5", 8.8" V1.0 (**Rev. C**)                   | 480×480, 480×800, 480×1920   | serial       | experimental      |
-| Kipye Qiye 3.5" (**Rev. D**)                                               | 320×480                      | serial       | experimental      |
-| WeAct Studio Display FS V1 3.5"                                            | 320×480                      | serial       | experimental      |
-| Turing/TURZX 2.1", 2.8", 2.88", 3.4", 4" (square or round)                 | 400×400 to 720×720           | USB (`1cbe`) | experimental      |
-| Turing/TURZX 3.5", 3.92", 4.5"                                             | 640×480, 1080×1240, 1024×768 | USB (`1cbe`) | experimental      |
-| Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | experimental      |
-| Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | experimental      |
-| BeadaPanel (NXElec) with **firmware 5.00 or later**                        | 480×320 to 1920×480          | USB (`4e58`) | experimental      |
+| Display                                                                    | Resolution                   | Connection   | Status                  |
+| -------------------------------------------------------------------------- | ---------------------------- | ------------ | ----------------------- |
+| Turing Smart Screen 3.5" **Rev. A**                                        | 320×480                      | serial       | **works, tested**       |
+| UsbPCMonitor 3.5", 5" and 7"                                               | 320×480, 480×800, 600×1024   | serial       | experimental            |
+| XuanFang 3.5" (**Rev. B** and "flagship")                                  | 320×480                      | serial       | experimental            |
+| Turing 2.1" and 2.8" (round), 5", 8.8" V1.0 (**Rev. C**)                   | 480×480, 480×800, 480×1920   | serial       | experimental            |
+| Kipye Qiye 3.5" (**Rev. D**)                                               | 320×480                      | serial       | experimental            |
+| WeAct Studio Display FS V1 3.5"                                            | 320×480                      | serial       | experimental            |
+| Turing/TURZX 2.1", 2.8", 2.88", 3.4", 4" (square or round)                 | 400×400 to 720×720           | USB (`1cbe`) | experimental            |
+| Turing/TURZX 3.5", 3.92", 4.5"                                             | 640×480, 1080×1240, 1024×768 | USB (`1cbe`) | experimental            |
+| Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | experimental            |
+| Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | experimental            |
+| BeadaPanel (NXElec) with **firmware 5.00 or later**                        | 480×320 to 1920×480          | USB (`4e58`) | experimental            |
+| Thermalright Trofeo Vision 6.86" [¹](#trofeo)                              | 1280×480                     | USB (HID)    | experimental, uncertain |
+
+<a id="trofeo"></a>¹ **Trofeo Vision 6.86"** (USB ID `0416:5302`): never tried on the real panel, only with simulated devices. Some units are reported to stay blank with other programs as well, and the cause is not known. A report with the flag button helps, whether it works or not.
 
 The app finds the display by itself. Some models look the same to the computer: if the picture is wrong or missing, pick yours under **Settings › Display › Model**. The round Rev. C displays often need that: they can report the same name as the 5".
 
@@ -45,11 +48,12 @@ Good to know:
 - **Brightness:** some XuanFang displays (A01, A02) only know off and full brightness. The brightness setting is then locked and says so.
 - **Round displays** cut off the corners of a card. The minimal clock, the image gallery and a webpage of your own fit best.
 - **BeadaPanel:** the display tells its size itself, so there is no model to pick. Firmware older than 5.00 does not answer that question; it needs the update of the manufacturer first.
+- **Trofeo Vision:** close the software of the manufacturer first, because only one program can use the display. Its backlight cannot be set and is always at full strength; the brightness setting and the dark mode darken the picture instead. Other Thermalright displays share its USB ID: if Glimmer says that it does not recognise the display, pick the model or click **Connect** only if it really is the 6.86".
 - **Large displays with a serial port** need several seconds for a completely new picture. After that only the changed parts are sent.
 
 ### Does Windows need a driver?
 
-**Serial displays: no.** Windows brings the driver along, and Glimmer installs nothing.
+**Serial displays: no.** Windows brings the driver along, and Glimmer installs nothing. The same holds for the Trofeo Vision, which is a HID device like a keyboard; this was not tried on the real display.
 
 **USB displays (`1cbe`, `4e58`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. The display has to be bound to `winusb.sys`; the software of the manufacturer may have done that already. If the app says that the USB display is unavailable, assign it once by hand:
 
@@ -65,12 +69,16 @@ If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns 
 
 ### Not supported
 
-| Display                                                      | Why                                                  |
-| ------------------------------------------------------------ | ---------------------------------------------------- |
-| WeAct Studio 0.96", Turing/TURZX 1.6", 1.8" and 12.68"       | too small or too flat for readable content           |
-| Turing/TURZX displays in the "desktop" (second monitor) mode | needs the proprietary driver of the manufacturer     |
-| AX206 (AIDA64) photo frames, ACEMAGIC S1, Fuldho             | other protocols, which Glimmer does not speak        |
-| Waveshare and GUITION panels                                 | need a firmware or a proprietary driver of their own |
+| Display                                                                           | Why                                                        |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| WeAct Studio 0.96", Turing/TURZX 1.6", 1.8" and 12.68"                            | too small or too flat for readable content                 |
+| Turing/TURZX displays in the "desktop" (second monitor) mode                      | needs the proprietary driver of the manufacturer           |
+| AX206 (AIDA64) photo frames, ACEMAGIC S1, Fuldho                                  | other protocols, which Glimmer does not speak              |
+| Waveshare and GUITION panels                                                      | need a firmware or a proprietary driver of their own       |
+| Displays that are USB mass storage (some Thermalright models, Samsung SPF frames) | would need the storage driver of the system to be replaced |
+| Displays that need video (TRYX Panorama, Gigabyte Waterforce X)                   | Glimmer sends single pictures, not video                   |
+| ArtInChip bar monitors                                                            | need a key from the software of the manufacturer           |
+| Waveshare USB Monitor (`303a:2986`)                                               | needs the card image of the maker for its USB mode         |
 
 Windows is the only system the app is tested on. The Docker variant was tested on one host, an Unraid server.
 
@@ -182,7 +190,7 @@ Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Credits and license
 
-The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). Information about the displays with a plain USB connection comes from the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). The BeadaPanel driver follows the protocol documents of [NXElec](https://www.nxelec.com); what they leave open comes from [beadapanel-python](https://github.com/unawakened1986/beadapanel-python) (MIT) and [InfoPanel-linux](https://github.com/emaspa/InfoPanel-linux). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). Information about the displays with a plain USB connection comes from the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). The BeadaPanel driver follows the protocol documents of [NXElec](https://www.nxelec.com); what they leave open comes from [beadapanel-python](https://github.com/unawakened1986/beadapanel-python) (MIT) and [InfoPanel-linux](https://github.com/emaspa/InfoPanel-linux). The protocol facts of the Trofeo Vision come from [turing-smart-screen](https://github.com/usausa/turing-smart-screen) by usausa (MIT) and [thermalright-trcc-linux](https://github.com/Lexonight1/thermalright-trcc-linux) (GPL-3.0-or-later), which states that it reverse-engineered the protocol from the Windows software of the manufacturer; no code was copied. Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 
 All product names and trademarks are the property of their respective owners. Glimmer is not affiliated with or endorsed by them.
 

@@ -191,7 +191,7 @@ unplugged, and a display that comes back under another name (`ttyACM1`) needs a 
 **Variant B (search).** With `DISPLAY_PATH=auto` the server looks for the display itself. The container then starts without the display and
 follows a renamed device. Some displays work **only** this way:
 
-- the ones without a serial port (USB vendors `1cbe` and `4e58`, see the table in the [README](../README.md#supported-displays));
+- the ones without a serial port (USB vendors `1cbe` and `4e58` and the Trofeo Vision `0416:5302`, see the table in the [README](../README.md#supported-displays));
 - Turing 2.1", 2.8", 5" and 8.8" V1.0: they sleep as one USB device and wake up as another.
 
 Replace `devices:` with cgroup rules and a mount of `/dev` in `compose.override.yaml` (the lines are in the example file):
@@ -223,6 +223,8 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5302", MODE="0660", 
 
 Then run `sudo udevadm control --reload-rules && sudo udevadm trigger` or replug the display. The search among serial devices was tested
 with a real display; the USB displays and the ones that wake up as another device were tested with simulated devices only.
+
+The Trofeo Vision is a HID device. The server detaches the HID driver of the host from it while it shows a picture. It was tested with a simulated device only; its rule names vendor and product, because other devices share the vendor ID.
 
 The kernel driver that the manufacturer of the BeadaPanel offers turns it into a monitor and keeps the device for itself. Glimmer cannot use the
 display while that driver is loaded.
