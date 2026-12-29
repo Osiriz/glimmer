@@ -1,7 +1,8 @@
-name: Release (Windows)
+name: Release
 
 # A pushed tag vX.Y.Z builds the installer and the portable exe and puts them into a DRAFT release. The maintainer tests
 # exactly these files with a real display and publishes the draft by hand (docs/releasing.md).
+# It also puts the Docker image into the registry as X.Y.Z-draft; publish-image.yml gives it its public tags.
 on:
   push:
     tags:
@@ -70,7 +71,7 @@ jobs:
           retention-days: 7
 
   draft:
-    # A job of its own: only this one may write, and it runs no code of a dependency.
+    # A job of its own: only this one may write to the repository, and it runs no code of a dependency.
     name: Draft release
     needs: build
     runs-on: ubuntu-24.04
@@ -109,3 +110,100 @@ jobs:
         run: >-
           gh release create "$GITHUB_REF_NAME" files/*
           --draft --verify-tag --title "Glimmer ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+  image:
+    # Independent of the draft: a broken image never holds up the Windows app.
+    name: Docker image (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE: ghcr.io/osiriz/glimmer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # The cache lies in the registry, where only this workflow writes: with it a new version keeps the large layers of
+      # the last one, and an update downloads little. A new base image (Dependabot) makes them again.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/docker/Dockerfile
+          load: true
+          tags: glimmer:release
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
+
+      - name: Smoke test (the options of compose.yaml, a simulated display, a picture on it)
+        working-directory: server
+        run: node scripts/smoke-image.mjs glimmer:release
+
+      - name: Push it without a tag
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/docker/Dockerfile
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
+          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max
+
+      - name: Note the digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "$DIGEST" > "digest-${{ matrix.arch }}.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  image-draft:
+    name: Docker image (draft tag)
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: One tag for both architectures
+        env:
+          IMAGE: ghcr.io/osiriz/glimmer
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:${GITHUB_REF_NAME#v}-draft" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=Live content for the Turing Smart Screen and similar USB displays" \
+            --annotation "index:org.opencontainers.image.licenses=GPL-3.0-or-later" \
+            "$IMAGE@$(cat digest-amd64.txt)" "$IMAGE@$(cat digest-arm64.txt)"

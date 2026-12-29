@@ -24,9 +24,7 @@ npm --prefix server version X.Y.Z --no-git-tag-version
 
 The settings dialog shows this number, so the person who reports a problem names the right one.
 
-The Docker variant is not part of a release yet (no image is published). When it is, the image steps go here. Until
-then, before a release that touches `server/` or the shared code it uses, run the checks in `server/` too (AGENTS.md) and, on a Docker host,
-`docker compose up --build` from `server/docker/` with no `.env`.
+Before a release that touches `server/` or the shared code it uses, run the checks in `server/` too (AGENTS.md).
 
 ## 3. Build the draft and check the package
 
@@ -47,6 +45,21 @@ The workflow stops when the tag does not match both `package.json` files or when
 5. The Media Player card works from the packaged build (the native library is unpacked from the asar: `asarUnpack`).
 6. The portable exe starts, too, and keeps its data next to itself.
 
+The same tag puts the Docker image for amd64 and arm64 into the registry as `ghcr.io/osiriz/glimmer:X.Y.Z-draft` (D131). Test exactly this image on a Docker host with
+the display, in `server/docker/` of the tagged version, with this line in `.env`:
+
+```
+GLIMMER_IMAGE=ghcr.io/osiriz/glimmer:X.Y.Z-draft
+```
+
+```sh
+docker compose pull
+docker compose up -d --no-build
+```
+
+**Only once, after the first image:** a new package is private. Open it on GitHub (profile › **Packages** › **glimmer** › **Package settings**) and change the visibility to
+public; before that, a host has to log in with `docker login ghcr.io`. A public package cannot be made private again.
+
 ## 4. Hardware test (needs the display)
 
 Run the guided hardware test from [testing.md](testing.md) section 7 (`scripts/cdp-hwtest.mjs`, against a dev build of the same commit (the packaged app has no test access) started with
@@ -62,6 +75,7 @@ Sources that need a service you cannot reach on the release day (Unraid, Pi-hole
 
 1. Add the result of the hardware test and what was not tested to the notes of the draft.
 2. Publish the draft on GitHub. From then on [releases/latest](https://github.com/Osiriz/glimmer/releases/latest), the link in the README, leads to it, and installed apps show the version within a day (D84).
+3. [publish-image.yml](../.github/workflows/publish-image.yml) then gives the tested image the tags `X.Y.Z` and `latest`. Nothing is built again. It stops when there is no image of this commit.
 
 **Something is wrong with the draft:** delete the draft and the tag (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`), fix it on `main` and tag again. **A published version is never replaced:** the fix gets a new patch version.
 

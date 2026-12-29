@@ -137,6 +137,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D128. Sensor cards on the 3.5": a list gets the room the others do not need (2026-12-29)](#d128-sensor-cards-on-the-35-a-list-gets-the-room-the-others-do-not-need-2026-12-29)
 - [D129. Beszel: a container that is no longer reported does not run (2026-12-29)](#d129-beszel-a-container-that-is-no-longer-reported-does-not-run-2026-12-29)
 - [D130. Docker: a smaller image on plain Debian (2026-12-29)](#d130-docker-a-smaller-image-on-plain-debian-2026-12-29)
+- [D131. The Docker image is released with the app, on ghcr.io (2026-12-29)](#d131-the-docker-image-is-released-with-the-app-on-ghcrio-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1692,3 +1693,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Not Alpine:** Debian is only about 75 MB of the image, and Playwright does not support musl. The browser of Alpine would have another version than the one the reference pictures were taken with.
 - **The fonts for Chinese, Japanese, Thai and emojis stay:** feeds and titles of songs need them.
 - **Consequence:** the list of the packages has to be compared when Playwright or Debian changes. A missing library stops Chromium, which the smoke test and the integration tests of the CI notice.
+
+## D131. The Docker image is released with the app, on ghcr.io (2026-12-29)
+
+- **Why:** until now everybody had to clone the repository and build the image on the own server.
+- **Decision:** the tag of a version builds the image for amd64 and arm64 and puts it into the registry of GitHub as `X.Y.Z-draft`, next to the draft of the Windows files (D83). Publishing the release only adds the tags `X.Y.Z` and `latest` to it, so people get exactly the image that was tested.
+- **ghcr.io:** free for public images, and the workflow needs no account or stored password of another service.
+- **The image does not hold up the app:** the draft of the Windows files does not wait for it.
+- **The build cache lies in the registry** (`cache-amd64`, `cache-arm64`), where only the release workflow writes. With it the large layers stay the same from version to version (D130). The cache of GitHub Actions is deleted after some days without use.
+- **Updates of Debian, Node and Chromium** come with the pull requests of Dependabot and reach people with the next version. When one of them closes a serious hole, that is a reason for a patch version.
+- **arm64** is tested only by the CI, with a simulated display.
+- **Open:** `compose.yaml`, the guide and the website still build the image. They change when the first image is public.
