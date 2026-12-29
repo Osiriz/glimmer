@@ -219,11 +219,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     // One list for the displays and for the report; without USB in the container it is empty.
     const usb = await options.usbDevices().catch((): readonly UsbDeviceLike[] => []);
     const panels = supportedPanels<FoundPanel>([...serial, ...(await scanUsbDevices(async () => usb))]);
-    record(
-      entries,
-      usb,
-      panels.find(mayTry),
-    );
+    record(entries, usb, panels.find(mayTry));
     return panels;
   };
 
@@ -330,10 +326,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       if ("device" in found) {
         const { device, panel: usbPanel } = found;
         const { gate, usbDevices: list } = options;
-        return identifying(
-          await openUsbPanel({ device, panel: usbPanel, list, gate, onLost }),
-          isHid(found),
-        );
+        return identifying(await openUsbPanel({ device, panel: usbPanel, list, gate, onLost }), isHid(found));
       }
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) {
