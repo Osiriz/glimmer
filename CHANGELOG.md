@@ -6,6 +6,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- **BeadaPanel** displays of NXElec with firmware 5.00 or later, in the app and the Docker variant. They are **experimental**: tested with simulated devices only. In the Docker variant they need `DISPLAY_PATH=auto` and a udev rule ([docs/docker.md](docs/docker.md#the-display)).
+
 ## [0.23.0] - 2026-12-29
 
 ### Added

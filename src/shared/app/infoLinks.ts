@@ -30,6 +30,7 @@ export const INFO_LINK_URLS = [
   "https://serialport.io/",
   "https://github.com/mathoudebine/turing-smart-screen-python",
   "https://github.com/xushouzun/TurzxOpenSource",
+  "https://github.com/unawakened1986/beadapanel-python",
 ] as const;
 
 export const InfoLinkUrlSchema = z.enum(INFO_LINK_URLS);

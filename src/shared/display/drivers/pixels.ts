@@ -1,10 +1,18 @@
 /** Turning and repacking pictures for the panels that do not do it themselves. */
 
-import type { DisplaySize } from "../panelDriver";
+import { Orientation, type DisplaySize } from "../panelDriver";
 import type { PictureRect } from "./panelBase";
 
 /** Clockwise quarter turns. */
 export type QuarterTurns = 0 | 1 | 2 | 3;
+
+/** The clockwise quarter turns into the picture of a USB display that is built in landscape. */
+export const TURNS_LANDSCAPE_PANEL: Readonly<Record<Orientation, QuarterTurns>> = {
+  [Orientation.PORTRAIT]: 3,
+  [Orientation.REVERSE_PORTRAIT]: 1,
+  [Orientation.LANDSCAPE]: 0,
+  [Orientation.REVERSE_LANDSCAPE]: 2,
+};
 
 /**
  * Turn a picture clockwise.

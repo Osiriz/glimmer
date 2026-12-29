@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeBeadaPanel } from "../../../testContracts/fakeBeadaPanel";
 import { FakeUsbDevice } from "../../../testContracts/fakeUsbDevice";
 import { FatalSerialError, TransientWriteError } from "../serialErrors";
 import { USB_WRITE_TIMEOUT_MS, UsbBulkLink } from "./usbBulkLink";
@@ -66,6 +67,29 @@ describe("UsbBulkLink", () => {
     expect(device.claimed).toEqual([0]);
     expect(device.sent[0]!.endpoint).toBe(1);
     expect(device.readEndpoints).toEqual([1]);
+    expect(link.channel(2)).not.toBeNull();
+  });
+
+  it("reaches a second pair of endpoints beside the first", async () => {
+    const device = new FakeUsbDevice({
+      endpoints: [
+        { endpointNumber: 1, direction: "in" },
+        { endpointNumber: 1, direction: "out" },
+        { endpointNumber: 2, direction: "out" },
+        { endpointNumber: 2, direction: "in" },
+        { endpointNumber: 3, direction: "out" },
+      ],
+      answer: () => Uint8Array.of(7),
+    });
+    const link = await UsbBulkLink.open(device);
+    const second = link.channel(2)!;
+    await second.write(Uint8Array.of(1));
+    expect(await second.read(100)).toEqual(Uint8Array.of(7));
+    expect(device.sent.map(({ endpoint }) => endpoint)).toEqual([2]);
+    expect(device.readEndpoints).toEqual([2]);
+    expect(link.channel(2)).toBe(second);
+    // The connection itself is no further one, and 3 cannot answer.
+    for (const number of [1, 3, 4]) expect(link.channel(number)).toBeNull();
   });
 
   it("closes the device again when another program has the interface", async () => {
@@ -166,6 +190,28 @@ describe("UsbBulkLink", () => {
     device.say(Uint8Array.of(9, 8));
     expect(await late).toEqual(Uint8Array.of(9, 8));
     expect(device.reads).toBe(1);
+  });
+
+  it("keeps an answer that comes between two reads only on the further connections", async () => {
+    const device = new FakeBeadaPanel();
+    const link = await UsbBulkLink.open(device);
+    for (const [number, connection, expected] of [
+      [1, link, null],
+      [2, link.channel(2)!, Uint8Array.of(9)],
+    ] as const) {
+      const early = connection.read(100);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await early).toBeNull();
+      device.push(number, Uint8Array.of(9));
+      await vi.advanceTimersByTimeAsync(0);
+      const next = connection.read(100);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await next).toEqual(expected);
+      // It is handed out once.
+      const last = connection.read(100);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await last).toBeNull();
+    }
   });
 
   it("takes a failed read for no answer and an empty one for an empty packet", async () => {

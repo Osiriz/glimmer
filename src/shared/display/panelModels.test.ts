@@ -5,11 +5,13 @@ import { DISPLAY_MODELS } from "./displayModels";
 import {
   isAwakeRevC,
   isUnsupportedPanel,
+  isUsbPanel,
   matchPanel,
   SERIAL_PANEL_IDS,
   supportedPanels,
   TURING_IDS,
   withKnownSize,
+  USB_PANEL_VENDORS,
 } from "./panelModels";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "./simulatedDisplay";
 import { TURING_USB_MODELS } from "./usb/turingUsbModels";
@@ -29,6 +31,7 @@ const asleep = device(0x1a86, 0xca21, "CT88INCH");
 const revD = device(0x454d, 0x4e41);
 const weAct = device(0x1a86, 0xfe0c, "AB0123");
 const usb = device(0x1cbe, 0x0088, "whatever");
+const beada = device(0x4e58, 0x1001, "whatever");
 
 describe("matchPanel", () => {
   it.each([
@@ -86,6 +89,7 @@ describe("matchPanel", () => {
     ["Kipye", revD, { protocol: "revD" }],
     ["WeAct 3.5", weAct, { protocol: "weAct" }],
     ["Turing 8.8 on USB", usb, { protocol: "turingUsb", model: TURING_USB_MODELS.get(0x0088) }],
+    ["BeadaPanel", beada, { protocol: "beadaPanel" }],
   ])("recognises %s", (_name, found, expected) => {
     expect(matchPanel(found)).toEqual(expected);
   });
@@ -94,6 +98,7 @@ describe("matchPanel", () => {
     ["another chip of the same vendor", device(0x1a86, 0x7523)],
     ["half of the USB IDs", device(TURING_IDS.usbVendorId + 1, TURING_IDS.usbProductId)],
     ["a port without USB", port({})],
+    ["another product of NXElec", device(0x4e58, 0x1002)],
     ["the WeAct 0.96, which is too small", device(0x1a86, 0xfe0c, "AD0123")],
     ["a USB display that is too small", device(0x1cbe, 0x0005)],
   ])("does not take %s for a display", (_name, other) => {
@@ -112,7 +117,7 @@ describe("matchPanel", () => {
 
   it("ignores a model of another family, whose commands the display would not understand", () => {
     const simulated = device(0, 0, simulatedSerialNumber(SIMULATED_DISPLAYS[1]!));
-    for (const other of [revA, revD, weAct, usb, simulated]) {
+    for (const other of [revA, revD, weAct, usb, beada, simulated]) {
       expect(matchPanel(other, "turing-8.8")).toEqual(matchPanel(other));
     }
     expect(matchPanel(revC, "xuanfang-3.5")).toEqual(matchPanel(revC));
@@ -140,12 +145,23 @@ describe("supportedPanels", () => {
   });
 });
 
+describe("isUsbPanel", () => {
+  it("tells the displays without a serial port from the others, whose vendors the app may open", () => {
+    for (const display of [usb, beada]) {
+      expect(isUsbPanel(matchPanel(display)!)).toBe(true);
+      expect(USB_PANEL_VENDORS).toContain(display.getInfo().usbVendorId);
+    }
+    for (const display of [revA, revB, revC, revD, weAct])
+      expect(isUsbPanel(matchPanel(display)!)).toBe(false);
+  });
+});
+
 describe("isUnsupportedPanel", () => {
   it("knows the displays that are too small, and nothing else", () => {
     expect(isUnsupportedPanel(device(0x1a86, 0xfe0c, "AD0123").getInfo())).toBe(true);
     expect(isUnsupportedPanel(device(0x1cbe, 0x0126).getInfo())).toBe(true);
     expect(isUnsupportedPanel({ usbVendorId: 0x1cbe })).toBe(true);
-    for (const other of [weAct, usb, revA, device(0x1a86, 0xfe0c), device(1, 2, "AD0123")]) {
+    for (const other of [weAct, usb, beada, revA, device(0x1a86, 0xfe0c), device(1, 2, "AD0123")]) {
       expect(isUnsupportedPanel(other.getInfo())).toBe(false);
     }
   });

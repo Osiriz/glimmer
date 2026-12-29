@@ -9,9 +9,9 @@ import {
   isUnsupportedPanel,
   matchPanel,
   SERIAL_PANEL_IDS,
+  USB_PANEL_VENDORS,
   type PanelMatch,
 } from "../../src/shared/display/panelModels";
-import { TURING_USB_VID } from "../../src/shared/display/usb/turingUsbModels";
 
 const DOCS = "https://github.com/Osiriz/glimmer";
 /** The serial number of the display Glimmer is tested on; its USB IDs alone belong to other models too (D7). */
@@ -89,6 +89,9 @@ function experimentalUsb(name: string, inches?: string): Answer {
   };
 }
 
+/** All models have the same USB ID, and the page does not open the display to ask which one it is. */
+const BEADA_PANEL = experimentalUsb("BeadaPanel (NXElec), firmware 5.00 or later");
+
 /**
  * The answer for a display Glimmer cannot use.
  * @param text the reason
@@ -142,6 +145,8 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
   switch (panel.protocol) {
     case "turingUsb":
       return experimentalUsb(`Turing/TURZX ${panel.model.inches}"`, panel.model.inches);
+    case "beadaPanel":
+      return BEADA_PANEL;
     case "revA":
       return info.serialNumber === TESTED_SERIAL_NUMBER
         ? {
@@ -199,6 +204,7 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
     ['WeAct Studio Display FS V1 3.5"', "3.5"],
   ].map(([name = "", inches]) => [name, experimental(name, inches)] as const),
   ['Turing/TURZX with plain USB, 2.1" to 14.5"', experimentalUsb("Turing/TURZX with plain USB")],
+  ["BeadaPanel (NXElec)", BEADA_PANEL],
   ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],
   ['WeAct Studio 0.96"', unsupported(TOO_SMALL)],
   [
@@ -206,7 +212,7 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
     unsupported("This mode needs the driver of the manufacturer."),
   ],
   ["AX206 (AIDA64) photo frame", unsupported(OTHER_PROTOCOL)],
-  ["BeadaPanel, ACEMAGIC S1 or Fuldho", unsupported(OTHER_PROTOCOL)],
+  ["ACEMAGIC S1 or Fuldho", unsupported(OTHER_PROTOCOL)],
   ["Waveshare or GUITION", unsupported("It needs a firmware or a driver of its own.")],
 ];
 
@@ -269,7 +275,7 @@ async function ask(usb: UsbChooser): Promise<Answer> {
     const device = await usb.requestDevice({
       filters: [
         ...SERIAL_PANEL_IDS.map((ids) => ({ vendorId: ids.usbVendorId, productId: ids.usbProductId })),
-        { vendorId: TURING_USB_VID },
+        ...USB_PANEL_VENDORS.map((vendorId) => ({ vendorId })),
       ],
     });
     const answer = answerForDevice(device);

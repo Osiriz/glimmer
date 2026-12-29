@@ -49,6 +49,16 @@ export interface UsbLink extends SerialWriter {
   read(timeoutMs: number): Promise<Uint8Array | null>;
 }
 
+/** A display that has further connections besides the one for the pictures. */
+export interface UsbChannels extends UsbLink {
+  /**
+   * Another connection of the same display.
+   * @param endpointNumber its endpoint number, the same in both directions
+   * @returns the connection, always the same one for a number; null when the display has no such endpoints
+   */
+  channel(endpointNumber: number): UsbLink | null;
+}
+
 /** The longest write, like the control program of the manufacturer. */
 export const USB_WRITE_TIMEOUT_MS = 10_000;
 /** The longest answer. */
@@ -56,7 +66,10 @@ const REPLY_BYTES = 512;
 /** The longest wait for a blocked endpoint to be freed. */
 const CLEAR_HALT_TIMEOUT_MS = 1000;
 
-/** What the manufacturer documents for all models (docs/win207-protocol.md): interface 0, OUT 0x01, IN 0x81. */
+/**
+ * What the manufacturers document for all models: interface 0, OUT 0x01, IN 0x81 (Turing, docs/win207-protocol.md); the
+ * BeadaPanel has OUT 0x02 and IN 0x82 as well (Status-Link, section 1).
+ */
 const DOCUMENTED: UsbDeviceLike["configuration"] = {
   interfaces: [
     {
@@ -65,6 +78,8 @@ const DOCUMENTED: UsbDeviceLike["configuration"] = {
         endpoints: [
           { endpointNumber: 1, direction: "out" },
           { endpointNumber: 1, direction: "in" },
+          { endpointNumber: 2, direction: "out" },
+          { endpointNumber: 2, direction: "in" },
         ],
       },
     },
@@ -111,17 +126,29 @@ async function within<T>(promise: Promise<T>, ms: number, late: () => T): Promis
 }
 
 /** An open display. */
-export class UsbBulkLink implements UsbLink {
+export class UsbBulkLink implements UsbChannels {
   private readonly device: UsbDeviceLike;
   private readonly outEndpoint: number;
   private readonly inEndpoint: number;
   /** A read that is still waiting: it cannot be taken back, so the next `read` goes on waiting for it. */
   private pending: Promise<Uint8Array | null> | null = null;
+  /** The other connections of the display, by their endpoint number. */
+  private readonly channels: ReadonlyMap<number, UsbBulkLink>;
+  /** Whether an answer that comes between two reads waits for the next one. Without it, it is dropped as too late. */
+  private readonly keepsAnswers: boolean;
 
-  private constructor(device: UsbDeviceLike, outEndpoint: number, inEndpoint: number) {
+  private constructor(
+    device: UsbDeviceLike,
+    outEndpoint: number,
+    inEndpoint: number,
+    channels: ReadonlyMap<number, UsbBulkLink>,
+    keepsAnswers: boolean,
+  ) {
     this.device = device;
     this.outEndpoint = outEndpoint;
     this.inEndpoint = inEndpoint;
+    this.channels = channels;
+    this.keepsAnswers = keepsAnswers;
   }
 
   /**
@@ -147,11 +174,32 @@ export class UsbBulkLink implements UsbLink {
         throw new Error("The USB device has no endpoints for pictures.");
       }
       await device.claimInterface(usbInterface.interfaceNumber);
-      return new UsbBulkLink(device, output, input);
+      const answering = new Set(
+        endpoints.filter(({ direction }) => direction === "in").map((endpoint) => endpoint.endpointNumber),
+      );
+      const others = endpoints
+        .filter(
+          ({ direction, endpointNumber: number }) =>
+            direction === "out" && number !== output && answering.has(number),
+        )
+        .map(
+          ({ endpointNumber: number }) =>
+            [number, new UsbBulkLink(device, number, number, new Map(), true)] as const,
+        );
+      return new UsbBulkLink(device, output, input, new Map(others), false);
     } catch (error) {
       await device.close().catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * Another connection of the same display.
+   * @param endpointNumber its endpoint number, the same in both directions
+   * @returns the connection, null when the display has no such endpoints
+   */
+  channel(endpointNumber: number): UsbBulkLink | null {
+    return this.channels.get(endpointNumber) ?? null;
   }
 
   /**
@@ -200,18 +248,28 @@ export class UsbBulkLink implements UsbLink {
    * @returns the bytes (none for an empty packet), null when nothing came in time or the read failed
    */
   async read(timeoutMs: number): Promise<Uint8Array | null> {
-    const running = (this.pending ??= this.device
-      .transferIn(this.inEndpoint, REPLY_BYTES)
+    const running = (this.pending ??= this.receive());
+    const received = await within<{ readonly answer: Uint8Array | null } | null>(
+      running.then((answer) => ({ answer })),
+      timeoutMs,
+      () => null,
+    );
+    if (!received) return null;
+    this.pending = null;
+    return received.answer;
+  }
+
+  /** @returns the next packet, null when the read failed */
+  private async receive(): Promise<Uint8Array | null> {
+    try {
+      const { data } = await this.device.transferIn(this.inEndpoint, REPLY_BYTES);
+      return data ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(0);
+    } catch {
       // A panel that is gone shows with the next write; until then a failed read is an answer that did not come.
-      .then(
-        ({ data }) =>
-          data ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(0),
-        () => null,
-      )
-      .finally(() => {
-        this.pending = null;
-      }));
-    return within(running, timeoutMs, () => null);
+      return null;
+    } finally {
+      if (!this.keepsAnswers) this.pending = null;
+    }
   }
 
   /** Give the display back. */

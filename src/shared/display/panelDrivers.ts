@@ -1,5 +1,6 @@
 /** Builds the driver of a recognised display. Together with `panelModels.ts` the only place that names the drivers. */
 
+import { LcdBeadaPanel } from "./drivers/lcdBeadaPanel";
 import { LcdCommRevA } from "./drivers/lcdRevA";
 import { LcdCommRevB } from "./drivers/lcdRevB";
 import { LcdCommRevC } from "./drivers/lcdRevC";
@@ -7,9 +8,8 @@ import { LcdCommRevD } from "./drivers/lcdRevD";
 import { LcdTuringUsb } from "./drivers/lcdTuringUsb";
 import { LcdCommWeAct } from "./drivers/lcdWeAct";
 import { TURING_3_5_SIZE, type DisplaySize, type PanelDriver, type SerialWriter } from "./panelDriver";
-import type { SerialProtocol } from "./panelModels";
-import type { TuringUsbModel } from "./usb/turingUsbModels";
-import type { UsbLink } from "./usb/usbBulkLink";
+import type { SerialProtocol, UsbPanel } from "./panelModels";
+import type { UsbChannels } from "./usb/usbBulkLink";
 
 /** What the driver of a serial display is built from (a `PanelMatch`). */
 export interface SerialPanel {
@@ -56,10 +56,10 @@ function serialDriver(panel: SerialPanel, port: SerialWriter) {
 
 /**
  * Build the driver of a USB display.
- * @param model the display
+ * @param panel what is known of the display
  * @param link the open device
- * @returns the driver
+ * @returns the driver; `initSize()` comes first
  */
-export function createUsbDriver(model: TuringUsbModel, link: UsbLink): PanelDriver {
-  return new LcdTuringUsb(link, model);
+export function createUsbDriver(panel: UsbPanel, link: UsbChannels): PanelDriver {
+  return panel.protocol === "beadaPanel" ? new LcdBeadaPanel(link) : new LcdTuringUsb(link, panel.model);
 }

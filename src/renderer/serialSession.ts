@@ -8,7 +8,7 @@
 import type { PanelDriver, SerialWriter } from "../shared/display/panelDriver";
 import { createSerialDriver, createUsbDriver, type SerialPanel } from "../shared/display/panelDrivers";
 import { SendLoop } from "../shared/display/sendLoop";
-import type { TuringUsbModel } from "../shared/display/usb/turingUsbModels";
+import { isUsbPanel, type UsbPanel } from "../shared/display/panelModels";
 import { UsbBulkLink } from "../shared/display/usb/usbBulkLink";
 import {
   FatalSerialError,
@@ -136,11 +136,11 @@ export function createSerialWriter(port: SerialPort): SerialWriter {
 /**
  * Open a USB display and build its driver.
  * @param port the display
- * @param model which one it is
+ * @param panel what is known of it
  * @returns the driver
  * @throws UsbOpenError when it cannot be opened, FatalSerialError when that did not finish in time
  */
-async function openUsbDriver(port: UsbPort, model: TuringUsbModel): Promise<PanelDriver> {
+async function openUsbDriver(port: UsbPort, panel: UsbPanel): Promise<PanelDriver> {
   let link: UsbBulkLink;
   try {
     link = await withSerialTimeout(UsbBulkLink.open(port.device), "Opening the USB display");
@@ -148,7 +148,7 @@ async function openUsbDriver(port: UsbPort, model: TuringUsbModel): Promise<Pane
     throw error instanceof FatalSerialError ? error : new UsbOpenError(error);
   }
   state.serialPort = port;
-  return createUsbDriver(model, link);
+  return createUsbDriver(panel, link);
 }
 
 /**
@@ -217,8 +217,8 @@ async function openSerialDriver(port: SerialPort, panel: SerialPanel): Promise<P
 async function openDriver(port: DisplayPort): Promise<PanelDriver> {
   const panel = panelOf(port);
   if (port instanceof UsbPort) {
-    if (panel.protocol === "turingUsb") return openUsbDriver(port, panel.model);
-  } else if (panel.protocol !== "turingUsb") {
+    if (isUsbPanel(panel)) return openUsbDriver(port, panel);
+  } else if (!isUsbPanel(panel)) {
     return openSerialDriver(port, panel);
   }
   throw new UnsupportedDisplayError();

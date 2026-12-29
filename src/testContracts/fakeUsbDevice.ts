@@ -6,6 +6,7 @@ type Endpoint = { readonly endpointNumber: number; readonly direction: "in" | "o
 
 /** How the device is set up. */
 export interface FakeUsbOptions {
+  readonly vendorId?: number;
   readonly productId?: number;
   /** Whether a configuration is active already (default true). */
   readonly configured?: boolean;
@@ -17,7 +18,7 @@ export interface FakeUsbOptions {
 /** A device in memory. */
 export class FakeUsbDevice implements UsbDeviceLike {
   opened = false;
-  readonly vendorId = 0x1cbe;
+  readonly vendorId: number;
   readonly productId: number;
   readonly serialNumber = "FAKE";
   configuration: UsbDeviceLike["configuration"] = null;
@@ -36,6 +37,7 @@ export class FakeUsbDevice implements UsbDeviceLike {
   /** @param options what differs from a display that never answers */
   constructor(options: FakeUsbOptions = {}) {
     this.options = options;
+    this.vendorId = options.vendorId ?? 0x1cbe;
     this.productId = options.productId ?? 0x0088;
     if (options.configured !== false) this.configure();
   }

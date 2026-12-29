@@ -47,6 +47,12 @@ describe("deviceMatcher", () => {
     expect(desc).not.toContain("0123ABC");
   });
 
+  it("describePort names a BeadaPanel, whose serial number says nothing", () => {
+    const desc = describePort(port({ usbVendorId: 0x4e58, usbProductId: 0x1001, serialNumber: "0123ABC" }));
+    expect(desc).toContain("BeadaPanel");
+    expect(desc).not.toContain("0123ABC");
+  });
+
   it("describePort falls back to VID/PID without a serial number", () => {
     expect(describePort(port(turingVidPid()))).toContain("0x1a86:0x5722");
   });
