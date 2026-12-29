@@ -30,7 +30,8 @@ export const DisplayWaySchema = z.enum(["serial", "usb", "simulated"]);
 export const DisplayFactsSchema = z.strictObject({
   ids: UsbIdsSchema.nullable(),
   way: DisplayWaySchema,
-  protocol: z.enum(PANEL_PROTOCOLS),
+  /** Null for a display that is not supported. */
+  protocol: z.enum(PANEL_PROTOCOLS).nullable(),
   /** The size in portrait, null before it is known. */
   width: z.number().int().min(1).max(PANEL_SIDE_MAX).nullable(),
   height: z.number().int().min(1).max(PANEL_SIDE_MAX).nullable(),
@@ -127,7 +128,7 @@ const PROTOCOL_NAMES: Readonly<Record<PanelProtocol, string>> = {
  * @param display the display
  * @returns true for every protocol but Rev A
  */
-export function isExperimental(display: Pick<DisplayFacts, "protocol">): boolean {
+export function isExperimental(display: { readonly protocol: PanelProtocol }): boolean {
   return display.protocol !== "revA";
 }
 
@@ -150,7 +151,11 @@ export function displayName(display: DisplayFacts | null): string {
   if (!display) return "no display found";
   const { width, height, ids } = display;
   return [
-    display.way === "simulated" ? "Simulated display" : PROTOCOL_NAMES[display.protocol],
+    display.protocol === null
+      ? "Unsupported display"
+      : display.way === "simulated"
+        ? "Simulated display"
+        : PROTOCOL_NAMES[display.protocol],
     ...(width === null || height === null ? [] : [`${width}x${height}`]),
     ...(ids === null ? [] : [`USB ${formatUsbIds(ids)}`]),
   ].join(", ");

@@ -173,10 +173,19 @@ export class ConnectionFacts {
       .map(({ ids, way, verdict }) => ({ ids: ids === null ? null : { ...ids }, way, verdict }));
   }
 
+  /** @returns the display that was found last; without one, a seen display that is not supported */
+  private shown(): DisplayFacts | null {
+    if (this.display) return this.display;
+    const device = this.devices.find(({ verdict }) => verdict === "unsupported");
+    if (!device) return null;
+    const { ids, way } = device;
+    return { ids, way, protocol: null, width: null, height: null, capabilities: null };
+  }
+
   /** @returns a copy of everything recorded so far */
   snapshot(): FactsSnapshot {
     return structuredClone({
-      display: this.display,
+      display: this.shown(),
       connection: this.connection,
       pictures: this.pictures,
       seen: this.devices,
@@ -185,10 +194,13 @@ export class ConnectionFacts {
 
   /** @returns protocol, USB IDs (or way) and step, for a log line, for example `revA, USB 1a86:5722, step open` */
   label(): string {
-    const { display } = this;
+    const display = this.shown();
     const device = !display
       ? ["no display"]
-      : [display.protocol, display.ids === null ? display.way : `USB ${formatUsbIds(display.ids)}`];
+      : [
+          display.protocol ?? "unsupported",
+          display.ids === null ? display.way : `USB ${formatUsbIds(display.ids)}`,
+        ];
     return [...device, `step ${this.currentStep}`].join(", ");
   }
 }

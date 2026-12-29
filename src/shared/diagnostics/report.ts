@@ -176,7 +176,10 @@ function factLines(facts: FactsSnapshot, settings: ReportSettings): string[] {
     ...(display === null
       ? []
       : [
-          `  Way: ${display.way}, protocol: ${display.protocol}, experimental: ${yesNo(isExperimental(display))}`,
+          `  Way: ${display.way}` +
+            (display.protocol === null
+              ? ""
+              : `, protocol: ${display.protocol}, experimental: ${yesNo(isExperimental({ protocol: display.protocol }))}`),
         ]),
     ...(capabilities
       ? [

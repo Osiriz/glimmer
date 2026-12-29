@@ -16,7 +16,14 @@ import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
 import { drawConnection, showCapabilities } from "./connectionPanel";
 import type { ConnectionView } from "./connectionView";
-import { awakePort, foundDisplayOf, panelOf, waitForReappearedPort, type DisplayPort } from "./displayPorts";
+import {
+  awakePort,
+  foundDisplayOf,
+  panelOf,
+  seenDevices,
+  waitForReappearedPort,
+  type DisplayPort,
+} from "./displayPorts";
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, screenModeTitle } from "../shared/settings";
 import { brightnessRange, logger } from "./elements";
@@ -209,6 +216,13 @@ function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
   void startAnimation();
 }
 
+/** Record the display that is there but not supported, for the problem report. */
+async function noteUnsupportedDisplay(): Promise<void> {
+  const seen = await seenDevices().catch(() => []);
+  const device = seen.find(({ verdict }) => verdict === "unsupported");
+  if (device) connectionFacts.found({ ids: device.ids, way: device.way, protocol: null });
+}
+
 /** A connect attempt failed: clean up and decide between giving up, retrying
  *  with backoff and waiting for the device.
  *  @param error what went wrong
@@ -218,7 +232,9 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
   if (!connection.owns(attempt)) {
     logger.info(`Connect attempt ended: ${error}`);
     // The disconnect that took over has ended the record, this attempt may have written into it since.
-    if (!connection.wanted) connectionFacts.closed();
+    // The record of a newer attempt stays.
+    const left = connectionFacts.snapshot().connection.state === "connecting" && !connection.isConnecting;
+    if (!connection.wanted || left) connectionFacts.closed();
     return;
   }
   // The user dismissed the Web Serial chooser (NotFoundError: "No port
@@ -282,9 +298,10 @@ export async function connect(options: { viaUserGesture?: boolean } = {}): Promi
   enterConnectingState();
   const model = state.displayModel;
   try {
-    const port = await portList.choose(options.viaUserGesture ?? false).catch((error: unknown) => {
+    const port = await portList.choose(options.viaUserGesture ?? false).catch(async (error: unknown) => {
       // Nothing was found, so the failure is not one of the step an earlier connection reached.
       if (!isPortChooserDismissed(error)) connectionFacts.step("open");
+      if (connectFailureOf(error) === "unsupported") await noteUnsupportedDisplay();
       throw error;
     });
     if (!port) return waitForDevice();

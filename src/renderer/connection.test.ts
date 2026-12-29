@@ -57,7 +57,7 @@ import { attachDisconnectListener, closeSession, openSession } from "./serialSes
 import { state } from "./state";
 import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
-import { FatalSerialError, PortOpenError } from "../shared/display/serialErrors";
+import { FatalSerialError, PortOpenError, UnsupportedDisplayError } from "../shared/display/serialErrors";
 import { BRIGHTNESS_MAX } from "../shared/settings";
 import { describePort } from "../shared/display/deviceMatcher";
 import { matchPanel, TURING_IDS } from "../shared/display/panelModels";
@@ -1604,6 +1604,48 @@ describe("what the problem report records", () => {
     expect(elements.logger.error).toHaveBeenCalledWith(
       expect.stringContaining("[revA, USB 1a86:5722, step open]"),
     );
+  });
+
+  it("names an unsupported display instead of an older one", async () => {
+    connectionFacts.found({ ids: null, way: "serial", protocol: "revA" });
+    stubSerial([WEACT_SMALL]);
+    await connect({ viaUserGesture: true });
+    expect(connectionFacts.snapshot().display).toMatchObject({
+      protocol: null,
+      ids: { vendor: 0x1a86, product: 0xfe0c },
+    });
+    expect(connectionFacts.label()).toBe("unsupported, USB 1a86:fe0c, step open");
+  });
+
+  it("reports an unsupported display even when the devices cannot be listed again", async () => {
+    connectionFacts.found({ ids: null, way: "serial", protocol: "revA" });
+    const serial = stubSerial([]);
+    vi.spyOn(portList, "choose").mockImplementationOnce(() => {
+      serial.getPorts.mockRejectedValue(new Error("gone"));
+      return Promise.reject(new UnsupportedDisplayError());
+    });
+    await connect({ viaUserGesture: true });
+    expect(connectionFacts.snapshot().connection.lastFailure).toMatchObject({ code: "unsupported" });
+    vi.restoreAllMocks();
+  });
+
+  it("ends the record of an attempt that a suspend ended, unless a newer one runs", async () => {
+    vi.useFakeTimers();
+    resetState();
+    const serial = stubSerial([turingPort()]);
+    let release: () => void = vi.fn();
+    vi.spyOn(portList, "choose").mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (release = done));
+      return turingPort();
+    });
+    const attempt = connect();
+    serial.getPorts.mockResolvedValue([]);
+    await disconnect({ keepWantConnected: true });
+    release();
+    await attempt;
+    expect(connectionFacts.snapshot().connection.state).toBe("idle");
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("does not take the step of an earlier connection for a chooser that fails", async () => {

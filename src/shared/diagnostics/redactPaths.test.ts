@@ -49,7 +49,7 @@ describe("redactPaths exact output", () => {
 
 describe("redactPaths for Unix paths", () => {
   it.each([
-    ["open /dev/ttyACM0: busy", "open <path>: busy"],
+    ["open /dev/serial/by-id/usb-x_A1B2-if00: busy", "open <path>: busy"],
     ["read /data/x/y.", "read <path>."],
     ["(/home/name)", "(<path>)"],
     ["path=~/notes", "path=<path>"],
@@ -79,5 +79,29 @@ describe("redactPaths and the routes of the server", () => {
 
   it("still masks a path that only looks similar", () => {
     expect(redactPaths("open /apifiles/x and ~/api/y")).toBe("open <path> and <path>");
+  });
+});
+
+describe("redactPaths keeps what helps and nothing private", () => {
+  it.each(["/dev/ttyACM0", "/dev/ttyUSB12", "/dev/bus/usb/001/004"])("keeps %s", (path) => {
+    expect(redactPaths(`cannot open ${path}: busy, '${path}'`)).toBe(`cannot open ${path}: busy, '${path}'`);
+  });
+
+  it.each([
+    "open D:\\Photos of Anna\\x.png failed",
+    "open D:/Photos of Anna/x.png failed",
+    "open \\\\nas\\Anna Smith\\x.jpg failed",
+    "open C:\\Users\\Some Name",
+    "open /home/Some Name",
+  ])("masks all of %s", (text) => {
+    expect(redactPaths(text)).not.toMatch(/Anna|Smith|Some|Name/);
+  });
+
+  it.each([
+    ["at bar (/app/node_modules/serialport/x.js:20:7)", "at bar (x.js:20:7)"],
+    ["at file:///app/dist/server.mjs:123:45", "at server.mjs:123:45"],
+    ["at a (C:\\Program Files\\app of Anna\\x.cjs:1:2)", "at a (x.cjs:1:2)"],
+  ])("keeps the place of %s", (text, masked) => {
+    expect(redactPaths(text)).toBe(masked);
   });
 });
