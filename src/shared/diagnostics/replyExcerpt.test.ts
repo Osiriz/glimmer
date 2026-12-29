@@ -10,6 +10,7 @@ describe("replyExcerpt", () => {
     ["revB", 10],
     ["revC", 4],
     ["beadaPanel", 20],
+    ["trofeo", 16],
   ] as const)("shows at most %s bytes of %s", (protocol, limit) => {
     expect(replyExcerpt(protocol, long).split(" ")).toHaveLength(limit);
   });

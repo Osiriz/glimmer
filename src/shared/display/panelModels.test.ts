@@ -12,6 +12,8 @@ import {
   TURING_IDS,
   withKnownSize,
   USB_PANEL_VENDORS,
+  HID_PANEL_IDS,
+  isHidPanel,
 } from "./panelModels";
 import { SIMULATED_DISPLAYS, simulatedSerialNumber } from "./simulatedDisplay";
 import { TURING_USB_MODELS } from "./usb/turingUsbModels";
@@ -195,5 +197,21 @@ describe("a Rev C panel that was woken up", () => {
     });
     expect(withKnownSize({ protocol: "revC" }, null)).not.toHaveProperty("size");
     expect(withKnownSize({ protocol: "revB" }, BAR)).toEqual({ protocol: "revB" });
+  });
+});
+
+describe("the HID displays", () => {
+  it("are named by exact IDs only, never by a vendor", () => {
+    for (const { usbVendorId, usbProductId } of HID_PANEL_IDS) {
+      expect([usbVendorId, usbProductId]).toEqual([0x0416, 0x5302]);
+      expect(USB_PANEL_VENDORS).not.toContain(usbVendorId);
+    }
+  });
+
+  it("count as displays without a serial port", () => {
+    const panel = { protocol: "trofeo", unsure: true } as const;
+    expect(isHidPanel(panel)).toBe(true);
+    expect(isUsbPanel(panel)).toBe(true);
+    expect(isHidPanel({ protocol: "beadaPanel" })).toBe(false);
   });
 });

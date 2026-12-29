@@ -51,6 +51,8 @@ export interface PanelCapabilities {
   readonly partial: boolean;
   /** What one more rectangle costs besides its pixels, in bytes that could be sent in the same time. */
   readonly rectOverheadBytes: number;
+  /** The panel needs its picture again when nothing else was sent for this long, in milliseconds. */
+  readonly resendMs?: number;
 }
 
 /** What the Rev A panels can do; assumed until a panel is connected. */
@@ -93,6 +95,8 @@ export interface PanelDriver {
     imageWidth?: number,
     imageHeight?: number,
   ): Promise<number>;
+  /** Send the last picture again; only a panel with `resendMs` has it. */
+  resend?(): Promise<void>;
   /** Whether every write is transmitted before the next one starts (D26); only serial panels have it. */
   getDrainWrites?(): boolean;
   setDrainWrites?(on: boolean): void;

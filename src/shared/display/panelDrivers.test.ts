@@ -84,3 +84,9 @@ describe("createUsbDriver", () => {
     expect(await size).toEqual({ width: 480, height: 1280 });
   });
 });
+
+describe("createUsbDriver for a HID display", () => {
+  it("has no driver yet", () => {
+    expect(() => createUsbDriver({ protocol: "trofeo", unsure: true }, {} as never)).toThrow();
+  });
+});

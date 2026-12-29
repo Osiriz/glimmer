@@ -134,7 +134,7 @@ function revCInches(size: DisplaySize | undefined): string | undefined {
  * @returns the answer
  */
 function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
-  if (panel.unsure) {
+  if (panel.unsure && panel.protocol === "revC") {
     return {
       state: "unknown",
       title: "Maybe.",
@@ -164,6 +164,9 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
       return experimental('Kipye Qiye 3.5" (Rev. D)', "3.5");
     case "weAct":
       return experimental('WeAct Studio Display FS V1 3.5"', "3.5");
+    // No driver yet: `matchPanel` does not name it.
+    case "trofeo":
+      return unsupported(OTHER_PROTOCOL);
   }
 }
 

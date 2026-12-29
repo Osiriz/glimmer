@@ -20,9 +20,12 @@ export interface UsbDeviceLike {
         readonly interfaces: readonly {
           readonly interfaceNumber: number;
           readonly alternate: {
+            /** The class of the interface; 3 is HID. */
+            readonly interfaceClass?: number;
             readonly endpoints: readonly {
               readonly endpointNumber: number;
               readonly direction: "in" | "out";
+              readonly packetSize?: number;
             }[];
           };
         }[];
@@ -32,6 +35,8 @@ export interface UsbDeviceLike {
   open(): Promise<void>;
   close(): Promise<void>;
   selectConfiguration(configurationValue: number): Promise<void>;
+  /** Take an interface from the driver of the system; only the `usb` package has it, and only on Linux it does something. */
+  detachKernelDriver?(interfaceNumber: number): Promise<void>;
   claimInterface(interfaceNumber: number): Promise<void>;
   clearHalt(direction: "in" | "out", endpointNumber: number): Promise<void>;
   transferOut(
@@ -109,7 +114,7 @@ function configurationOf(device: UsbDeviceLike): UsbDeviceLike["configuration"] 
  * @param late what happens then
  * @returns the result of the operation or of `late`
  */
-async function within<T>(promise: Promise<T>, ms: number, late: () => T): Promise<T> {
+export async function within<T>(promise: Promise<T>, ms: number, late: () => T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<T>((resolve, reject) => {
     timer = setTimeout(() => {
@@ -124,6 +129,52 @@ async function within<T>(promise: Promise<T>, ms: number, late: () => T): Promis
     return await Promise.race([promise, timeout]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Send a block to an endpoint as one transfer.
+ * @param device the open device
+ * @param endpointNumber the endpoint to write to
+ * @param data the bytes
+ * @returns resolves once the panel has taken all of it
+ * @throws FatalSerialError when the panel is gone or takes nothing any more, TransientWriteError when it took only a part
+ */
+export async function writeOut(
+  device: UsbDeviceLike,
+  endpointNumber: number,
+  data: Uint8Array,
+): Promise<void> {
+  /** Free the endpoint after a stall: it would refuse every later write, also the ones of the next connection. */
+  const unblock = async (): Promise<void> => {
+    const cleared = device.clearHalt("out", endpointNumber).catch(() => undefined);
+    await within(cleared, CLEAR_HALT_TIMEOUT_MS, () => undefined);
+  };
+  let sent;
+  let timedOut = false;
+  try {
+    sent = await within(
+      device.transferOut(endpointNumber, Uint8Array.from(data)),
+      USB_WRITE_TIMEOUT_MS,
+      () => {
+        timedOut = true;
+        throw new Error(`USB write timed out after ${USB_WRITE_TIMEOUT_MS / 1000} s.`);
+      },
+    );
+  } catch (error) {
+    // Not after a timeout: that transfer is still running.
+    if (!timedOut) await unblock();
+    throw new FatalSerialError(error);
+  }
+  // A browser reports a stall like this, the `usb` package throws.
+  if (sent.status === "stall") await unblock();
+  if (
+    (sent.status !== undefined && sent.status !== "ok") ||
+    (sent.bytesWritten ?? data.length) !== data.length
+  ) {
+    throw new TransientWriteError(
+      new Error(`USB write ended early (${sent.status}, ${sent.bytesWritten} bytes).`),
+    );
   }
 }
 
@@ -207,41 +258,11 @@ export class UsbBulkLink implements UsbChannels {
   /**
    * Send a block as one transfer.
    * @param data the bytes
+   * @returns resolves once the panel has taken all of it
    * @throws FatalSerialError when the panel is gone or takes nothing any more, TransientWriteError when it took only a part
    */
-  async write(data: Uint8Array): Promise<void> {
-    let sent;
-    let timedOut = false;
-    try {
-      sent = await within(
-        this.device.transferOut(this.outEndpoint, Uint8Array.from(data)),
-        USB_WRITE_TIMEOUT_MS,
-        () => {
-          timedOut = true;
-          throw new Error(`USB write timed out after ${USB_WRITE_TIMEOUT_MS / 1000} s.`);
-        },
-      );
-    } catch (error) {
-      // Not after a timeout: that transfer is still running.
-      if (!timedOut) await this.unblock();
-      throw new FatalSerialError(error);
-    }
-    // A browser reports a stall like this, the `usb` package throws.
-    if (sent.status === "stall") await this.unblock();
-    if (
-      (sent.status !== undefined && sent.status !== "ok") ||
-      (sent.bytesWritten ?? data.length) !== data.length
-    ) {
-      throw new TransientWriteError(
-        new Error(`USB write ended early (${sent.status}, ${sent.bytesWritten} bytes).`),
-      );
-    }
-  }
-
-  /** Free the endpoint after a stall: it would refuse every later write, also the ones of the next connection. */
-  private async unblock(): Promise<void> {
-    const cleared = this.device.clearHalt("out", this.outEndpoint).catch(() => undefined);
-    await within(cleared, CLEAR_HALT_TIMEOUT_MS, () => undefined);
+  write(data: Uint8Array): Promise<void> {
+    return writeOut(this.device, this.outEndpoint, data);
   }
 
   /**

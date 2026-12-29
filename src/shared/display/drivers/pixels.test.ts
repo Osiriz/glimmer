@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toBigEndian565, turnPixels, turnRect, type QuarterTurns } from "./pixels";
+import { dimPixels, toBigEndian565, turnPixels, turnRect, type QuarterTurns } from "./pixels";
 
 // 3 wide, 2 high:  1 2 3 / 4 5 6.
 const size = { width: 3, height: 2 };
@@ -44,5 +44,31 @@ describe("turnRect", () => {
 describe("toBigEndian565", () => {
   it("swaps the bytes of every pixel", () => {
     expect([...toBigEndian565(Uint8Array.of(1, 2, 3, 4))]).toEqual([2, 1, 4, 3]);
+  });
+});
+
+describe("dimPixels", () => {
+  const picture = Uint8Array.of(255, 128, 0, 77, 10, 20, 30, 40);
+
+  it("changes nothing at full brightness", () => {
+    expect(dimPixels(picture, 100)).toBe(picture);
+    expect(dimPixels(picture, 150)).toBe(picture);
+  });
+
+  it("is black at 0 and keeps alpha", () => {
+    expect([...dimPixels(picture, 0)]).toEqual([0, 0, 0, 77, 0, 0, 0, 40]);
+    expect([...dimPixels(picture, -5)]).toEqual([0, 0, 0, 77, 0, 0, 0, 40]);
+  });
+
+  it("scales by the gamma corrected share without touching the picture", () => {
+    const factor = 0.5 ** (1 / 2.2);
+    const out = dimPixels(picture, 50);
+    expect([out[0], out[1], out[2], out[3]]).toEqual([
+      Math.round(255 * factor),
+      Math.round(128 * factor),
+      0,
+      77,
+    ]);
+    expect(picture[0]).toBe(255);
   });
 });

@@ -7,7 +7,7 @@
 
 import type { PanelDriver, SerialWriter } from "../shared/display/panelDriver";
 import { createSerialDriver, createUsbDriver, type SerialPanel } from "../shared/display/panelDrivers";
-import { SendLoop } from "../shared/display/sendLoop";
+import { SendLoop, idleResend } from "../shared/display/sendLoop";
 import { isUsbPanel, type UsbPanel } from "../shared/display/panelModels";
 import { UsbBulkLink } from "../shared/display/usb/usbBulkLink";
 import {
@@ -257,6 +257,7 @@ export async function openSession(
       logger.error(`Send loop stopped: ${error.message}`);
       onConnectionLoss(`Send loop: ${error.message}`);
     },
+    ...idleResend(lcd),
     onRetry: (error, retry) => {
       connectionFacts.retried();
       if (retry === 1) logger.warn(`Sending to the display failed, trying again: ${error.message}`);

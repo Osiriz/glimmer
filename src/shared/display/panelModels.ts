@@ -23,7 +23,7 @@ export const SERIAL_PROTOCOLS = ["revA", "revB", "revC", "revD", "weAct"] as con
 export type SerialProtocol = (typeof SERIAL_PROTOCOLS)[number];
 
 /** Every protocol of a display. */
-export const PANEL_PROTOCOLS = [...SERIAL_PROTOCOLS, "turingUsb", "beadaPanel"] as const;
+export const PANEL_PROTOCOLS = [...SERIAL_PROTOCOLS, "turingUsb", "beadaPanel", "trofeo"] as const;
 
 /** One of {@link PANEL_PROTOCOLS}. */
 export type PanelProtocol = (typeof PANEL_PROTOCOLS)[number];
@@ -31,7 +31,14 @@ export type PanelProtocol = (typeof PANEL_PROTOCOLS)[number];
 /** What is known of a display that is a plain USB device. A BeadaPanel names its size only when it is asked. */
 export type UsbPanel =
   | { readonly protocol: "turingUsb"; readonly model: TuringUsbModel; readonly unsure?: never }
-  | { readonly protocol: "beadaPanel"; readonly unsure?: never };
+  | { readonly protocol: "beadaPanel"; readonly unsure?: never }
+  | HidPanel;
+
+/** A display that is a HID device. Its IDs are used by other devices too, so it comes after every sure match. */
+export interface HidPanel {
+  readonly protocol: "trofeo";
+  readonly unsure: true;
+}
 
 /** What is known of a connected display before it is opened. */
 export type PanelMatch =
@@ -50,7 +57,7 @@ export type PanelMatch =
 export const USB_PANEL_VENDORS: readonly number[] = [TURING_USB_VID, BEADA_IDS.usbVendorId];
 
 /** What a choice stands for: it only applies to devices of the same family. */
-const CHOICES: Readonly<Record<NamedDisplayModel, PanelMatch & { protocol: SerialProtocol }>> = {
+const CHOICES: Readonly<Record<NamedDisplayModel, (PanelMatch & { protocol: SerialProtocol }) | UsbPanel>> = {
   "turing-3.5": { protocol: "revA" },
   "xuanfang-3.5": { protocol: "revB" },
   "turing-2.1": { protocol: "revC", size: REV_C_SIZES.round },
@@ -59,7 +66,7 @@ const CHOICES: Readonly<Record<NamedDisplayModel, PanelMatch & { protocol: Seria
 };
 
 /** The protocols whose panels cannot be told apart for sure. */
-const FAMILIES: readonly (readonly SerialProtocol[])[] = [["revA", "revB"], ["revC"]];
+const FAMILIES: readonly (readonly PanelProtocol[])[] = [["revA", "revB"], ["revC"]];
 
 /** Serial numbers that name a model, whatever the USB IDs are. */
 export const BY_SERIAL_NUMBER: ReadonlyMap<string, PanelMatch> = new Map<string, PanelMatch>([
@@ -78,6 +85,9 @@ interface UsbIds {
   readonly usbVendorId: number;
   readonly usbProductId: number;
 }
+
+/** The exact IDs of the displays that are HID devices. Their vendors make many other devices, so no vendor counts. */
+export const HID_PANEL_IDS: readonly UsbIds[] = [{ usbVendorId: 0x0416, usbProductId: 0x5302 }];
 
 /** The IDs of the CH340 chip in the 3.5" displays of Turing and XuanFang and in the UsbPCMonitor. */
 export const TURING_IDS: UsbIds = { usbVendorId: 0x1a86, usbProductId: 0x5722 };
@@ -135,7 +145,16 @@ function hasIds(info: PortInfoLike, ids: UsbIds): boolean {
  * @returns true for such a display
  */
 export function isUsbPanel(panel: PanelMatch): panel is UsbPanel {
-  return panel.protocol === "turingUsb" || panel.protocol === "beadaPanel";
+  return panel.protocol === "turingUsb" || panel.protocol === "beadaPanel" || isHidPanel(panel);
+}
+
+/**
+ * Whether a display is a HID device.
+ * @param panel what is known of it
+ * @returns true for such a display
+ */
+export function isHidPanel(panel: PanelMatch): panel is HidPanel {
+  return panel.protocol === "trofeo";
 }
 
 /**
@@ -181,7 +200,7 @@ export function matchPanel(port: PortLike, choice: DisplayModel = "auto"): Panel
   const { protocol } = found;
   const chosen = CHOICES[choice];
   const family = FAMILIES.find((protocols) => protocols.includes(protocol));
-  return family?.includes(chosen.protocol) ? { ...found, ...chosen } : found;
+  return !isUsbPanel(chosen) && family?.includes(chosen.protocol) ? { ...found, ...chosen } : found;
 }
 
 /**

@@ -9,6 +9,7 @@ import { LcdTuringUsb } from "./drivers/lcdTuringUsb";
 import { LcdCommWeAct } from "./drivers/lcdWeAct";
 import { TURING_3_5_SIZE, type DisplaySize, type PanelDriver, type SerialWriter } from "./panelDriver";
 import type { SerialProtocol, UsbPanel } from "./panelModels";
+import { UnsupportedDisplayError } from "./serialErrors";
 import type { UsbChannels } from "./usb/usbBulkLink";
 
 /** What the driver of a serial display is built from (a `PanelMatch`). */
@@ -61,5 +62,13 @@ function serialDriver(panel: SerialPanel, port: SerialWriter) {
  * @returns the driver; `initSize()` comes first
  */
 export function createUsbDriver(panel: UsbPanel, link: UsbChannels): PanelDriver {
-  return panel.protocol === "beadaPanel" ? new LcdBeadaPanel(link) : new LcdTuringUsb(link, panel.model);
+  switch (panel.protocol) {
+    case "beadaPanel":
+      return new LcdBeadaPanel(link);
+    case "turingUsb":
+      return new LcdTuringUsb(link, panel.model);
+    case "trofeo":
+      // No driver yet; nothing is recognised as such a panel.
+      throw new UnsupportedDisplayError();
+  }
 }

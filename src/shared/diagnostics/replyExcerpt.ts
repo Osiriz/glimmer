@@ -18,6 +18,8 @@ const REPLY_BYTES: Readonly<Record<PanelProtocol, number>> = {
   turingUsb: 0,
   // Only the Status-Link header: the data behind it describes the device.
   beadaPanel: 20,
+  // The reply to the handshake: from byte 20 on there is a serial number.
+  trofeo: 16,
 };
 
 /** How the identification of a Rev C panel starts, in ASCII. */

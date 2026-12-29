@@ -85,3 +85,24 @@ export function toBigEndian565(pixels: Uint8Array): Uint8Array {
   }
   return pixels;
 }
+
+/**
+ * Darken a picture for a panel whose backlight cannot be dimmed. The values are gamma encoded, so the factor is too: the
+ * light then falls like that of a dimmed backlight.
+ * @param rgba the RGBA picture
+ * @param level the brightness in percent; 0 is black, 100 changes nothing
+ * @returns the darkened picture with the same alpha; the same memory at 100
+ */
+export function dimPixels(rgba: Uint8Array, level: number): Uint8Array {
+  const share = Math.min(Math.max(level, 0), 100) / 100;
+  if (share === 1) return rgba;
+  const factor = share ** (1 / 2.2);
+  const table = Uint8Array.from({ length: 256 }, (_, value) => Math.round(value * factor));
+  const out = rgba.slice();
+  for (let i = 0; i < out.length; i += 4) {
+    out[i] = table[out[i]!]!;
+    out[i + 1] = table[out[i + 1]!]!;
+    out[i + 2] = table[out[i + 2]!]!;
+  }
+  return out;
+}
