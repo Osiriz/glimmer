@@ -170,6 +170,7 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "about.turingPython": "Base de los protocolos de las pantallas y de la conversión de colores.",
   "about.turzx": "Información sobre las pantallas con conexión puramente USB.",
   "about.beada": "Notas técnicas sobre las pantallas BeadaPanel.",
+  "about.trofeo": "Notas técnicas sobre la pantalla Trofeo Vision.",
   "about.servicesTitle": "Datos y servicios",
   "about.servicesIntro":
     "Los servicios en línea de los que las tarjetas de contenido obtienen sus datos. Los datos de otras tarjetas, por ejemplo «Unraid», «Pi-hole» o «Feeds RSS», proceden de servidores y direcciones que configuras tú.",

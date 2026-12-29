@@ -142,6 +142,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D133. Website: the display check asks WebUSB and never opens the device (2026-12-29)](#d133-website-the-display-check-asks-webusb-and-never-opens-the-device-2026-12-29)
 - [D134. BeadaPanel: written after the documents of the manufacturer, experimental (2026-12-29)](#d134-beadapanel-written-after-the-documents-of-the-manufacturer-experimental-2026-12-29)
 - [D135. Problem report: copied, then pasted into a prefilled issue (2026-12-29)](#d135-problem-report-copied-then-pasted-into-a-prefilled-issue-2026-12-29)
+- [D136. Trofeo Vision 6.86": HID, a careful greeting, darkened pixels, experimental (2026-12-29)](#d136-trofeo-vision-686-hid-a-careful-greeting-darkened-pixels-experimental-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1749,3 +1750,14 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The server page** gets the address in a header of `/api/report`, so both come from one read and the state is unchanged. Over plain `http` there is no clipboard API: the old copy command is tried, then the report is saved as a file.
 - **Nothing is sent by Glimmer.** Without a GitHub account nothing changes: the report is still copied.
 - **`variant` is a text field** in the issue form: GitHub fills only text fields from the address and ignores the value for a dropdown.
+
+## D136. Trofeo Vision 6.86": HID, a careful greeting, darkened pixels, experimental (2026-12-29)
+
+- **Why:** a common panel that can be driven without software of the manufacturer and fits the interface of D101. It is a HID device: WebHID in the app, the interrupt endpoints over `usb` in the server, so both variants have it.
+- **Exact IDs:** only `0416:5302` gets a permission, a udev rule and a place in the search. `0416` is a chip maker, so the vendor ID alone never counts.
+- **Careful greeting:** other displays share these IDs, and at least one is reported to restart when it is greeted. So the driver first listens (3 s), then greets at most three times. After a failed first greeting nothing more is sent until the user picks the model or connects again, or the app restarts. After an earlier success the normal retries apply.
+- **The last picture is repeated** (500 ms) by the send loop, because the panel may go blank without new pictures. A failed repeat takes the same way as any failed transfer: retry, then reconnect.
+- **Exception to D9:** no brightness command is known, so the backlight stays at 100 %, above the 60 % cap. The pixels are darkened instead, with a gamma curve so that the light falls like that of a dimmed backlight. The panel is not protected from heat by this.
+- **Protocol facts** come from two projects: `usausa/turing-smart-screen` (MIT) names no origin of its knowledge; `Lexonight1/thermalright-trcc-linux` (GPL-3.0-or-later) states that the protocol was reverse-engineered from the Windows software of the manufacturer. Only facts (IDs, byte layout, order) were used; no code was taken over.
+- **Checked:** a strict simulated panel in the tests, and once the server with a second simulated panel, written separately, behind the USB stack of Linux (`vhci_hcd`).
+- **Not checked:** any real panel, WebHID on Windows with it, the units that are reported to stay blank, the direction of the extra turn of variant 2, and the heat of the backlight over a long time.

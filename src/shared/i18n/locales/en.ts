@@ -165,6 +165,7 @@ export const en = {
   "about.turingPython": "Basis of the display protocols and the color conversion.",
   "about.turzx": "Information about the displays with a plain USB connection.",
   "about.beada": "Technical notes on the BeadaPanel displays.",
+  "about.trofeo": "Technical notes on the Trofeo Vision display.",
   "about.servicesTitle": "Data and services",
   "about.servicesIntro":
     "The public services the content cards get their data from. The data of other cards, for example Unraid, Pi-hole or RSS Feeds, comes from servers and addresses you set up yourself.",
