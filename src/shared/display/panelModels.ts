@@ -17,7 +17,16 @@ import { BEADA_IDS } from "./usb/beadaPanel";
 import { TURING_USB_VID, turingUsbModelOf, type TuringUsbModel } from "./usb/turingUsbModels";
 
 /** The protocols of the serial displays. */
-export type SerialProtocol = "revA" | "revB" | "revC" | "revD" | "weAct";
+export const SERIAL_PROTOCOLS = ["revA", "revB", "revC", "revD", "weAct"] as const;
+
+/** One of {@link SERIAL_PROTOCOLS}. */
+export type SerialProtocol = (typeof SERIAL_PROTOCOLS)[number];
+
+/** Every protocol of a display. */
+export const PANEL_PROTOCOLS = [...SERIAL_PROTOCOLS, "turingUsb", "beadaPanel"] as const;
+
+/** One of {@link PANEL_PROTOCOLS}. */
+export type PanelProtocol = (typeof PANEL_PROTOCOLS)[number];
 
 /** What is known of a display that is a plain USB device. A BeadaPanel names its size only when it is asked. */
 export type UsbPanel =
@@ -53,7 +62,7 @@ const CHOICES: Readonly<Record<NamedDisplayModel, PanelMatch & { protocol: Seria
 const FAMILIES: readonly (readonly SerialProtocol[])[] = [["revA", "revB"], ["revC"]];
 
 /** Serial numbers that name a model, whatever the USB IDs are. */
-const BY_SERIAL_NUMBER: ReadonlyMap<string, PanelMatch> = new Map<string, PanelMatch>([
+export const BY_SERIAL_NUMBER: ReadonlyMap<string, PanelMatch> = new Map<string, PanelMatch>([
   ["USB35INCHIPSV2", { protocol: "revA" }],
   ["2017-2-25", { protocol: "revB" }],
   ["USB7INCH", { protocol: "revC", asleep: true }],

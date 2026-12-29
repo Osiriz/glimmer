@@ -444,7 +444,10 @@ describe("start", () => {
     expect(m.fns.registerViewLayoutIpc).toHaveBeenCalledTimes(1);
     expect(m.fns.registerGalleryIpc).toHaveBeenCalledTimes(1);
     expect(m.fns.registerExternalLinksIpc).toHaveBeenCalledWith(m.fns.setupLogging.mock.calls[0]![1]);
-    expect(m.fns.registerReportIpc).toHaveBeenCalledWith(m.fns.setupLogging.mock.calls[0]![1]);
+    expect(m.fns.registerReportIpc).toHaveBeenCalledWith(
+      m.fns.setupLogging.mock.calls[0]![1],
+      expect.anything(),
+    );
     expect(m.fns.registerSystemColors).toHaveBeenCalledTimes(1);
     expect(m.fns.registerContentSources).toHaveBeenCalledTimes(1);
     expect(m.fns.applyMainSessionPolicy).toHaveBeenCalledTimes(1);

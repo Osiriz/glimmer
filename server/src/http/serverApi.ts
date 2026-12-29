@@ -4,11 +4,13 @@
  */
 
 import type { UpdateCheck } from "../../../src/core/updateCheck";
-import { buildReport } from "../../../src/shared/diagnostics/report";
+import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
+import { buildReport, reportSettingsOf } from "../../../src/shared/diagnostics/report";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
 import type { TransferHistory } from "../../../src/shared/display/transferHistory";
 import type { PageLogin } from "../auth/pageLogin";
+import { parseDisplayTarget } from "../config/displayTarget";
 import type { ServerConfig } from "../config/env";
 import type { DisplayEngine } from "../engine/displayEngine";
 import { encodePng } from "../render/pngFrame";
@@ -181,12 +183,17 @@ async function diagnosticsText(options: ServerApiOptions): Promise<string> {
  */
 function reportText(options: ServerApiOptions): string {
   const { deps } = options;
+  // Only whether there is a connection is known here so far.
+  const facts = new ConnectionFacts(deps.wallClock).snapshot();
+  if (options.engine.state === "connected") facts.connection.state = "connected";
+  const target = parseDisplayTarget(options.config.DISPLAY_PATH)?.kind;
   return buildReport({
     version: deps.version,
     variant: "Docker",
     runtime: `Chromium ${options.chromium() ?? "not running"}, Node ${process.versions.node}`,
     system: deps.system,
-    context: { mode: options.content.current, connected: options.engine.state === "connected" },
+    context: { mode: options.content.current, facts },
+    settings: reportSettingsOf(options.store.get(), target === "serial" ? "path" : target),
     log: deps.recentLog(),
     logError: null,
     createdAt: new Date(deps.wallClock()),

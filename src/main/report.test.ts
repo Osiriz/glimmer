@@ -16,10 +16,12 @@ const { electron, fsMock } = vi.hoisted(() => ({
 vi.mock("electron", () => electron);
 vi.mock("node:fs/promises", () => fsMock);
 
+import { ConnectionFacts } from "../shared/diagnostics/connectionFacts";
+import { DEFAULT_SETTINGS } from "../shared/settings";
 import { registerReportIpc } from "./report";
 
 let authorized = true;
-const context = { mode: "clock", connected: true };
+const context = { mode: "clock", facts: new ConnectionFacts(() => 0).snapshot() };
 
 /**
  * Call the registered handler the way ipcMain does.
@@ -37,7 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   authorized = true;
   fsMock.readFile.mockResolvedValue("[t] [ERROR] something broke\n");
-  registerReportIpc(() => authorized);
+  registerReportIpc(() => authorized, { get: () => DEFAULT_SETTINGS });
 });
 
 describe("app:copyReport", () => {
@@ -60,7 +62,7 @@ describe("app:copyReport", () => {
   });
 
   it("refuses a wrong context, extra arguments and a missing one", async () => {
-    await expect(call({ mode: "nope", connected: true })).rejects.toThrow();
+    await expect(call({ ...context, mode: "nope" })).rejects.toThrow();
     await expect(call(context, "extra")).rejects.toThrow();
     await expect(call()).rejects.toThrow();
     expect(electron.clipboard.writeText).not.toHaveBeenCalled();

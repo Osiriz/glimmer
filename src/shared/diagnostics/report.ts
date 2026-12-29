@@ -1,24 +1,64 @@
 /**
  * The problem report of the "Report a problem" button: the facts that a person who helps needs (versions, system, what
- * was active) and the end of the log. The text is built from plain values only; the main process of the Windows app and
- * the server collect them. The log holds no secrets, addresses or names (AGENTS.md).
+ * was active, display and connection) and the end of the log. The text is built from plain values only; the main process
+ * of the Windows app and the server collect them. The log holds no secrets (AGENTS.md); addresses, paths and serial
+ * numbers are masked here again, because the report ends up in a public issue.
  */
 
 import * as z from "zod";
-import { ScreenModeSchema } from "../settings";
+import { ScreenModeSchema, type AppSettings } from "../settings";
+import {
+  FactsSnapshotSchema,
+  displayName,
+  formatUsbIds,
+  isExperimental,
+  type FactsSnapshot,
+} from "./displayFacts";
+import { redactReport } from "./redactReport";
 
 /** The most log lines the report carries. */
-export const REPORT_LOG_MAX_LINES = 60;
+export const REPORT_LOG_MAX_LINES = 200;
 
 /** The most log characters the report carries (a line is cut from the front when the last lines are longer). */
-export const REPORT_LOG_MAX_CHARS = 8000;
+export const REPORT_LOG_MAX_CHARS = 20_000;
 
-/** What only the renderer knows: the active content and whether the display is connected. */
-export const ReportContextSchema = z.object({
+/** What only the renderer knows: the active content and the facts of the display and its connection. */
+export const ReportContextSchema = z.strictObject({
   mode: ScreenModeSchema.nullable(),
-  connected: z.boolean(),
+  facts: FactsSnapshotSchema,
 });
 export type ReportContext = z.infer<typeof ReportContextSchema>;
+
+/** The settings the report names. */
+export interface ReportSettings {
+  readonly displayModel: AppSettings["displayModel"];
+  readonly orientation: AppSettings["orientation"];
+  readonly brightness: number;
+  readonly darkMode: boolean;
+  readonly switcher: boolean;
+  /** The kind of `DISPLAY_PATH`; the server only. */
+  readonly displayPath?: "auto" | "path" | "simulated";
+}
+
+/**
+ * Pick the settings the report names; no other ones, some hold addresses and names.
+ * @param settings all settings
+ * @param displayPath the kind of `DISPLAY_PATH`, for the server
+ * @returns the settings of the report
+ */
+export function reportSettingsOf(
+  settings: AppSettings,
+  displayPath?: ReportSettings["displayPath"],
+): ReportSettings {
+  return {
+    displayModel: settings.displayModel,
+    orientation: settings.orientation,
+    brightness: settings.brightness,
+    darkMode: settings.darkModeEnabled,
+    switcher: settings.switcherEnabled,
+    ...(displayPath === undefined ? {} : { displayPath }),
+  };
+}
 
 /** Everything the report text is made of. */
 export interface ReportInput {
@@ -30,6 +70,7 @@ export interface ReportInput {
   /** The operating system, for example "win32 10.0.26300 x64". */
   readonly system: string;
   readonly context: ReportContext;
+  readonly settings: ReportSettings;
   /** The log as text (the older one in front of it), or null when there is none. */
   readonly log: string | null;
   /** The error code when the log file exists but could not be read, else null. */
@@ -103,13 +144,75 @@ export function tailLog(text: string, maxLines: number, maxChars: number): strin
 }
 
 /**
+ * A yes or no in words.
+ * @param value the flag
+ * @returns `yes` or `no`
+ */
+function yesNo(value: boolean): string {
+  return value ? "yes" : "no";
+}
+
+/**
+ * A moment as text.
+ * @param at milliseconds since 1970
+ * @returns the ISO time
+ */
+function isoTime(at: number): string {
+  return new Date(at).toISOString();
+}
+
+/**
+ * The blocks about the display, the settings and the connection.
+ * @param facts what was recorded
+ * @param settings the settings of the report
+ * @returns the lines
+ */
+function factLines(facts: FactsSnapshot, settings: ReportSettings): string[] {
+  const { display, connection, pictures, seen } = facts;
+  const { lastFailure, connectedSince } = connection;
+  const capabilities = display?.capabilities;
+  return [
+    `Display: ${displayName(display)}`,
+    ...(display === null
+      ? []
+      : [
+          `  Way: ${display.way}, protocol: ${display.protocol}, experimental: ${yesNo(isExperimental(display))}`,
+        ]),
+    ...(capabilities
+      ? [
+          `  Capabilities: dimming ${yesNo(capabilities.dimming)}, reset ${yesNo(capabilities.reset)}, ` +
+            `partial ${yesNo(capabilities.partial)}, pixel format ${capabilities.pixelFormat}`,
+        ]
+      : []),
+    `Settings: display model ${settings.displayModel}, orientation ${settings.orientation}, ` +
+      `brightness ${settings.brightness} %, dark mode ${yesNo(settings.darkMode)}, ` +
+      `switcher ${yesNo(settings.switcher)}` +
+      (settings.displayPath === undefined ? "" : `, display path ${settings.displayPath}`),
+    `Connection: ${connection.state}` +
+      (connectedSince === null ? "" : ` since ${isoTime(connectedSince)}`) +
+      `, losses ${connection.losses}, reconnects ${connection.reconnects}`,
+    ...(lastFailure === null
+      ? []
+      : [`  Last failure: ${lastFailure.code} at step ${lastFailure.step}, ${isoTime(lastFailure.at)}`]),
+    `Pictures: sent ${pictures.sent}, failed ${pictures.failed}, retried ${pictures.retried}` +
+      (pictures.lastBytes === null ? "" : `, last ${pictures.lastBytes} B in ${pictures.lastMs} ms`),
+    `Seen devices: ${seen.length === 0 ? "none" : ""}`.trimEnd(),
+    ...seen.map(
+      ({ ids, way, verdict }) =>
+        `  ${ids === null ? "no USB IDs" : `USB ${formatUsbIds(ids)}`}, ${way}, ${verdict}`,
+    ),
+  ];
+}
+
+/**
  * Build the text of the report.
  * @param input the collected facts
  * @returns the report as plain text
  */
 export function buildReport(input: ReportInput): string {
   const { context } = input;
-  const tail = tailLog(collapseRepeats(input.log ?? ""), REPORT_LOG_MAX_LINES, REPORT_LOG_MAX_CHARS);
+  const log = collapseRepeats(redactReport(input.log ?? ""));
+  const tail = tailLog(log, REPORT_LOG_MAX_LINES, REPORT_LOG_MAX_CHARS);
   return [
     "Glimmer problem report",
     `Created: ${input.createdAt.toISOString()}`,
@@ -117,7 +220,7 @@ export function buildReport(input: ReportInput): string {
     input.runtime,
     `System: ${input.system}`,
     `Active content: ${context.mode ?? "unknown"}`,
-    `Display connected: ${context.connected ? "yes" : "no"}`,
+    ...factLines(context.facts, input.settings),
     "",
     `Log (at most ${REPORT_LOG_MAX_LINES} lines, repeated ones counted):`,
     ...(input.logError === null ? [] : [`(could not be read: ${input.logError})`]),
