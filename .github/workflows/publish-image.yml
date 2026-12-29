@@ -1,0 +1,50 @@
+name: Publish the Docker image
+
+# When the maintainer publishes a release, the tested image X.Y.Z-draft gets the tags X.Y.Z and latest. Nothing is
+# built again: people get exactly the image that was tested (docs/releasing.md).
+on:
+  release:
+    types:
+      - published
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  tags:
+    name: Public tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/osiriz/glimmer
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # A tag that was made again may have left the image of the first try.
+      - name: The draft image was built from this commit
+        run: |
+          for arch in amd64 arm64; do
+            built="$(docker buildx imagetools inspect "$IMAGE:${TAG#v}-draft" --format '{{json .Image}}' |
+              jq -r --arg platform "linux/$arch" '.[$platform].config.Labels["org.opencontainers.image.revision"]')"
+            if [ "$built" != "$GITHUB_SHA" ]; then
+              echo "::error::The $arch image was built from $built, the release is $GITHUB_SHA"
+              exit 1
+            fi
+          done
+
+      - name: Set the tags
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          tags=(--tag "$IMAGE:${TAG#v}")
+          if [ "$PRERELEASE" != "true" ]; then tags+=(--tag "$IMAGE:latest"); fi
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:${TAG#v}-draft"
