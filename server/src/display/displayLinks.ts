@@ -215,7 +215,10 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     warnIdentity(finding, path);
     if (finding.kind === "unknown") return { path, getInfo: () => ({}) };
     const { getInfo } = portOf(finding.entry);
-    if (isUnsupportedPanel(getInfo())) throw new UnsupportedDisplayError();
+    if (isUnsupportedPanel(getInfo())) {
+      options.facts?.found(foundDisplay({ path, getInfo }, null));
+      throw new UnsupportedDisplayError();
+    }
     if (finding.kind === "panel") announce({ getInfo });
     return { path, getInfo };
   };
@@ -269,6 +272,8 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       let panel = matchPanel(found, options.model());
       if (panel?.protocol === "revC" && panel.asleep && "path" in found) {
         wokenSize = panel.size;
+        // Before waking too: that takes seconds and may fail.
+        options.facts?.found(foundDisplay(found, panel.protocol));
         found = await wake(found.path, wait);
         panel = matchPanel(found, options.model());
       }

@@ -38,7 +38,7 @@ What the Windows app protects, what each source sends and where. Security of the
 
 The flag button makes a text for a public issue, in both variants. It holds: the versions of Glimmer and of what it runs on, the system, the active content, the display (protocol, size, USB vendor and product ID, what it can do), the display settings, the state and history of the connection, counts of the pictures sent, the USB IDs of devices that were looked at, and the end of the log (200 lines at most).
 
-It never holds a serial number of your device, host names, addresses, user names, paths, or the names of cards and sources: these are masked in the log. It goes to the clipboard (or, on the Docker page, into a file); nothing is sent. **Read it before you post it.**
+The names of your cards and sources are not logged. Serial numbers of your devices, host names, addresses, user names and paths are masked in the log as far as Glimmer recognises them; a text that another program or server wrote into an error can still hold one. It goes to the clipboard (or, on the Docker page, into a file); nothing is sent. **Read it before you post it.**
 
 **Create issue on GitHub** opens `github.com/Osiriz/glimmer/issues/new` in your browser. The address carries the variant (Windows app or Docker) and the name of the display (protocol, size, USB IDs), so both reach GitHub when the page opens, before you send anything. The report itself is not in the address.
 

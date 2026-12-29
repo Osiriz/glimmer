@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CAPABILITIES } from "../display/panelDriver";
 import { ConnectionFacts } from "./connectionFacts";
-import { FactsSnapshotSchema, SEEN_DEVICES_MAX, type SeenDevice } from "./displayFacts";
+import { FactsSnapshotSchema, SEEN_DEVICES_MAX, displayName, type SeenDevice } from "./displayFacts";
 
 const display = { ids: { vendor: 0x1a86, product: 0x5722 }, way: "serial", protocol: "revA" } as const;
 
@@ -123,5 +123,26 @@ describe("ConnectionFacts, the first picture and a close on purpose", () => {
     expect(facts.snapshot().connection).toMatchObject({ state: "idle", connectedSince: null, losses: 1 });
     facts.connected();
     expect(facts.snapshot().connection.reconnects).toBe(0);
+  });
+});
+
+describe("ConnectionFacts and a display that is not supported", () => {
+  const ids = { vendor: 0x1a86, product: 0xfe0c };
+
+  it("takes a seen one while no display was found", () => {
+    const facts = recorder();
+    facts.seen([{ ids, way: "serial", verdict: "unsupported" }]);
+    const snapshot = facts.snapshot();
+    expect(snapshot.display).toMatchObject({ ids, way: "serial", protocol: null, width: null });
+    expect(FactsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+    expect(facts.label()).toBe("unsupported, USB 1a86:fe0c, step open");
+    expect(displayName(snapshot.display)).toContain("1a86:fe0c");
+  });
+
+  it("keeps a display that was found", () => {
+    const facts = recorder();
+    facts.found(display);
+    facts.seen([{ ids, way: "serial", verdict: "unsupported" }]);
+    expect(facts.snapshot().display?.protocol).toBe("revA");
   });
 });

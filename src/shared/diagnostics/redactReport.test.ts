@@ -38,12 +38,40 @@ describe("redactReport", () => {
   });
 
   it("stays fast on very long lines", () => {
-    for (const unit of ["x", "a.", "a-", ":", "1.", "a:"]) {
+    for (const unit of ["x", "a.", "a-", ":", "1.", "a:", "'////////", "\\\\a b"]) {
       const text = unit.repeat(100_000 / unit.length);
       const start = performance.now();
       redactReport(text);
       expect(performance.now() - start).toBeLessThan(2000);
     }
+  });
+
+  it("stays fast behind an unclosed quote", () => {
+    const start = performance.now();
+    redactReport(`'${"/".repeat(40_000)}`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it.each([
+    "Host: nas.example.com. is not in the cert's altnames",
+    "altnames: DNS:other.example.com, DNS:*.example.com",
+    "see nas.home and box.internal and pc.localdomain",
+    "connect ECONNREFUSED nas:8080",
+    "Display: found My Own 12 (USB 0x1a86:0x5722).",
+    "Connected (My Own 12 (USB 0x1a86:0x5722)), display initialized.",
+    "Display found (My Own 12 (USB 0x1a86:0x5722))",
+  ])("masks the names in %s", (text) => {
+    expect(redactReport(text)).not.toMatch(/example|nas|box|pc\.|My|Own|12/);
+  });
+
+  it("keeps the frames of a stack that the log holds in one line", () => {
+    const line =
+      "[t] [ERROR] TypeError: (reading 'x')\\n    at a (renderer.js:1:2)\\n    at Object.b [as 'c'] (renderer.js:3:4)";
+    expect(redactReport(`${line}\n[t] [WARN] next`)).toBe(`${line}\n[t] [WARN] next`);
+  });
+
+  it("does not take a folder that starts with n for a line break", () => {
+    expect(redactReport("open C:\\photos\\nina\\x.png")).not.toContain("ina");
   });
 
   it("masks URLs, e-mail addresses and host names", () => {

@@ -100,6 +100,14 @@ describe("buildReport", () => {
 });
 
 describe("ReportContextSchema", () => {
+  it("names an unsupported display without a protocol", () => {
+    const facts = recorder();
+    facts.found({ ids: { vendor: 0x1a86, product: 0xfe0c }, way: "serial", protocol: null });
+    const report = buildReport(input({ context: { mode: null, facts: facts.snapshot() } }));
+    expect(report).toContain("1a86:fe0c");
+    expect(report).not.toContain("protocol");
+  });
+
   it("accepts a known mode, or none, and the facts", () => {
     expect(ReportContextSchema.safeParse({ mode: "pihole", facts: noFacts() }).success).toBe(true);
     expect(ReportContextSchema.safeParse({ mode: null, facts: connectedFacts() }).success).toBe(true);

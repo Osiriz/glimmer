@@ -545,3 +545,22 @@ describe("what the problem report records", () => {
     expect(options.log.info).toHaveBeenCalledWith(expect.stringContaining("could not be noted"));
   });
 });
+
+describe("what the problem report records of a display that cannot be used", () => {
+  const SMALL: Device = { ...PANEL, product: "fe0c", serial: "AD0123" };
+
+  it("records a sleeping panel before it is woken up", async () => {
+    const facts = record();
+    const { links } = setup([{ ...PANEL, product: "ca21", serial: "CT88INCH" }], { facts });
+    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(DeviceMissingError);
+    expect(facts.snapshot().display).toMatchObject({ protocol: "revC", ids: { product: 0xca21 } });
+  });
+
+  it("records an unsupported display of a configured path, in place of an earlier one", async () => {
+    const facts = record();
+    facts.found({ ids: null, way: "serial", protocol: "revA" });
+    const { links } = setup([SMALL], { facts });
+    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    expect(facts.snapshot().display).toMatchObject({ protocol: null, ids: { product: 0xfe0c } });
+  });
+});
