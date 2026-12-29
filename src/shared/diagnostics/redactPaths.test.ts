@@ -46,3 +46,27 @@ describe("redactPaths exact output", () => {
     expect(redactPaths("ratio a/b stays")).toBe("ratio a/b stays");
   });
 });
+
+describe("redactPaths for Unix paths", () => {
+  it.each([
+    ["open /dev/ttyACM0: busy", "open <path>: busy"],
+    ["read /data/x/y.", "read <path>."],
+    ["(/home/name)", "(<path>)"],
+    ["path=~/notes", "path=<path>"],
+  ])("masks %s", (text, masked) => {
+    expect(redactPaths(text)).toBe(masked);
+  });
+
+  it.each(["a/b", "16/9", "text/plain", "application/json", "29/12/2026", "2026/12/29", "and / or"])(
+    "leaves %s alone",
+    (text) => {
+      expect(redactPaths(`value ${text} here`)).toBe(`value ${text} here`);
+    },
+  );
+
+  it("does not leave half of a user name with a space", () => {
+    for (const path of ["C:\\Users\\Some Name\\AppData\\x", "/home/Some Name/x"]) {
+      expect(redactPaths(`at ${path}`)).not.toMatch(/Some|Name/);
+    }
+  });
+});

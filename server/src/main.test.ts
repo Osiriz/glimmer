@@ -816,6 +816,15 @@ function picture(red: number) {
   return { data, width: 320, height: 480 };
 }
 
+/**
+ * The line of a problem report about the connection.
+ * @param text the report
+ * @returns that line
+ */
+function connectionLine(text: string): string | undefined {
+  return text.split("\n").find((line) => line.startsWith("Connection:"));
+}
+
 describe("what the server hands to its parts", () => {
   it("runs against image retention for the page and tells every open page", async () => {
     const { value } = deps({});
@@ -920,10 +929,10 @@ describe("what the server hands to its parts", () => {
     ])
       expect(text).toContain(fact);
     expect(text).toContain("(Docker)");
-    expect(text).toContain("connected: yes");
+    expect(text).toContain("Connection: connected");
     await engine.stop();
     expect(await report()).not.toBe(text);
-    expect((await report()).split("\n")[6]).not.toBe(text.split("\n")[6]);
+    expect(connectionLine(await report())).not.toBe(connectionLine(text));
   });
 
   it("makes a problem report without a browser too", async () => {

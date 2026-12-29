@@ -57,7 +57,10 @@ describe("report button", () => {
   it("sends the active content and the connection state and shows that it worked", async () => {
     state.lcd = {} as never;
     await click();
-    expect(h.copyReport).toHaveBeenCalledWith({ mode: "clock", connected: true });
+    expect(h.copyReport).toHaveBeenCalledWith({
+      mode: "clock",
+      facts: expect.objectContaining({ connection: expect.objectContaining({ state: "connected" }) }),
+    });
     expect(h.reportStatus.dataset["state"]).toBe("copied");
     expect(h.reportStatus.hidden).toBe(false);
     expect(h.reportStatus.textContent).not.toBe("");
@@ -66,7 +69,10 @@ describe("report button", () => {
   it("reports an unknown content without a mode", async () => {
     h.screenModeSelect.value = "something-else";
     await click();
-    expect(h.copyReport).toHaveBeenCalledWith({ mode: null, connected: false });
+    expect(h.copyReport).toHaveBeenCalledWith({
+      mode: null,
+      facts: expect.objectContaining({ connection: expect.objectContaining({ state: "idle" }) }),
+    });
   });
 
   it("hides the note again after a few seconds", async () => {

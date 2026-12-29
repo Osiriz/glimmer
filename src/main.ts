@@ -239,7 +239,7 @@ async function start(): Promise<void> {
 
   void deleteRemovedSourceFiles(app.getPath("userData"), fs, logger);
   registerExternalLinksIpc(isMainRenderer);
-  registerReportIpc(isMainRenderer);
+  registerReportIpc(isMainRenderer, store);
   registerSystemColors({
     isMainRenderer,
     send: (channel, ...args) => windows.send(channel, ...args),

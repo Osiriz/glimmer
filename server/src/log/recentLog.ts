@@ -1,7 +1,7 @@
 /**
  * The end of the log for the problem report: the same levels as the log file of the Windows app (`notice` and above),
- * kept in memory, because the server writes no log file. Paths and the serial number in the name of a USB device are
- * masked: the report is made to be sent to somebody.
+ * kept in memory, because the server writes no log file. Paths, and with them the serial number in the name of a USB
+ * device, are masked: the report is made to be sent to somebody.
  */
 
 import type { LogLevel, LogSink } from "../../../src/shared/diagnostics/logger";
@@ -32,9 +32,7 @@ export function createRecentLog(): RecentLog {
   return {
     sink: ({ level, message, timestamp }) => {
       if (!REPORTED.has(level)) return;
-      const masked = redactPaths(message)
-        .replace(/(\/dev\/serial\/by-id\/)\S+/g, "$1<name>")
-        .replace(/\r?\n/g, "\\n");
+      const masked = redactPaths(message).replace(/\r?\n/g, "\\n");
       lines.push(`[${timestamp}] [${level.toUpperCase()}] ${masked}`.slice(0, RECENT_LOG_LINE_CHARS));
       if (lines.length > RECENT_LOG_LINES) lines.shift();
     },

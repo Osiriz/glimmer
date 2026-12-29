@@ -68,8 +68,17 @@ export class UnsupportedDisplayError extends Error {
   }
 }
 
+/** The kinds of a failed connect. */
+export const CONNECT_FAILURES = [
+  "portUnavailable",
+  "usbUnavailable",
+  "notResponding",
+  "unsupported",
+  "other",
+] as const;
+
 /** What the user is told about a failed connect. */
-export type ConnectFailure = "portUnavailable" | "usbUnavailable" | "notResponding" | "unsupported" | "other";
+export type ConnectFailure = (typeof CONNECT_FAILURES)[number];
 
 /**
  * Sort a failed connect by what the user can do about it. While connecting, a FatalSerialError is a step that did not

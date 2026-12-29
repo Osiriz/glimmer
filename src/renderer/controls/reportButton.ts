@@ -1,5 +1,6 @@
 /** "Report a problem" button: copies the problem report to the clipboard and tells the person that it worked. */
 
+import { ConnectionFacts } from "../../shared/diagnostics/connectionFacts";
 import { t } from "../../shared/i18n/translate";
 import { ScreenModeSchema } from "../../shared/settings";
 import { appInfo, logger, reportBtn, reportStatus, screenModeSelect } from "../elements";
@@ -26,13 +27,22 @@ function showOutcome(outcome: "copied" | "failed"): void {
   }, REPORT_STATUS_MS);
 }
 
+/**
+ * What the report says about the connection; only whether there is one is known here so far.
+ * @returns the facts without a display
+ */
+function factsNow(): ReturnType<ConnectionFacts["snapshot"]> {
+  const facts = new ConnectionFacts(Date.now).snapshot();
+  return state.lcd === null ? facts : { ...facts, connection: { ...facts.connection, state: "connected" } };
+}
+
 /** Wire the button. */
 export function wireReportButton(): void {
   reportBtn.addEventListener("click", async () => {
     if (!appInfo) return;
     const mode = ScreenModeSchema.safeParse(screenModeSelect.value);
     try {
-      await appInfo.copyReport({ mode: mode.success ? mode.data : null, connected: state.lcd !== null });
+      await appInfo.copyReport({ mode: mode.success ? mode.data : null, facts: factsNow() });
       showOutcome("copied");
     } catch (error) {
       logger.warn(`The problem report could not be copied: ${ipcErrorMessage(error)}`);
