@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
 import { Orientation, type PanelDriver } from "../../../src/shared/display/panelDriver";
 import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
 import { Cmd, LcdCommRevA } from "../../../src/shared/display/drivers/lcdRevA";
@@ -772,5 +773,78 @@ describe("the log of an outage", () => {
 
   it("maps a missing permission to a state of its own", () => {
     expect(stateOfError(new NoPermissionError(new Error("x")))).toBe("noPermission");
+  });
+});
+
+/**
+ * A link whose driver accepted something it did not expect.
+ * @returns the link
+ */
+function oddLink(): FakeLink {
+  const link = new FakeLink();
+  const create = link.createDriver.bind(link);
+  link.createDriver = () => Object.assign(create(), { notes: ["unknown panel variant 0x77"] });
+  return link;
+}
+
+describe("what the problem report records", () => {
+  it("follows a connect, a loss and the reconnect, and names protocol and step in the log", async () => {
+    const facts = new ConnectionFacts(() => 1);
+    facts.found({ ids: { vendor: 0x1a86, product: 0x5722 }, way: "serial", protocol: "revA" });
+    const { lifecycle, deps, opened } = setup([new FakeLink(), new FakeLink()], {
+      facts,
+      resetOnStartup: false,
+    });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(facts.snapshot().connection).toMatchObject({ state: "connected", losses: 0 });
+    expect(facts.snapshot().display).toMatchObject({ width: 320, height: 480 });
+    opened[0]!.onLost(new FatalSerialError(new Error("gone")));
+    await until(() => facts.snapshot().connection.reconnects === 1);
+    expect(facts.snapshot().connection).toMatchObject({ state: "connected", losses: 1 });
+    expect(logged(deps.log.warn)[0]).toMatch(/connection lost .* \[revA, USB 1a86:5722, step firstFrame\]$/);
+    await lifecycle.stop();
+    expect(facts.snapshot().connection.state).toBe("idle");
+  });
+
+  it("records a failure with its step, and logs the same cause once", async () => {
+    const facts = new ConnectionFacts(() => 1);
+    const { lifecycle, deps } = setup([new DeviceMissingError(new Error("x"))], { facts });
+    lifecycle.start();
+    await until(() => vi.mocked(deps.openLink).mock.calls.length > 3);
+    expect(facts.snapshot().connection).toMatchObject({
+      state: "failed",
+      lastFailure: { code: "missing", step: "open" },
+    });
+    expect(logged(deps.log.warn)).toEqual([expect.stringMatching(/missing .*\[no display, step open\]$/)]);
+    await lifecycle.stop();
+  });
+
+  it("logs unexpected answers with other bytes once, and records a panel that ignored the reset", async () => {
+    const failing = setup([new NoAnswerError("01"), new NoAnswerError("02")], { resetOnStartup: false });
+    failing.lifecycle.start();
+    await until(() => vi.mocked(failing.deps.openLink).mock.calls.length > 3);
+    expect(logged(failing.deps.log.warn)).toHaveLength(1);
+    await failing.lifecycle.stop();
+
+    const facts = new ConnectionFacts(() => 1);
+    const hung = setup([new FakeLink()], { facts, watchReset: async () => false });
+    hung.lifecycle.start();
+    await until(() => hung.lifecycle.current === "notResponding");
+    expect(facts.snapshot().connection.lastFailure).toMatchObject({ code: "notResponding", step: "init" });
+    await hung.lifecycle.stop();
+  });
+
+  it("warns once per connection about what a driver accepted but did not expect", async () => {
+    // The reset opens the display a second time.
+    const { lifecycle, deps, opened } = setup([oddLink(), oddLink(), oddLink()], {});
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    expect(logged(deps.log.warn)).toEqual(["Display: unknown panel variant 0x77."]);
+    opened.at(-1)!.onLost(new FatalSerialError(new Error("gone")));
+    await until(() => logged(deps.log.notice).length === 1);
+    // The next connection says it again.
+    expect(logged(deps.log.warn).filter((line) => line.includes("variant"))).toHaveLength(2);
+    await lifecycle.stop();
   });
 });

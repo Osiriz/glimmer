@@ -27,6 +27,7 @@ import { setLanguage } from "../../src/shared/i18n/translate";
 import { TURING_3_5_SIZE } from "../../src/shared/display/panelDriver";
 import type { Logger } from "../../src/shared/diagnostics/logger";
 import type { AppSettings } from "../../src/shared/settings";
+import { ConnectionFacts } from "../../src/shared/diagnostics/connectionFacts";
 import { TransferHistory } from "../../src/shared/display/transferHistory";
 import { PageLogin } from "./auth/pageLogin";
 import { PIN_RECORD_PATTERN } from "./auth/pinHash";
@@ -140,6 +141,8 @@ interface DisplayParts {
   readonly links: ReturnType<typeof createDisplayLinks>;
   readonly engine: DisplayEngine;
   readonly history: TransferHistory;
+  /** What the problem report says about the display. */
+  readonly facts: ConnectionFacts;
 }
 
 /**
@@ -162,7 +165,9 @@ function createDisplay(
 ): DisplayParts {
   // The schema of the environment has checked the value already.
   const target = parseDisplayTarget(config.DISPLAY_PATH) as DisplayTarget;
+  const facts = new ConnectionFacts(deps.wallClock);
   const links = createDisplayLinks({
+    facts,
     target,
     rtscts: config.SERIAL_RTSCTS !== "off",
     resetOnStartup: config.RESET_ON_STARTUP,
@@ -177,8 +182,13 @@ function createDisplay(
   });
   const history = new TransferHistory();
   history.subscribeStart((start) => events.publish("regions", start));
-  history.subscribe(() => events.publish("transfer", history.list().at(-1)));
+  history.subscribe(() => {
+    const record = history.list().at(-1)!;
+    facts.transfer(record);
+    events.publish("transfer", record);
+  });
   const engine = new DisplayEngine({
+    facts,
     openLink: links.openLink,
     size: panelSize(target),
     settings,
@@ -196,7 +206,7 @@ function createDisplay(
     wallClock: deps.wallClock,
     ...(deps.sleep ? { sleep: deps.sleep } : {}),
   });
-  return { links, engine, history };
+  return { links, engine, history, facts };
 }
 
 /** The login of the page and the setup code on the display. */
@@ -357,7 +367,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
   const { config, layout, store } = await prepare(deps);
   const settings = (): AppSettings => store.get();
   const events = new EventHub();
-  const { links, engine, history } = createDisplay(deps, config, layout, settings, events, () => {
+  const { links, engine, history, facts } = createDisplay(deps, config, layout, settings, events, () => {
     codeView.redraw();
     void content.redraw();
   });
@@ -412,6 +422,7 @@ export async function startServer(deps: ServerDeps): Promise<RunningServer> {
     engine,
     target: links.description,
     history,
+    facts,
     events,
     content,
     login,

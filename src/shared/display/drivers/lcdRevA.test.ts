@@ -415,3 +415,35 @@ describe("LcdCommRevA pacing", () => {
     }
   });
 });
+
+/** Nothing listens yet. */
+function ignore(): void {}
+
+describe("LcdCommRevA, what the log is told", () => {
+  it("notes an answer to the size request that is no size, and nothing without an answer", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const [answer, notes] of [
+        [Uint8Array.of(9, 9, 9, 9, 9, 9), 1],
+        [null, 0],
+      ] as const) {
+        let say: (data: Uint8Array) => void = ignore;
+        const lcd = new LcdCommRevA({
+          write: async () => {
+            if (answer) say(answer);
+          },
+          listen: (onData) => {
+            say = onData;
+            return () => undefined;
+          },
+        });
+        const size = lcd.initSize();
+        await vi.runAllTimersAsync();
+        await size;
+        expect(lcd.notes).toHaveLength(notes);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

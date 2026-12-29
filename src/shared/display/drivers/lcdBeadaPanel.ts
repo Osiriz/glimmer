@@ -17,6 +17,7 @@
 
 import { Orientation, type DisplaySize, type PanelCapabilities } from "../panelDriver";
 import { FatalSerialError, NoAnswerError } from "../serialErrors";
+import { replyExcerpt } from "../../diagnostics/replyExcerpt";
 import {
   parsePanelInfo,
   STATUS_ENDPOINT,
@@ -180,6 +181,7 @@ export class LcdBeadaPanel extends PanelBase {
    * @throws NoAnswerError when there is none
    */
   private async askInfo(status: UsbLink): Promise<PanelInfo> {
+    let reply = "";
     for (let attempt = 0; attempt < INFO_ATTEMPTS; attempt++) {
       await status.write(statusMessage(StatusType.GET_PANEL_INFO));
       for (let i = 0; i < STALE_READS; i++) {
@@ -187,9 +189,10 @@ export class LcdBeadaPanel extends PanelBase {
         if (packet === null) break;
         const info = parsePanelInfo(packet);
         if (info) return info;
+        reply = replyExcerpt("beadaPanel", packet);
       }
     }
-    throw new NoAnswerError();
+    throw new NoAnswerError(reply);
   }
 
   /** Let the panel forget what it was receiving. */

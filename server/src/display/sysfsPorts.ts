@@ -161,11 +161,15 @@ export type IdentityFinding =
  * Check that the configured path is a display.
  * @param sys the sysfs access
  * @param devicePath the configured path
+ * @param entries the serial devices, when they are scanned already
  * @returns the finding
  */
-export function checkIdentity(sys: SysfsReader, devicePath: string): IdentityFinding {
+export function checkIdentity(
+  sys: SysfsReader,
+  devicePath: string,
+  entries: readonly SerialPortEntry[] = scanSerialPorts(sys),
+): IdentityFinding {
   const tty = ttyOfPath(sys, devicePath);
-  const entries = scanSerialPorts(sys);
   const entry = tty === null ? undefined : entries.find((candidate) => candidate.tty === tty);
   if (entry === undefined) return { kind: "unknown" };
   if (isPanelEntry(entry)) return { kind: "panel", entry };

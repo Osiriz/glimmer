@@ -935,6 +935,16 @@ describe("what the server hands to its parts", () => {
     expect(connectionLine(await report())).not.toBe(connectionLine(text));
   });
 
+  it("names the display and the kind of a configured path in the report", async () => {
+    const { value } = deps({ DISPLAY_PATH: "/dev/ttyACM0" });
+    running = await openServer(value);
+    const { port, engine } = running;
+    await eventually(() => expect(engine.state).not.toBe("connecting"));
+    const text = await (await visit(`http://127.0.0.1:${port}/api/report`)).text();
+    expect(text).toContain("display path path");
+    expect(text).toMatch(/protocol: revA|Last failure: /);
+  });
+
   it("makes a problem report without a browser too", async () => {
     const { value } = deps({}, { launchBrowser: () => Promise.reject(new Error("no Chromium")) });
     running = await openServer(value);

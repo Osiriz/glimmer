@@ -111,7 +111,8 @@ export class ConnectionFacts {
   connected(): void {
     if (this.lossPending) this.connection.reconnects++;
     this.lossPending = false;
-    this.currentStep = "running";
+    // Running only once a picture has arrived.
+    this.currentStep = "firstFrame";
     this.connection.state = "connected";
     this.connection.connectedSince = this.now();
   }
@@ -134,6 +135,13 @@ export class ConnectionFacts {
     this.connection.connectedSince = null;
   }
 
+  /** The connection was closed on purpose: it is no loss, and no reconnect follows from it. */
+  closed(): void {
+    this.lossPending = false;
+    this.connection.state = "idle";
+    this.connection.connectedSince = null;
+  }
+
   /**
    * A transfer ended.
    * @param record the transfer
@@ -143,6 +151,7 @@ export class ConnectionFacts {
       this.pictures.failed++;
       return;
     }
+    if (this.currentStep === "firstFrame") this.currentStep = "running";
     this.pictures.sent++;
     this.pictures.lastBytes = Math.max(0, Math.round(record.bytes));
     this.pictures.lastMs = Math.max(0, Math.round(record.ms));

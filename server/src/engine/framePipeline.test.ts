@@ -185,7 +185,7 @@ describe("FramePipeline", () => {
     expect(lcd.displayPilImage).toHaveBeenCalledTimes(3);
   });
 
-  it("reports the first retry of a transfer, not every one, and again after a success", async () => {
+  it("reports every retry of a transfer with its number, which starts again after a success", async () => {
     const busy = new Error("busy");
     const lcd = {
       capabilities: DEFAULT_CAPABILITIES,
@@ -201,11 +201,11 @@ describe("FramePipeline", () => {
     const { pipeline } = setup(lcd, undefined, onRetry);
     pipeline.submit(frame(10));
     await pipeline.flush();
-    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRetry.mock.calls.map(([, retry]) => retry)).toEqual([1, 2]);
     expect(onRetry.mock.calls[0]![0]).toBeInstanceOf(Error);
     pipeline.submit(frame(20));
     await pipeline.flush();
-    expect(onRetry).toHaveBeenCalledTimes(2);
+    expect(onRetry.mock.calls.map(([, retry]) => retry)).toEqual([1, 2, 1]);
   });
 
   it("drops what is waiting when stopped", async () => {

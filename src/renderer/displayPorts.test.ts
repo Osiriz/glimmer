@@ -7,13 +7,16 @@ import { FatalSerialError, UnsupportedDisplayError } from "../shared/display/ser
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
 import {
   awakePort,
+  foundDisplayOf,
   grantedPanels,
+  seenDevices,
   panelOf,
   requestPanel,
   SERIAL_WRITE_TIMEOUT_MS,
   UsbPort,
 } from "./displayPorts";
 import { WAKE_ATTEMPTS } from "../shared/display/panelWakeUp";
+import { simulatedPorts } from "./simulatedPort";
 import { state } from "./state";
 
 const TURING = { usbVendorId: 0x1a86, usbProductId: 0x5722 };
@@ -190,5 +193,40 @@ describe("awakePort", () => {
     const sleeping = serialPort({ ...SLEEPING, serialNumber: "USB7INCH" });
     stubDevices([sleeping]);
     await expect(awakePort(sleeping, sleep)).rejects.toBeInstanceOf(FatalSerialError);
+  });
+});
+
+describe("what the problem report says about the devices", () => {
+  it("names every device with what is done with it, and leaves out ports without USB IDs", async () => {
+    const used = serialPort(TURING);
+    const spare = serialPort(TURING);
+    const small = serialPort({ usbVendorId: 0x1a86, usbProductId: 0xfe0c, serialNumber: "AD1" });
+    const other = serialPort({ usbVendorId: 1, usbProductId: 2 });
+    const device = new FakeUsbDevice({ productId: 0x0088 });
+    stubDevices([used, spare, small, other, serialPort({})], new FakeUsb(device));
+    state.serialPort = used;
+    const seen = await seenDevices();
+    state.serialPort = null;
+    expect(seen.map(({ way, verdict }) => [way, verdict])).toEqual([
+      ["serial", "used"],
+      ["serial", "available"],
+      ["serial", "unsupported"],
+      ["serial", "ignored"],
+      ["usb", "available"],
+    ]);
+    expect(seen[0]!.ids).toEqual({ vendor: 0x1a86, product: 0x5722 });
+    expect(used.open).not.toHaveBeenCalled();
+  });
+
+  it("describes a found display, and refuses a device that is no display", () => {
+    expect(foundDisplayOf(serialPort(TURING))).toEqual({
+      ids: { vendor: 0x1a86, product: 0x5722 },
+      way: "serial",
+      protocol: "revA",
+    });
+    expect(() => foundDisplayOf(serialPort({}))).toThrow(UnsupportedDisplayError);
+    const [simulated] = simulatedPorts();
+    stubDevices([]);
+    expect(foundDisplayOf(simulated!)).toMatchObject({ ids: null, way: "simulated" });
   });
 });

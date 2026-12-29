@@ -184,6 +184,14 @@ describe("openSession", () => {
     expect(lcd.getDrainWrites?.()).toBe(true);
   });
 
+  it("warns about an answer to the size request that it did not expect", async () => {
+    const { port } = fakePort({ answer: 9 });
+    await openSession(port, vi.fn());
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/unexpected answer .*09 09 09 09 09 09.* \[.*step greeting\]$/),
+    );
+  }, 10_000);
+
   it("hands the size the panel reported to the scene", async () => {
     const { port } = fakePort();
     await openSession(port, vi.fn());

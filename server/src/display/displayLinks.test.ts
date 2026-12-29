@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
+import { TURING_3_5_SIZE as PANEL_SIZE } from "../../../src/shared/display/panelDriver";
 import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
 import type { DisplayModel } from "../../../src/shared/display/displayModels";
 import { WAKE_ATTEMPTS } from "../../../src/shared/display/panelWakeUp";
@@ -466,5 +468,80 @@ describe("the simulated display", () => {
     await again.createDriver().screenOn();
     await second.links.close();
     expect(vi.mocked(second.options.log.warn).mock.calls[0]![0]).toContain("read-only");
+  });
+});
+
+/**
+ * A record with a fixed clock.
+ * @returns the record
+ */
+function record(): ConnectionFacts {
+  return new ConnectionFacts(() => 1);
+}
+
+describe("what the problem report records", () => {
+  it("records the display and the devices of a configured path", async () => {
+    const facts = record();
+    const { links } = setup([PANEL, ADAPTER], { facts });
+    await (await links.openLink(() => undefined)).close();
+    expect(facts.snapshot()).toMatchObject({
+      display: { ids: { vendor: 0x1a86, product: 0x5722 }, way: "serial", protocol: "revA" },
+      seen: [{ verdict: "used" }, { verdict: "ignored" }],
+    });
+  });
+
+  it("records a device sysfs does not know only once it is open, and no IDs for it", async () => {
+    const facts = record();
+    const { links } = setup([], { facts });
+    await (await links.openLink(() => undefined)).close();
+    expect(facts.snapshot().display).toMatchObject({ ids: null, way: "serial", protocol: "revA" });
+  });
+
+  it("records the devices with auto, also when none is a display, and a USB display", async () => {
+    const facts = record();
+    const other = new FakeUsbDevice({ productId: 0x0005 });
+    const none = setup([ADAPTER], { facts, target: { kind: "auto" }, usbDevices: async () => [other] });
+    await expect(none.links.openLink(() => undefined)).rejects.toBeInstanceOf(DeviceMissingError);
+    // The ignored devices come last.
+    expect(facts.snapshot().seen.map(({ way, verdict }) => [way, verdict])).toEqual([
+      ["usb", "unsupported"],
+      ["serial", "ignored"],
+    ]);
+
+    const device = new FakeUsbDevice({ productId: 0x0088 });
+    const found = setup([], { facts, target: { kind: "auto" }, usbDevices: async () => [device] });
+    await (await found.links.openLink(() => undefined)).close();
+    expect(facts.snapshot()).toMatchObject({
+      display: { way: "usb", protocol: "turingUsb" },
+      seen: [{ way: "usb", verdict: "used" }],
+    });
+  });
+
+  it("finds the serial displays when the USB devices cannot be listed", async () => {
+    const facts = record();
+    const { links } = setup([PANEL], {
+      facts,
+      target: { kind: "auto" },
+      usbDevices: () => Promise.reject(new Error("no USB")),
+    });
+    await (await links.openLink(() => undefined)).close();
+    expect(facts.snapshot().seen).toHaveLength(1);
+  });
+
+  it("records the simulated display", async () => {
+    const facts = record();
+    const { links } = setup([], { facts, target: { kind: "simulated", inches: "3.5", size: PANEL_SIZE } });
+    await links.openLink(() => undefined);
+    expect(facts.snapshot().display).toMatchObject({ ids: null, way: "simulated" });
+  });
+
+  it("connects although the devices cannot be noted", async () => {
+    const facts = record();
+    vi.spyOn(facts, "seen").mockImplementation(() => {
+      throw new Error("odd");
+    });
+    const { links, options } = setup([PANEL], { facts });
+    await (await links.openLink(() => undefined)).close();
+    expect(options.log.info).toHaveBeenCalledWith(expect.stringContaining("could not be noted"));
   });
 });

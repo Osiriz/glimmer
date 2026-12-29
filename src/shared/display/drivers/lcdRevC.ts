@@ -15,6 +15,7 @@
 
 import { Orientation, type DisplaySize, type PanelCapabilities, type SerialWriter } from "../panelDriver";
 import { NoAnswerError } from "../serialErrors";
+import { replyExcerpt } from "../../diagnostics/replyExcerpt";
 import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 import { turnPixels, turnRect, type QuarterTurns } from "./pixels";
 
@@ -58,6 +59,8 @@ const WRITE_BYTES = 64 * BLOCK_BYTES;
 const ID_START = "chs_";
 const ID_BYTES = 23;
 const HELLO_ATTEMPTS = 5;
+/** The sizes the panels name in that answer. */
+const KNOWN_MODELS = ["21inch", "5inch", "88inch"] as const;
 /** How long the panel gets for an answer; the time limit of the original. */
 export const REV_C_ANSWER_WAIT_MS = 1000;
 /** The length of every other answer. */
@@ -125,16 +128,22 @@ export class LcdCommRevC extends PanelBase {
    * @throws NoAnswerError when the panel does not answer
    */
   override async initSize(): Promise<DisplaySize> {
+    let reply = "";
     const id = await this.wire.run(() =>
       this.wire.ask({
         data: block(Cmd.HELLO),
         parse: idInAnswer,
         attempts: HELLO_ATTEMPTS,
         waitMs: REV_C_ANSWER_WAIT_MS,
+        unanswered: (received) => (reply = replyExcerpt("revC", received)),
       }),
     );
-    if (id === null) throw new NoAnswerError();
+    if (id === null) throw new NoAnswerError(reply);
     const rom = Number(id.split(".")[2]);
+    if (!(rom >= ROM_RANGE[0] && rom <= ROM_RANGE[1])) this.notes.push(`unexpected firmware version (${id})`);
+    if (!this.fixedSize && !KNOWN_MODELS.some((model) => id.startsWith(`${ID_START}${model}`))) {
+      this.notes.push(`unknown panel model (${id})`);
+    }
     this.rom = rom >= ROM_RANGE[0] && rom <= ROM_RANGE[1] ? rom : ROM_DEFAULT;
     if (!this.fixedSize) {
       if (id.startsWith(`${ID_START}88inch`)) this.takeSize(REV_C_SIZES.bar);

@@ -42,6 +42,9 @@ export abstract class PanelBase implements PanelDriver {
     this.frame = size;
   }
 
+  /** What was accepted although it was not expected ({@link PanelDriver.notes}). */
+  readonly notes: string[] = [];
+
   /** @returns the size of the panel in portrait */
   async initSize(): Promise<DisplaySize> {
     return this.getPortraitSize();

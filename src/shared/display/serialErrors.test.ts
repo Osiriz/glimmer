@@ -8,6 +8,8 @@ import {
   TransientWriteError,
   FatalSerialError,
   isPortChooserDismissed,
+  causeKey,
+  NoAnswerError,
 } from "./serialErrors";
 
 function namedError(name: string, message: string): Error {
@@ -119,5 +121,19 @@ describe("error classes", () => {
     const fatal = new FatalSerialError("x");
     expect(classifySerialError(transient)).toBe(transient);
     expect(classifySerialError(fatal)).toBe(fatal);
+  });
+});
+
+describe("NoAnswerError and causeKey", () => {
+  it("tells no answer and an unexpected one apart", () => {
+    expect(new NoAnswerError().message).toContain("no answer");
+    expect(new NoAnswerError("01 02").message).toContain("unexpected answer to HELLO (01 02)");
+    expect(new NoAnswerError("01 02").reply).toBe("01 02");
+  });
+
+  it("counts unexpected answers with other bytes as one cause", () => {
+    expect(causeKey(new NoAnswerError("01"))).toBe(causeKey(new NoAnswerError("02")));
+    expect(causeKey(new NoAnswerError("01"))).not.toBe(causeKey(new NoAnswerError()));
+    expect(causeKey(new Error("busy"))).toBe("Error: busy");
   });
 });

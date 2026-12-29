@@ -31,6 +31,9 @@ import {
   withKnownSize,
 } from "../../../src/shared/display/panelModels";
 import { wakePanel } from "../../../src/shared/display/panelWakeUp";
+import type { ConnectionFacts, FoundDisplay } from "../../../src/shared/diagnostics/connectionFacts";
+import type { UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
+import { seenDevices, type UsedDevice } from "./seenDevices";
 import { openUsbPanel, scanUsbDevices } from "./usbPanel";
 import type { UsbDeviceLister, UsbPortEntry } from "./usbPanel";
 import { NodeSerialLink } from "./nodeSerialLink";
@@ -42,7 +45,7 @@ import type { RunProgram } from "./exclusiveLock";
 import { DeviceMissingError } from "./serialErrorMap";
 import { UnsupportedDisplayError, type FatalSerialError } from "../../../src/shared/display/serialErrors";
 import { checkIdentity, isTtyPresent, portOf, scanSerialPorts, ttyOfPath } from "./sysfsPorts";
-import type { IdentityFinding, SysfsReader } from "./sysfsPorts";
+import type { IdentityFinding, SerialPortEntry, SysfsReader } from "./sysfsPorts";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
 
 /** How long the panel may take to leave sysfs after a reset, and how often it is looked at. */
@@ -86,11 +89,28 @@ export interface DisplayLinksOptions {
   readonly pngFs: PngFileFs;
   readonly simulatedFile: string;
   readonly log: { info(message: string): void; warn(message: string): void };
+  /** Records what was found, for the problem report. */
+  readonly facts?: ConnectionFacts;
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
 /** A display the container can open: a serial device or a USB device. */
 type FoundPanel = (PortLike & { readonly path: string }) | UsbPortEntry;
+
+/**
+ * What the problem report says about a display that is about to be opened.
+ * @param found the display
+ * @param protocol the protocol it is opened with
+ * @returns the facts
+ */
+function foundDisplay(found: FoundPanel, protocol: FoundDisplay["protocol"]): FoundDisplay {
+  const { usbVendorId: vendor, usbProductId: product } = found.getInfo();
+  return {
+    ids: vendor === undefined || product === undefined ? null : { vendor, product },
+    way: "device" in found ? "usb" : "serial",
+    protocol,
+  };
+}
 
 /**
  * Build the transport of the configured display.
@@ -107,13 +127,17 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       onError: (error) =>
         options.log.warn(`Simulated display: the picture could not be written (${errorMessage(error)}).`),
     });
+    const found: FoundDisplay = { ids: null, way: "simulated", protocol: "revA" };
     // The same panel for every connection: it keeps its picture over a reconnect, like a real one.
     const link: DisplayLink = {
       createDriver: () => createSerialDriver({ protocol: "revA", size: target.size }, png),
       close: async () => undefined,
     };
     return {
-      openLink: async () => link,
+      openLink: async () => {
+        options.facts?.found(found);
+        return link;
+      },
       resetOnStartup: false,
       description: `${describeSimulatedDisplay({ inches: target.inches, size: target.size })}, picture in ${options.simulatedFile}`,
       start: () => png.start(),
@@ -150,12 +174,30 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     once.warned = warning;
   };
 
+  // Note the devices for the problem report. It must not get in the way of connecting.
+  const record = (
+    serial: readonly SerialPortEntry[],
+    usb: readonly UsbDeviceLike[],
+    used: UsedDevice | undefined,
+  ): void => {
+    try {
+      options.facts?.seen(seenDevices(serial, usb, used));
+    } catch (error) {
+      options.log.info(`Display: the devices could not be noted (${errorMessage(error)}).`);
+    }
+  };
+
   // The displays the container can open: serial and USB, the sure matches first.
   const findPanels = async (): Promise<FoundPanel[]> => {
-    const serial = scanSerialPorts(options.sysfs)
+    const entries = scanSerialPorts(options.sysfs);
+    const serial = entries
       .filter((entry) => entry.nodeExists)
       .map((entry) => ({ path: entry.path, getInfo: portOf(entry).getInfo }));
-    return supportedPanels<FoundPanel>([...serial, ...(await scanUsbDevices(options.usbDevices))]);
+    // One list for the displays and for the report; without USB in the container it is empty.
+    const usb = await options.usbDevices().catch((): readonly UsbDeviceLike[] => []);
+    const panels = supportedPanels<FoundPanel>([...serial, ...(await scanUsbDevices(async () => usb))]);
+    record(entries, usb, panels[0]);
+    return panels;
   };
 
   // Where the display is now: the configured path, or what the search finds.
@@ -167,7 +209,9 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       return found;
     }
     const { path } = target;
-    const finding = checkIdentity(options.sysfs, path);
+    const entries = scanSerialPorts(options.sysfs);
+    const finding = checkIdentity(options.sysfs, path, entries);
+    record(entries, [], finding.kind === "unknown" ? undefined : { path: finding.entry.path });
     warnIdentity(finding, path);
     if (finding.kind === "unknown") return { path, getInfo: () => ({}) };
     const { getInfo } = portOf(finding.entry);
@@ -228,11 +272,17 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
         found = await wake(found.path, wait);
         panel = matchPanel(found, options.model());
       }
+      // Not for a device sysfs does not know: it must not replace the display of before while that one is gone.
+      if (panel) options.facts?.found(foundDisplay(found, panel.protocol));
       if ("device" in found) {
         return openUsbPanel({ device: found.device, panel: found.panel, list: options.usbDevices, onLost });
       }
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
-      if (!panel) return openSerial(found.path, { protocol: "revA" }, onLost);
+      if (!panel) {
+        const link = await openSerial(found.path, { protocol: "revA" }, onLost);
+        options.facts?.found(foundDisplay(found, "revA"));
+        return link;
+      }
       if (isUsbPanel(panel)) throw new UnsupportedDisplayError();
       const { size } = withKnownSize(panel, wokenSize);
       return openSerial(found.path, { protocol: panel.protocol, ...(size ? { size } : {}) }, onLost);

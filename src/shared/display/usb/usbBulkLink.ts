@@ -11,6 +11,8 @@ export interface UsbDeviceLike {
   readonly opened: boolean;
   readonly vendorId: number;
   readonly productId: number;
+  /** The class of the device, where known; 9 is a hub. */
+  readonly deviceClass?: number;
   readonly serialNumber?: string | null | undefined;
   /** The active configuration; null or undefined before one is selected. */
   readonly configuration?:

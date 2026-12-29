@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./elements", () => ({ logger: {} }));
 
+import { NoAnswerError } from "../shared/display/serialErrors";
 import { ConnectionOutage } from "./connectionOutage";
 
 const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -68,5 +69,21 @@ describe("ConnectionOutage", () => {
     outage.connected();
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.notice).not.toHaveBeenCalled();
+  });
+});
+
+describe("ConnectionOutage, the context of a line", () => {
+  it("is written with the line, and does not make a repeat a new cause", () => {
+    outage.failed(new Error("busy"), "revA, step open");
+    outage.failed(new Error("busy"), "revA, step init");
+    outage.failed(new NoAnswerError("01"), "revB, step greeting");
+    outage.failed(new NoAnswerError("02"), "revB, step greeting");
+    outage.lost("unplugged", "revA, step running");
+    expect(log.error.mock.calls.map(([line]) => line)).toEqual([
+      "Connection failed: Error: busy [revA, step open]",
+      expect.stringContaining("(01). [revB, step greeting]"),
+    ]);
+    expect(log.info).toHaveBeenCalledTimes(2);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("[revA, step running]"));
   });
 });
