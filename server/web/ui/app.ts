@@ -312,10 +312,10 @@ function build(
     const status = byId("device-status");
     status.textContent = t(displayText(display));
     status.classList.toggle("form-status-error", displayNeedsAttention(display));
-    // What this display wants its user to know (decisions 3 and 4 of the display plan); only while it is connected.
+    // What this display wants its user to know (D137); the server says which of it counts now.
     const notes = deviceNotes(state.display);
     const note = byId("device-notes");
-    note.hidden = notes.length === 0 || display !== "connected";
+    note.hidden = notes.length === 0;
     note.textContent = notes.map((key) => t(key)).join(" ");
   };
 

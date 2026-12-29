@@ -1,8 +1,12 @@
 /**
- * What a display wants its user to know once it is connected (decisions 3 and 4 of the display plan): close the
- * software of the maker, and that a round panel cuts the corners of a card. The texts are catalogue keys, the flags
- * come with the abilities of the connected panel, or from the state report of the server for its page.
+ * What a display wants its user to know (D137): close the software of the maker, and that a round panel cuts the
+ * corners of a card. The texts are catalogue keys. The first note belongs to the recognised model, because that
+ * software may be what keeps the display from opening; the second belongs to a connected panel.
  */
+
+import type { DisplayFacts } from "../diagnostics/displayFacts";
+import type { PanelCapabilities } from "./panelDriver";
+import { turingUsbModelOf } from "./usb/turingUsbModels";
 
 /** The catalogue keys of the notes, in the order they are shown. */
 const NOTE_KEYS = ["device.note.makerSoftware", "device.note.round"] as const;
@@ -19,8 +23,26 @@ export interface DeviceNoteFlags {
 }
 
 /**
+ * The flags of the display a connection is about, whether it could be opened or not.
+ * @param ids the USB IDs of that display, null without one
+ * @param connected whether it is connected
+ * @param capabilities what the connected panel can do
+ * @returns the flags
+ */
+export function deviceNoteFlags(
+  ids: DisplayFacts["ids"],
+  connected: boolean,
+  capabilities: Pick<PanelCapabilities, "round">,
+): { makerSoftware: boolean; round: boolean } {
+  return {
+    makerSoftware: turingUsbModelOf(ids?.vendor, ids?.product)?.makerSoftware === true,
+    round: connected && capabilities.round === true,
+  };
+}
+
+/**
  * The notes a display with these flags gets.
- * @param flags the flags of the connected panel, or the part of the state report the page knows
+ * @param flags the flags of the display, or the part of the state report the page knows
  * @returns the notes, empty for a display without any
  */
 export function deviceNotes(flags: DeviceNoteFlags): readonly DeviceNote[] {

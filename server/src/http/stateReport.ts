@@ -6,9 +6,11 @@
  */
 
 import type { UpdateStatus } from "../../../src/shared/app/update";
+import type { DisplayFacts } from "../../../src/shared/diagnostics/displayFacts";
 import type { Language } from "../../../src/shared/i18n/languages";
 import type { AppSettings } from "../../../src/shared/settings";
 import { SECRET_MODES } from "../../../src/sources/registry";
+import { deviceNoteFlags } from "../../../src/shared/display/deviceNotes";
 import { fullFrameBytes } from "../../../src/shared/display/transferHistory";
 import type { TransferRecord } from "../../../src/shared/display/transferHistory";
 import { BAUD_RATE } from "../display/nodeSerialLink";
@@ -50,9 +52,9 @@ export interface StateReport {
     readonly fullFrameBytes: number;
     /** The speed of the serial port, null for a USB display. */
     readonly baud: number | null;
-    /** Whether the maker's software must be closed (decision 3 of the display plan). */
+    /** Whether the maker's software must be closed, known for a recognised display also while it is not open. */
     readonly makerSoftware: boolean;
-    /** Whether a round display cuts the corners of a card (decision 4 of the display plan). */
+    /** Whether a connected round display cuts the corners of a card. */
     readonly round: boolean;
   };
   /** The source on the display, null while none is. */
@@ -84,6 +86,8 @@ export interface StateDeps {
     DisplayEngine,
     "state" | "frameSize" | "retentionRemainingMs" | "capabilities" | "usb"
   >;
+  /** The USB IDs of the display the connection is about, null without one. */
+  readonly displayIds: () => DisplayFacts["ids"];
   readonly settings: () => AppSettings;
   readonly current: () => ServerScreenMode | null;
   readonly usableModes: () => Promise<readonly ServerScreenMode[]>;
@@ -139,8 +143,7 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
       partial: capabilities.partial,
       fullFrameBytes: fullFrameBytes(size, capabilities),
       baud: deps.display.usb ? null : BAUD_RATE,
-      makerSoftware: capabilities.makerSoftware === true,
-      round: capabilities.round === true,
+      ...deviceNoteFlags(deps.displayIds(), deps.display.state === "connected", capabilities),
     },
     mode: deps.current(),
     modes: modes.map((mode) => ({ mode, usable: usable.has(mode) })),

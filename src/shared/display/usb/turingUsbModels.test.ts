@@ -24,7 +24,7 @@ describe("the flags of the models", () => {
 
   it("name the products of Lian Li, their software note and their round panels", () => {
     expect(ids("lianLi")).toEqual([0xa034, 0xa088]);
-    expect(ids("makerSoftware")).toEqual([0xa065, 0xa068, 0xa034]);
+    expect(ids("makerSoftware")).toEqual([0xa021, 0xa065, 0xa068, 0xa034]);
     expect(ids("round")).toEqual([0x0021, 0xa021, 0xb021, 0x0028, 0x0288, 0x0034, 0xb034]);
   });
 

@@ -70,6 +70,7 @@ import {
   UnrecognisedDisplayError,
   UnsupportedDisplayError,
 } from "../shared/display/serialErrors";
+import { t } from "../shared/i18n/translate";
 import { BRIGHTNESS_MAX } from "../shared/settings";
 import { describePort } from "../shared/display/deviceMatcher";
 import { matchPanel, TURING_IDS } from "../shared/display/panelModels";
@@ -170,6 +171,24 @@ function resetState(): void {
     currentOrientation: Orientation.PORTRAIT,
   });
 }
+
+/**
+ * A display on plain USB, and no serial port.
+ * @param productId the product ID
+ * @returns the fake serial API
+ */
+function stubUsbDisplay(productId: number) {
+  const serial = stubSerial([]);
+  const getDevices = vi.fn(async () => [new FakeUsbDevice({ productId })]);
+  vi.stubGlobal("navigator", { serial, usb: { getDevices } });
+  return { serial, getDevices };
+}
+
+/** @returns the notes as the window shows them, null while there are none */
+const shownNotes = (): string | null => {
+  const { hidden, textContent } = el["deviceNotesElement"] as unknown as HTMLElement;
+  return hidden ? null : textContent;
+};
 
 /** The connection is up, as after a successful connect. */
 function markConnected(): void {
@@ -1215,16 +1234,55 @@ describe("connection state details", () => {
       expect(el["brightnessFixedNote"]).toMatchObject({ hidden: true });
     });
 
-    it("shows the notes of a display that has some, and hides them again when it is gone", async () => {
+    const SOFTWARE = t("device.note.makerSoftware");
+    const ROUND = t("device.note.round");
+
+    it("shows no note, and no empty line, for a display without one", async () => {
       stubSerial([turingPort()]);
-      state.capabilities = { ...DEFAULT_CAPABILITIES, makerSoftware: true, round: true };
       await connect();
-      const notes = el["deviceNotesElement"]!;
-      expect(notes).toMatchObject({ hidden: false });
-      // The text of both notes is on the screen (their wording is asserted in deviceNotes.test.ts).
-      expect(notes.textContent!.split(" ").length).toBeGreaterThan(4);
-      await disconnect();
+      expect(connection.phase.kind).toBe("connected");
       expect(el["deviceNotesElement"]).toMatchObject({ hidden: true });
+    });
+
+    it("shows the notes of a connected display, and none after a disconnect", async () => {
+      stubUsbDisplay(0xa021);
+      state.capabilities = { ...DEFAULT_CAPABILITIES, round: true };
+      await connect();
+      expect(shownNotes()).toBe(`${SOFTWARE} ${ROUND}`);
+      await disconnect();
+      expect(shownNotes()).toBeNull();
+    });
+
+    it("says to close the maker's software while the display cannot be opened", async () => {
+      vi.useFakeTimers();
+      stubUsbDisplay(0xa021);
+      state.capabilities = { ...DEFAULT_CAPABILITIES, round: true };
+      vi.mocked(openSession).mockRejectedValue(new Error("held by another program"));
+      await connect();
+      expect(el["connectionBadge"]!.dataset["state"]).toBe("error");
+      expect(shownNotes()).toBe(SOFTWARE);
+    });
+
+    it("keeps that note while it reconnects after a loss", async () => {
+      vi.useFakeTimers();
+      const { getDevices } = stubUsbDisplay(0xa021);
+      state.capabilities = { ...DEFAULT_CAPABILITIES, round: true };
+      await connect();
+      getDevices.mockResolvedValue([]);
+      vi.mocked(openSession).mock.calls[0]?.[1]("unplugged");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(el["connectionBadge"]!.dataset["state"]).toBe("connecting");
+      expect(shownNotes()).toBe(SOFTWARE);
+    });
+
+    it("does not keep the note of a display that was disconnected", async () => {
+      vi.useFakeTimers();
+      const { getDevices } = stubUsbDisplay(0xa021);
+      await connect();
+      await disconnect();
+      getDevices.mockResolvedValue([]);
+      await connect();
+      expect(shownNotes()).toBeNull();
     });
 
     it("shows the baud rate of a serial port, and USB for a display without one", async () => {

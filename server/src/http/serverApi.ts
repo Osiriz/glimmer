@@ -113,6 +113,7 @@ export function startServerApi(options: ServerApiOptions): Promise<RunningHttpSe
         language: config.LANG,
         target: options.target,
         display: engine,
+        displayIds: () => options.facts.currentIds(),
         settings,
         current: () => content.current,
         usableModes: () => content.usableModes(),
