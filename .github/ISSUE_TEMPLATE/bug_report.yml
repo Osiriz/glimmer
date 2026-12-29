@@ -5,13 +5,12 @@ body:
   - type: markdown
     attributes:
       value: Please leave out real keys, tokens and addresses. Vulnerabilities belong in a private report (Security tab), not here.
-  - type: dropdown
+  # Not a dropdown: GitHub fills only text fields from the address that Glimmer opens.
+  - type: input
     id: variant
     attributes:
       label: Variant
-      options:
-        - Windows app
-        - Docker
+      placeholder: Windows app or Docker
     validations:
       required: true
   - type: textarea

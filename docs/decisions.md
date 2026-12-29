@@ -1748,4 +1748,4 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Private data is masked**, because the issue is public: serial numbers, host names, addresses, e-mail addresses and paths.
 - **The server page** gets the address in a header of `/api/report`, so both come from one read and the state is unchanged. Over plain `http` there is no clipboard API: the old copy command is tried, then the report is saved as a file.
 - **Nothing is sent by Glimmer.** Without a GitHub account nothing changes: the report is still copied.
-- **Open:** whether GitHub fills the `variant` dropdown from the address; it documents prefill for text fields only.
+- **`variant` is a text field** in the issue form: GitHub fills only text fields from the address and ignores the value for a dropdown.
