@@ -80,10 +80,15 @@ function checkUser() {
     if (!wanted.test(status)) throw new Error(`The server runs with too many rights:\n${status}`);
   const script =
     "touch /tmp/display && chgrp 16 /tmp/display && DISPLAY_PATH=/tmp/display exec glimmer-entrypoint id";
-  const { stdout } = spawnSync("docker", ["run", "--rm", "--entrypoint", "sh", env.GLIMMER_IMAGE, "-c", script], {
-    encoding: "utf8",
-  });
-  if (!/^uid=10001\(.*groups=.*\b16\b/.test(stdout)) throw new Error(`Not in the group of the display: ${stdout}`);
+  const { stdout } = spawnSync(
+    "docker",
+    ["run", "--rm", "--entrypoint", "sh", env.GLIMMER_IMAGE, "-c", script],
+    {
+      encoding: "utf8",
+    },
+  );
+  if (!/^uid=10001\(.*groups=.*\b16\b/.test(stdout))
+    throw new Error(`Not in the group of the display: ${stdout}`);
 }
 
 /** `docker stop` reaches the server: it ends by itself and is not killed after the time limit. */
