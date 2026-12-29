@@ -3,7 +3,7 @@
 #   docker build -f server/docker/Dockerfile -t glimmer:local .
 # or with docker compose from server/docker/ (compose.yaml).
 
-# --- The base of every stage, pinned to one build; Dependabot proposes newer ones --------------------
+# --- Node with npm for the stages that build, pinned to one build; Dependabot proposes newer ones ----
 FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 
 # --- Build: the Electron package's tools and shared code, then the server bundle -------------------
@@ -41,22 +41,47 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && unzip -j /tmp/cascadia.zip ttf/CascadiaMono.ttf ttf/CascadiaMonoItalic.ttf -d /fonts \
  && cp /tmp/selawik-license.txt /tmp/cascadia-license.txt /fonts/
 
-# --- Runtime: Node, the runtime dependencies, Chromium headless shell, fonts -----------------
-FROM base AS runtime
-ENV NODE_ENV=production \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# --- The runtime dependencies ------------------------------------------------------------------------
+FROM base AS modules
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund \
- && npx playwright-core install --with-deps --only-shell chromium \
- && apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-crosextra-caladea tzdata \
- && rm -rf /var/lib/apt/lists/* /root/.npm
+RUN npm ci --omit=dev --no-audit --no-fund
+
+# --- Chromium headless shell -------------------------------------------------------------------------
+# It sees only playwright-core, not package.json: a new version of Glimmer keeps this large layer.
+FROM base AS browser
+COPY --from=modules /app/node_modules/playwright-core /playwright-core
+# ffmpeg only records videos. Chromium's own texts (menus, messages) are never on a card, English is enough.
+RUN PLAYWRIGHT_BROWSERS_PATH=/ms-playwright node /playwright-core/cli.js install --only-shell chromium \
+ && rm -rf /ms-playwright/ffmpeg-* \
+ && find /ms-playwright -path '*/locales/*' ! -name 'en-US.pak*' -type f -delete
+
+# --- Runtime: Debian, the libraries and fonts of Chromium, Node without npm (D130) -------------------
+# What changes rarely comes first, so that an update of Glimmer downloads only the last small layers.
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
+ENV NODE_ENV=production \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# The packages `playwright-core install-deps chromium` names for Debian 12, without xvfb and xfonts-scalable: they are for
+# a browser with a window and bring Mesa and LLVM (about 200 MB). Compare the list when Playwright is updated. Node needs
+# libatomic1.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 \
+      libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+      libxkbcommon0 libxrandr2 \
+      libfontconfig1 libfreetype6 fonts-noto-color-emoji fonts-unifont fonts-liberation fonts-ipafont-gothic \
+      fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf \
+      libatomic1 fontconfig fonts-crosextra-caladea tzdata \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt /var/log/dpkg.log
+COPY --from=browser /ms-playwright /ms-playwright
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /fonts/ /usr/share/fonts/truetype/glimmer/
 COPY server/docker/fonts.conf /etc/fonts/local.conf
 # A non-root user; the data folder is private to it.
 RUN fc-cache -f \
  && useradd --uid 10001 --user-group --groups dialout --no-create-home --shell /usr/sbin/nologin glimmer \
  && mkdir -m 0700 /data && chown 10001:10001 /data
+WORKDIR /app
+COPY --from=modules /app ./
 COPY --from=build /src/server/dist ./dist
 COPY --from=build /src/LICENSE /src/COPYRIGHT ./
 USER 10001

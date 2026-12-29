@@ -347,7 +347,7 @@ Not tested; these are notes only.
 ## Resources
 
 Measured on a small x86 server with four cores, with the clock open and one capture per second: about
-**158 MiB** of memory and **4.5 %** of one CPU core. The spike image was 1.29 GB; the real image has not been measured yet. Other
+**158 MiB** of memory and **4.5 %** of one CPU core. The image takes about 630 MB on the disk (255 MB to download, amd64), most of it Chromium and Node. Other
 sources, especially the webpage source with its own browser, will use more. Chromium does not use the container's
 `/dev/shm`: it keeps its shared memory in anonymous memory (memfd), so `shm_size` makes no difference (checked with 512 MB and 1 MB). What
 limits it is `GLIMMER_MEMORY`. Memory and CPU over a longer run are **not measured yet**.
