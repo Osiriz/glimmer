@@ -18,12 +18,16 @@ This page is the how-to.
 
 ## Start
 
-From the folder `server/docker/`:
+Run this on the Linux machine that the display is plugged into. It makes a folder of its own:
 
 ```sh
-cp .env.example .env          # optional; every setting has a default
-docker compose up -d --build
+mkdir glimmer && cd glimmer
+curl -fLO "https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/{compose.yaml,seccomp-chromium.json}"
+docker compose up -d
 ```
+
+The second file is a security profile for Docker: it lets Chromium, which draws the cards, run in its own sandbox. It has to lie next to
+`compose.yaml`.
 
 Then open `http://<host>:8080/` in a browser. The display shows a code of six digits: enter it on the page and choose a [PIN](#the-pin). After
 that, pick a content source, fill in its form and press **Load**.
@@ -31,10 +35,14 @@ that, pick a content source, fill in its form and press **Load**.
 > **Use the page only in a network you trust and never forward the port to the internet.** Set `GLIMMER_PORTS=127.0.0.1:8080:8080` when only
 > the host itself should reach it. More under [Security](#security).
 
-> **Run it from that folder.** The file is `compose.yaml` in `server/docker/`; `server/` has none. When a folder has no compose file,
-> Docker Compose searches the parent folders and uses the first `docker-compose.yml` or `compose.yaml` it finds, which can belong to
-> something else entirely. If the first lines of the output name a file other than `server/docker/compose.yaml`, stop (Ctrl+C) and change
-> the folder. From `server/` the same thing works with `docker compose -f docker/compose.yaml up -d --build`.
+> **Run it from that folder.** When a folder has no compose file, Docker Compose searches the parent folders and uses the first
+> `docker-compose.yml` or `compose.yaml` it finds, which can belong to something else entirely.
+
+Every setting has a default. To change one, put a file `.env` next to `compose.yaml`; the example lists them all:
+
+```sh
+curl -fL -o .env https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/.env.example
+```
 
 `.env` holds what is about the **host and the container** only. Everything that is a setting of the app (the content, colours,
 brightness, orientation, the Content Source Switcher, the language of the page) is chosen on the page and kept in the volume. Set these
@@ -45,7 +53,7 @@ in `.env` before the first start (see the comments in [.env.example](../server/d
 | `TZ`             | Without it the clock shows UTC (the times of the dark mode and the days and times of the calendar are UTC, too).                                  |
 | `LANG`           | The language of the server's own texts (errors of a source, dates on the cards), e.g. `de_DE.UTF-8`; default English.                             |
 | `MEDIA_DIR`      | The host folder with the pictures of the image gallery (read-only at `/media/pictures`); default: an empty volume.                                |
-| `GLIMMER_IMAGE`  | The image to run, once one is published; default: the one built here (`glimmer:local`).                                                           |
+| `GLIMMER_IMAGE`  | The image to run, e.g. a fixed version `ghcr.io/osiriz/glimmer:X.Y.Z`; default: the newest one.                                                   |
 | `DISPLAY_DEVICE` | The device on the host. With more than one `ttyACM` device use `/dev/serial/by-id/...`.                                                           |
 | `DEVICE_GID`     | Only when the display is not plugged in at the start: its group on the host (`stat -c %g /dev/ttyACM0`). Otherwise the container finds it itself. |
 | `GLIMMER_PORTS`  | `127.0.0.1:8080:8080` opens the page only to the host (for a reverse proxy); the default opens it to the LAN.                                     |
@@ -151,9 +159,12 @@ six, but only for a PIN that cannot be guessed: number sequences and years of bi
 Update:
 
 ```sh
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
+
+When the [changelog](../CHANGELOG.md) says that `compose.yaml` changed, download both files of [Start](#start) again. Your own settings are in `.env` and
+`compose.override.yaml` and stay.
 
 The volume is kept, so settings and secrets survive. A setting that an older file lacks gets its default.
 
@@ -344,7 +355,17 @@ Only Unraid is tested; the rest are notes.
 - **Unraid (the server OS):** works with the Compose file of this project. There is no container template for it yet. Containers there
   usually run as user `99` and group `100`; this image does not (it runs as uid 10001).
 - **Synology:** the `cdc_acm` kernel module can be missing (`lsmod | grep cdc_acm`), then there is no `/dev/ttyACM0`.
-- **Raspberry Pi and other ARM hosts:** the image is built for the architecture of the host it is built on. Not tried.
+- **Raspberry Pi and other ARM hosts:** there is an image for arm64, tested only by the CI with a simulated display.
+
+## Build it yourself
+
+From a clone of the repository, in `server/docker/`:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+With `-f`, Docker Compose does not read `compose.override.yaml` by itself: add `-f compose.override.yaml` when you have one.
 
 ## Resources
 

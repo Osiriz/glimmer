@@ -54,7 +54,7 @@ GLIMMER_IMAGE=ghcr.io/osiriz/glimmer:X.Y.Z-draft
 
 ```sh
 docker compose pull
-docker compose up -d --no-build
+docker compose up -d
 ```
 
 **Only once, after the first image:** a new package is private. Open it on GitHub (profile › **Packages** › **glimmer** › **Package settings**) and change the visibility to

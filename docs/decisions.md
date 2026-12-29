@@ -1705,7 +1705,8 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **The build cache lies in the registry** (`cache-amd64`, `cache-arm64`), where only the release workflow writes. With it the large layers stay the same from version to version (D130). The cache of GitHub Actions is deleted after some days without use.
 - **Updates of Debian, Node and Chromium** come with the pull requests of Dependabot and reach people with the next version. When one of them closes a serious hole, that is a reason for a patch version.
 - **arm64** is tested only by the CI, with a simulated display.
-- **Open:** `compose.yaml`, the guide and the website still build the image. They change when the first image is public.
+- **`compose.yaml` downloads the image** and needs only `seccomp-chromium.json` beside it. Building is in `compose.build.yaml`, so the file of the users has no path into the repository.
+- **The security profile stays a file of its own:** Docker reads it before the container runs, so it cannot be in the image. Without it only a weaker sandbox would be left, and the webpage source shows any page.
 
 ## D132. Docker: the container finds the group of the display itself (2026-12-29)
 

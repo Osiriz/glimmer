@@ -1,6 +1,6 @@
 # Settings of ONE host: the folders it shares with the container. Copy this file to compose.override.yaml (next to
 # compose.yaml); `docker compose` reads that name by itself and merges it into compose.yaml, so compose.yaml never
-# has to be edited and a `git pull` never collides with your paths. Keep only what you need.
+# has to be edited and a newer compose.yaml never collides with your paths. Keep only what you need.
 #
 # These are paths, not settings of the app: what the display shows is chosen on the configuration page.
 services:

@@ -1,0 +1,9 @@
+# Builds the image from this repository instead of downloading it. From this folder:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+# With -f Docker Compose does not read compose.override.yaml by itself: add it as a third -f when you have one.
+services:
+  glimmer:
+    image: glimmer:local
+    build:
+      context: ../..
+      dockerfile: server/docker/Dockerfile
