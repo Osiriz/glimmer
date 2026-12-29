@@ -6,6 +6,12 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-29
+
+### Added
+
+- Docker variant: a ready-made image for amd64 and arm64, `ghcr.io/osiriz/glimmer`. Nothing has to be cloned or built any more ([how to start it](https://github.com/Osiriz/glimmer/blob/main/docs/docker.md#start)).
+
 ### Changed
 
 - Docker variant: the container finds the group of the display itself, so `DEVICE_GID` is no longer needed on Unraid and other hosts. It needs the `compose.yaml` of this version, which allows it to change its user at the start.
