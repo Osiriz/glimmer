@@ -80,7 +80,8 @@ docs/          architecture, conventions, testing, decisions, onboarding
 1. Edit code in `src/`.
 2. `npm run typecheck && npm run lint && npm test` while working; `npm run format` before finishing (Prettier also checks Markdown and JSON).
 3. Run the app: `npm start`. Quit it via **tray -> Quit** before starting another one (single-instance lock; a second start only focuses the old window).
-4. Before you finish: `npm run typecheck && npm run lint && npm run format:check && npm run test:coverage` (see the known coverage gap in [testing.md](testing.md)).
+4. Before you finish: `npm run check`, or `npm run check:all` when the server can use the changed code ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+5. **`check:all` does not open the page of the server.** After a change to that page, to code it shares or to a card also run `npm --prefix server run test:integration` (needs Docker; [testing.md](testing.md), section 10, says how to run one file without it). CI runs it in the job "Docker image".
 
 Faster rebuilds: `npm run build:watch` plus `npx tsc --noEmit --watch`. Restart Electron to load a new bundle.
 
@@ -150,6 +151,24 @@ The screen shows up to four of the cards (CPU, GPU, RAM, Drives, Network) the us
 3. its texts in `buildLhmStatusView` (`view.ts`);
 4. a panel with `data-card="<id>"` in `src/sources/lhm/card/index.html` (inside `#stash`; in `meterPanels.html` when another source shows it too) and its entry under `meters` or `lists` in `card.ts`. A list gets the class `drives`, all others `meter`. Put what it can additionally
    show on a taller card into blocks with `from-m` / `from-l` / `from-xl`; the panel shares the height equally and is a size container, so nothing else is needed for the responsive layout.
+
+### Add a display
+
+Read D101 in [decisions.md](decisions.md) first (which displays are taken, and why). The two newest protocols are the patterns: BeadaPanel (USB, D134) and Trofeo Vision (HID, D136).
+
+**A new model of a known protocol** is an entry in the table of its family (`usb/turingUsbModels.ts`, or `panelModels.ts`), with its tests, the README and the changelog.
+
+**A new protocol** (all paths in `src/shared/display/` unless named):
+
+1. Facts first: IDs, byte layout, order of the commands, from a document of the manufacturer or a free project. Copy no code; name the source in the README, `COPYRIGHT` and the decision. Look for commands that store something or restart the device, and never send them.
+2. `panelModels.ts`: the protocol and how the device is recognised. A vendor ID that also stands on other devices never counts alone, and an identity that others share is `unsure`. Where a wrong greeting could restart a device, use `handshakeGate.ts`.
+3. The packets in `usb/` (or beside the driver) as pure functions, the driver in `drivers/`, and its entry in `panelDrivers.ts`. The rest of the app asks for `capabilities`, never for the model. The size is known after `initSize()`.
+4. The way to the device: serial, `usb/usbBulkLink.ts`, or HID (`usb/webHidLink.ts` in the app, `usb/usbHidLink.ts` in the server). A new one has to work in both variants.
+5. App: the permission in `src/main/rendererAuth.ts`, the ports in `src/renderer/displayPorts.ts`, the opening in `src/renderer/serialSession.ts`.
+6. Server: `server/src/display/` (`usbPanel.ts`, `displayLinks.ts`), the IDs in `server/docker/entrypoint.sh`, the udev rule in [docker.md](docker.md) and `server/docker/compose.override.example.yaml`.
+7. Problem report: the protocol in `src/shared/diagnostics/displayFacts.ts` (its name) and `replyExcerpt.ts` (how much of an answer may be logged: never a serial number).
+8. Tests against a strict panel in memory in `src/testContracts/` (it refuses wrong bytes), for both variants: connect, picture, all four orientations, loss and reconnect, silence, a wrong answer, close in the middle.
+9. Docs: README (the table with its status, credits), `COPYRIGHT`, the credits in the info window of both pages, `site/index.html` and `site/src/check.ts`, `AGENTS.md` (permissions), [architecture.md](architecture.md), [rendering.md](rendering.md), [docker.md](docker.md), a decision, the changelog. Without a real device it is **experimental**, and the docs say what nobody has checked.
 
 ### Change display behavior
 
