@@ -8,6 +8,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ### Changed
 
+- Docker variant: the container finds the group of the display itself, so `DEVICE_GID` is no longer needed on Unraid and other hosts. It needs the `compose.yaml` of this version, which allows it to change its user at the start.
 - Docker variant: the image is about a third smaller (630 instead of 930 MB on the disk), with the same pictures on the display.
 
 ## [0.22.0] - 2026-12-29

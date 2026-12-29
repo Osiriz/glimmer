@@ -84,11 +84,12 @@ WORKDIR /app
 COPY --from=modules /app ./
 COPY --from=build /src/server/dist ./dist
 COPY --from=build /src/LICENSE /src/COPYRIGHT ./
-USER 10001
+COPY --chmod=0755 server/docker/entrypoint.sh /usr/local/bin/glimmer-entrypoint
+# No USER: the entrypoint starts as root, finds the group of the display and goes on as the user 10001 (D132).
 EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["node", "dist/healthcheck.mjs"]
-ENTRYPOINT ["node", "dist/server.mjs"]
+ENTRYPOINT ["glimmer-entrypoint", "node", "dist/server.mjs"]
 
 # --- Integration tests: the image with the sources and the test tools (scripts/integration.mjs) ----
 # Built only with --target integration.
