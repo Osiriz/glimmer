@@ -57,8 +57,7 @@ docker compose pull
 docker compose up -d
 ```
 
-**Only once, after the first image:** a new package is private. Open it on GitHub (profile › **Packages** › **glimmer** › **Package settings**) and change the visibility to
-public; before that, a host has to log in with `docker login ghcr.io`. A public package cannot be made private again.
+The draft image can be downloaded by everybody who knows its tag; `latest` and `X.Y.Z` come only with the publication.
 
 ## 4. Hardware test (needs the display)
 
