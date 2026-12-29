@@ -463,9 +463,8 @@
               <div>
                 <h3>Three lines on Linux.</h3>
                 <p>
-                  Run them on the machine the display is plugged into. Then open
-                  <code>http://&lt;host&gt;:8080/</code> in your own network and choose a PIN with a code from
-                  the display.
+                  Run them on the machine the display is plugged into. Everything after that happens in your
+                  browser.
                 </p>
                 <p>
                   Never forward the port to the internet.
@@ -478,6 +477,28 @@ curl -fLO "https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/{
 docker compose up -d</code></pre>
                 <button type="button" id="copy">Copy</button>
               </div>
+            </div>
+            <div class="allow">
+              <div>
+                <h3>From the terminal to your PIN</h3>
+                <ol class="clicks" id="setup-steps">
+                  <li>
+                    Start Glimmer with the commands above. The last one, <code>docker compose up -d</code>,
+                    takes a while the first time, because Docker downloads the image. Then the display shows a
+                    clock.
+                  </li>
+                  <li>
+                    Open <code>http://&lt;host&gt;:8080/</code> in a browser in your own network.
+                    <strong>&lt;host&gt;</strong> is the name or the IP address of your server.
+                  </li>
+                  <li>Now the display shows a code of six digits. Enter it on the page.</li>
+                  <li>
+                    Choose your own PIN and type it twice. That is it: pick what the display shows. Next time
+                    the page only asks for your PIN.
+                  </li>
+                </ol>
+              </div>
+              <!-- setup -->
             </div>
           </div>
         </div>
