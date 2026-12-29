@@ -21,7 +21,7 @@ import type { DisplayLink } from "../engine/connectionLifecycle";
 import { describePort, type PortLike } from "../../../src/shared/display/deviceMatcher";
 import type { DisplayModel } from "../../../src/shared/display/displayModels";
 import type { DisplaySize } from "../../../src/shared/display/panelDriver";
-import type { HandshakeGate } from "../../../src/shared/display/handshakeGate";
+import { OTHER_DISPLAY, type HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { TROFEO_KEY } from "../../../src/shared/display/usb/trofeo";
 import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
 import {
@@ -122,6 +122,15 @@ function foundDisplay(found: FoundPanel, protocol: FoundDisplay["protocol"]): Fo
 }
 
 /**
+ * Whether a display that was found is a HID device.
+ * @param found the display
+ * @returns true for such a device
+ */
+function isHid(found: FoundPanel): boolean {
+  return "device" in found && isHidPanel(found.panel);
+}
+
+/**
  * Build the transport of the configured display.
  * @param options the target, serial settings, sysfs access and logger
  * @returns the transport
@@ -196,9 +205,10 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     }
   };
 
-  // A display that did not identify itself is not opened again.
-  const isBlocked = (found: FoundPanel): boolean =>
-    "device" in found && isHidPanel(found.panel) && options.gate.isBlocked(TROFEO_KEY);
+  // A HID display that did not identify itself is not opened again, and one without a success does not take the
+  // place of another display that was in use: both count as not there.
+  const mayTry = (found: FoundPanel): boolean => !isHid(found) || options.gate.mayAutoTry(TROFEO_KEY);
+  let skipLogged = false;
 
   // The displays the container can open: serial and USB, the sure matches first.
   const findPanels = async (): Promise<FoundPanel[]> => {
@@ -212,7 +222,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     record(
       entries,
       usb,
-      panels.find((panel) => !isBlocked(panel)),
+      panels.find(mayTry),
     );
     return panels;
   };
@@ -221,11 +231,20 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
   const locate = async (): Promise<FoundPanel> => {
     if (target.kind === "auto") {
       const panels = await findPanels();
-      const found = panels.find((panel) => !isBlocked(panel));
-      const [blocked] = panels;
-      if (!found && blocked) {
-        options.facts?.found(foundDisplay(blocked, "trofeo"));
-        throw new UnrecognisedDisplayError();
+      const found = panels.find(mayTry);
+      const [held] = panels;
+      if (!found && held) {
+        if (options.gate.isBlocked(TROFEO_KEY)) {
+          options.facts?.found(foundDisplay(held, "trofeo"));
+          throw new UnrecognisedDisplayError();
+        }
+        if (!skipLogged) {
+          skipLogged = true;
+          options.log.warn(
+            `Display: a device with the IDs ${TROFEO_KEY} was skipped, because another display was in use. ` +
+              "To use it, change the display model or restart Glimmer.",
+          );
+        }
       }
       if (!found) throw new DeviceMissingError(new Error("No supported display found in sysfs or on USB."));
       announce(found);
@@ -289,6 +308,12 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     return { createDriver: () => createSerialDriver(panel, link), close: () => link.close() };
   };
 
+  // What the gate is told once the display answered.
+  const identifying = (link: DisplayLink, hid: boolean): DisplayLink => ({
+    ...link,
+    identified: () => options.gate.connected(hid ? TROFEO_KEY : OTHER_DISPLAY),
+  });
+
   return {
     openLink: async (onLost, wait = sleep) => {
       let found = await locate();
@@ -305,17 +330,21 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       if ("device" in found) {
         const { device, panel: usbPanel } = found;
         const { gate, usbDevices: list } = options;
-        return openUsbPanel({ device, panel: usbPanel, list, gate, onLost });
+        return identifying(
+          await openUsbPanel({ device, panel: usbPanel, list, gate, onLost }),
+          isHid(found),
+        );
       }
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) {
         const link = await openSerial(found.path, { protocol: "revA" }, onLost);
         options.facts?.found(foundDisplay(found, "revA"));
-        return link;
+        return identifying(link, false);
       }
       if (isUsbPanel(panel)) throw new UnsupportedDisplayError();
       const { size } = withKnownSize(panel, wokenSize);
-      return openSerial(found.path, { protocol: panel.protocol, ...(size ? { size } : {}) }, onLost);
+      const serialPanel = { protocol: panel.protocol, ...(size ? { size } : {}) };
+      return identifying(await openSerial(found.path, serialPanel, onLost), false);
     },
     watchReset: async () => {
       const tty = lastTty;

@@ -17,6 +17,42 @@ const HID_CLASS = 3;
 export const HID_REPORT_BYTES = 512;
 /** How long a report waits for its next packet. */
 export const HID_PACKET_GAP_MS = 50;
+/** The longest wait for one step of giving the interface back. */
+export const HID_RELEASE_MS = 1000;
+
+/** What was taken from the system. */
+interface Taken {
+  readonly interfaceNumber: number;
+  detached: boolean;
+  claimed: boolean;
+}
+
+/**
+ * Run one step of giving the device back: it may fail or never end, and neither counts.
+ * @param step the step, undefined where the library has none
+ * @returns resolves once it ended or took too long
+ */
+async function tried(step: (() => Promise<void>) | undefined): Promise<void> {
+  if (step)
+    await within(
+      step().catch(() => undefined),
+      HID_RELEASE_MS,
+      () => undefined,
+    );
+}
+
+/**
+ * Give the interface back, with the driver that was bound to it, and close the device. Best effort: the device may be gone,
+ * and no step may hang or fail the close.
+ * @param device the open device
+ * @param taken what was taken
+ * @returns resolves once both steps are over
+ */
+async function giveBack(device: UsbDeviceLike, taken: Taken): Promise<void> {
+  // The release ends the waiting read, and the driver can only come back to a free interface.
+  if (taken.claimed) await tried(device.releaseInterface?.bind(device, taken.interfaceNumber));
+  if (taken.detached) await tried(device.attachKernelDriver?.bind(device, taken.interfaceNumber));
+}
 
 /** An endpoint to read from. */
 interface InEndpoint {
@@ -32,9 +68,12 @@ export class UsbHidLink implements UsbChannels {
   private readonly reports = new ReportQueue();
   private reading = false;
   private isClosed = false;
+  private closing: Promise<void> | null = null;
+  private readonly taken: Taken;
 
-  private constructor(device: UsbDeviceLike, outEndpoint: number, input: InEndpoint) {
+  private constructor(device: UsbDeviceLike, taken: Taken, outEndpoint: number, input: InEndpoint) {
     this.device = device;
+    this.taken = taken;
     this.outEndpoint = outEndpoint;
     this.input = input;
   }
@@ -47,6 +86,7 @@ export class UsbHidLink implements UsbChannels {
    */
   static async open(device: UsbDeviceLike): Promise<UsbHidLink> {
     if (!device.opened) await device.open();
+    let taken: Taken | null = null;
     try {
       if (!device.configuration) await device.selectConfiguration(1);
       const usbInterface = device.configuration?.interfaces.find(
@@ -56,16 +96,24 @@ export class UsbHidLink implements UsbChannels {
       const output = endpoints.find(({ direction }) => direction === "out");
       const input = endpoints.find(({ direction }) => direction === "in");
       if (!usbInterface || !output || !input) throw new Error("The USB device has no HID endpoints.");
+      taken = { interfaceNumber: usbInterface.interfaceNumber, detached: false, claimed: false };
       // Fails when no driver is bound, which is fine; a driver that stays bound makes the claim fail.
-      await device.detachKernelDriver?.(usbInterface.interfaceNumber).catch(() => undefined);
-      await device.claimInterface(usbInterface.interfaceNumber);
-      const link = new UsbHidLink(device, output.endpointNumber, {
+      if (device.detachKernelDriver) {
+        taken.detached = await device.detachKernelDriver(taken.interfaceNumber).then(
+          () => true,
+          () => false,
+        );
+      }
+      await device.claimInterface(taken.interfaceNumber);
+      taken.claimed = true;
+      const link = new UsbHidLink(device, taken, output.endpointNumber, {
         endpointNumber: input.endpointNumber,
         packetSize: input.packetSize ?? HID_REPORT_BYTES,
       });
       void link.receive();
       return link;
     } catch (error) {
+      if (taken) await giveBack(device, taken);
       await device.close().catch(() => undefined);
       throw error;
     }
@@ -135,10 +183,14 @@ export class UsbHidLink implements UsbChannels {
     }
   }
 
-  /** Give the display back; the waiting read ends with it. */
-  async close(): Promise<void> {
+  /**
+   * Give the display back, to the driver it was taken from; the waiting read ends with it. A second call joins the first.
+   * @returns resolves once the device is closed
+   */
+  close(): Promise<void> {
     this.isClosed = true;
     this.reports.release();
-    await this.device.close();
+    this.closing ??= giveBack(this.device, this.taken).then(() => this.device.close());
+    return this.closing;
   }
 }

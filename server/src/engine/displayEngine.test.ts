@@ -10,7 +10,7 @@ import { RETENTION_DURATION_MS, RETENTION_TICK_MS } from "../../../src/shared/di
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { imageToRgb565LE } from "../../../src/shared/display/rgb565";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
-import { FatalSerialError } from "../../../src/shared/display/serialErrors";
+import { FatalSerialError, UnrecognisedDisplayError } from "../../../src/shared/display/serialErrors";
 import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../../../src/shared/settings";
 import type { AppSettings } from "../../../src/shared/settings";
 import { TransferHistory } from "../../../src/shared/display/transferHistory";
@@ -500,6 +500,43 @@ describe("DisplayEngine", () => {
     gate.failed("0416:5302");
     const { engine } = setup({}, { gate });
     engine.applyModel();
+    expect(gate.isBlocked("0416:5302")).toBe(false);
+    await engine.stop();
+  });
+
+  it("sends no picture after the command that turns the screen off", async () => {
+    const { engine, link } = setup();
+    engine.submit(picture(10));
+    engine.start();
+    await until(() => engine.state === "connected" && !engine.busy);
+    link.holdCommand = Cmd.SCREEN_OFF;
+    const stopping = engine.stop();
+    await until(() => link.held);
+    engine.submit(picture(200));
+    link.release();
+    await stopping;
+    expect(link.commands.slice(link.commands.indexOf(Cmd.SCREEN_OFF))).not.toContain(Cmd.DISPLAY_BITMAP);
+  });
+
+  it("asks a display again that did not identify itself while a model was picked", async () => {
+    const gate = new HandshakeGate();
+    const panel = new PanelLink(new SimulatedPanel(SIZE));
+    let fail = true;
+    let release!: () => void;
+    const openLink = vi.fn(async (): Promise<DisplayLink> => {
+      if (!fail) return panel;
+      fail = false;
+      await new Promise<void>((resolve) => (release = resolve));
+      gate.failed("0416:5302");
+      throw new UnrecognisedDisplayError();
+    });
+    const { engine } = setup({}, { gate, openLink });
+    engine.start();
+    await until(() => openLink.mock.calls.length === 1);
+    engine.applyModel();
+    // The greeting fails after the pick and blocks the display again.
+    release();
+    await until(() => engine.state === "connected");
     expect(gate.isBlocked("0416:5302")).toBe(false);
     await engine.stop();
   });

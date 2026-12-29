@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FatalSerialError } from "../serialErrors";
 import type { UsbDeviceLike } from "./usbBulkLink";
-import { HID_PACKET_GAP_MS, HID_REPORT_BYTES, UsbHidLink } from "./usbHidLink";
+import { HID_PACKET_GAP_MS, HID_RELEASE_MS, HID_REPORT_BYTES, UsbHidLink } from "./usbHidLink";
 
 type Endpoints = NonNullable<UsbDeviceLike["configuration"]>["interfaces"][number]["alternate"]["endpoints"];
 
@@ -195,5 +195,65 @@ describe("UsbHidLink after close", () => {
     expect(link.closed).toBe(true);
     await expect(link.write(new Uint8Array(512))).rejects.toBeInstanceOf(FatalSerialError);
     expect(device.transferOut).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A device whose interface can be released and whose driver can be attached again.
+ * @returns the fake with both steps
+ */
+function givable() {
+  const fake = fakeDevice();
+  const device = Object.assign(fake.device, {
+    releaseInterface: vi.fn(async (number: number) => {
+      fake.calls.push(`release ${number}`);
+      // Like the library: the waiting read ends with the release.
+      for (const read of fake.reads.splice(0)) read.reject();
+    }),
+    attachKernelDriver: vi.fn(async (number: number) => {
+      fake.calls.push(`attach ${number}`);
+    }),
+  });
+  device.close.mockImplementation(async () => void fake.calls.push("close"));
+  return { ...fake, device };
+}
+
+describe("UsbHidLink giving the display back", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("releases the interface and attaches the driver again, once", async () => {
+    const { device, calls } = givable();
+    const link = await UsbHidLink.open(device);
+    const waiting = link.read(1000);
+    await Promise.all([link.close(), link.close()]);
+    expect(calls).toEqual(["detach 0", "claim 0", "release 0", "attach 0", "close"]);
+    expect(await waiting).toBeNull();
+    expect(device.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("attaches no driver that it did not detach", async () => {
+    const { device, calls } = givable();
+    device.detachKernelDriver.mockRejectedValueOnce(new Error("no driver"));
+    await (await UsbHidLink.open(device)).close();
+    expect(calls).toEqual(["claim 0", "release 0", "close"]);
+  });
+
+  it("attaches the driver again when the claim fails", async () => {
+    const { device, calls } = givable();
+    device.claimInterface.mockRejectedValueOnce(new Error("busy"));
+    await expect(UsbHidLink.open(device)).rejects.toThrow("busy");
+    expect(calls).toEqual(["detach 0", "attach 0", "close"]);
+  });
+
+  it("closes although the display is gone, also when a step never ends", async () => {
+    const { device } = givable();
+    device.releaseInterface.mockImplementationOnce(() => new Promise<void>(() => undefined));
+    device.attachKernelDriver.mockRejectedValueOnce(new Error("gone"));
+    const link = await UsbHidLink.open(device);
+    const closing = link.close();
+    await vi.advanceTimersByTimeAsync(HID_RELEASE_MS);
+    await closing;
+    expect(device.close).toHaveBeenCalledTimes(1);
   });
 });

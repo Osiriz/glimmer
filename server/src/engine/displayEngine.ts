@@ -130,6 +130,8 @@ export class DisplayEngine {
       ...(options.onState ? { onState: options.onState } : {}),
       log: options.log,
       ...(options.facts ? { facts: options.facts } : {}),
+      // A model picked while the greeting ran counts over the block that greeting set.
+      allowAgain: () => options.gate?.allowAgain(),
       ...(options.sleep ? { sleep: options.sleep } : {}),
       ...(options.random ? { random: options.random } : {}),
     });
@@ -343,6 +345,8 @@ export class DisplayEngine {
     this.endRetention("ended with the server");
     await this.lifecycle.stop(async () => {
       await this.pipeline?.flush();
+      // Nothing may follow the command that turns the screen off.
+      this.pipeline?.stop();
     });
   }
 

@@ -7,6 +7,7 @@ import { FakePort } from "../../../src/testContracts/fakePort";
 import {
   FatalSerialError,
   NoAnswerError,
+  UnrecognisedDisplayError,
   UnsupportedDisplayError,
 } from "../../../src/shared/display/serialErrors";
 import {
@@ -320,6 +321,17 @@ describe("reconfiguring", () => {
     expect(deps.log.warn).not.toHaveBeenCalled();
     expect(logged(deps.log.info).every((message) => message.length > 0)).toBe(true);
     expect(states).toEqual(["connected", "connecting", "connected"]);
+    await lifecycle.stop();
+  });
+});
+
+describe("a display that did not identify itself", () => {
+  it("is not reported as retried", async () => {
+    const { lifecycle, deps } = setup([new UnrecognisedDisplayError()], { sleep: forever });
+    lifecycle.start();
+    await until(() => lifecycle.current === "unrecognised");
+    expect(logged(deps.log.warn)).toHaveLength(1);
+    expect(logged(deps.log.warn)[0]).not.toContain("retrying");
     await lifecycle.stop();
   });
 });
