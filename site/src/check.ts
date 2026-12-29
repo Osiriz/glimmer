@@ -6,6 +6,7 @@
 import type { PortInfoLike } from "../../src/shared/display/deviceMatcher";
 import type { DisplaySize } from "../../src/shared/display/panelDriver";
 import {
+  HID_PANEL_IDS,
   isUnsupportedPanel,
   matchPanel,
   SERIAL_PANEL_IDS,
@@ -92,6 +93,14 @@ function experimentalUsb(name: string, inches?: string): Answer {
 /** All models have the same USB ID, and the page does not open the display to ask which one it is. */
 const BEADA_PANEL = experimentalUsb("BeadaPanel (NXElec), firmware 5.00 or later");
 
+/** Other displays of the manufacturer use the same USB ID. */
+const TROFEO: Answer = {
+  state: "unknown",
+  title: "Maybe.",
+  text: 'Thermalright uses this ID for several displays. If it is the Trofeo Vision 6.86", it is supported experimentally: built from the known protocol, never tried on the real thing.',
+  links: ["start", "report"],
+};
+
 /**
  * The answer for a display Glimmer cannot use.
  * @param text the reason
@@ -164,9 +173,8 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
       return experimental('Kipye Qiye 3.5" (Rev. D)', "3.5");
     case "weAct":
       return experimental('WeAct Studio Display FS V1 3.5"', "3.5");
-    // No driver yet: `matchPanel` does not name it.
     case "trofeo":
-      return unsupported(OTHER_PROTOCOL);
+      return TROFEO;
   }
 }
 
@@ -208,6 +216,7 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
   ].map(([name = "", inches]) => [name, experimental(name, inches)] as const),
   ['Turing/TURZX with plain USB, 2.1" to 14.5"', experimentalUsb("Turing/TURZX with plain USB")],
   ["BeadaPanel (NXElec)", BEADA_PANEL],
+  ['Thermalright Trofeo Vision 6.86"', TROFEO],
   ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],
   ['WeAct Studio 0.96"', unsupported(TOO_SMALL)],
   [
@@ -277,7 +286,10 @@ async function ask(usb: UsbChooser): Promise<Answer> {
   try {
     const device = await usb.requestDevice({
       filters: [
-        ...SERIAL_PANEL_IDS.map((ids) => ({ vendorId: ids.usbVendorId, productId: ids.usbProductId })),
+        ...[...SERIAL_PANEL_IDS, ...HID_PANEL_IDS].map((ids) => ({
+          vendorId: ids.usbVendorId,
+          productId: ids.usbProductId,
+        })),
         ...USB_PANEL_VENDORS.map((vendorId) => ({ vendorId })),
       ],
     });

@@ -7,10 +7,12 @@
  */
 
 import type { PortLike } from "../../../src/shared/display/deviceMatcher";
-import { createUsbDriver } from "../../../src/shared/display/panelDrivers";
+import { createHidDriver, createUsbDriver } from "../../../src/shared/display/panelDrivers";
 import type { FatalSerialError } from "../../../src/shared/display/serialErrors";
-import { isUsbPanel, matchPanel, type UsbPanel } from "../../../src/shared/display/panelModels";
+import { isHidPanel, isUsbPanel, matchPanel, type UsbPanel } from "../../../src/shared/display/panelModels";
 import { UsbBulkLink, type UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
+import { UsbHidLink } from "../../../src/shared/display/usb/usbHidLink";
+import type { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import type { DisplayLink } from "../engine/connectionLifecycle";
 import { DeviceMissingError, mapNodeSerialError } from "./serialErrorMap";
 
@@ -60,6 +62,7 @@ export async function scanUsbDevices(list: UsbDeviceLister): Promise<UsbPortEntr
  * @param options the display and what is done when it is gone
  * @param options.device the device
  * @param options.panel what is known of the display
+ * @param options.gate remembers failed handshakes of HID displays
  * @param options.list lists the devices, to see whether it is still there
  * @param options.onLost called once when the display was unplugged
  * @returns the open display
@@ -69,12 +72,25 @@ export async function openUsbPanel(options: {
   readonly device: UsbDeviceLike;
   readonly panel: UsbPanel;
   readonly list: UsbDeviceLister;
+  readonly gate: HandshakeGate;
   readonly onLost: (error: FatalSerialError) => void;
 }): Promise<DisplayLink> {
-  const { device, panel, list, onLost } = options;
-  let link: UsbBulkLink;
+  const { device, panel, list, gate, onLost } = options;
+  let link: UsbBulkLink | UsbHidLink;
+  let createDriver: DisplayLink["createDriver"];
+  let cancel: DisplayLink["cancel"];
   try {
-    link = await UsbBulkLink.open(device);
+    if (isHidPanel(panel)) {
+      const hid = await UsbHidLink.open(device);
+      link = hid;
+      createDriver = () => createHidDriver(hid, gate);
+      // Ends a handshake that waits for the panel.
+      cancel = () => hid.close();
+    } else {
+      const bulk = await UsbBulkLink.open(device);
+      link = bulk;
+      createDriver = () => createUsbDriver(panel, bulk);
+    }
   } catch (error) {
     throw mapNodeSerialError(error);
   }
@@ -92,7 +108,8 @@ export async function openUsbPanel(options: {
   }, USB_PRESENCE_INTERVAL_MS);
   return {
     usb: true,
-    createDriver: () => createUsbDriver(panel, link),
+    createDriver,
+    ...(cancel ? { cancel } : {}),
     close: async () => {
       closed = true;
       clearInterval(watch);

@@ -28,6 +28,7 @@ import { t } from "../../shared/i18n/translate";
 import { applyOrientation } from "../applyOrientation";
 import { reconnectWithModel } from "../connection";
 import * as elements from "../elements";
+import { handshakeGate } from "../handshakeGate";
 import { saveSettings, updateMeta } from "../settings";
 import { state } from "../state";
 import { digitGroups } from "../../testUtils";
@@ -44,11 +45,13 @@ describe("display controls", () => {
   });
 
   it("a picked model is saved and used at once, an unknown one is automatic", () => {
+    const allow = vi.spyOn(handshakeGate, "allowAgain");
     el["displayModelSelect"]!.value = "xuanfang-3.5";
     el["displayModelSelect"]!.dispatchEvent(new Event("change"));
     expect(state.displayModel).toBe("xuanfang-3.5");
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(reconnectWithModel).toHaveBeenCalledTimes(1);
+    expect(allow).toHaveBeenCalledTimes(1);
     el["displayModelSelect"]!.value = "other";
     el["displayModelSelect"]!.dispatchEvent(new Event("change"));
     expect(state.displayModel).toBe("auto");

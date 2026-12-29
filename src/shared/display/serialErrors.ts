@@ -78,6 +78,8 @@ export class NoAnswerError extends FatalSerialError {
  * @returns the key
  */
 export function causeKey(error: unknown): string {
+  // One cause, whether it was asked or is left alone since.
+  if (error instanceof UnrecognisedDisplayError) return error.name;
   if (!(error instanceof NoAnswerError)) return String(error);
   return `${error.name}: ${error.reply === "" ? "no answer" : "unexpected answer"}`;
 }
@@ -90,12 +92,27 @@ export class UnsupportedDisplayError extends Error {
   }
 }
 
+/**
+ * A display that did not identify itself as a supported one, although its USB IDs say it could be one. Nothing more is sent
+ * to it until the user tries again.
+ */
+export class UnrecognisedDisplayError extends Error {
+  /** @param reply the start of what it sent, as hex; empty when it sent nothing */
+  constructor(reply = "") {
+    super(
+      `the display did not identify itself as a supported one (${reply === "" ? "no answer" : `unexpected answer: ${reply}`})`,
+    );
+    this.name = "UnrecognisedDisplayError";
+  }
+}
+
 /** The kinds of a failed connect. */
 export const CONNECT_FAILURES = [
   "portUnavailable",
   "usbUnavailable",
   "notResponding",
   "unsupported",
+  "unrecognised",
   "other",
 ] as const;
 
@@ -112,6 +129,7 @@ export function connectFailureOf(error: unknown): ConnectFailure {
   if (error instanceof PortOpenError) return "portUnavailable";
   if (error instanceof UsbOpenError) return "usbUnavailable";
   if (error instanceof UnsupportedDisplayError) return "unsupported";
+  if (error instanceof UnrecognisedDisplayError) return "unrecognised";
   return error instanceof FatalSerialError ? "notResponding" : "other";
 }
 

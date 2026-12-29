@@ -39,7 +39,7 @@ describe("isMainRenderer", () => {
 });
 
 describe("isAppPermissionAllowed", () => {
-  it.each(["serial", "usb"])("allows %s for the main renderer only", (permission) => {
+  it.each(["serial", "usb", "hid"])("allows %s for the main renderer only", (permission) => {
     expect(isAppPermissionAllowed(permission, true)).toBe(true);
     expect(isAppPermissionAllowed(permission, false)).toBe(false);
   });
@@ -51,6 +51,8 @@ describe("isAppPermissionAllowed", () => {
   });
 });
 
+const hid = (device: object) => isAppDeviceAllowed({ deviceType: "hid", device });
+
 describe("isAppDeviceAllowed", () => {
   it("shows every serial port, but of the USB devices only the displays", () => {
     expect(isAppDeviceAllowed({ deviceType: "serial", device: {} })).toBe(true);
@@ -59,5 +61,16 @@ describe("isAppDeviceAllowed", () => {
     expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x046d } })).toBe(false);
     expect(isAppDeviceAllowed({ deviceType: "usb", device: {} })).toBe(false);
     expect(isAppDeviceAllowed({ deviceType: "hid", device: { vendorId: 0x1cbe } })).toBe(false);
+  });
+
+  it("allows exactly the one pair of IDs of the HID display", () => {
+    expect(hid({ vendorId: 0x0416, productId: 0x5302 })).toBe(true);
+    expect(hid({ vendorId: 0x0416, productId: 0x5303 })).toBe(false);
+    expect(hid({ vendorId: 0x0417, productId: 0x5302 })).toBe(false);
+    expect(hid({ vendorId: 0x0416 })).toBe(false);
+    expect(hid({ productId: 0x5302 })).toBe(false);
+    expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x0416, productId: 0x5302 } })).toBe(
+      false,
+    );
   });
 });

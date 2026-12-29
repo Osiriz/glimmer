@@ -4,7 +4,12 @@
  */
 
 import type { SeenDevice } from "../../../src/shared/diagnostics/displayFacts";
-import { isUnsupportedPanel, isUsbPanel, matchPanel } from "../../../src/shared/display/panelModels";
+import {
+  isHidPanel,
+  isUnsupportedPanel,
+  isUsbPanel,
+  matchPanel,
+} from "../../../src/shared/display/panelModels";
 import type { UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
 import { portOf, type SerialPortEntry } from "./sysfsPorts";
 
@@ -62,7 +67,7 @@ export function seenDevices(
     // A serial display without a serial port cannot be opened.
     if (panel && !isUsbPanel(panel)) verdict = "noAccess";
     if (used && "device" in used && used.device === device) verdict = "used";
-    return [{ ids: { vendor, product }, way: "usb", verdict }];
+    return [{ ids: { vendor, product }, way: panel && isHidPanel(panel) ? "hid" : "usb", verdict }];
   });
   return [...fromSysfs, ...fromUsb];
 }

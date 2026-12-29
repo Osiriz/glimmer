@@ -215,3 +215,24 @@ describe("the HID displays", () => {
     expect(isHidPanel({ protocol: "beadaPanel" })).toBe(false);
   });
 });
+
+const usbDevice = (usbVendorId: number, usbProductId: number) => ({
+  getInfo: () => ({ usbVendorId, usbProductId }),
+});
+
+describe("the Trofeo Vision", () => {
+  it("is recognised by its exact IDs only, and comes after every sure match", () => {
+    expect(matchPanel(usbDevice(0x0416, 0x5302))).toEqual({ protocol: "trofeo", unsure: true });
+    expect(matchPanel(usbDevice(0x0416, 0x5302), "turing-8.8")).toEqual(
+      matchPanel(usbDevice(0x0416, 0x5302)),
+    );
+    expect(matchPanel(usbDevice(0x0416, 0x5303))).toBeNull();
+    expect(USB_PANEL_VENDORS).not.toContain(0x0416);
+  });
+
+  it("has a choice that does nothing to other displays", () => {
+    expect(matchPanel(usbDevice(0x1a86, 0x5722), "trofeo-6.86")).toEqual(
+      matchPanel(usbDevice(0x1a86, 0x5722)),
+    );
+  });
+});

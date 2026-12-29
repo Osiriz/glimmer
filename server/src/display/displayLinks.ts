@@ -21,9 +21,12 @@ import type { DisplayLink } from "../engine/connectionLifecycle";
 import { describePort, type PortLike } from "../../../src/shared/display/deviceMatcher";
 import type { DisplayModel } from "../../../src/shared/display/displayModels";
 import type { DisplaySize } from "../../../src/shared/display/panelDriver";
+import type { HandshakeGate } from "../../../src/shared/display/handshakeGate";
+import { TROFEO_KEY } from "../../../src/shared/display/usb/trofeo";
 import { createSerialDriver, type SerialPanel } from "../../../src/shared/display/panelDrivers";
 import {
   isAwakeRevC,
+  isHidPanel,
   isUnsupportedPanel,
   isUsbPanel,
   matchPanel,
@@ -43,7 +46,11 @@ import type { PngFileFs } from "./pngFileLink";
 import { lockTtyExclusively } from "./exclusiveLock";
 import type { RunProgram } from "./exclusiveLock";
 import { DeviceMissingError } from "./serialErrorMap";
-import { UnsupportedDisplayError, type FatalSerialError } from "../../../src/shared/display/serialErrors";
+import {
+  UnrecognisedDisplayError,
+  UnsupportedDisplayError,
+  type FatalSerialError,
+} from "../../../src/shared/display/serialErrors";
 import { checkIdentity, isTtyPresent, portOf, scanSerialPorts, ttyOfPath } from "./sysfsPorts";
 import type { IdentityFinding, SerialPortEntry, SysfsReader } from "./sysfsPorts";
 import { errorMessage } from "../../../src/shared/diagnostics/errorMessage";
@@ -85,6 +92,8 @@ export interface DisplayLinksOptions {
   readonly usbDevices: UsbDeviceLister;
   /** The display model of the settings. */
   readonly model: () => DisplayModel;
+  /** Remembers displays that did not identify themselves; nothing more is sent to them. */
+  readonly gate: HandshakeGate;
   /** File access and path of the simulated display's PNG. */
   readonly pngFs: PngFileFs;
   readonly simulatedFile: string;
@@ -107,7 +116,7 @@ function foundDisplay(found: FoundPanel, protocol: FoundDisplay["protocol"]): Fo
   const { usbVendorId: vendor, usbProductId: product } = found.getInfo();
   return {
     ids: vendor === undefined || product === undefined ? null : { vendor, product },
-    way: "device" in found ? "usb" : "serial",
+    way: "device" in found ? (isHidPanel(found.panel) ? "hid" : "usb") : "serial",
     protocol,
   };
 }
@@ -187,6 +196,10 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     }
   };
 
+  // A display that did not identify itself is not opened again.
+  const isBlocked = (found: FoundPanel): boolean =>
+    "device" in found && isHidPanel(found.panel) && options.gate.isBlocked(TROFEO_KEY);
+
   // The displays the container can open: serial and USB, the sure matches first.
   const findPanels = async (): Promise<FoundPanel[]> => {
     const entries = scanSerialPorts(options.sysfs);
@@ -196,14 +209,24 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     // One list for the displays and for the report; without USB in the container it is empty.
     const usb = await options.usbDevices().catch((): readonly UsbDeviceLike[] => []);
     const panels = supportedPanels<FoundPanel>([...serial, ...(await scanUsbDevices(async () => usb))]);
-    record(entries, usb, panels[0]);
+    record(
+      entries,
+      usb,
+      panels.find((panel) => !isBlocked(panel)),
+    );
     return panels;
   };
 
   // Where the display is now: the configured path, or what the search finds.
   const locate = async (): Promise<FoundPanel> => {
     if (target.kind === "auto") {
-      const [found] = await findPanels();
+      const panels = await findPanels();
+      const found = panels.find((panel) => !isBlocked(panel));
+      const [blocked] = panels;
+      if (!found && blocked) {
+        options.facts?.found(foundDisplay(blocked, "trofeo"));
+        throw new UnrecognisedDisplayError();
+      }
       if (!found) throw new DeviceMissingError(new Error("No supported display found in sysfs or on USB."));
       announce(found);
       return found;
@@ -280,7 +303,9 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       // Not for a device sysfs does not know: it must not replace the display of before while that one is gone.
       if (panel) options.facts?.found(foundDisplay(found, panel.protocol));
       if ("device" in found) {
-        return openUsbPanel({ device: found.device, panel: found.panel, list: options.usbDevices, onLost });
+        const { device, panel: usbPanel } = found;
+        const { gate, usbDevices: list } = options;
+        return openUsbPanel({ device, panel: usbPanel, list, gate, onLost });
       }
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) {

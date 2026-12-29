@@ -42,6 +42,7 @@ vi.mock("../sources/mediaplayer/options/priority", () => ({ applyMediaplayerPrio
 
 import { applyOrientation } from "./applyOrientation";
 import { connectionFacts } from "./connectionFacts";
+import { handshakeGate } from "./handshakeGate";
 import { renderDiff, resetPixelDiff } from "./scene";
 import { connect, disconnect, portList, reconnectWithModel } from "./connection";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
@@ -57,7 +58,12 @@ import { attachDisconnectListener, closeSession, openSession } from "./serialSes
 import { state } from "./state";
 import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { RECONNECT_MAX_DELAY_MS } from "../shared/display/reconnectPolicy";
-import { FatalSerialError, PortOpenError, UnsupportedDisplayError } from "../shared/display/serialErrors";
+import {
+  FatalSerialError,
+  PortOpenError,
+  UnrecognisedDisplayError,
+  UnsupportedDisplayError,
+} from "../shared/display/serialErrors";
 import { BRIGHTNESS_MAX } from "../shared/settings";
 import { describePort } from "../shared/display/deviceMatcher";
 import { matchPanel, TURING_IDS } from "../shared/display/panelModels";
@@ -1212,6 +1218,28 @@ describe("connection state details", () => {
       await connect();
       expect(openSession).toHaveBeenCalledTimes(2);
       expect(el["telemetryLink"]!["textContent"]).not.toContain("115200");
+    });
+
+    it("never tries a display again by itself that did not identify itself", async () => {
+      vi.useFakeTimers();
+      stubSerial([turingPort()]);
+      const allow = vi.spyOn(handshakeGate, "allowAgain");
+      vi.mocked(openSession).mockRejectedValue(new UnrecognisedDisplayError());
+      await connect();
+      expect(connection.wanted).toBe(false);
+      expect(allow).not.toHaveBeenCalled();
+      // Neither a wait nor another model leads to a new attempt.
+      await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS * 2);
+      await reconnectWithModel();
+      expect(openAttempts()).toBe(1);
+      // Picking its model does, and so does the Connect button.
+      state.displayModel = "trofeo-6.86";
+      await reconnectWithModel();
+      expect(openAttempts()).toBe(2);
+      await connect({ viaUserGesture: true });
+      expect(openAttempts()).toBe(3);
+      expect(allow).toHaveBeenCalledTimes(1);
+      allow.mockRestore();
     });
 
     it("connects again with another model, but not without a connection", async () => {

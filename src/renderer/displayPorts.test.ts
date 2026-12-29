@@ -1,3 +1,4 @@
+import { FakeTrofeo } from "../testContracts/fakeTrofeo";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./elements", () => ({ logger: { info: vi.fn() } }));
@@ -13,6 +14,7 @@ import {
   panelOf,
   requestPanel,
   SERIAL_WRITE_TIMEOUT_MS,
+  HidPort,
   UsbPort,
 } from "./displayPorts";
 import { WAKE_ATTEMPTS } from "../shared/display/panelWakeUp";
@@ -228,5 +230,74 @@ describe("what the problem report says about the devices", () => {
     const [simulated] = simulatedPorts();
     stubDevices([]);
     expect(foundDisplayOf(simulated!)).toMatchObject({ ids: null, way: "simulated" });
+  });
+});
+
+/** WebHID with some devices, which can be unplugged. */
+class FakeHid extends EventTarget {
+  readonly devices: unknown[];
+  constructor(...devices: unknown[]) {
+    super();
+    this.devices = devices;
+  }
+  getDevices = async () => this.devices;
+  unplug(device: unknown): void {
+    this.dispatchEvent(Object.assign(new Event("disconnect"), { device }));
+  }
+}
+
+const stubHid = (...devices: unknown[]) => {
+  const hid = new FakeHid(...devices);
+  vi.stubGlobal("navigator", { serial: { getPorts: async () => [] }, hid });
+  return hid;
+};
+
+describe("HID displays", () => {
+  it("lists the device once, the part that can be written to", async () => {
+    const panel = new FakeTrofeo();
+    const [silent, writable, second] = [panel.hid(false), panel.hid(), panel.hid()];
+    // A report of a collection inside another one counts too.
+    const nested = { ...panel.hid(false), collections: [{ children: [{ outputReports: [{}] }] }] };
+    stubHid(silent, writable, second);
+    const found = await grantedPanels();
+    expect(found).toHaveLength(1);
+    expect((found[0] as HidPort).device).toBe(writable);
+    expect((await grantedPanels())[0]).toBe(found[0]);
+    expect(await seenDevices()).toEqual([
+      { ids: { vendor: 0x0416, product: 0x5302 }, way: "hid", verdict: "available" },
+    ]);
+    stubHid(nested);
+    expect(await grantedPanels()).toHaveLength(1);
+    stubHid(silent, { ...panel.hid(), productId: 1 }, { ...panel.hid(), collections: undefined });
+    expect(await grantedPanels()).toHaveLength(0);
+  });
+
+  it("tells only the listener of the device that is gone", async () => {
+    const device = new FakeTrofeo().hid();
+    const hid = stubHid(device);
+    const [port] = (await grantedPanels()) as [HidPort];
+    const lost = vi.fn();
+    port.addEventListener("disconnect", lost);
+    hid.unplug(new FakeTrofeo().hid());
+    hid.unplug(device);
+    expect(lost).toHaveBeenCalledTimes(1);
+    port.removeEventListener("disconnect", lost);
+    port.removeEventListener("disconnect", lost);
+    hid.unplug(device);
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the device back when it is closed, also while it is still being opened", async () => {
+    const device = new FakeTrofeo().hid();
+    const port = new HidPort(device);
+    const link = await port.open();
+    await port.close();
+    expect(link.closed).toBe(true);
+    expect(device.opened).toBe(false);
+    await port.close();
+    const opening = port.open();
+    await port.close();
+    await expect(opening).rejects.toThrow();
+    expect(device.opened).toBe(false);
   });
 });

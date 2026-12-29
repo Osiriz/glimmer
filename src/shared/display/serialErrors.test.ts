@@ -10,6 +10,7 @@ import {
   isPortChooserDismissed,
   causeKey,
   NoAnswerError,
+  UnrecognisedDisplayError,
 } from "./serialErrors";
 
 function namedError(name: string, message: string): Error {
@@ -135,5 +136,15 @@ describe("NoAnswerError and causeKey", () => {
     expect(causeKey(new NoAnswerError("01"))).toBe(causeKey(new NoAnswerError("02")));
     expect(causeKey(new NoAnswerError("01"))).not.toBe(causeKey(new NoAnswerError()));
     expect(causeKey(new Error("busy"))).toBe("Error: busy");
+  });
+});
+
+describe("UnrecognisedDisplayError", () => {
+  it("is a failure of its own and one cause, with or without a reply", () => {
+    const asked = new UnrecognisedDisplayError("da db");
+    expect(connectFailureOf(asked)).toBe("unrecognised");
+    expect(connectFailureOf(new UnsupportedDisplayError())).toBe("unsupported");
+    expect(causeKey(asked)).toBe(causeKey(new UnrecognisedDisplayError()));
+    expect(asked.message).toContain("da db");
   });
 });

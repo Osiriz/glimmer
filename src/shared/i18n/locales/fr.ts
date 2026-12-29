@@ -16,6 +16,7 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "connection.failure.usbUnavailable": "Écran USB indisponible. Nouvelle tentative…",
   "connection.failure.notResponding": "L'écran ne répond pas. Nouvelle tentative…",
   "connection.failure.unsupported": "Cet écran n'est pas pris en charge.",
+  "connection.failure.unrecognised": "L'écran ne s'est pas identifié.",
   "connection.failure.other": "Échec de la connexion. Nouvelle tentative…",
   "connection.hint.portUnavailable":
     "Fermez les autres programmes qui utilisent l'écran ou débranchez-le brièvement.",
@@ -23,6 +24,8 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
     "Sous Windows, l'écran a besoin du pilote WinUSB (voir le README). Fermez aussi les autres programmes qui l'utilisent.",
   "connection.hint.notResponding": "Débranchez brièvement l'écran.",
   "connection.hint.unsupported": "L'écran de ce modèle est trop petit pour le contenu.",
+  "connection.hint.unrecognised":
+    "L'écran portant cet identifiant ne s'est pas identifié comme un modèle pris en charge. Fermez le logiciel du fabricant, débranchez brièvement l'écran, puis choisissez le modèle ou cliquez sur «\u00A0Connecter\u00A0».",
   "connection.connect": "Connecter",
   "connection.disconnect": "Déconnecter",
   "connection.live": "EN DIRECT",
@@ -340,6 +343,8 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "web.display.notASerialPort": "Le chemin configuré n'est pas un périphérique série.",
   "web.display.noPermission": "Le conteneur n'a pas le droit d'ouvrir l'écran. Vérifiez DEVICE_GID.",
   "web.display.error": "La connexion à l'écran a échoué. Nouvelle tentative…",
+  "web.display.unrecognised":
+    "L'écran portant cet identifiant ne s'est pas identifié comme un modèle pris en charge. Fermez le logiciel du fabricant, débranchez brièvement l'écran, puis changez de modèle ou redémarrez Glimmer.",
   "web.display.stopped": "Arrêté",
   "web.preview": "Aperçu de l'écran",
   "web.saved": "Enregistré.",

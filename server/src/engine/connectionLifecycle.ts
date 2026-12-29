@@ -20,6 +20,7 @@ import {
   causeKey,
   FatalSerialError,
   NoAnswerError,
+  UnrecognisedDisplayError,
   UnsupportedDisplayError,
 } from "../../../src/shared/display/serialErrors";
 import {
@@ -39,6 +40,8 @@ export interface DisplayLink {
   /** Build the driver that speaks its protocol. */
   createDriver(): PanelDriver;
   close(): Promise<void>;
+  /** End a long greeting at once; nothing is sent afterwards. Only where the greeting waits for the panel. */
+  cancel?(): Promise<void>;
 }
 
 /** Where the connection stands. */
@@ -51,6 +54,8 @@ export type DisplayState =
   | "notResponding"
   /** The display is a model that is known and too small for the content. */
   | "unsupported"
+  /** The display did not identify itself as a supported one; nothing is sent to it until the model changes. */
+  | "unrecognised"
   /** The device is not there (unplugged, not mapped, wrong path); retrying. */
   | "missing"
   /** Another process holds the port; retrying. */
@@ -125,6 +130,7 @@ export function stateOfError(error: unknown): FailureState {
   if (error instanceof NotASerialPortError) return "notASerialPort";
   if (error instanceof NoPermissionError) return "noPermission";
   if (error instanceof UnsupportedDisplayError) return "unsupported";
+  if (error instanceof UnrecognisedDisplayError) return "unrecognised";
   if (error instanceof NoAnswerError) return "notResponding";
   return "error";
 }
@@ -230,6 +236,7 @@ export class ConnectionLifecycle {
     this.deps.facts?.closed();
     this.wakeUp?.();
     this.loss?.(new FatalSerialError(new Error("Stopping.")));
+    if (!this.lcd) await this.link?.cancel?.().catch(() => undefined);
     await this.running;
     if (this.lcd && this.link) {
       try {
@@ -367,6 +374,8 @@ export class ConnectionLifecycle {
       (ms) => this.interruptibleSleep(ms),
     );
     this.link = link;
+    // A stop that came while the display was opened: it gets nothing.
+    if (this.stopped) throw new Stopped();
     const lcd = link.createDriver();
     this.deps.facts?.step("greeting");
     await lcd.initSize();
@@ -490,10 +499,12 @@ export class ConnectionLifecycle {
     const cause = error === undefined ? undefined : describe(error);
     const key = error === undefined ? undefined : causeKey(error);
     if (state === this.state && (key === undefined || this.outage?.causes.has(key))) return;
-    const hint =
-      state === "noPermission"
-        ? " DEVICE_GID must be the group of the device on the host (docs/docker.md)."
-        : "";
+    let hint = "";
+    if (state === "noPermission") {
+      hint = " DEVICE_GID must be the group of the device on the host (docs/docker.md).";
+    } else if (state === "unrecognised") {
+      hint = " Nothing is sent to it until the display model is changed or Glimmer restarts.";
+    }
     this.state = state;
     if (state === "notResponding" && cause === undefined) {
       this.warnOutage(

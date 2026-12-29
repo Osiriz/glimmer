@@ -13,6 +13,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "connection.failure.usbUnavailable": "USB-Display nicht verfügbar. Neuer Versuch…",
   "connection.failure.notResponding": "Display reagiert nicht. Neuer Versuch…",
   "connection.failure.unsupported": "Dieses Display wird nicht unterstützt.",
+  "connection.failure.unrecognised": "Das Display hat sich nicht ausgewiesen.",
   "connection.failure.other": "Verbindung fehlgeschlagen. Neuer Versuch…",
   "connection.hint.portUnavailable":
     "Andere Programme schließen, die das Display verwenden, oder das Display kurz abstecken.",
@@ -20,6 +21,8 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
     "Unter Windows braucht das Display den WinUSB-Treiber (siehe README). Außerdem andere Programme schließen, die es verwenden.",
   "connection.hint.notResponding": "Das Display kurz abstecken.",
   "connection.hint.unsupported": "Der Bildschirm dieses Modells ist für die Inhalte zu klein.",
+  "connection.hint.unrecognised":
+    "Das Display mit dieser ID hat sich nicht als unterstütztes Modell ausgewiesen. Die Software des Herstellers schließen, das Display kurz abstecken und dann das Modell wählen oder auf „Verbinden“ klicken.",
   "connection.connect": "Verbinden",
   "connection.disconnect": "Trennen",
   "connection.live": "LIVE",
@@ -332,6 +335,8 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "web.display.notASerialPort": "Der eingestellte Pfad ist kein serielles Gerät.",
   "web.display.noPermission": "Der Container darf das Display nicht öffnen. DEVICE_GID prüfen.",
   "web.display.error": "Die Verbindung zum Display ist fehlgeschlagen. Neuer Versuch…",
+  "web.display.unrecognised":
+    "Das Display mit dieser ID hat sich nicht als unterstütztes Modell ausgewiesen. Die Software des Herstellers schließen, das Display kurz abstecken und dann das Modell ändern oder Glimmer neu starten.",
   "web.display.stopped": "Angehalten",
   "web.preview": "Vorschau des Displays",
   "web.saved": "Gespeichert.",

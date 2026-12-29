@@ -17,12 +17,15 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "connection.failure.usbUnavailable": "Pantalla USB no disponible. Reintentando…",
   "connection.failure.notResponding": "La pantalla no responde. Reintentando…",
   "connection.failure.unsupported": "Esta pantalla no es compatible.",
+  "connection.failure.unrecognised": "La pantalla no se ha identificado.",
   "connection.failure.other": "Error de conexión. Reintentando…",
   "connection.hint.portUnavailable": "Cierra otros programas que usen la pantalla o desconéctala un momento.",
   "connection.hint.usbUnavailable":
     "En Windows, la pantalla necesita el controlador WinUSB (consulta el README). Cierra también los demás programas que la usen.",
   "connection.hint.notResponding": "Desconecta la pantalla un momento.",
   "connection.hint.unsupported": "La pantalla de este modelo es demasiado pequeña para el contenido.",
+  "connection.hint.unrecognised":
+    "La pantalla con este identificador no se ha identificado como un modelo compatible. Cierra el software del fabricante, desconecta la pantalla un momento y después elige el modelo o pulsa «Conectar».",
   "connection.connect": "Conectar",
   "connection.disconnect": "Desconectar",
   "connection.live": "EN VIVO",
@@ -333,6 +336,8 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "web.display.notASerialPort": "La ruta configurada no es un dispositivo serie.",
   "web.display.noPermission": "El contenedor no puede abrir la pantalla. Revisa DEVICE_GID.",
   "web.display.error": "Falló la conexión con la pantalla. Reintentando…",
+  "web.display.unrecognised":
+    "La pantalla con este identificador no se ha identificado como un modelo compatible. Cierra el software del fabricante, desconecta la pantalla un momento y después cambia el modelo o reinicia Glimmer.",
   "web.display.stopped": "Detenido",
   "web.preview": "Vista previa de la pantalla",
   "web.saved": "Guardado.",

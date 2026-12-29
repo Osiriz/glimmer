@@ -3,6 +3,12 @@
  * The app could let its canvas do this, but the server has nothing for it, and the displays should get the same from both.
  */
 
+import type { DisplaySize } from "../panelDriver";
+import { TransientWriteError } from "../serialErrors";
+
+/** The qualities a JPEG is tried with until it is small enough. */
+const JPEG_QUALITIES = [90, 75, 55, 35, 15] as const;
+
 /** The order in which the 64 values of a block are stored. */
 const ZIGZAG = [
   0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7,
@@ -355,4 +361,20 @@ export function encodeJpeg(rgba: Uint8Array, width: number, height: number, qual
     }
   }
   return writer.finish();
+}
+
+/**
+ * Encode a picture as a JPEG that is not bigger than the panel takes.
+ * @param rgba the pixels
+ * @param size the size of the picture
+ * @param maxBytes the biggest file
+ * @returns the file in the best quality that fits
+ * @throws TransientWriteError when even the worst quality is too big
+ */
+export function jpegWithinLimit(rgba: Uint8Array, size: DisplaySize, maxBytes: number): Uint8Array {
+  for (const quality of JPEG_QUALITIES) {
+    const jpeg = encodeJpeg(rgba, size.width, size.height, quality);
+    if (jpeg.length <= maxBytes) return jpeg;
+  }
+  throw new TransientWriteError(new Error("The picture does not fit into a frame of the display."));
 }

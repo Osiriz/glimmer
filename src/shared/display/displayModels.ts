@@ -9,6 +9,7 @@ export const DISPLAY_MODELS = [
   "turing-2.1",
   "turing-5",
   "turing-8.8",
+  "trofeo-6.86",
 ] as const;
 
 /** One choice of the setting `displayModel`. */

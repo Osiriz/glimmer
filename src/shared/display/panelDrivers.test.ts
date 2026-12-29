@@ -1,6 +1,7 @@
+import { HandshakeGate } from "./handshakeGate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePort } from "../../testContracts/fakePort";
-import { createSerialDriver, createUsbDriver } from "./panelDrivers";
+import { createSerialDriver, createHidDriver, createUsbDriver } from "./panelDrivers";
 import type { SerialProtocol } from "./panelModels";
 import { FakeBeadaPanel } from "../../testContracts/fakeBeadaPanel";
 import { TURING_USB_MODELS } from "./usb/turingUsbModels";
@@ -85,8 +86,10 @@ describe("createUsbDriver", () => {
   });
 });
 
-describe("createUsbDriver for a HID display", () => {
-  it("has no driver yet", () => {
-    expect(() => createUsbDriver({ protocol: "trofeo", unsure: true }, {} as never)).toThrow();
+describe("createHidDriver", () => {
+  it("builds the driver of the HID display, which repeats its picture", () => {
+    const driver = createHidDriver({ closed: false } as never, new HandshakeGate());
+    expect(driver.capabilities).toMatchObject({ pixelFormat: "rgba", dimming: true, resendMs: 500 });
+    expect(driver.getPortraitSize()).toEqual({ width: 480, height: 1280 });
   });
 });

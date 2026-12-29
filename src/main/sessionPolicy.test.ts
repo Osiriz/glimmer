@@ -84,7 +84,7 @@ describe("applyMainSessionPolicy", () => {
   it("accepts serial devices and nothing else", () => {
     const { device } = install(mainContents);
     expect(device({ deviceType: "serial" })).toBe(true);
-    expect(device({ deviceType: "hid" })).toBe(false);
+    expect(device({ deviceType: "hid", device: {} } as { deviceType: string })).toBe(false);
   });
 
   it("denies everything while there is no main window", () => {

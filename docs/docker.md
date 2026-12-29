@@ -218,6 +218,7 @@ the default. Rule 189 covers every USB device the group of the container may wri
 ```
 SUBSYSTEM=="usb", ATTR{idVendor}=="1cbe", MODE="0660", GROUP="dialout"
 SUBSYSTEM=="usb", ATTR{idVendor}=="4e58", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5302", MODE="0660", GROUP="dialout"
 ```
 
 Then run `sudo udevadm control --reload-rules && sudo udevadm trigger` or replug the display. The search among serial devices was tested

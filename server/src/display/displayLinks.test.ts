@@ -1,3 +1,4 @@
+import { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { describe, expect, it, vi } from "vitest";
 import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
 import { TURING_3_5_SIZE as PANEL_SIZE } from "../../../src/shared/display/panelDriver";
@@ -127,6 +128,7 @@ function setup(
     simulatedFile: "/data/simulated.png",
     usbDevices: async () => [],
     model: () => "auto",
+    gate: new HandshakeGate(),
     log: { info: vi.fn(), warn: vi.fn() },
     sleep: async () => undefined,
   };

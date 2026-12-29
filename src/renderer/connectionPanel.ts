@@ -3,7 +3,7 @@
 import { t } from "../shared/i18n/translate";
 import { presentConnection, type ConnectionView } from "./connectionView";
 import { BAUDRATE } from "./constants";
-import { UsbPort, type DisplayPort } from "./displayPorts";
+import { HidPort, UsbPort, type DisplayPort } from "./displayPorts";
 import {
   brightnessFixedNote,
   brightnessRange,
@@ -38,7 +38,9 @@ export function drawConnection(view: ConnectionView): void {
  *  @param port the port of the display */
 export function showCapabilities(port: DisplayPort): void {
   telemetryLink.textContent =
-    port instanceof UsbPort ? t("telemetry.usb") : t("telemetry.baud", { baud: BAUDRATE });
+    port instanceof UsbPort || port instanceof HidPort
+      ? t("telemetry.usb")
+      : t("telemetry.baud", { baud: BAUDRATE });
   const { dimming } = state.capabilities;
   brightnessRange.disabled = !dimming;
   brightnessFixedNote.hidden = dimming;
