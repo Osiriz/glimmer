@@ -29,9 +29,10 @@ Put the logic where both can use it (`src/shared/`, `src/core/`, `src/sourcekit/
    npm run check:all
    ```
 
-3. When a card looks different, take new reference pictures and look at them: `npm --prefix server run test:integration -- --update` (needs Docker).
-4. Write what a user notices into [CHANGELOG.md](CHANGELOG.md) under `[Unreleased]`.
-5. Use [Conventional Commits](https://www.conventionalcommits.org/) (`fix(weather): …`).
+3. `check:all` does not open the page of the server. After a change to that page or to code it shares run `npm --prefix server run test:integration` (needs Docker, CI runs it too).
+4. When a card looks different, take new reference pictures and look at them: `npm --prefix server run test:integration -- --update` (needs Docker).
+5. Write what a user notices into [CHANGELOG.md](CHANGELOG.md) under `[Unreleased]`.
+6. Use [Conventional Commits](https://www.conventionalcommits.org/) (`fix(weather): …`).
 
 Please ask before you add a dependency. Code, comments and docs are in English; texts of the window need all four languages ([docs/i18n.md](docs/i18n.md)). The rest is in [docs/conventions.md](docs/conventions.md).
 

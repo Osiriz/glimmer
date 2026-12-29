@@ -103,6 +103,7 @@ See [docs/architecture.md](docs/architecture.md).
 - Logging: the `Logger` from `src/shared/diagnostics/logger.ts`; notice/warn/error are persisted, debug/info are console-only. `notice` is only for the start of the app, the end of a logged outage and sleep/resume (D95).
 - Git: Conventional Commits (`feat(scope): ...`, `fix:`, `refactor:`, `build:`, `chore:`, `docs:`, `perf:`, `release:`).
   Branches `feature/*`, `fix/*`. Pull requests: [CONTRIBUTING.md](CONTRIBUTING.md); releases follow [docs/releasing.md](docs/releasing.md) and every user-visible change goes into [CHANGELOG.md](CHANGELOG.md) under `[Unreleased]`.
+- **New display:** the checklist is in [docs/onboarding.md](docs/onboarding.md) ("Add a display").
 - **New content source:** it must also be added to the Content Source Switcher (settings dialog, drag-and-drop badges). That happens through its name in `src/sources/names.ts` and its title `mode.<name>` (badge label) in its `texts.ts`; `ScreenModeSchema` is in
   `src/shared/settings.ts`; the checklist is in [docs/onboarding.md](docs/onboarding.md) ("Add a content source"), including the rate-limit protection of D25.
 - **Forbidden/unwanted:** `any`, `!` outside proven-bounds indexed access in hot loops (as in `pixelDiff.ts`), `@ts-ignore`,
@@ -140,7 +141,8 @@ Debugging: `electron . --remote-debugging-port=9222` (VS Code configs in the tra
 
 **Before you call a change done, run:** `npm run check` (`typecheck`, `lint`, `format:check` and `test:coverage` in this order).
 For a change in `server/`, `src/core/`, `src/shared/` or `src/sourcekit/` run `npm run check:all`, which adds the same four scripts of `server/` (needs `npm ci` in the root and in `server/` once; `npm run build` in `server/` runs the boundary check).
-CI runs the same scripts, plus `npm run build` and `npm audit` (`--omit=dev --audit-level=moderate`, and `--audit-level=high` for the full tree). No Python is needed.
+`check:all` does not open the page of the server: after a change to `server/web/`, to code that page shares or to a card also run `npm --prefix server run test:integration` (needs Docker; without it see [docs/testing.md](docs/testing.md), section 10), or say that it did not run.
+CI runs the same scripts, plus the integration tests, `npm run build` and `npm audit` (`--omit=dev --audit-level=moderate`, and `--audit-level=high` for the full tree). No Python is needed.
 
 **"Full test run"** (usually asked for after a finished feature) means `npm run check` over the **whole project and every test, not only the changed files**; with a change in `server/`, `src/core/`, `src/shared/` or `src/sourcekit/` it means `npm run check:all`. Report the real result of each step. It does **not** include mutation testing or `npm run test:release`: those take long and run only when the maintainer asks for them by name and as a step of the release ([docs/releasing.md](docs/releasing.md)). Do not start them on your own after a feature.
 
