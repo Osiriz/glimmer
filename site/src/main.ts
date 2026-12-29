@@ -3,6 +3,8 @@
 import type { DataValue } from "../../src/sources/customapi/answer";
 import { accentPalette } from "../../src/shared/appearance/accentPalette";
 import { cycleStyle, msToNextStep } from "../../src/shared/appearance/colorCycle";
+import { mountAllow } from "./allow";
+import { mountCheck } from "./check";
 import { mountDelta } from "./delta";
 import { CARDS } from "./demo";
 import type { Look } from "./demo";
@@ -15,6 +17,7 @@ import { ANSWER, SolarFeed } from "./solar";
 import type { SolarAnswer } from "./solar";
 import { SOURCES } from "./sources";
 import type { Source } from "./sources";
+import { mountSystems } from "./systems";
 
 /** How long a source stays while the page rotates through some of them. */
 const ROTATION_MS = 6000;
@@ -94,6 +97,8 @@ const runDelta = mountDelta(
   },
   () => getComputedStyle(root).getPropertyValue("--primary"),
 );
+const systems = mountSystems(el("systems"));
+const runAllow = mountAllow(el("guide"), [...el("clicks").children]);
 
 /** On a small window the lights stay with the display, which stays below the bar. */
 function placeField(): void {
@@ -128,6 +133,7 @@ function applyLook(): void {
   const colors = [rgbOf(palette["--primary"]), rgbOf(palette["--secondary"])] as const;
   field.recolor(...colors);
   finale.recolor(...colors);
+  systems.recolor(...colors);
   el<HTMLInputElement>("hue").value = String(look.hue);
   el<HTMLInputElement>("hue2").value = String(look.hue2);
   // One new card per picture is enough, however fast the slider moves.
@@ -150,8 +156,13 @@ function runCycle(): void {
 }
 let cycleFrom = look.hue;
 
-/** Say it when the card on the display has colours of its own. */
+/** Say why the colours stand still, or that the card on the display has colours of its own. */
 function showHint(): void {
+  if (paused && cycleSince !== null) {
+    el("look-hint").textContent =
+      "All motion is paused. Press play below the display to start the color cycle.";
+    return;
+  }
   el("look-hint").textContent =
     source && !source.colored
       ? `${source.name} keeps its own colors. The sensors, the clock, Beszel, Uptime Kuma, the calendar, RSS and your own APIs take yours.`
@@ -308,6 +319,7 @@ for (const [id, key] of [
     look = { ...look, [key]: event.target.valueAsNumber };
     applyLook();
     showColors();
+    showHint();
   });
 }
 
@@ -317,6 +329,7 @@ el("cycle").addEventListener("click", () => {
   el("cycle").setAttribute("aria-pressed", String(cycleSince !== null));
   runCycle();
   if (cycleSince !== null) showColors();
+  showHint();
 });
 
 el("theme").addEventListener("click", () => {
@@ -340,8 +353,11 @@ el("pause").addEventListener("click", () => {
   root.classList.toggle("paused", paused);
   field.run(!paused);
   finale.run(!paused);
+  systems.run(!paused);
   runDelta(!paused);
+  runAllow(!paused);
   runCycle();
+  showHint();
 });
 
 el("copy").addEventListener("click", () => {
@@ -353,6 +369,16 @@ el("copy").addEventListener("click", () => {
     },
     () => getSelection()?.selectAllChildren(el("commands")),
   );
+});
+
+// ---- Does yours work? -------------------------------------------------------------------------
+
+mountCheck({
+  button: el<HTMLButtonElement>("check-button"),
+  list: el<HTMLSelectElement>("check-list"),
+  result: el("check-result"),
+  note: el("check-note"),
+  lineup: document.querySelector(".lineup"),
 });
 
 // ---- The own API ------------------------------------------------------------------------------

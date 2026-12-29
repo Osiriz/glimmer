@@ -75,7 +75,7 @@ function drawing({ name, rows, slot, gap, label, below, unit }) {
       const middle = x + slotOf(display) / 2;
       x += slotOf(display) + space;
       const tested = inches === TESTED ? ' class="tested"' : "";
-      return `<g${tested}><rect x="${(middle - width / 2).toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle.toFixed(1)}" y="${floor + label}">${inches}${unit}</text></g>`;
+      return `<g${tested} data-inches="${inches}"><rect x="${(middle - width / 2).toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle.toFixed(1)}" y="${floor + label}">${inches}${unit}</text></g>`;
     });
   });
   const total = Math.ceil(inner + 4);

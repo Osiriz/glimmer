@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cardMarkup, cardPages, cardStyles } from "../scripts/source-pages.mjs";
+import { allowGuide } from "./allow.mjs";
 import { lineup } from "./lineup.mjs";
 
 const site = path.dirname(fileURLToPath(import.meta.url));
@@ -76,6 +77,7 @@ function copyPages() {
   const features = sources.map(({ name, shows }) => `${name}: ${shows}`);
   page = replaced(page, '"featureList": "sources"', `"featureList": ${JSON.stringify(features)}`);
   page = replaced(page, "<!-- lineup -->", lineup());
+  page = replaced(page, "<!-- guide -->", allowGuide());
   writeFileSync(path.join(out, "index.html"), page);
   for (const { name, dir } of cardPages(root)) {
     const folder = path.join(out, "cards", name);

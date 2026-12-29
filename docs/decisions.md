@@ -139,6 +139,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D130. Docker: a smaller image on plain Debian (2026-12-29)](#d130-docker-a-smaller-image-on-plain-debian-2026-12-29)
 - [D131. The Docker image is released with the app, on ghcr.io (2026-12-29)](#d131-the-docker-image-is-released-with-the-app-on-ghcrio-2026-12-29)
 - [D132. Docker: the container finds the group of the display itself (2026-12-29)](#d132-docker-the-container-finds-the-group-of-the-display-itself-2026-12-29)
+- [D133. Website: the display check asks WebUSB and never opens the device (2026-12-29)](#d133-website-the-display-check-asks-webusb-and-never-opens-the-device-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1716,3 +1717,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Checked by the smoke test:** the server has no capability and the right group, and it ends by itself when the container is stopped.
 - **`DEVICE_GID` stays** for a display that is not there at the start. An older `compose.yaml` without the capabilities stops with a message that names them.
 - **Not done:** a fixed list of the usual groups. It needs no root, but a host with another number would be back at the start.
+
+## D133. Website: the display check asks WebUSB and never opens the device (2026-12-29)
+
+- **Why:** the first question of a visitor is whether the own display works, and few people know the revision of theirs.
+- **One dialog for all displays:** WebUSB instead of Web Serial, although most displays are serial. The chooser of Chromium on Windows also lists a device without WinUSB and tells its serial number without opening it, which is all the check needs. Verified with a real 3.5" Rev. A and the Chromium of Electron.
+- **The code of the app decides** (`matchPanel`, `isUnsupportedPanel`), so there is no second list of IDs. The list to pick from by hand is written in `site/src/check.ts` and follows the README.
+- **"Tested" only with the serial number of the Rev. A:** the USB IDs alone belong to other models too (D7). The IDs of the Linux gadget driver get a "maybe".
+- **An empty dialog proves nothing:** the page cannot tell it from a cancelled one, so it never says "not supported" then.
+- **The permission is given back** at once (`forget`), and nothing is sent anywhere.

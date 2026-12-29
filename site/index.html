@@ -85,8 +85,8 @@
       <nav aria-label="Main">
         <a href="#sources">Content</a>
         <a href="#api">Your own APIs</a>
-        <a href="#install">Install</a>
         <a href="#displays">Displays</a>
+        <a href="#install">Install</a>
       </nav>
       <a class="bar-link" href="https://github.com/Osiriz/glimmer">GitHub</a>
       <a class="button small" href="https://github.com/Osiriz/glimmer/releases/latest">Download</a>
@@ -108,11 +108,11 @@
               <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest"
                 >Download for Windows</a
               >
-              <a class="button quiet" href="#install">Run it in Docker</a>
+              <a class="button quiet" href="#docker">Run it in Docker</a>
             </div>
             <p class="aside">
               Made for the Turing Smart Screen 3.5". <a href="#displays">Many others</a> are supported
-              experimentally.
+              experimentally. <a href="#check">Check yours</a>
             </p>
           </section>
 
@@ -273,61 +273,6 @@
         </div>
       </section>
 
-      <section class="band" id="install" aria-labelledby="install-title">
-        <div class="band-head">
-          <h2 id="install-title">On your PC, or on your server.</h2>
-          <p>One app in two forms. The display plugs into whichever machine runs it.</p>
-        </div>
-        <div class="ways">
-          <article class="way">
-            <h3>Windows</h3>
-            <p>
-              Lives in the tray, starts with Windows, finds the display and reconnects on its own. Take the
-              installer, or the portable exe that keeps everything in one folder. No driver to install for the
-              3.5" display, no administrator rights.
-            </p>
-            <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest"
-              >Get the latest release</a
-            >
-            <p class="aside">
-              The files are not signed, so Windows may ask first.
-              <a href="https://github.com/Osiriz/glimmer#install-on-windows"
-                >How to allow and check the download</a
-              >
-            </p>
-          </article>
-          <article class="way">
-            <h3>Docker</h3>
-            <p>
-              Run this on the Linux machine the display is plugged into. You set it up on a page in your
-              browser, with a live preview, behind a PIN that you choose with a code from the display.
-            </p>
-            <div class="code">
-              <pre><code id="commands">mkdir glimmer &amp;&amp; cd glimmer
-curl -fLO "https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/{compose.yaml,seccomp-chromium.json}"
-docker compose up -d</code></pre>
-              <button type="button" id="copy">Copy</button>
-            </div>
-            <p class="aside">
-              Then open <code>http://&lt;host&gt;:8080/</code> in your own network. Never forward the port to
-              the internet.
-              <a href="https://github.com/Osiriz/glimmer/blob/main/docs/docker.md">The full guide</a>
-            </p>
-          </article>
-        </div>
-        <figure class="window">
-          <img
-            src="images/app-window.webp"
-            width="1178"
-            height="1037"
-            loading="lazy"
-            decoding="async"
-            alt="The Windows app: connection and content source on the left, a live preview of the display with a chart of the transfers on the right"
-          />
-          <figcaption>The Windows app. In English, German, French and Spanish.</figcaption>
-        </figure>
-      </section>
-
       <section class="band" id="displays" aria-labelledby="displays-title">
         <div class="desk">
           <figure>
@@ -366,7 +311,176 @@ docker compose up -d</code></pre>
             </div>
           </div>
         </div>
+        <div class="check" id="check">
+          <div class="check-ask">
+            <h3>Does yours work?</h3>
+            <p id="check-note">
+              Plug it in and pick it in the window your browser opens. The page only reads which model it is.
+              Nothing is changed on the display, and nothing is sent anywhere.
+            </p>
+            <div class="check-ways">
+              <button type="button" class="button" id="check-button">Check my display</button>
+              <select id="check-list" aria-label="Or pick your model" autocomplete="off">
+                <option value="">Or pick your model</option>
+              </select>
+            </div>
+          </div>
+          <div class="check-result" id="check-result" role="status">
+            <p>The answer appears here.</p>
+          </div>
+        </div>
         <!-- lineup -->
+      </section>
+
+      <section class="band" id="install" aria-labelledby="install-title">
+        <div class="band-head">
+          <h2 id="install-title">On your PC, or on your server.</h2>
+          <p>One app in two forms. The display plugs into whichever machine runs it.</p>
+        </div>
+        <p class="choose" id="choose">Choose your system:</p>
+        <div class="systems" id="systems" role="group" aria-labelledby="choose">
+          <button type="button" class="system" aria-expanded="false" aria-controls="windows">
+            <svg class="system-logo" viewBox="-2 0 24 24" aria-hidden="true">
+              <path
+                d="M0 2h9.500v9.500H0zM10.500 2H20v9.500h-9.500zM0 12.500h9.500V22H0zM10.500 12.500H20V22h-9.500z"
+              />
+            </svg>
+            <span class="system-name">Windows</span>
+            <span class="system-text"
+              >Lives in the tray of your PC, starts with Windows and finds the display on its own.</span
+            >
+            <span class="system-more"
+              ><span class="when-closed">Show me how</span><span class="when-open">Hide</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" /></svg
+            ></span>
+          </button>
+          <button type="button" class="system" aria-expanded="false" aria-controls="docker">
+            <svg class="system-logo" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.186m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.184-.186h-2.12a.186.186 0 00-.186.186v1.887c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"
+              />
+            </svg>
+            <span class="system-name">Docker</span>
+            <span class="system-text"
+              >Runs on your Linux server. You set it up on a page in your browser, with a live preview.</span
+            >
+            <span class="system-more"
+              ><span class="when-closed">Show me how</span><span class="when-open">Hide</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" /></svg
+            ></span>
+          </button>
+        </div>
+        <div class="system-guide at-once" id="windows">
+          <div>
+            <div class="start" id="start">
+              <div class="start-head">
+                <div>
+                  <h3>Three steps on Windows.</h3>
+                  <p>
+                    Take the installer, or the portable exe that keeps everything in one folder. No driver to
+                    install for the 3.5" display, no administrator rights.
+                  </p>
+                </div>
+                <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest"
+                  >Get the latest release</a
+                >
+              </div>
+              <ol class="steps">
+                <li>
+                  <h4>Download and allow</h4>
+                  <p>
+                    Before you start the downloaded file, tell Windows that you trust it:
+                    <a href="#allow">a tick in its properties</a>.
+                  </p>
+                </li>
+                <li>
+                  <h4>Plug in and connect</h4>
+                  <p>
+                    Close the software of the manufacturer, click <strong>Connect</strong> and pick your
+                    display. You do that once. From then on Glimmer connects by itself.
+                  </p>
+                </li>
+                <li>
+                  <h4>Pick your content</h4>
+                  <p>
+                    Choose what the display shows, and fill in an address or a key if it needs one. The clock
+                    needs nothing at all.
+                  </p>
+                </li>
+              </ol>
+              <div class="allow" id="allow">
+                <div>
+                  <h3>Why does Windows warn me?</h3>
+                  <p>
+                    The files are not signed, so Windows cannot tell who made them. That is what the warning
+                    says: unknown publisher. It does not mean that something bad was found.
+                  </p>
+                  <p>
+                    You do not have to take our word for it.
+                    <a href="https://github.com/Osiriz/glimmer">The code is open</a>, and GitHub builds the
+                    files from it. To check your download, run <code>Get-FileHash</code> on it in PowerShell
+                    and compare the result with <code>SHA256SUMS.txt</code> of the release.
+                  </p>
+                  <h3>How to allow the file</h3>
+                  <ol class="clicks" id="clicks">
+                    <li>Right-click the downloaded file and open <strong>Properties</strong>.</li>
+                    <li>
+                      At the bottom of the <strong>General</strong> tab, tick <strong>Unblock</strong> and
+                      click <strong>OK</strong>. No such box? Then Windows does not block the file.
+                    </li>
+                    <li>
+                      Start the file. If Windows still warns, click <strong>More info</strong>, then
+                      <strong>Run anyway</strong>.
+                    </li>
+                  </ol>
+                </div>
+                <!-- guide -->
+              </div>
+            </div>
+            <div class="welcome">
+              <h3>Welcome to Glimmer.</h3>
+              <p>
+                One window for all of it: connect the display, pick what it shows, choose your colors. On the
+                right is a live preview of the display.
+              </p>
+            </div>
+            <figure class="window">
+              <img
+                src="images/app-window.webp"
+                width="1182"
+                height="1143"
+                loading="lazy"
+                decoding="async"
+                alt="The Windows app: connection and content source on the left, a live preview of the display with a chart of the transfers on the right"
+              />
+              <figcaption>The Windows app. In English, German, French and Spanish.</figcaption>
+            </figure>
+          </div>
+        </div>
+        <div class="system-guide at-once" id="docker">
+          <div>
+            <div class="docker">
+              <div>
+                <h3>Three lines on Linux.</h3>
+                <p>
+                  Run them on the machine the display is plugged into. Then open
+                  <code>http://&lt;host&gt;:8080/</code> in your own network and choose a PIN with a code from
+                  the display.
+                </p>
+                <p>
+                  Never forward the port to the internet.
+                  <a href="https://github.com/Osiriz/glimmer/blob/main/docs/docker.md">The full guide</a>
+                </p>
+              </div>
+              <div class="code">
+                <pre><code id="commands">mkdir glimmer &amp;&amp; cd glimmer
+curl -fLO "https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/{compose.yaml,seccomp-chromium.json}"
+docker compose up -d</code></pre>
+                <button type="button" id="copy">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="band" id="questions" aria-labelledby="questions-title">
@@ -401,8 +515,11 @@ docker compose up -d</code></pre>
           <div>
             <h3>Where do the PC sensors come from?</h3>
             <p>
-              On Windows from LibreHardwareMonitor, a free program that has to run next to Glimmer. The Docker
-              variant reads the sensors of its Linux host itself.
+              On Windows from
+              <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases"
+                >LibreHardwareMonitor</a
+              >, a free program that has to run next to Glimmer. The Docker variant reads the sensors of its
+              Linux host itself.
             </p>
           </div>
           <div>

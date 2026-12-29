@@ -56,8 +56,10 @@ body {
 h1,
 h2,
 h3,
+h4,
 p,
 ul,
+ol,
 dl,
 dd,
 figure,
@@ -68,7 +70,8 @@ pre {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   font-family: var(--display);
   text-wrap: balance;
 }
@@ -89,6 +92,12 @@ h3 {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.015em;
+}
+h4 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 p {
   text-wrap: pretty;
@@ -256,9 +265,10 @@ img {
   gap: 0.75rem;
 }
 .more {
-  padding: 0.6rem 0.5rem;
+  padding-block: 0.6rem;
 }
 .aside {
+  max-width: 34rem;
   font-size: 0.9375rem;
   color: var(--soft);
 }
@@ -779,23 +789,168 @@ img {
   color: var(--primary);
 }
 
-.ways {
+.choose {
+  margin-bottom: 1.25rem;
+  font: 650 1.375rem/1.3 var(--display);
+}
+.band .choose {
+  color: var(--text);
+}
+.systems {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.75rem, 2vw, 1.5rem);
 }
-.way {
+.system {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto auto;
-  justify-items: start;
-  gap: 1.1rem;
+  grid-template-rows: auto auto 1fr auto;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: clamp(2rem, 6vw, 4.5rem) clamp(1rem, 3vw, 2.5rem) clamp(1.25rem, 3vw, 2.25rem);
+  border: 1px solid var(--line);
+  border-radius: clamp(16px, 2vw, 24px);
+  background: var(--ground);
+  text-align: center;
+  transition:
+    border-color 0.3s,
+    box-shadow 0.4s,
+    filter 0.4s;
 }
-.way + .way {
-  padding-left: clamp(1.5rem, 4vw, 3.5rem);
-  border-left: 1px solid var(--line);
+/* The lights fade out where the words are. */
+.system .field {
+  mask-image: linear-gradient(#000 45%, #0003 75%);
+  transition: opacity 0.4s;
 }
-.way:first-child {
-  padding-right: clamp(1.5rem, 4vw, 3.5rem);
+.system-logo {
+  width: clamp(4.5rem, 14vw, 10rem);
+  margin-bottom: clamp(1.5rem, 5vw, 3.75rem);
+  fill: var(--primary);
+  filter: drop-shadow(0 0 1.75rem color-mix(in srgb, var(--primary) 45%, transparent));
+  transition:
+    fill 0.4s,
+    filter 0.4s,
+    transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.system-name {
+  font: 750 clamp(1.5rem, 1rem + 2vw, 2.5rem) / 1.1 var(--display);
+  letter-spacing: -0.025em;
+}
+.system-text {
+  max-width: 26rem;
+  color: var(--soft);
+  text-wrap: balance;
+}
+.system-more {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+.system[aria-expanded="false"] .when-open,
+.system[aria-expanded="true"] .when-closed {
+  display: none;
+}
+.system-more svg {
+  width: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.35s;
+}
+.system[aria-expanded="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 5rem -1.75rem var(--primary);
+}
+.system[aria-expanded="true"] .system-more svg {
+  transform: rotate(180deg);
+}
+/* The one that was not chosen steps back into greys. */
+.systems[data-chosen] .system[aria-expanded="false"] {
+  filter: grayscale(1);
+}
+.systems[data-chosen] .system[aria-expanded="false"]:not(:hover) .system-logo {
+  fill: #6f6f6f;
+  filter: none;
+}
+.systems[data-chosen] .system[aria-expanded="false"]:not(:hover) .field {
+  opacity: 0.4;
+}
+@media (hover: hover) {
+  .system:hover {
+    border-color: var(--primary);
+  }
+  .system:hover .system-logo {
+    transform: scale(1.04);
+  }
+  .systems[data-chosen] .system[aria-expanded="false"]:hover {
+    filter: none;
+  }
+}
+
+/* Folded without the script nothing could unfold it, so only the script folds it. */
+.system-guide {
+  display: grid;
+  grid-template-rows: 1fr;
+  scroll-margin-top: 1.5rem;
+}
+.system-guide > div {
+  min-height: 0;
+  overflow-x: visible;
+  overflow-y: clip;
+}
+.js .system-guide {
+  transition:
+    grid-template-rows 0.6s cubic-bezier(0.3, 0.8, 0.2, 1),
+    opacity 0.4s,
+    visibility 0.6s;
+}
+.js .system-guide:not(.open) {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+.js .system-guide.at-once {
+  transition: none;
+}
+.start,
+.docker {
+  padding-top: clamp(2.5rem, 5vw, 4rem);
+}
+.start-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+.start-head > div {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+}
+/* The columns of the two cards above. */
+.docker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 1.5rem clamp(0.75rem, 2vw, 1.5rem);
+}
+.docker > div:first-child {
+  display: grid;
+  gap: 0.9rem;
+}
+.docker p code {
+  font-size: 0.9375rem;
+  color: var(--text);
 }
 .code {
   position: relative;
@@ -830,8 +985,303 @@ img {
   font-size: 0.875rem;
   color: var(--text);
 }
+.start,
+.allow,
+.check {
+  scroll-margin-top: 1.5rem;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  margin-top: 2rem;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  counter-increment: step;
+}
+.steps li::before {
+  content: counter(step);
+  font: 500 3rem/1 var(--mono);
+  letter-spacing: -0.04em;
+  color: var(--primary);
+}
+.allow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(2rem, 5vw, 4.5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+  padding-top: clamp(2.5rem, 5vw, 4rem);
+  border-top: 1px solid var(--line);
+}
+.allow > div {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+.allow code {
+  font-size: 0.9375rem;
+  color: var(--text);
+}
+.allow h3:not(:first-child) {
+  margin-top: 1.5rem;
+}
+.clicks {
+  display: grid;
+  gap: 0.75rem;
+  padding-left: 1.9rem;
+  color: var(--soft);
+}
+.clicks li {
+  transition: color 0.3s;
+}
+.clicks .now,
+.clicks .now strong {
+  color: var(--secondary);
+}
+.clicks li::marker {
+  font-family: var(--mono);
+  color: var(--primary);
+}
+.clicks .now::marker {
+  color: var(--secondary);
+}
+
+/* The guide: Windows keeps its own greys, what matters takes the colours of the page. */
+.guide {
+  align-self: center;
+}
+.guide svg {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+  margin-inline: auto;
+  border-radius: 12px;
+  box-shadow: 0 2rem 7rem -2rem color-mix(in srgb, var(--secondary) 45%, transparent);
+}
+.guide text {
+  fill: #f1f1f1;
+  font:
+    400 14px "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+.guide .dim {
+  fill: #a5a5a5;
+  font-size: 12px;
+}
+.guide .icon {
+  fill: none;
+  stroke: #d5d5d5;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.desk-top {
+  fill: #191919;
+  stroke: #3a3a3a;
+}
+.bar-top {
+  fill: #2b3036;
+}
+.guide .rule {
+  stroke: #3f3f3f;
+}
+.tile {
+  fill: #fff0;
+  stroke: #fff0;
+  transition: fill 0.2s;
+}
+.sheet {
+  fill: #2c2c2c;
+  stroke: #4a4a4a;
+}
+.row {
+  fill: #fff0;
+  transition: fill 0.2s;
+}
+.properties text {
+  fill: #1b1b1b;
+  font-size: 13px;
+}
+.dialog {
+  fill: #f0f0f0;
+  stroke: #8a8a8a;
+}
+.cross {
+  stroke: #333;
+}
+.tab {
+  fill: #ececec;
+  stroke: #d0d0d0;
+}
+.page {
+  fill: #fafafa;
+  stroke: #d0d0d0;
+}
+.cover {
+  fill: #fafafa;
+}
+.groove {
+  stroke: #c4c4c4;
+}
+.box {
+  fill: #fff;
+  stroke: #8a8a8a;
+}
+.press {
+  fill: #fdfdfd;
+  stroke: #c0c0c0;
+}
+.press.ok {
+  stroke: #0067c0;
+  transition: fill 0.2s;
+}
+.spot {
+  fill: none;
+  stroke: color-mix(in oklab, var(--primary) 70%, #000);
+  stroke-width: 2.5;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.tickbox {
+  transition: fill 0.2s;
+}
+.tick {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset 0.3s;
+}
+.menu,
+.properties {
+  opacity: 0;
+  transition:
+    opacity 0.18s,
+    transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.menu {
+  transform: translateY(-14px);
+}
+.properties {
+  transform: scale(0.94);
+  transform-origin: 198px 240px;
+}
+.pointer {
+  transform: translate(380px, 440px);
+  transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+.pointer path {
+  fill: #fff;
+  stroke: #000;
+  stroke-width: 1.2;
+}
+.ripple {
+  fill: color-mix(in srgb, var(--primary) 35%, transparent);
+  stroke: var(--primary);
+  stroke-width: 2;
+  opacity: 0;
+}
+
+[data-scene="file"] .pointer,
+[data-scene="menu"] .pointer {
+  transform: translate(98px, 186px);
+}
+[data-scene="choose"] .pointer {
+  transform: translate(230px, 479px);
+}
+[data-scene="dialog"] .pointer {
+  transform: translate(230px, 479px);
+}
+:is([data-scene="aim"], [data-scene="ticked"]) .pointer {
+  transform: translate(340px, 405px);
+}
+[data-scene="ok"] .pointer {
+  transform: translate(216px, 503px);
+}
+:is([data-scene="closed"], [data-scene="start"]) .pointer {
+  transform: translate(92px, 178px);
+}
+:is([data-scene="file"], [data-scene="menu"], [data-scene="choose"], [data-scene="closed"]) .tile {
+  fill: #ffffff1c;
+}
+[data-scene="start"] .tile {
+  fill: color-mix(in srgb, var(--primary) 22%, transparent);
+  stroke: var(--primary);
+}
+:is([data-scene="menu"], [data-scene="choose"]) .menu,
+:is([data-scene="dialog"], [data-scene="aim"], [data-scene="ticked"], [data-scene="ok"]) .properties {
+  opacity: 1;
+  transform: none;
+}
+[data-scene="choose"] .chosen .row {
+  fill: color-mix(in oklab, var(--primary) 34%, #2c2c2c);
+}
+:is([data-scene="aim"], [data-scene="ticked"]) .spot {
+  opacity: 1;
+}
+:is([data-scene="ticked"], [data-scene="ok"]) .tickbox {
+  fill: #0067c0;
+  stroke: #0067c0;
+}
+:is([data-scene="ticked"], [data-scene="ok"]) .tick {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+[data-scene="ok"] .ok {
+  fill: #e0eef9;
+}
+/* A click shows where it happens, a double click twice. */
+:is([data-scene="menu"], [data-scene="ticked"]) .ripple {
+  animation: ripple 0.5s ease-out;
+}
+:is([data-scene="choose"], [data-scene="ok"]) .ripple {
+  animation: ripple 0.45s 0.8s ease-out;
+}
+[data-scene="start"] .ripple {
+  animation: ripple 0.3s 2 ease-out;
+}
+@keyframes ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+.welcome {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 50rem;
+  padding-top: clamp(4.5rem, 9vw, 7.5rem);
+}
+/* A chapter of its own, so as large as the title of a section. */
+.welcome h3 {
+  font-size: clamp(2.125rem, 1.3rem + 3.1vw, 4rem);
+  font-weight: 750;
+  line-height: 1.03;
+  letter-spacing: -0.03em;
+}
+.welcome p {
+  max-width: 42rem;
+  font-size: 1.1875rem;
+}
 .window {
-  margin-top: clamp(3rem, 6vw, 5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+  padding-bottom: 3rem;
 }
 .window img {
   display: block;
@@ -866,6 +1316,71 @@ figcaption {
   display: grid;
   gap: 1.25rem;
 }
+.desk .actions {
+  column-gap: 1.25rem;
+}
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  margin-top: clamp(3rem, 7vw, 6rem);
+}
+.check-ask,
+.check-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+}
+.check-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.check-ways [hidden] {
+  display: none;
+}
+.check select {
+  width: 18rem;
+  max-width: 100%;
+  min-height: 3rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+}
+.check select:hover {
+  border-color: var(--secondary);
+}
+/* As tall as the longest usual answer, so that the drawing below stays where it is. */
+.check-result {
+  --mark: var(--line);
+  min-height: 13rem;
+  padding-left: clamp(1.25rem, 2.5vw, 2rem);
+  border-left: 3px solid var(--mark);
+}
+.check-result h4 {
+  font-size: 1.625rem;
+}
+.check-result[data-state="tested"] {
+  --mark: var(--primary);
+}
+.check-result[data-state="experimental"] {
+  --mark: var(--secondary);
+}
+.check-result[data-state="unsupported"] {
+  --mark: #ffb37a;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+}
+.links a {
+  color: var(--text);
+}
 .lineup {
   margin-top: clamp(3rem, 7vw, 6rem);
 }
@@ -889,6 +1404,13 @@ figcaption {
   stroke-dasharray: none;
   filter: drop-shadow(0 0 9px var(--primary));
 }
+/* Also the 3.5" one, when the picked display is not the tested one of that size. */
+.lineup .yours rect {
+  fill: color-mix(in oklab, var(--secondary) 45%, var(--ground));
+  stroke: var(--secondary);
+  stroke-dasharray: 4 3;
+  filter: drop-shadow(0 0 9px var(--secondary));
+}
 .lineup text {
   fill: var(--soft);
   font: 500 10px var(--mono);
@@ -896,6 +1418,9 @@ figcaption {
 }
 .lineup .tested text {
   fill: var(--primary);
+}
+.lineup .yours text {
+  fill: var(--text);
 }
 .lineup figcaption {
   display: flex;
@@ -1057,11 +1582,18 @@ footer nav {
   .api,
   .desk,
   .promise,
-  .ways {
+  .docker,
+  .steps,
+  .allow,
+  .check {
     grid-template-columns: minmax(0, 1fr);
   }
   .api > .flat {
     order: -1;
+  }
+  /* The drawing is below the answer here and moves with it anyway. */
+  .check-result {
+    min-height: 0;
   }
   .lineup .wide {
     display: none;
@@ -1070,20 +1602,16 @@ footer nav {
     display: block;
     max-width: 40rem;
   }
-  .lineup .narrow g:not(.tested) rect {
+  .lineup .narrow :is(g:not(.tested), .yours) rect {
     stroke-width: 2;
     stroke-dasharray: 6 4;
   }
   .lineup .narrow text {
     font-size: 20px;
   }
-  .way:first-child {
-    padding: 0 0 2.5rem;
-  }
-  .way + .way {
-    padding: 2.5rem 0 0;
-    border-top: 1px solid var(--line);
-    border-left: 0;
+  .system-text {
+    font-size: 0.9375rem;
+    line-height: 1.45;
   }
   .delta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1115,6 +1643,16 @@ footer nav {
 }
 
 @media (max-width: 420px) {
+  .system {
+    padding-inline: 0.75rem;
+  }
+  .system-more {
+    gap: 0.3rem;
+    font-size: 0.875rem;
+  }
+  .system-more svg {
+    width: 0.75rem;
+  }
   .bar-link {
     display: none;
   }
@@ -1137,7 +1675,8 @@ footer nav {
 
 /* A phone zooms into a field with smaller text as soon as it is touched. */
 @media (pointer: coarse) {
-  .answer textarea {
+  .answer textarea,
+  .check select {
     font-size: 1rem;
   }
 }
@@ -1156,6 +1695,10 @@ html:not(.js) .caption {
   #api,
   #delta,
   #copy,
+  #check,
+  .aside a[href="#check"],
+  .choose,
+  .systems,
   .detail {
     display: none;
   }
@@ -1174,6 +1717,7 @@ html:not(.js) .caption {
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
   }
   .js .device {
     transition: none;
