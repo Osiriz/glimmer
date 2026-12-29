@@ -138,6 +138,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D129. Beszel: a container that is no longer reported does not run (2026-12-29)](#d129-beszel-a-container-that-is-no-longer-reported-does-not-run-2026-12-29)
 - [D130. Docker: a smaller image on plain Debian (2026-12-29)](#d130-docker-a-smaller-image-on-plain-debian-2026-12-29)
 - [D131. The Docker image is released with the app, on ghcr.io (2026-12-29)](#d131-the-docker-image-is-released-with-the-app-on-ghcrio-2026-12-29)
+- [D132. Docker: the container finds the group of the display itself (2026-12-29)](#d132-docker-the-container-finds-the-group-of-the-display-itself-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1704,3 +1705,12 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Updates of Debian, Node and Chromium** come with the pull requests of Dependabot and reach people with the next version. When one of them closes a serious hole, that is a reason for a patch version.
 - **arm64** is tested only by the CI, with a simulated display.
 - **Open:** `compose.yaml`, the guide and the website still build the image. They change when the first image is public.
+
+## D132. Docker: the container finds the group of the display itself (2026-12-29)
+
+- **Why:** the display belongs to a group of the host whose number differs (20 on Debian, 16 on Unraid). Without the right `DEVICE_GID` the display stayed black, and nobody knows that number. Docker sets the groups before the container runs, and a normal user cannot join one.
+- **Decision:** the container starts as root, reads the group of the display and changes to the user 10001 in that group before the server starts (`server/docker/entrypoint.sh`). The group of root is never taken.
+- **The price:** root for a moment, and the capabilities `SETUID`, `SETGID` and `KILL`. The last one is for the init process of Docker: it stays root and could not pass on `docker stop` without it, so the display would stay on.
+- **Checked by the smoke test:** the server has no capability and the right group, and it ends by itself when the container is stopped.
+- **`DEVICE_GID` stays** for a display that is not there at the start. An older `compose.yaml` without the capabilities stops with a message that names them.
+- **Not done:** a fixed list of the usual groups. It needs no root, but a host with another number would be back at the start.

@@ -24,7 +24,7 @@ services:
     devices:
       - "${DISPLAY_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0"
     group_add:
-      - "${DEVICE_GID:-20}" # the group of the device on the host: stat -c %g /dev/ttyACM0
+      - "${DEVICE_GID:-20}" # only for a display that is not there at the start: the container finds its group itself
     # Limits so that a webpage that runs wild cannot take the host down (Chromium is what needs the memory).
     pids_limit: 512
     mem_limit: ${GLIMMER_MEMORY:-2g}
@@ -48,6 +48,11 @@ services:
     # no-new-privileges, so no process of the container holds it outside that namespace.
     cap_add:
       - SYS_CHROOT
+      # Only for the start, which is root: take the group of the display and become the user 10001 (entrypoint.sh).
+      # KILL lets the init process, which stays root, pass on the signal of `docker stop`.
+      - SETUID
+      - SETGID
+      - KILL
     security_opt:
       - no-new-privileges:true
       # Docker's default profile plus clone/setns/unshare, so Chromium keeps its sandbox.

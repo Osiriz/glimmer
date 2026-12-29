@@ -70,6 +70,29 @@ async function setUpPin() {
   return created.headers.get("set-cookie").split(";")[0];
 }
 
+/** The server gave up root and has no capability left, and it is in the group of the display (entrypoint.sh). */
+function checkUser() {
+  const status = compose(
+    ...["exec", "-T", "glimmer", "sh", "-c"],
+    'for p in /proc/[0-9]*; do [ "$(tr "\\0" " " < "$p/cmdline" 2>/dev/null)" = "node dist/server.mjs " ] && cat "$p/status"; done; true',
+  );
+  for (const wanted of [/^Uid:\s+10001\s+10001\s+10001\s+10001$/m, /^CapPrm:\s+0+$/m, /^CapEff:\s+0+$/m])
+    if (!wanted.test(status)) throw new Error(`The server runs with too many rights:\n${status}`);
+  const script =
+    "touch /tmp/display && chgrp 16 /tmp/display && DISPLAY_PATH=/tmp/display exec glimmer-entrypoint id";
+  const { stdout } = spawnSync("docker", ["run", "--rm", "--entrypoint", "sh", env.GLIMMER_IMAGE, "-c", script], {
+    encoding: "utf8",
+  });
+  if (!/^uid=10001\(.*groups=.*\b16\b/.test(stdout)) throw new Error(`Not in the group of the display: ${stdout}`);
+}
+
+/** `docker stop` reaches the server: it ends by itself and is not killed after the time limit. */
+function checkStop() {
+  compose("stop");
+  const code = compose("ps", "-a", "--format", "{{.ExitCode}}").trim();
+  if (code !== "0") throw new Error(`The server did not stop by itself (exit code ${code}).`);
+}
+
 let cookie = null;
 let reason = "a start";
 try {
@@ -79,6 +102,10 @@ try {
     reason = await missing();
     if (reason === null) break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  if (reason === null) {
+    checkUser();
+    checkStop();
   }
   console.log(compose("logs", "--no-color"));
 } finally {
