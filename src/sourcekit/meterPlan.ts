@@ -3,7 +3,7 @@
  * graphs and the blocks below them. Pure, for the card pages; the heights are those of `card/meterCard.css`.
  */
 
-import { BASE_LONG_SIDE } from "../shared/display/displayScale";
+import { BASE_LONG_SIDE, isLowUprightPage } from "../shared/display/displayScale";
 
 /** The sizes of the head (title, percentage, first bar) in meterCard.css: one step for all cards on the screen. */
 export type HeadStep = "s" | "m" | "l" | "xl" | "xxl";
@@ -223,6 +223,20 @@ export function planRows(
   const largest = Math.min(alone ? ROW_ZOOM.alone : ROW_ZOOM.beside, box.width / columns / ROW_NAME_WIDTH);
   const zoom = Math.max(1, Math.min(largest, room / rows / (ROW_HEIGHT + ROW_GAP.normal)));
   return { shown, columns, zoom, gap: Math.min(ROW_GAP.most, room / rows - ROW_HEIGHT * zoom) };
+}
+
+/** The most cards an upright page lower than the 3.5" has room for. */
+const LOW_UPRIGHT_CARDS = 3;
+
+/**
+ * The cards of a layout that have room on the display: a square or other low upright display shows the first three.
+ * @param layout the card ids in the user's order
+ * @param width the width of the page in device pixels
+ * @param height the height of the page in device pixels
+ * @returns the card ids to show
+ */
+export function cardsWithRoom(layout: readonly string[], width: number, height: number): readonly string[] {
+  return isLowUprightPage(width, height) ? layout.slice(0, LOW_UPRIGHT_CARDS) : layout;
 }
 
 /**

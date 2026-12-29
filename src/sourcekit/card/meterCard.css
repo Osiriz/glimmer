@@ -694,6 +694,24 @@ body {
   }
 }
 
+/* A square or other low upright page (400x400): two cards with a graph have no room for the second bar (video
+   memory, virtual memory) below it. The text it stands for is back beside the percentage. */
+@media (orientation: portrait) and (max-height: 479px) {
+  .status[data-cards="2"] .meter[data-graph] .sub {
+    display: none;
+  }
+  .status[data-cards="2"] .meter[data-graph] .reading .until-m {
+    display: block;
+  }
+}
+
+/* On such a page a list card has the same share as the others; its rows that do not fit are hidden. */
+@media (orientation: portrait) and (max-height: 479px) {
+  .status:not([data-large]) .drives {
+    min-height: 0;
+  }
+}
+
 /* Three cards on top of each other, one of them a list: the others take the height of what they show, the list gets the
    rest and shows more rows. (Four cards are as low as they can be, two have a graph.) */
 @media (orientation: portrait) {
@@ -705,6 +723,16 @@ body {
     .column
     > .meter:has(> .from-m:not([hidden])) {
     min-height: calc(124px + var(--air, 0px) * 0.1);
+  }
+}
+
+/* Beside the drives the other two of three cards take the height of their basic block there (86 px, without the
+   second bar or the thread strip): else the drives card has no room for a single row. */
+@media (orientation: portrait) and (max-height: 479px) {
+  .status:not([data-large])[data-cards="3"]:has(.column > [data-card="drives"])
+    .column
+    > .meter:has(> .from-m:not([hidden])) {
+    min-height: calc(86px + var(--air, 0px) * 0.15);
   }
 }
 

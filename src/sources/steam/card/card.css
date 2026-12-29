@@ -378,6 +378,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* A square or other low upright page (400x400): without the most played game the friends have room. */
+@media (orientation: portrait) and (max-height: 479px) {
+  .favorite {
+    display: none;
+  }
+}
+
 /* ---- friend rows: card.ts takes the biggest size up to --largest that shows all friends ---- */
 .friend-list[data-size="m"] {
   row-gap: 6px;

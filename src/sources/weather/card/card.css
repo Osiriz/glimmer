@@ -564,6 +564,17 @@ body {
   }
 }
 
+/* A square or other low upright page (400x400): no room for the rain panel, the days take what is left. */
+@media (orientation: portrait) and (max-height: 479px) {
+  .radar {
+    display: none;
+  }
+  .daily {
+    flex: 1;
+    justify-content: space-evenly;
+  }
+}
+
 /* ---- landscape (480x320): hero and hourly strip full width, rain radar and daily outlook side by side ---- */
 @media (orientation: landscape) {
   .forecast {

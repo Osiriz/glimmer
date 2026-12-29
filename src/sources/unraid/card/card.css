@@ -355,6 +355,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* card.ts leaves the foot out when the panel is too low for it (a square display). */
 .foot {
   border-top: var(--hair, 1px) solid var(--outline);
   padding-top: 8px;

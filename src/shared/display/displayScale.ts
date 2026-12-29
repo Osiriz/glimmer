@@ -33,6 +33,18 @@ export interface DisplayScale {
   readonly hairline: number;
 }
 
+/**
+ * Whether the page is upright or square and lower than the layouts are drawn for (400x400): there the
+ * cards leave optional parts out. Such a page is never enlarged, so this is the media query
+ * `(orientation: portrait) and (max-height: 479px)` of the style sheets. Landscape (480x320) is not meant.
+ * @param width the width of the page in pixels
+ * @param height the height of the page in pixels
+ * @returns true when the optional parts have no room
+ */
+export function isLowUprightPage(width: number, height: number): boolean {
+  return height >= width && height < BASE_LONG_SIDE;
+}
+
 /** No scaling: the 3.5" layout as drawn. */
 const UNSCALED: DisplayScale = { zoom: 1, extraHeight: 0, hairline: 1 };
 
