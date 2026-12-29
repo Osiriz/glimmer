@@ -1,5 +1,5 @@
 // The guide "How to allow the file" as a drawing: the Explorer, its menu and the properties of the file. Drawn after
-// Windows 11, with the English words of Windows. What is shown when is in src/allow.ts and styles.css.
+// Windows 11, with the English words of Windows. What is shown when is in src/guide.ts and styles.css.
 
 /** Line icons on a field of 16 x 16. */
 const ICONS = {

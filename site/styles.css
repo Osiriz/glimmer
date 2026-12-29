@@ -1262,6 +1262,298 @@ img {
   }
 }
 
+/* The guide for Docker: the terminal, the browser and the display in the colours of the page. */
+.setup {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--secondary) 20%, transparent),
+    transparent
+  );
+}
+.setup svg {
+  border-radius: 0;
+  box-shadow: none;
+}
+.setup text {
+  fill: var(--text);
+  font: 400 14px var(--body);
+}
+.setup :is(.terminal text, .typed) {
+  font: 400 15px var(--mono);
+}
+.setup .address + .typed {
+  font-size: 13.5px;
+}
+.setup .quiet {
+  fill: var(--soft);
+}
+.setup .label {
+  font-weight: 600;
+}
+.setup .good {
+  fill: var(--primary);
+}
+.setup .second {
+  fill: var(--secondary);
+}
+.pane {
+  fill: #0d1117;
+  stroke: color-mix(in oklab, var(--secondary) 30%, #1d232c);
+}
+.pane-rule {
+  stroke: var(--line);
+}
+.prompt-icon,
+.nav-icon {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.prompt-icon {
+  stroke: var(--primary);
+}
+.caret {
+  fill: var(--text);
+}
+.hide {
+  fill: #0d1117;
+}
+.address,
+.address-hide {
+  fill: #1a212b;
+}
+.setup .view-title {
+  font: 700 20px var(--display);
+}
+.cell {
+  fill: #06080b;
+  stroke: #3a4350;
+  transition: stroke 0.2s;
+}
+.setup .code-cells text {
+  font: 600 23px var(--mono);
+}
+.setup circle.digit {
+  fill: var(--primary);
+}
+.save {
+  fill: var(--primary);
+}
+.setup .save-text {
+  fill: var(--on-primary);
+  font-weight: 600;
+}
+.card-box {
+  fill: var(--raised);
+  stroke: var(--line);
+}
+.load {
+  fill: #06080b;
+  stroke: #3a4350;
+}
+.case {
+  fill: #dfe3e6;
+  stroke: #fff;
+}
+.screen {
+  fill: #05070a;
+}
+.glow {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.5;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.track {
+  fill: #2a313b;
+}
+.clock-box {
+  fill: #11161d;
+  stroke: #2a313b;
+}
+.setup .clock-date {
+  font: 600 8px var(--mono);
+}
+.setup .clock-time {
+  font: 700 36px var(--mono);
+}
+.setup .code-title {
+  font: 700 13px var(--mono);
+}
+.code-box {
+  fill: #12171e;
+  stroke: #3a4350;
+}
+.setup .code-digits {
+  font: 700 25px var(--mono);
+}
+.setup .code-text {
+  font-size: 11px;
+}
+
+/* First the terminal is alone with the display; the browser takes its place and both make room. */
+.terminal {
+  transition: transform 0.7s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.display {
+  transform: translate(160px, 324px);
+  transition: transform 0.7s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.browser {
+  transform: scale(0.94);
+  transform-origin: 240px 154px;
+}
+.browser,
+.view,
+.line,
+.on-clock,
+.on-code,
+.digit,
+.setup .pointer {
+  opacity: 0;
+}
+.setup:not(:is([data-scene="shell"], [data-scene="command"], [data-scene="output"], [data-scene="running"]))
+  .terminal {
+  opacity: 0.6;
+  transform: translate(0, 350px) scale(0.62);
+}
+.setup:not(:is([data-scene="shell"], [data-scene="command"], [data-scene="output"], [data-scene="running"]))
+  .display {
+  transform: translate(312px, 324px);
+}
+.setup:not(:is([data-scene="shell"], [data-scene="command"], [data-scene="output"], [data-scene="running"]))
+  .browser {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.3s 0.2s,
+    transform 0.5s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* What is typed is there from the start: its cover shrinks and the cursor moves on, one character after the other. */
+.hide {
+  transform-box: fill-box;
+  transform-origin: right;
+}
+.setup:not([data-scene="shell"]) .command-hide {
+  transform: scaleX(0);
+  transition: transform 1.2s 0.2s steps(20);
+}
+.setup:not([data-scene="shell"]) .command-caret {
+  transform: translateX(180px);
+  transition: transform 1.2s 0.2s steps(20);
+}
+.setup:not(:is([data-scene="shell"], [data-scene="command"])) .command-caret {
+  opacity: 0;
+}
+.setup:not(
+    :is([data-scene="shell"], [data-scene="command"], [data-scene="output"], [data-scene="running"]),
+    [data-scene="browser"]
+  )
+  .address-hide {
+  transform: scaleX(0);
+  transition: transform 1s 0.4s steps(23);
+}
+.setup[data-scene="address"] .address-caret {
+  transform: translateX(184px);
+  transition: transform 1s 0.4s steps(23);
+}
+.setup:not([data-scene="address"]) .address-caret {
+  opacity: 0;
+}
+
+.setup:not(:is([data-scene="shell"], [data-scene="command"])) .line {
+  opacity: 1;
+  transition: opacity 0.15s var(--after, 0s);
+}
+.setup .line:nth-last-child(3) {
+  --after: 0.6s;
+}
+.setup .line:nth-last-child(2) {
+  --after: 0.9s;
+}
+.setup .line:nth-last-child(1) {
+  --after: 1.5s;
+}
+
+.setup:is(
+    [data-scene="running"],
+    [data-scene="browser"],
+    [data-scene="address"],
+    [data-scene="newpin"],
+    [data-scene="choose-pin"],
+    [data-scene="save"],
+    [data-scene="ready"]
+  )
+  .on-clock,
+.setup:is([data-scene="code"], [data-scene="enter"]) .on-code,
+.setup:is([data-scene="code"], [data-scene="enter"]) .welcome-view,
+.setup:is([data-scene="newpin"], [data-scene="choose-pin"], [data-scene="save"]) .pin-view,
+.setup[data-scene="ready"] .ready-view {
+  opacity: 1;
+  transition: opacity 0.35s;
+}
+.setup:is([data-scene="code"], [data-scene="enter"]) .glow {
+  opacity: 1;
+}
+.setup:is([data-scene="code"], [data-scene="enter"]) .code-cells .cell,
+.setup:is([data-scene="newpin"], [data-scene="choose-pin"]) .first-cells .cell,
+.setup[data-scene="choose-pin"] .second-cells .cell {
+  stroke: var(--primary);
+}
+.setup[data-scene="enter"] .code-cells .digit,
+.setup:is([data-scene="choose-pin"], [data-scene="save"]) .digit {
+  opacity: 1;
+  transition: opacity 0.1s calc(var(--from, 0.4s) + var(--nth, 0) * var(--pace, 0.25s));
+}
+.setup .pin-view {
+  --pace: 0.16s;
+}
+.setup .second-cells {
+  --from: 1.5s;
+}
+.setup .cells g:nth-child(2) {
+  --nth: 1;
+}
+.setup .cells g:nth-child(3) {
+  --nth: 2;
+}
+.setup .cells g:nth-child(4) {
+  --nth: 3;
+}
+.setup .cells g:nth-child(5) {
+  --nth: 4;
+}
+.setup .cells g:nth-child(6) {
+  --nth: 5;
+}
+
+.setup .pointer {
+  transform: translate(420px, 250px);
+}
+.setup:not(:is([data-scene="shell"], [data-scene="command"], [data-scene="output"], [data-scene="running"]))
+  .pointer {
+  opacity: 1;
+}
+.setup:is([data-scene="browser"], [data-scene="address"]) .pointer {
+  transform: translate(340px, 26px);
+}
+.setup[data-scene="ready"] .pointer {
+  transform: translate(200px, 184px);
+}
+.setup[data-scene="save"] .pointer {
+  transform: translate(300px, 270px);
+}
+.setup[data-scene="address"] .ripple {
+  animation: ripple 0.5s ease-out;
+}
+.setup[data-scene="save"] .ripple {
+  animation: ripple 0.45s 0.8s ease-out;
+}
+
 .welcome {
   display: grid;
   gap: 1.25rem;

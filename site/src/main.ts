@@ -3,13 +3,13 @@
 import type { DataValue } from "../../src/sources/customapi/answer";
 import { accentPalette } from "../../src/shared/appearance/accentPalette";
 import { cycleStyle, msToNextStep } from "../../src/shared/appearance/colorCycle";
-import { mountAllow } from "./allow";
 import { mountCheck } from "./check";
 import { mountDelta } from "./delta";
 import { CARDS } from "./demo";
 import type { Look } from "./demo";
 import { PixelField } from "./field";
 import type { Rgb } from "./field";
+import { ALLOW_SCENES, mountGuide, SETUP_SCENES } from "./guide";
 import { reducedMotion } from "./motion";
 import { Screen } from "./screen";
 import type { Content, Orientation } from "./screen";
@@ -98,7 +98,10 @@ const runDelta = mountDelta(
   () => getComputedStyle(root).getPropertyValue("--primary"),
 );
 const systems = mountSystems(el("systems"));
-const runAllow = mountAllow(el("guide"), [...el("clicks").children]);
+const guides = [
+  mountGuide(el("guide"), [...el("clicks").children], ALLOW_SCENES),
+  mountGuide(el("setup-guide"), [...el("setup-steps").children], SETUP_SCENES),
+];
 
 /** On a small window the lights stay with the display, which stays below the bar. */
 function placeField(): void {
@@ -355,7 +358,7 @@ el("pause").addEventListener("click", () => {
   finale.run(!paused);
   systems.run(!paused);
   runDelta(!paused);
-  runAllow(!paused);
+  for (const run of guides) run(!paused);
   runCycle();
   showHint();
 });
