@@ -807,9 +807,19 @@ describe("the update check and the problem report", () => {
     await page.unrouteAll({ behavior: "wait" });
   });
 
-  it("saves the report as a file where the browser has no clipboard", async () => {
+  it("copies the report with the old command where the browser has no clipboard", async () => {
     const { page } = await openPage();
     await page.evaluate('Object.defineProperty(navigator, "clipboard", { value: undefined })');
+    await page.locator("#report-open").click();
+    await eventually(async () => expect(await page.locator("#report-paste").isVisible()).toBe(true));
+    expect(await page.locator("#report-attach").isHidden()).toBe(true);
+  });
+
+  it("saves the report as a file where the browser allows no copying", async () => {
+    const { page } = await openPage();
+    await page.evaluate(
+      'Object.defineProperty(navigator, "clipboard", { value: undefined }); document.execCommand = () => false;',
+    );
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.locator("#report-open").click(),
