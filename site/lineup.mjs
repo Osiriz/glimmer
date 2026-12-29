@@ -4,8 +4,8 @@
 const DISPLAYS = [
   [2.1, 480, 480, true],
   [2.8, 480, 480, true],
-  [2.88, 480, 480],
-  [3.4, 480, 480],
+  [2.88, 480, 480, true],
+  [3.4, 480, 480, true],
   [3.5, 320, 480],
   [3.92, 1080, 1240],
   [4, 720, 720],
@@ -90,6 +90,6 @@ export function lineup() {
   return `<figure class="lineup">
           ${drawing(WIDE)}
           ${drawing(NARROW)}
-          <figcaption><span class="key tested">tested on the real display</span><span class="key">experimental</span><span>All to scale, diagonals in inches</span></figcaption>
+          <figcaption><span class="key tested">tested on the real display</span><span class="key">likely to work, experimental</span><span>All to scale, diagonals in inches</span></figcaption>
         </figure>`;
 }

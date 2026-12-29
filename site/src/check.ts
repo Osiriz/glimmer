@@ -68,8 +68,8 @@ const TESTED: Answer = {
 function experimental(name: string, inches?: string): Answer {
   return {
     state: "experimental",
-    title: "Supported, but experimental.",
-    text: `${name}: built from the known protocol, never tried on the real thing. Your report would help a lot.`,
+    title: "Most likely yes.",
+    text: `${name}: the protocol is well known and built in. We do not own this display, so it is experimental until somebody tells us. Your report would help a lot.`,
     links: ["start", "report"],
     ...(inches ? { inches } : {}),
   };
@@ -166,7 +166,11 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
             ...TESTED,
             text: 'It reports itself like the Turing Smart Screen 3.5" (Rev. A), the display Glimmer is built and tested on. Windows brings the driver along.',
           }
-        : experimental("A relative of the Turing Smart Screen with the same USB chip");
+        : {
+            // Other devices have this USB chip too.
+            ...experimental("A relative of the Turing Smart Screen with the same USB chip"),
+            title: "Good chances.",
+          };
     case "revB":
       return experimental('XuanFang 3.5" (Rev. B)', "3.5");
     case "revC": {
@@ -220,8 +224,8 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
   ].map(([name = "", inches]) => [name, experimental(name, inches)] as const),
   ['Turing/TURZX with plain USB, 2.1" to 14.5"', experimentalUsb("Turing/TURZX with plain USB")],
   [
-    "Lian Li displays (the coolers, the case and the screens) with plain USB",
-    experimentalUsb("Lian Li displays"),
+    'Lian Li HydroShift II, Lancool 207 Digital, Vision 9.2" or Universal Screen 8.8"',
+    experimentalUsb("These Lian Li displays"),
   ],
   ["BeadaPanel (NXElec)", BEADA_PANEL],
   ['Thermalright Trofeo Vision 6.86"', TROFEO],
