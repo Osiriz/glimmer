@@ -38,19 +38,43 @@ function replaced(text, what, by) {
   return next;
 }
 
+/**
+ * Read the texts of the content sources, for everyone who does not run the script: search engines and AI crawlers too.
+ * @returns {{ id: string, name: string, shows: string, needs: string }[]} the sources in the order of the list
+ */
+function sourceTexts() {
+  const code = readFileSync(path.join(site, "src", "sources.ts"), "utf8");
+  const entry =
+    /id: "([a-z]+)",\s+name: "([^"]+)",\s+shows:\s+"([^"]+)",\s+needs: "([^"]+)",(?:\s+neededBy: "([^"]+)",)?/g;
+  const found = [...code.matchAll(entry)].map(([, id, name, shows, needs, by]) => ({
+    id,
+    name,
+    shows,
+    needs: by ? `${by} needs ${needs}` : `Needs ${needs}`,
+  }));
+  const expected = code.match(/^ {4}id: "/gm)?.length;
+  if (found.length !== expected) throw new Error(`Read ${found.length} of ${expected} sources`);
+  return found;
+}
+
 /** Copy everything that is not bundled. */
 function copyPages() {
   cpSync(path.join(site, "public"), out, { recursive: true });
   cpSync(path.join(root, "assets", "app-icon.svg"), path.join(out, "favicon.svg"));
-  const names = readFileSync(path.join(site, "src", "sources.ts"), "utf8").matchAll(
-    /id: "([a-z]+)",\s+name: "([^"]+)"/g,
-  );
-  const list = [...names].map(
-    ([, id, name]) =>
+  const sources = sourceTexts();
+  const list = sources.map(
+    ({ id, name }) =>
       `<li><button type="button" data-source="${id}" aria-pressed="false">${name}</button></li>`,
   );
   let page = readFileSync(path.join(site, "index.html"), "utf8");
   page = replaced(page, "<!-- names -->", list.join("\n              "));
+  const texts = sources.map(
+    ({ name, shows, needs }) =>
+      `<div><dt>${name}</dt><dd>${shows} <span class="needs">${needs}</span></dd></div>`,
+  );
+  page = replaced(page, "<!-- sources -->", texts.join("\n                "));
+  const features = sources.map(({ name, shows }) => `${name}: ${shows}`);
+  page = replaced(page, '"featureList": "sources"', `"featureList": ${JSON.stringify(features)}`);
   page = replaced(page, "<!-- lineup -->", lineup());
   writeFileSync(path.join(out, "index.html"), page);
   for (const { name, dir } of cardPages(root)) {

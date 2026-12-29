@@ -361,6 +361,28 @@ img {
 .needs[data-important] {
   color: var(--primary);
 }
+.all {
+  max-width: 34rem;
+}
+.all summary {
+  width: fit-content;
+  color: var(--soft);
+  cursor: pointer;
+}
+.all summary:hover {
+  color: var(--text);
+}
+.all dl {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.25rem;
+}
+.all dt {
+  font-weight: 600;
+}
+.all dd {
+  margin: 0;
+}
 
 .controls {
   display: grid;
@@ -895,6 +917,17 @@ figcaption {
 .key.tested::before {
   border: 0;
   background: var(--primary);
+}
+
+.questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+}
+.questions > div {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
 }
 
 .promise {

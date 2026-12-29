@@ -70,7 +70,7 @@ If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns 
 | AX206 (AIDA64) photo frames, BeadaPanel, ACEMAGIC S1, Fuldho | other protocols, which Glimmer does not speak        |
 | Waveshare and GUITION panels                                 | need a firmware or a proprietary driver of their own |
 
-Windows is the only system the app is tested on. The Docker variant was tested on one Debian-based host.
+Windows is the only system the app is tested on. The Docker variant was tested on one host, an Unraid server.
 
 ## Contents to choose from
 

@@ -7,10 +7,10 @@
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Glimmer: live content for your little USB display</title>
+    <title>Glimmer: free Turing Smart Screen software for Windows and Docker</title>
     <meta
       name="description"
-      content="Glimmer fills a Turing Smart Screen or a similar USB display with live content: PC sensors, weather, music, your home server. Free and open source, for Windows and Docker."
+      content='Free, open-source software for the Turing Smart Screen 3.5" and similar USB displays: PC sensors, weather, music, your home server. For Windows and Docker.'
     />
     <meta name="theme-color" content="#07090d" />
     <meta name="color-scheme" content="dark" />
@@ -39,9 +39,12 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Glimmer",
-        "description": "Live content for a Turing Smart Screen or a similar USB display.",
+        "description": "Free, open-source app that shows live content on a Turing Smart Screen 3.5\" or a similar USB display.",
         "url": "https://osiriz.github.io/glimmer/",
+        "sameAs": "https://github.com/Osiriz/glimmer",
         "downloadUrl": "https://github.com/Osiriz/glimmer/releases/latest",
+        "screenshot": "https://osiriz.github.io/glimmer/images/app-window.webp",
+        "featureList": "sources",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Windows, Linux (Docker)",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -97,8 +100,9 @@
           <section class="hero">
             <h1>Everything worth a&nbsp;glance.</h1>
             <p class="lead">
-              Glimmer fills the little USB display next to your PC with live content: sensors, weather, music,
-              your home server. Free and open source.
+              Glimmer is a free, open-source app for the Turing Smart Screen 3.5" and similar USB displays. It
+              fills the little screen next to your PC with live content: sensors, weather, music, your home
+              server.
             </p>
             <div class="actions">
               <a class="button" href="https://github.com/Osiriz/glimmer/releases/latest"
@@ -122,6 +126,12 @@
               <!-- names -->
             </ul>
             <p class="detail" id="detail" aria-live="polite"></p>
+            <details class="all">
+              <summary>All of them, and what they need</summary>
+              <dl>
+                <!-- sources -->
+              </dl>
+            </details>
           </section>
 
           <section class="panel" id="look" aria-labelledby="look-title">
@@ -341,6 +351,11 @@ docker compose up -d --build</code></pre>
               protocols, tried with simulated devices, never seen on the real thing. If you own one, a short
               report helps a lot.
             </p>
+            <p>
+              Among them: UsbPCMonitor 3.5", 5" and 7", XuanFang 3.5" (Rev. B), Turing Rev. C from 2.1" to
+              8.8", Kipye Qiye 3.5" (Rev. D), WeAct Studio Display FS V1 3.5" and the TURZX displays with a
+              plain USB connection.
+            </p>
             <div class="actions">
               <a class="button quiet" href="https://github.com/Osiriz/glimmer/issues/new/choose"
                 >Tell us if yours works</a
@@ -352,6 +367,53 @@ docker compose up -d --build</code></pre>
           </div>
         </div>
         <!-- lineup -->
+      </section>
+
+      <section class="band" id="questions" aria-labelledby="questions-title">
+        <div class="band-head">
+          <h2 id="questions-title">Good questions.</h2>
+        </div>
+        <div class="questions">
+          <div>
+            <h3>What is special about Glimmer?</h3>
+            <p>
+              The cards are ready-made: pick one, fill in an address or a key if it needs one, and it is on
+              the display. Your own JSON or XML address becomes a card too, without code. Glimmer rotates
+              through your favorites, sends only what changed, and runs on your PC or on your server.
+            </p>
+          </div>
+          <div>
+            <h3>Is Glimmer free?</h3>
+            <p>Yes, all of it. It is open source under the GPL, without an account, ads or a paid version.</p>
+          </div>
+          <div>
+            <h3>Do I need a driver?</h3>
+            <p>
+              For the Turing Smart Screen 3.5" and the other serial displays: no, Windows brings it along. The
+              displays with a plain USB connection need WinUSB, which is part of Windows but sometimes has to
+              be <a href="https://github.com/Osiriz/glimmer#does-windows-need-a-driver">assigned by hand</a>.
+            </p>
+          </div>
+          <div>
+            <h3>Can I keep the software of the manufacturer open?</h3>
+            <p>No. Only one program can use the display at a time, so close the other one first.</p>
+          </div>
+          <div>
+            <h3>Where do the PC sensors come from?</h3>
+            <p>
+              On Windows from LibreHardwareMonitor, a free program that has to run next to Glimmer. The Docker
+              variant reads the sensors of its Linux host itself.
+            </p>
+          </div>
+          <div>
+            <h3>Does it run on Unraid?</h3>
+            <p>
+              Yes. The Docker variant is tested on an Unraid server, started with the Compose file of the
+              project. There is no template for Community Apps yet. Glimmer can also show the state of the
+              server itself.
+            </p>
+          </div>
+        </div>
       </section>
 
       <section class="band promise" id="privacy" aria-labelledby="privacy-title">

@@ -7,7 +7,7 @@ plugged into. The Windows app is not affected by it and is described in the [REA
 The reasoning behind the choices is in [decisions.md](decisions.md) (D62 and the ones after it).
 This page is the how-to.
 
-> **Status.** Tested with a real display on one Debian-based host. **Not** tested yet: a seven-day run, a run behind a real reverse proxy,
+> **Status.** Tested with a real display on one host, an Unraid server, with Docker Compose. **Not** tested yet: a seven-day run, a run behind a real reverse proxy,
 > and any other host.
 
 ## What you need
@@ -339,10 +339,10 @@ use the system store). Not tested.
 
 ## Other hosts
 
-Not tested; these are notes only.
+Only Unraid is tested; the rest are notes.
 
-- **Unraid (the server OS):** it uses container templates rather than Compose, and usually user `99` and group `100`, which this image
-  does not use (it runs as uid 10001). The image was not tried there.
+- **Unraid (the server OS):** works with the Compose file of this project. There is no container template for it yet. Containers there
+  usually run as user `99` and group `100`; this image does not (it runs as uid 10001).
 - **Synology:** the `cdc_acm` kernel module can be missing (`lsmod | grep cdc_acm`), then there is no `/dev/ttyACM0`.
 - **Raspberry Pi and other ARM hosts:** the image is built for the architecture of the host it is built on. Not tried.
 

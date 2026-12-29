@@ -183,7 +183,7 @@ function show(next: Source): void {
   }
   const detail = el("detail");
   const shows = document.createElement("span");
-  shows.textContent = next.shows;
+  shows.textContent = next.here ? `${next.shows} ${next.here}` : next.shows;
   const needs = document.createElement("span");
   needs.className = "needs";
   needs.textContent = next.neededBy ? `${next.neededBy} needs ${next.needs}` : `Needs ${next.needs}`;
