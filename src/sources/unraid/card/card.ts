@@ -10,6 +10,7 @@
 import { buildStatusView, diskColumns } from "../view";
 import type { BarView, PoolView, StatusView, TileView } from "../view";
 import type { UnraidCard } from "../model";
+import { isLowUprightPage } from "../../../shared/display/displayScale";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 
 /** How often the uptime is re-evaluated (its text changes once a minute at most). */
@@ -171,9 +172,21 @@ function showMessage(card: Extract<UnraidCard, { kind: "message" }>): void {
 fitToDisplay();
 const notifyRendered = createRenderNotifier(400);
 
-/** Fit the storage lists and report the repaint. */
+/** On a low upright page: hide the line at the foot of the storage panel when it would stick out of the panel. */
+function fitFoot(): void {
+  const foot = el("storage-foot");
+  foot.hidden = false;
+  const panel = foot.parentElement;
+  if (!panel || !isLowUprightPage(window.innerWidth, window.innerHeight)) return;
+  foot.hidden = panel.scrollHeight > panel.clientHeight;
+}
+
+/** Fit the storage panel and report the repaint. */
 function fitAndNotify(): void {
-  if (!el("status").hidden) fitMore();
+  if (!el("status").hidden) {
+    fitFoot();
+    fitMore();
+  }
   notifyRendered();
 }
 

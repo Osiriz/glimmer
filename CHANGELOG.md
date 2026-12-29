@@ -16,6 +16,10 @@ version is the one in `package.json`. An entry is written together with the chan
 - The problem report names the display, the settings, the connection, the pictures and the devices that were seen, and holds a longer log with serial numbers, addresses and paths masked.
 - The issue form asks for the report first and for when a problem started.
 
+### Fixed
+
+- Square and other low upright displays (less than 480 pixels high, for example 400x400): cards are no longer cut off at the bottom. Optional parts make room instead, text keeps its size: the weather card has no rain preview, Unraid no line below the storage, Steam no "Most played", the media player a smaller cover, two sensor cards with graphs no video or virtual memory bar (the figures stand beside the percentage), and of four sensor cards the first three in your order are shown.
+
 ## [0.24.0] - 2026-12-29
 
 ### Added

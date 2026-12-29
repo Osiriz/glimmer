@@ -411,6 +411,14 @@ body {
   }
 }
 
+/* A square or other low upright page (400x400): a smaller cover keeps clear of the header. */
+@media (orientation: portrait) and (max-height: 479px) {
+  .cover {
+    width: 46vh;
+    height: 46vh;
+  }
+}
+
 /* ---------- Large displays ----------
    The cover takes what the text leaves of the stage, the text is larger and the title may wrap. The
    sizes are container queries on the player (layout px inside its padding: a 400x640 page has 576), so the

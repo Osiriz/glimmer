@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BASE_LONG_SIDE, BASE_SHORT_SIDE, displayScale, ROOMY_SHORT_SIDE } from "./displayScale";
+import {
+  BASE_LONG_SIDE,
+  BASE_SHORT_SIDE,
+  displayScale,
+  isLowUprightPage,
+  ROOMY_SHORT_SIDE,
+} from "./displayScale";
 
 describe("displayScale", () => {
   it("leaves the 3.5 inch panel as drawn, in both orientations", () => {
@@ -85,5 +91,32 @@ describe("displayScale", () => {
       expect(device - 2).toBeGreaterThan(0.005);
     }
     expect(displayScale(320, 480).hairline).toBe(1);
+  });
+});
+
+describe("isLowUprightPage", () => {
+  it("means square and upright pages lower than the layouts, and they are not enlarged", () => {
+    for (const [width, height] of [
+      [400, 400],
+      [320, 320],
+      [240, 320],
+      [479, 479],
+    ] as const) {
+      expect(isLowUprightPage(width, height), `${width}x${height}`).toBe(true);
+      expect(displayScale(width, height).zoom, `${width}x${height}`).toBe(1);
+    }
+  });
+
+  it("leaves landscape and higher pages alone", () => {
+    for (const [width, height] of [
+      [480, 320],
+      [320, 240],
+      [320, 480],
+      [480, 480],
+      [480, 800],
+      [720, 720],
+    ] as const) {
+      expect(isLowUprightPage(width, height), `${width}x${height}`).toBe(false);
+    }
   });
 });

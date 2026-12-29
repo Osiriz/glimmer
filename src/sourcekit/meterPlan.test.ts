@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSmallDisplay, planCards, planRows, plotLimitOf } from "./meterPlan";
+import { cardsWithRoom, isSmallDisplay, planCards, planRows, plotLimitOf } from "./meterPlan";
 
 /** A CPU card with its thread strip and three tiles. */
 const CPU_BOX = { width: 266, height: 326, second: "threads", tiles: 3, extras: 0, others: 0 } as const;
@@ -285,6 +285,33 @@ describe("isSmallDisplay", () => {
     }
     expect(isSmallDisplay(480, 800)).toBe(false);
     expect(isSmallDisplay(960, 320)).toBe(false);
+  });
+});
+
+describe("cardsWithRoom", () => {
+  const layout = ["gpu", "cpu", "network", "ram"];
+
+  it("keeps the first three cards of the order on a low upright page", () => {
+    for (const [width, height] of [
+      [400, 400],
+      [320, 320],
+      [240, 320],
+    ] as const) {
+      expect(cardsWithRoom(layout, width, height), `${width}x${height}`).toEqual(layout.slice(0, 3));
+    }
+    expect(cardsWithRoom(["ram"], 400, 400)).toEqual(["ram"]);
+  });
+
+  it("keeps every card elsewhere", () => {
+    for (const [width, height] of [
+      [320, 480],
+      [480, 320],
+      [480, 480],
+      [480, 800],
+      [720, 720],
+    ] as const) {
+      expect(cardsWithRoom(layout, width, height), `${width}x${height}`).toEqual(layout);
+    }
   });
 });
 

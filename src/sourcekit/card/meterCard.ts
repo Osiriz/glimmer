@@ -16,7 +16,7 @@ import type { CardStyle } from "../../shared/appearance/cardStyle";
 import { displayScale } from "../../shared/display/displayScale";
 import { cardPalette } from "../cardPalette";
 import type { MessageCard } from "../messageCard";
-import { isSmallDisplay, planCards, planRows, plotLimitOf } from "../meterPlan";
+import { cardsWithRoom, isSmallDisplay, planCards, planRows, plotLimitOf } from "../meterPlan";
 import type { CardBox, CardPlan } from "../meterPlan";
 import { graphFrame } from "../meterView";
 import type {
@@ -392,9 +392,11 @@ class MeterPage {
 
   /**
    * Write the whole live card.
-   * @param view the view model
+   * @param full the view model with every card of the layout
    */
-  showStatus(view: MeterScreen): void {
+  showStatus(full: MeterScreen): void {
+    // A low upright page shows fewer cards: everything below works with those.
+    const view = { ...full, layout: cardsWithRoom(full.layout, window.innerWidth, window.innerHeight) };
     el("message").hidden = true;
     el("status").hidden = false;
     el("badge").dataset["state"] = view.badge;

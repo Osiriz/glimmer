@@ -6,6 +6,7 @@
  * never as HTML.
  */
 
+import { isLowUprightPage } from "../../../shared/display/displayScale";
 import { formatInteger } from "../../../sourcekit/format";
 import { formatHours, isOnline, personaStateLabel, FRIENDS_SINGLE_COLUMN_MAX } from "../format";
 import type { FriendEntry, ProfileCard, SteamCard } from "../model";
@@ -91,8 +92,10 @@ function fitFriends(): void {
   const list = el("friends");
   const many = list.children.length > FRIENDS_SINGLE_COLUMN_MAX ? "2" : "1";
   const largest = ROW_SIZES.indexOf(getComputedStyle(list).getPropertyValue("--largest").trim());
-  // So few always fit. Not measuring them also leaves the rasterising of their pictures as it was.
-  if (largest < 0 && list.children.length <= ALWAYS_FITTING) {
+  // So few always fit, except on a low upright page. Not measuring them also leaves the rasterising of their
+  // pictures as it was.
+  const low = isLowUprightPage(window.innerWidth, window.innerHeight);
+  if (largest < 0 && list.children.length <= ALWAYS_FITTING && !low) {
     list.dataset["size"] = "s";
     list.dataset["columns"] = many;
     for (const row of list.children) if (row instanceof HTMLElement) row.hidden = false;
