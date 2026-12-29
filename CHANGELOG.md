@@ -16,6 +16,7 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - The problem report names the display, the settings, the connection, the pictures and the devices that were seen, and holds a longer log with serial numbers, addresses and paths masked.
 - The issue form asks for the report first and for when a problem started.
+- The README and the website say how likely each display is to work: tested, likely or uncertain, and which ones are round.
 - The report and the display list name the USB displays of the `1cbe` family no longer as Turing alone: they are sold by Turing/TURZX and by Lian Li under different names.
 
 ### Fixed

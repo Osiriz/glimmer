@@ -143,6 +143,8 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D134. BeadaPanel: written after the documents of the manufacturer, experimental (2026-12-29)](#d134-beadapanel-written-after-the-documents-of-the-manufacturer-experimental-2026-12-29)
 - [D135. Problem report: copied, then pasted into a prefilled issue (2026-12-29)](#d135-problem-report-copied-then-pasted-into-a-prefilled-issue-2026-12-29)
 - [D136. Trofeo Vision 6.86": HID, a careful greeting, darkened pixels, experimental (2026-12-29)](#d136-trofeo-vision-686-hid-a-careful-greeting-darkened-pixels-experimental-2026-12-29)
+- [D137. The Lian Li panels behind the `1cbe` IDs: limits, a clock command, names, experimental (2026-12-29)](#d137-the-lian-li-panels-behind-the-1cbe-ids-limits-a-clock-command-names-experimental-2026-12-29)
+- [D138. The README and the website say how likely a display is to work (2026-12-29)](#d138-the-readme-and-the-website-say-how-likely-a-display-is-to-work-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1779,3 +1781,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Left out:** `a018` (the Turing 1.8" is too small for a card, and the Flex init must not be sent to it), `0005` and `0006` (the wireless LCD fans), `a019` (SL Infinity Flex, never tested upstream, needs the Flex init).
 - **Checked:** the strict simulated panel of the tests; the card fit on square panels comes from the merged change before this one.
 - **Not checked:** any real Lian Li panel, WebUSB on Windows with one, the Docker variant with one, whether the Lian Li firmware accepts our zero padding, whether the clock command and the omitted steps are needed, and which Turzx USB models are round besides the named ones.
+
+## D138. The README and the website say how likely a display is to work (2026-12-29)
+
+- **Why:** "experimental" alone put a display that speaks the protocol of the tested one beside a panel with a known problem. Owners should see their chances, without a promise.
+- **Levels:** _works, tested_ (seen on the real display); _experimental, likely_ (the protocol of a family that is built and known from a project that drives such displays, or a document of the manufacturer); _experimental_ (built from byte layouts of one or two other projects; none yet); _experimental, uncertain_ (a known open point, named below the table).
+- **Likely now:** UsbPCMonitor (exactly the protocol of the tested display, D100), Rev. B, Rev. C, Rev. D and WeAct (ports whose bytes are compared with the Python project, D101), the `1cbe` displays of Turing/TURZX and Lian Li (D101, D137), BeadaPanel (D134). **Uncertain:** Trofeo Vision (D136).
+- **Round displays** are marked in addition: the cards are not adapted to them. A row does not mix round and other models as far as the shape is known; the 4" is not confirmed either way.
+- **Website:** "likely to work" always stands together with "experimental" and with the fact that we do not own these displays, in the section and in the answer of the check. A report from an owner moves a display to _tested_, or down.

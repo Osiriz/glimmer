@@ -168,7 +168,7 @@ Read D101 in [decisions.md](decisions.md) first (which displays are taken, and w
 6. Server: `server/src/display/` (`usbPanel.ts`, `displayLinks.ts`), the IDs in `server/docker/entrypoint.sh`, the udev rule in [docker.md](docker.md) and `server/docker/compose.override.example.yaml`.
 7. Problem report: the protocol in `src/shared/diagnostics/displayFacts.ts` (its name) and `replyExcerpt.ts` (how much of an answer may be logged: never a serial number).
 8. Tests against a strict panel in memory in `src/testContracts/` (it refuses wrong bytes), for both variants: connect, picture, all four orientations, loss and reconnect, silence, a wrong answer, close in the middle.
-9. Docs: README (the table with its status, credits), `COPYRIGHT`, the credits in the info window of both pages, `site/index.html` and `site/src/check.ts`, `AGENTS.md` (permissions), [architecture.md](architecture.md), [rendering.md](rendering.md), [docker.md](docker.md), a decision, the changelog. Without a real device it is **experimental**, and the docs say what nobody has checked.
+9. Docs: README (the table with its status, credits), `COPYRIGHT`, the credits in the info window of both pages, `site/index.html` and `site/src/check.ts`, `AGENTS.md` (permissions), [architecture.md](architecture.md), [rendering.md](rendering.md), [docker.md](docker.md), a decision, the changelog. Without a real device it is **experimental**, with the level of [D138](decisions.md#d138-the-readme-and-the-website-say-how-likely-a-display-is-to-work-2026-12-29), and the docs say what nobody has checked.
 
 ### Change display behavior
 
