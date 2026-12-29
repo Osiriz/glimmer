@@ -25,6 +25,7 @@ import { createSerialDriver, type SerialPanel } from "../../../src/shared/displa
 import {
   isAwakeRevC,
   isUnsupportedPanel,
+  isUsbPanel,
   matchPanel,
   supportedPanels,
   withKnownSize,
@@ -228,11 +229,11 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
         panel = matchPanel(found, options.model());
       }
       if ("device" in found) {
-        return openUsbPanel({ device: found.device, model: found.model, list: options.usbDevices, onLost });
+        return openUsbPanel({ device: found.device, panel: found.panel, list: options.usbDevices, onLost });
       }
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) return openSerial(found.path, { protocol: "revA" }, onLost);
-      if (panel.protocol === "turingUsb") throw new UnsupportedDisplayError();
+      if (isUsbPanel(panel)) throw new UnsupportedDisplayError();
       const { size } = withKnownSize(panel, wokenSize);
       return openSerial(found.path, { protocol: panel.protocol, ...(size ? { size } : {}) }, onLost);
     },

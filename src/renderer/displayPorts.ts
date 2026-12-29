@@ -8,6 +8,7 @@ import type { PortInfoLike } from "../shared/display/deviceMatcher";
 import {
   isAwakeRevC,
   isUnsupportedPanel,
+  isUsbPanel,
   matchPanel,
   SERIAL_PANEL_IDS,
   supportedPanels,
@@ -179,7 +180,7 @@ export async function awakePort(
   sleep: (ms: number) => Promise<void>,
 ): Promise<DisplayPort> {
   const panel = panelOf(port);
-  if (panel.protocol === "turingUsb" || !panel.asleep || port instanceof UsbPort) return port;
+  if (isUsbPanel(panel) || !panel.asleep || port instanceof UsbPort) return port;
   logger.info("The display sleeps, waking it up.");
   state.wokenSize = panel.size ?? null;
   // The device that sleeps can stay visible while the panel is awake: one that is there already is the right one.

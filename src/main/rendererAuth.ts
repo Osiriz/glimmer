@@ -1,7 +1,7 @@
 /** What the renderer of the main window may do: the checks that need to know Electron's windows. */
 
 import type { BrowserWindow } from "electron";
-import { TURING_USB_VID } from "../shared/display/usb/turingUsbModels";
+import { USB_PANEL_VENDORS } from "../shared/display/panelModels";
 
 /** True when the IPC sender is the main window's renderer. Every privileged IPC
  *  channel must pass this check so no other webContents (webview guests, future
@@ -24,7 +24,7 @@ export function isAppPermissionAllowed(permission: string, fromMainRenderer: boo
 }
 
 /** Which devices the app's own session sees: serial ports, because the renderer finds the displays among them itself, and
- *  of the USB devices only those of the vendor of the USB displays.
+ *  of the USB devices only those of the vendors of the USB displays.
  *  @param details the device Electron asks about
  *  @param details.deviceType the kind of the device ("serial", "usb", "hid")
  *  @param details.device the device itself
@@ -32,5 +32,9 @@ export function isAppPermissionAllowed(permission: string, fromMainRenderer: boo
 export function isAppDeviceAllowed(details: { deviceType: string; device: object }): boolean {
   if (details.deviceType === "serial") return true;
   const { device } = details;
-  return details.deviceType === "usb" && "vendorId" in device && device.vendorId === TURING_USB_VID;
+  return (
+    details.deviceType === "usb" &&
+    "vendorId" in device &&
+    USB_PANEL_VENDORS.some((vendor) => vendor === device.vendorId)
+  );
 }

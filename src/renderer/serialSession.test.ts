@@ -19,6 +19,7 @@ import {
   UnsupportedDisplayError,
   UsbOpenError,
 } from "../shared/display/serialErrors";
+import { FakeBeadaPanel } from "../testContracts/fakeBeadaPanel";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
 import { UsbPort } from "./displayPorts";
 import { attachDisconnectListener, closeSession, createSerialWriter, openSession } from "./serialSession";
@@ -691,6 +692,24 @@ describe("openSession with other displays", () => {
     await closeSession(vi.fn());
     expect(device.opened).toBe(false);
     expect(state.serialPort).toBeNull();
+  });
+
+  it("asks a BeadaPanel for its size and leaves it dark, without an open stream", async () => {
+    vi.useFakeTimers();
+    try {
+      const device = new FakeBeadaPanel({ width: 1280, height: 480 });
+      const opening = openSession(new UsbPort(device), vi.fn());
+      await vi.runAllTimersAsync();
+      const lcd = await opening;
+      expect(setDisplaySize).toHaveBeenCalledWith({ width: 480, height: 1280 });
+      await lcd.displayPilImage(new Uint8Array(480 * 1280 * 2));
+      await lcd.screenOff();
+      await closeSession(vi.fn());
+      expect(device).toMatchObject({ opened: false, backlight: 0, tags: [5, 6] });
+      expect(device.pictures).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("tells a USB display that cannot be opened from one that does not answer", async () => {

@@ -190,7 +190,7 @@ unplugged, and a display that comes back under another name (`ttyACM1`) needs a 
 **Variant B (search).** With `DISPLAY_PATH=auto` the server looks for the display itself. The container then starts without the display and
 follows a renamed device. Some displays work **only** this way:
 
-- the ones without a serial port (USB vendor `1cbe`, see the table in the [README](../README.md#supported-displays));
+- the ones without a serial port (USB vendors `1cbe` and `4e58`, see the table in the [README](../README.md#supported-displays));
 - Turing 2.1", 2.8", 5" and 8.8" V1.0: they sleep as one USB device and wake up as another.
 
 Replace `devices:` with cgroup rules and a mount of `/dev` in `compose.override.yaml` (the lines are in the example file):
@@ -216,10 +216,14 @@ the default. Rule 189 covers every USB device the group of the container may wri
 
 ```
 SUBSYSTEM=="usb", ATTR{idVendor}=="1cbe", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="4e58", MODE="0660", GROUP="dialout"
 ```
 
 Then run `sudo udevadm control --reload-rules && sudo udevadm trigger` or replug the display. The search among serial devices was tested
 with a real display; the USB displays and the ones that wake up as another device were tested with simulated devices only.
+
+The kernel driver that the manufacturer of the BeadaPanel offers turns it into a monitor and keeps the device for itself. Glimmer cannot use the
+display while that driver is loaded.
 
 **A display that does not respond.** A panel that another program left in the middle of a picture ignores every command, even a reset.
 Software cannot repair it: unplug the display briefly. The page says so.

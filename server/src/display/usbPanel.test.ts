@@ -5,9 +5,9 @@ import { DeviceMissingError, NoPermissionError } from "./serialErrorMap";
 import { openUsbPanel, scanUsbDevices, USB_PRESENCE_INTERVAL_MS } from "./usbPanel";
 
 // The one display of a list of devices.
-async function modelOf(device: UsbDeviceLike) {
+async function panelOf(device: UsbDeviceLike) {
   const [entry] = await scanUsbDevices(async () => [device]);
-  return entry!.model;
+  return entry!.panel;
 }
 
 describe("scanUsbDevices", () => {
@@ -46,7 +46,7 @@ describe("openUsbPanel", () => {
     ];
     const list = vi.fn(async () => (lists.shift() ?? (async () => []))());
     const onLost = vi.fn();
-    const link = await openUsbPanel({ device, model: await modelOf(device), list, onLost });
+    const link = await openUsbPanel({ device, panel: await panelOf(device), list, onLost });
     expect(link.usb).toBe(true);
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS * 2);
     expect(onLost).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe("openUsbPanel", () => {
     const waiting: ((devices: UsbDeviceLike[]) => void)[] = [];
     const list = () => new Promise<UsbDeviceLike[]>((resolve) => waiting.push(resolve));
     const onLost = vi.fn();
-    const link = await openUsbPanel({ device, model: await modelOf(device), list, onLost });
+    const link = await openUsbPanel({ device, panel: await panelOf(device), list, onLost });
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS);
     await link.close();
     expect(vi.getTimerCount()).toBe(0);
@@ -80,7 +80,7 @@ describe("openUsbPanel", () => {
     const waiting: ((devices: UsbDeviceLike[]) => void)[] = [];
     const list = () => new Promise<UsbDeviceLike[]>((resolve) => waiting.push(resolve));
     const onLost = vi.fn();
-    await openUsbPanel({ device, model: await modelOf(device), list, onLost });
+    await openUsbPanel({ device, panel: await panelOf(device), list, onLost });
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS * 2);
     expect(waiting).toHaveLength(2);
     for (const answer of waiting) answer([]);
@@ -97,7 +97,7 @@ describe("openUsbPanel", () => {
     });
     const onLost = vi.fn();
     const list = async (): Promise<UsbDeviceLike[]> => [device];
-    const link = await openUsbPanel({ device, model: await modelOf(device), list, onLost });
+    const link = await openUsbPanel({ device, panel: await panelOf(device), list, onLost });
     await vi.advanceTimersByTimeAsync(USB_PRESENCE_INTERVAL_MS);
     expect(onLost).not.toHaveBeenCalled();
     await link.close();
@@ -108,7 +108,7 @@ describe("openUsbPanel", () => {
     device.open = async () => Promise.reject(new Error("Permission denied (os error 13)"));
     const opening = openUsbPanel({
       device,
-      model: await modelOf(device),
+      panel: await panelOf(device),
       list: async () => [device],
       onLost: () => undefined,
     });

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePort } from "../../testContracts/fakePort";
 import { createSerialDriver, createUsbDriver } from "./panelDrivers";
 import type { SerialProtocol } from "./panelModels";
+import { FakeBeadaPanel } from "../../testContracts/fakeBeadaPanel";
 import { TURING_USB_MODELS } from "./usb/turingUsbModels";
+import { UsbBulkLink } from "./usb/usbBulkLink";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -68,10 +70,17 @@ describe("createSerialDriver", () => {
 
 describe("createUsbDriver", () => {
   it("takes the size from the model", () => {
-    const link = { write: async () => undefined, read: async () => null };
-    const driver = createUsbDriver(TURING_USB_MODELS.get(0x0088)!, link);
+    const link = { write: async () => undefined, read: async () => null, channel: () => null };
+    const driver = createUsbDriver({ protocol: "turingUsb", model: TURING_USB_MODELS.get(0x0088)! }, link);
     expect(driver.getPortraitSize()).toEqual({ width: 480, height: 1920 });
     expect(driver.capabilities).toMatchObject({ dimming: true, reset: false, partial: false });
     expect(() => driver.setBrightness(101)).toThrow();
+  });
+
+  it("asks a BeadaPanel for its size", async () => {
+    const link = await UsbBulkLink.open(new FakeBeadaPanel({ width: 1280, height: 480 }));
+    const size = createUsbDriver({ protocol: "beadaPanel" }, link).initSize();
+    await vi.runAllTimersAsync();
+    expect(await size).toEqual({ width: 480, height: 1280 });
   });
 });

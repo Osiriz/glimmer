@@ -20,14 +20,15 @@ reasoning and [../AGENTS.md](../AGENTS.md) for the rules.
 
 This page describes the Rev A panel, the only one that was tested. The other displays run through the same pipeline with another driver (D101); none of the values above were measured on them:
 
-| Driver ([drivers/](../src/shared/display/drivers/)) | Displays                               | What differs                                                                                                      |
-| --------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `lcdRevA.ts`                                        | Turing 3.5", UsbPCMonitor 3.5", 5", 7" | the protocol of section 3; the UsbPCMonitor names its size (D100)                                                 |
-| `lcdRevB.ts`                                        | XuanFang 3.5"                          | 10-byte commands, big-endian pixels, 50 ms pause per rectangle, no reset, reverse orientations turned by the host |
-| `lcdRevC.ts`                                        | Turing 2.1", 2.8", 5", 8.8" V1.0       | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                     |
-| `lcdRevD.ts`                                        | Kipye 3.5"                             | its own commands, no reset                                                                                        |
-| `lcdWeAct.ts`                                       | WeAct 3.5"                             | its own commands, no reset                                                                                        |
-| `lcdTuringUsb.ts`                                   | the displays with USB vendor `1cbe`    | no serial port: a DES-encrypted header and the whole picture as PNG or JPEG over a bulk endpoint                  |
+| Driver ([drivers/](../src/shared/display/drivers/)) | Displays                               | What differs                                                                                                           |
+| --------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `lcdRevA.ts`                                        | Turing 3.5", UsbPCMonitor 3.5", 5", 7" | the protocol of section 3; the UsbPCMonitor names its size (D100)                                                      |
+| `lcdRevB.ts`                                        | XuanFang 3.5"                          | 10-byte commands, big-endian pixels, 50 ms pause per rectangle, no reset, reverse orientations turned by the host      |
+| `lcdRevC.ts`                                        | Turing 2.1", 2.8", 5", 8.8" V1.0       | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                          |
+| `lcdRevD.ts`                                        | Kipye 3.5"                             | its own commands, no reset                                                                                             |
+| `lcdWeAct.ts`                                       | WeAct 3.5"                             | its own commands, no reset                                                                                             |
+| `lcdTuringUsb.ts`                                   | the displays with USB vendor `1cbe`    | no serial port: a DES-encrypted header and the whole picture as PNG or JPEG over a bulk endpoint                       |
+| `lcdBeadaPanel.ts`                                  | BeadaPanel (USB vendor `4e58`)         | no serial port: one endless stream of whole RGB565 pictures, size and backlight over a second pair of endpoints (D134) |
 
 A driver says in `capabilities` what its panel can do (dimming, reset, pixel format, partial pictures, the cost of a rectangle). `frameConverter.ts` makes the pixels in the format it asks for, `pixelDiff.ts` counts with its costs.
 

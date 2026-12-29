@@ -22,7 +22,7 @@ Glimmer turns a **Turing Smart Screen** or a similar USB display into a small se
 
 ## Supported displays
 
-Only the first row was tested on real hardware. Everything marked **experimental** was built from the protocols of two working open-source projects ([credits](#credits-and-license)) and tested with simulated devices only. If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
+Only the first row was tested on real hardware. Everything marked **experimental** was built from the protocols of working open-source projects or the documents of the manufacturer ([credits](#credits-and-license)) and tested with simulated devices only. If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
 
 | Display                                                                    | Resolution                   | Connection   | Status            |
 | -------------------------------------------------------------------------- | ---------------------------- | ------------ | ----------------- |
@@ -36,6 +36,7 @@ Only the first row was tested on real hardware. Everything marked **experimental
 | Turing/TURZX 3.5", 3.92", 4.5"                                             | 640×480, 1080×1240, 1024×768 | USB (`1cbe`) | experimental      |
 | Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | experimental      |
 | Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | experimental      |
+| BeadaPanel (NXElec) with **firmware 5.00 or later**                        | 480×320 to 1920×480          | USB (`4e58`) | experimental      |
 
 The app finds the display by itself. Some models look the same to the computer: if the picture is wrong or missing, pick yours under **Settings › Display › Model**. The round Rev. C displays often need that: they can report the same name as the 5".
 
@@ -43,13 +44,14 @@ Good to know:
 
 - **Brightness:** some XuanFang displays (A01, A02) only know off and full brightness. The brightness setting is then locked and says so.
 - **Round displays** cut off the corners of a card. The minimal clock, the image gallery and a webpage of your own fit best.
+- **BeadaPanel:** the display tells its size itself, so there is no model to pick. Firmware older than 5.00 does not answer that question; it needs the update of the manufacturer first.
 - **Large displays with a serial port** need several seconds for a completely new picture. After that only the changed parts are sent.
 
 ### Does Windows need a driver?
 
 **Serial displays: no.** Windows brings the driver along, and Glimmer installs nothing.
 
-**USB displays (`1cbe`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. The display has to be bound to `winusb.sys`; the software of the manufacturer may have done that already. If the app says that the USB display is unavailable, assign it once by hand:
+**USB displays (`1cbe`, `4e58`): only WinUSB**, the generic driver that is part of Windows. Glimmer ships no driver. The display has to be bound to `winusb.sys`; the software of the manufacturer may have done that already. If the app says that the USB display is unavailable, assign it once by hand:
 
 1. Close the control program of the manufacturer; only one program can use the display.
 2. Open the **Device Manager**, right-click the display and choose **Update driver**.
@@ -57,7 +59,7 @@ Good to know:
 4. Pick **Universal Serial Bus devices**, then **WinUsb Device**, and confirm.
 5. Click **Connect** in Glimmer.
 
-If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns the same Microsoft driver: choose the display (USB ID `1CBE`) and **WinUSB**. Make sure that the right device is selected, because the driver of the chosen device is replaced. The software of the manufacturer may need its own driver again afterwards.
+If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns the same Microsoft driver: choose the display (USB ID `1CBE`, a BeadaPanel `4E58`) and **WinUSB**. Make sure that the right device is selected, because the driver of the chosen device is replaced. The software of the manufacturer may need its own driver again afterwards.
 
 **Linux and Docker** need no driver, but a rule that gives the container access: [docs/docker.md](docs/docker.md#the-display).
 
@@ -67,7 +69,7 @@ If that entry is missing, the free tool [Zadig](https://zadig.akeo.ie/) assigns 
 | ------------------------------------------------------------ | ---------------------------------------------------- |
 | WeAct Studio 0.96", Turing/TURZX 1.6", 1.8" and 12.68"       | too small or too flat for readable content           |
 | Turing/TURZX displays in the "desktop" (second monitor) mode | needs the proprietary driver of the manufacturer     |
-| AX206 (AIDA64) photo frames, BeadaPanel, ACEMAGIC S1, Fuldho | other protocols, which Glimmer does not speak        |
+| AX206 (AIDA64) photo frames, ACEMAGIC S1, Fuldho             | other protocols, which Glimmer does not speak        |
 | Waveshare and GUITION panels                                 | need a firmware or a proprietary driver of their own |
 
 Windows is the only system the app is tested on. The Docker variant was tested on one host, an Unraid server.
@@ -180,7 +182,7 @@ Found a vulnerability? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Credits and license
 
-The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). Information about the displays with a plain USB connection comes from the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+The display protocols and the colour conversion are ports of [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine and its contributors (GPL-3.0). Information about the displays with a plain USB connection comes from the documentation of [TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) (MIT). The BeadaPanel driver follows the protocol documents of [NXElec](https://www.nxelec.com); what they leave open comes from [beadapanel-python](https://github.com/unawakened1986/beadapanel-python) (MIT) and [InfoPanel-linux](https://github.com/emaspa/InfoPanel-linux). Weather data comes from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) and its place search from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 
 All product names and trademarks are the property of their respective owners. Glimmer is not affiliated with or endorsed by them.
 

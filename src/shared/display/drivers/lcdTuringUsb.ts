@@ -21,7 +21,7 @@ import { portraitSizeOf, type TuringUsbModel } from "../usb/turingUsbModels";
 import type { UsbLink } from "../usb/usbBulkLink";
 import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 import { pause } from "./panelTransactions";
-import { turnPixels, type QuarterTurns } from "./pixels";
+import { TURNS_LANDSCAPE_PANEL, turnPixels, type QuarterTurns } from "./pixels";
 
 export const TuringUsbCmd = {
   GET_VERSION: 10,
@@ -64,14 +64,6 @@ const TURNS_PORTRAIT_PANEL: Readonly<Record<Orientation, QuarterTurns>> = {
   [Orientation.REVERSE_PORTRAIT]: 0,
   [Orientation.LANDSCAPE]: 1,
   [Orientation.REVERSE_LANDSCAPE]: 3,
-};
-
-/** The same for a panel that is built in landscape. */
-const TURNS_LANDSCAPE_PANEL: Readonly<Record<Orientation, QuarterTurns>> = {
-  [Orientation.PORTRAIT]: 3,
-  [Orientation.REVERSE_PORTRAIT]: 1,
-  [Orientation.LANDSCAPE]: 0,
-  [Orientation.REVERSE_LANDSCAPE]: 2,
 };
 
 /** The driver of the Turing USB displays. */

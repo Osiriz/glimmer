@@ -13,10 +13,16 @@ import type { DisplayModel, NamedDisplayModel } from "./displayModels";
 import { REV_C_SIZES } from "./drivers/lcdRevC";
 import { simulatedDisplayOf } from "./simulatedDisplay";
 import type { DisplaySize } from "./panelDriver";
+import { BEADA_IDS } from "./usb/beadaPanel";
 import { TURING_USB_VID, turingUsbModelOf, type TuringUsbModel } from "./usb/turingUsbModels";
 
 /** The protocols of the serial displays. */
 export type SerialProtocol = "revA" | "revB" | "revC" | "revD" | "weAct";
+
+/** What is known of a display that is a plain USB device. A BeadaPanel names its size only when it is asked. */
+export type UsbPanel =
+  | { readonly protocol: "turingUsb"; readonly model: TuringUsbModel; readonly unsure?: never }
+  | { readonly protocol: "beadaPanel"; readonly unsure?: never };
 
 /** What is known of a connected display before it is opened. */
 export type PanelMatch =
@@ -29,7 +35,10 @@ export type PanelMatch =
       /** The identity is one that other devices use too: such a device comes after every sure match. */
       readonly unsure?: true;
     }
-  | { readonly protocol: "turingUsb"; readonly model: TuringUsbModel; readonly unsure?: never };
+  | UsbPanel;
+
+/** The USB vendors of the displays without a serial port. */
+export const USB_PANEL_VENDORS: readonly number[] = [TURING_USB_VID, BEADA_IDS.usbVendorId];
 
 /** What a choice stands for: it only applies to devices of the same family. */
 const CHOICES: Readonly<Record<NamedDisplayModel, PanelMatch & { protocol: SerialProtocol }>> = {
@@ -112,6 +121,15 @@ function hasIds(info: PortInfoLike, ids: UsbIds): boolean {
 }
 
 /**
+ * Whether a display is a plain USB device without a serial port.
+ * @param panel what is known of it
+ * @returns true for such a display
+ */
+export function isUsbPanel(panel: PanelMatch): panel is UsbPanel {
+  return panel.protocol === "turingUsb" || panel.protocol === "beadaPanel";
+}
+
+/**
  * Whether a device is a display the app knows and does not support: the WeAct 0.96" (160×80) and the USB displays that are
  * too small or too flat for a card.
  * @param info what the device says about itself
@@ -134,6 +152,7 @@ function identify(port: PortLike): PanelMatch | null {
   if (isUnsupportedPanel(info)) return null;
   const model = turingUsbModelOf(info.usbVendorId, info.usbProductId);
   if (model) return { protocol: "turingUsb", model };
+  if (hasIds(info, BEADA_IDS)) return { protocol: "beadaPanel" };
   const named = info.serialNumber === undefined ? undefined : BY_SERIAL_NUMBER.get(info.serialNumber);
   const byIds = BY_USB_IDS.find(([ids]) => hasIds(info, ids))?.[1];
   // Awake, the serial number is the same for every Rev C panel; the USB IDs may still tell the size.
@@ -149,7 +168,7 @@ function identify(port: PortLike): PanelMatch | null {
  */
 export function matchPanel(port: PortLike, choice: DisplayModel = "auto"): PanelMatch | null {
   const found = identify(port);
-  if (choice === "auto" || !found || found.protocol === "turingUsb" || simulatedDisplayOf(port)) return found;
+  if (choice === "auto" || !found || isUsbPanel(found) || simulatedDisplayOf(port)) return found;
   const { protocol } = found;
   const chosen = CHOICES[choice];
   const family = FAMILIES.find((protocols) => protocols.includes(protocol));

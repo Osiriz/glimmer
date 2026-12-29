@@ -12,9 +12,11 @@ if [ "$display" = auto ]; then
   display="$(echo /dev/ttyACM*)"
   # The displays without a serial port.
   for usb in /sys/bus/usb/devices/*; do
-    if [ "$(cat "$usb/idVendor" 2>/dev/null)" = 1cbe ]; then
-      display="$display $(printf '/dev/bus/usb/%03d/%03d' "$(cat "$usb/busnum")" "$(cat "$usb/devnum")")"
-    fi
+    case "$(cat "$usb/idVendor" 2>/dev/null)" in
+      1cbe | 4e58)
+        display="$display $(printf '/dev/bus/usb/%03d/%03d' "$(cat "$usb/busnum")" "$(cat "$usb/devnum")")"
+        ;;
+    esac
   done
 fi
 

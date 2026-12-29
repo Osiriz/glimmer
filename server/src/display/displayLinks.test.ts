@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
 import type { DisplayModel } from "../../../src/shared/display/displayModels";
 import { WAKE_ATTEMPTS } from "../../../src/shared/display/panelWakeUp";
+import { FakeBeadaPanel } from "../../../src/testContracts/fakeBeadaPanel";
 import { FakeUsbDevice } from "../../../src/testContracts/fakeUsbDevice";
 import { createDisplayLinks } from "./displayLinks";
 import type { DisplayLinksOptions } from "./displayLinks";
@@ -339,6 +340,22 @@ describe("a USB display", () => {
     expect(link.createDriver().getPortraitSize()).toEqual({ width: 480, height: 1920 });
     expect(options.log.info).toHaveBeenCalledTimes(1);
     await link.close();
+  });
+
+  it("finds a BeadaPanel, which names its size when it is asked", async () => {
+    const device = new FakeBeadaPanel({ width: 1280, height: 480 });
+    const { links } = setup([], { ...auto, usbDevices: async () => [device] });
+    const link = await links.openLink(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const size = link.createDriver().initSize();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await size).toEqual({ width: 480, height: 1280 });
+    } finally {
+      vi.useRealTimers();
+    }
+    await link.close();
+    expect(device.opened).toBe(false);
   });
 
   it("does not stand in the way of the port of a serial display, which is on the USB bus too", async () => {

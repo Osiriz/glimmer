@@ -55,6 +55,7 @@ describe("isAppDeviceAllowed", () => {
   it("shows every serial port, but of the USB devices only the displays", () => {
     expect(isAppDeviceAllowed({ deviceType: "serial", device: {} })).toBe(true);
     expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x1cbe } })).toBe(true);
+    expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x4e58 } })).toBe(true);
     expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x046d } })).toBe(false);
     expect(isAppDeviceAllowed({ deviceType: "usb", device: {} })).toBe(false);
     expect(isAppDeviceAllowed({ deviceType: "hid", device: { vendorId: 0x1cbe } })).toBe(false);

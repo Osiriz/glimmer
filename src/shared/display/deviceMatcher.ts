@@ -3,6 +3,7 @@
  */
 
 import { describeSimulatedDisplay, simulatedDisplayOf } from "./simulatedDisplay";
+import { BEADA_IDS } from "./usb/beadaPanel";
 import { turingUsbModelOf } from "./usb/turingUsbModels";
 
 /** What a port says about itself (`SerialPortInfo` of Web Serial): a port that is no USB device has no USB IDs. */
@@ -53,6 +54,7 @@ export function describePort(p: PortLike): string {
   const usbModel = turingUsbModelOf(info.usbVendorId, info.usbProductId);
   // The product ID names the model; the serial number would say less.
   if (usbModel) return `Turing ${usbModel.inches}" (USB ${usbIds(info, "0x")})`;
+  if (info.usbVendorId === BEADA_IDS.usbVendorId) return `BeadaPanel (USB ${usbIds(info, "0x")})`;
   if (info.serialNumber) {
     return `${info.serialNumber} (USB ${usbIds(info, "0x")})`;
   }

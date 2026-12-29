@@ -9,7 +9,7 @@
 import type { PortLike } from "../../../src/shared/display/deviceMatcher";
 import { createUsbDriver } from "../../../src/shared/display/panelDrivers";
 import type { FatalSerialError } from "../../../src/shared/display/serialErrors";
-import { turingUsbModelOf, type TuringUsbModel } from "../../../src/shared/display/usb/turingUsbModels";
+import { isUsbPanel, matchPanel, type UsbPanel } from "../../../src/shared/display/panelModels";
 import { UsbBulkLink, type UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
 import type { DisplayLink } from "../engine/connectionLifecycle";
 import { DeviceMissingError, mapNodeSerialError } from "./serialErrorMap";
@@ -23,7 +23,7 @@ export const USB_PRESENCE_INTERVAL_MS = 3000;
 /** A USB display as the model registry reads it. */
 export interface UsbPortEntry extends PortLike {
   readonly device: UsbDeviceLike;
-  readonly model: TuringUsbModel;
+  readonly panel: UsbPanel;
 }
 
 /**
@@ -49,8 +49,9 @@ export async function scanUsbDevices(list: UsbDeviceLister): Promise<UsbPortEntr
   const devices = await list().catch((): readonly UsbDeviceLike[] => []);
   return devices.flatMap((device) => {
     const { vendorId: usbVendorId, productId: usbProductId } = device;
-    const model = turingUsbModelOf(usbVendorId, usbProductId);
-    return model ? [{ device, model, getInfo: () => ({ usbVendorId, usbProductId }) }] : [];
+    const getInfo = () => ({ usbVendorId, usbProductId });
+    const panel = matchPanel({ getInfo });
+    return panel && isUsbPanel(panel) ? [{ device, panel, getInfo }] : [];
   });
 }
 
@@ -58,7 +59,7 @@ export async function scanUsbDevices(list: UsbDeviceLister): Promise<UsbPortEntr
  * Open a USB display.
  * @param options the display and what is done when it is gone
  * @param options.device the device
- * @param options.model which display it is
+ * @param options.panel what is known of the display
  * @param options.list lists the devices, to see whether it is still there
  * @param options.onLost called once when the display was unplugged
  * @returns the open display
@@ -66,11 +67,11 @@ export async function scanUsbDevices(list: UsbDeviceLister): Promise<UsbPortEntr
  */
 export async function openUsbPanel(options: {
   readonly device: UsbDeviceLike;
-  readonly model: TuringUsbModel;
+  readonly panel: UsbPanel;
   readonly list: UsbDeviceLister;
   readonly onLost: (error: FatalSerialError) => void;
 }): Promise<DisplayLink> {
-  const { device, model, list, onLost } = options;
+  const { device, panel, list, onLost } = options;
   let link: UsbBulkLink;
   try {
     link = await UsbBulkLink.open(device);
@@ -91,7 +92,7 @@ export async function openUsbPanel(options: {
   }, USB_PRESENCE_INTERVAL_MS);
   return {
     usb: true,
-    createDriver: () => createUsbDriver(model, link),
+    createDriver: () => createUsbDriver(panel, link),
     close: async () => {
       closed = true;
       clearInterval(watch);

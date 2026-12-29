@@ -140,6 +140,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D131. The Docker image is released with the app, on ghcr.io (2026-12-29)](#d131-the-docker-image-is-released-with-the-app-on-ghcrio-2026-12-29)
 - [D132. Docker: the container finds the group of the display itself (2026-12-29)](#d132-docker-the-container-finds-the-group-of-the-display-itself-2026-12-29)
 - [D133. Website: the display check asks WebUSB and never opens the device (2026-12-29)](#d133-website-the-display-check-asks-webusb-and-never-opens-the-device-2026-12-29)
+- [D134. BeadaPanel: written after the documents of the manufacturer, experimental (2026-12-29)](#d134-beadapanel-written-after-the-documents-of-the-manufacturer-experimental-2026-12-29)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1726,3 +1727,15 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **"Tested" only with the serial number of the Rev. A:** the USB IDs alone belong to other models too (D7). The IDs of the Linux gadget driver get a "maybe".
 - **An empty dialog proves nothing:** the page cannot tell it from a cancelled one, so it never says "not supported" then.
 - **The permission is given back** at once (`forget`), and nothing is sent anywhere.
+
+## D134. BeadaPanel: written after the documents of the manufacturer, experimental (2026-12-29)
+
+- **Why:** the manufacturer publishes both protocols, and they fit the interface of D101: Panel-Link carries the pictures, Status-Link asks for the size and sets the backlight. Written after the documents; no code was taken over.
+- **Status-Link is required** (firmware 5.00 and later). Every model has the same USB ID, so without it the size is unknown. Older firmware gets an error, not a guess.
+- **`UsbBulkLink` knows a second pair of endpoints.** Only that one keeps an answer that arrives between two reads; the Turing USB displays work as before.
+- **What the documents do not say** comes from other programs: before the first picture the panel is asked for its data, its stream is reset and gets a second of rest, and packets nobody has read are fetched first. The version byte of Status-Link is 1, as working programs send it, although the document says 2.
+- **`video/x-raw` with RGB565** and the size the panel names: that works on every model. Writing straight into the picture memory is faster but needs a table of the models.
+- **After a picture that was cut off** the stream is reset, because the pictures follow each other without a header.
+- **Not built:** a repeated picture to keep the stream alive. One program reports that some firmware needs it; the kernel driver of the manufacturer sends only changes. An owner has to tell.
+- **Checked:** the examples of checksums in the document, a strict simulated panel in the tests, and once the Docker image with a second simulated panel, written separately, behind the USB stack of Linux (`vhci_hcd`): 800x480 and 1920x480, unplugging and stopping included.
+- **Not checked:** any real panel, WebUSB on Windows with these displays, and whether Windows assigns WinUSB by itself.
