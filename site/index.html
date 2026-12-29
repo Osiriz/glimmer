@@ -299,13 +299,13 @@
           <article class="way">
             <h3>Docker</h3>
             <p>
-              For a Linux machine that is always on. You set it up on a page in your browser, with a live
-              preview, behind a PIN that you choose with a code from the display.
+              Run this on the Linux machine the display is plugged into. You set it up on a page in your
+              browser, with a live preview, behind a PIN that you choose with a code from the display.
             </p>
             <div class="code">
-              <pre tabindex="0"><code id="commands">git clone https://github.com/Osiriz/glimmer.git
-cd glimmer/server/docker
-docker compose up -d --build</code></pre>
+              <pre><code id="commands">mkdir glimmer &amp;&amp; cd glimmer
+curl -fLO "https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/{compose.yaml,seccomp-chromium.json}"
+docker compose up -d</code></pre>
               <button type="button" id="copy">Copy</button>
             </div>
             <p class="aside">

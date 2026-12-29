@@ -1,15 +1,13 @@
-# The Docker variant of Glimmer. From this folder:
-#   docker compose up -d --build
+# The Docker variant of Glimmer. Needs only this file and seccomp-chromium.json in the same folder:
+#   docker compose up -d
+# compose.build.yaml builds the image from the repository instead.
 # Every setting is optional and goes into a file .env next to this one (see .env.example).
 # The page is protected by a PIN: at the first visit the display shows a code for setting it up.
 name: glimmer
 
 services:
   glimmer:
-    image: ${GLIMMER_IMAGE:-glimmer:local}
-    build:
-      context: ../..
-      dockerfile: server/docker/Dockerfile
+    image: ${GLIMMER_IMAGE:-ghcr.io/osiriz/glimmer:latest}
     init: true # SIGTERM reaches Node, no zombie Chromium processes
     restart: unless-stopped
     env_file:
@@ -44,7 +42,7 @@ services:
     cap_drop:
       - ALL
     # Chromium's sandbox locks itself into its own user namespace with chroot; without SYS_CHROOT in the bounding
-    # set it does not start (tested on a Debian host, 2026-12-19). Glimmer runs as uid 10001 with
+    # set it does not start (tested 2026-12-19). Glimmer runs as uid 10001 with
     # no-new-privileges, so no process of the container holds it outside that namespace.
     cap_add:
       - SYS_CHROOT

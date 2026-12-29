@@ -123,12 +123,15 @@ More: [using the app](docs/user-guide.md), [problems and known limitations](docs
 
 ## Run in Docker
 
-For a Linux host that the display is plugged into. The settings are made on a page in the browser, with a live preview.
+Run this on the Linux machine that the display is plugged into. The settings are made on a page in the browser, with a live preview.
 
 ```sh
-cd server/docker
-docker compose up -d --build     # then open http://<host>:8080/
+mkdir glimmer && cd glimmer
+curl -fLO "https://raw.githubusercontent.com/Osiriz/glimmer/main/server/docker/{compose.yaml,seccomp-chromium.json}"
+docker compose up -d     # then open http://<host>:8080/
 ```
+
+The second file lets Chromium, which draws the cards, run in its own sandbox. The image is about 255 MB to download.
 
 At the first visit the display shows a code, and with it you set the PIN (4 to 8 digits) that opens the page from then on.
 
