@@ -214,3 +214,12 @@ describe("screenOff", () => {
     expect(panel.backlight).toBe(0);
   });
 });
+
+describe("LcdBeadaPanel, an unexpected answer", () => {
+  it("names the header only", async () => {
+    const babbling = new FakeBeadaPanel();
+    babbling.info = () => new Uint8Array(100).fill(7);
+    const failure = await done((await open(babbling)).initSize()).catch((error: unknown) => error);
+    expect((failure as NoAnswerError).reply.split(" ")).toHaveLength(20);
+  });
+});

@@ -6,6 +6,7 @@
 
 import { describeDuration } from "../shared/diagnostics/duration";
 import type { Logger } from "../shared/diagnostics/logger";
+import { causeKey } from "../shared/display/serialErrors";
 import { logger } from "./elements";
 
 /** The time from the first loss or failure to the next successful connect. */
@@ -25,33 +26,38 @@ export class ConnectionOutage {
    * Write a line that belongs to connecting, but only the first time until the display is connected.
    * @param level how bad it is
    * @param message the line
+   * @param context what is added to the line in brackets (`ConnectionFacts.label()`); it does not make a line new
+   * @param key what makes the line the same as an earlier one
    */
-  once(level: "warn" | "error", message: string): void {
-    if (this.written.has(message)) {
-      this.log.info(message);
+  once(level: "warn" | "error", message: string, context?: string, key: string = message): void {
+    const line = context === undefined ? message : `${message} [${context}]`;
+    if (this.written.has(key)) {
+      this.log.info(line);
       return;
     }
-    this.written.add(message);
-    this.log[level](message);
+    this.written.add(key);
+    this.log[level](line);
   }
 
   /**
    * The link dropped.
    * @param reason what noticed it
+   * @param context protocol, IDs and step
    */
-  lost(reason: string): void {
+  lost(reason: string, context?: string): void {
     this.begin();
-    this.once("warn", `Connection lost (${reason}) — trying to reconnect automatically.`);
+    this.once("warn", `Connection lost (${reason}) — trying to reconnect automatically.`, context);
   }
 
   /**
    * An attempt to connect failed.
    * @param error why
+   * @param context protocol, IDs and step
    */
-  failed(error: unknown): void {
+  failed(error: unknown, context?: string): void {
     this.begin();
     this.failures++;
-    this.once("error", `Connection failed: ${error}`);
+    this.once("error", `Connection failed: ${error}`, context, `failed: ${causeKey(error)}`);
   }
 
   /** An automatic attempt found no device. */

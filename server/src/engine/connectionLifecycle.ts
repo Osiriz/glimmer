@@ -17,6 +17,7 @@ import type { DisplaySize, Orientation, PanelDriver } from "../../../src/shared/
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
 import { shouldResetOnConnect } from "../../../src/shared/display/connectionLogic";
 import {
+  causeKey,
   FatalSerialError,
   NoAnswerError,
   UnsupportedDisplayError,
@@ -28,6 +29,8 @@ import {
   PortLockedError,
 } from "../display/serialErrorMap";
 import { describeDuration } from "../../../src/shared/diagnostics/duration";
+import type { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
+import type { FailureCode } from "../../../src/shared/diagnostics/displayFacts";
 
 /** An open display (a serial port, a USB device or the simulated display). */
 export interface DisplayLink {
@@ -60,6 +63,9 @@ export type DisplayState =
   | "error"
   /** Stopped for good (shutdown). */
   | "stopped";
+
+/** The states of a failed connect; each is a failure code of the problem report. */
+export type FailureState = Extract<DisplayState, FailureCode>;
 
 /** What the panel gets during the init sequence. */
 export interface DisplaySettings {
@@ -94,6 +100,8 @@ export interface LifecycleDeps {
   /** The state changed. */
   readonly onState?: (state: DisplayState) => void;
   readonly log: Record<"debug" | "info" | "notice" | "warn", (message: string) => void>;
+  /** Records the connection for the problem report. */
+  readonly facts?: ConnectionFacts;
   /** The clock in milliseconds, for the length of an outage (default `Date.now`). */
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -111,7 +119,7 @@ const SCREEN_OFF_WAIT_MS = 50;
  * @param error the error
  * @returns the state
  */
-export function stateOfError(error: unknown): DisplayState {
+export function stateOfError(error: unknown): FailureState {
   if (error instanceof DeviceMissingError) return "missing";
   if (error instanceof PortLockedError) return "locked";
   if (error instanceof NotASerialPortError) return "notASerialPort";
@@ -142,6 +150,8 @@ export class ConnectionLifecycle {
   private firstEpisode = true;
   /** The outage the log told about: since when, and the causes it named. */
   private outage: { readonly since: number; readonly causes: Set<string> } | null = null;
+  /** The notes of the driver the log has had since the display was last connected. */
+  private readonly noted = new Set<string>();
   /** The connection is closed on purpose to apply new settings: no reset, no warning (see {@link reconfigure}). */
   private reconfiguring = false;
   /** Another model was picked since the display was opened (see {@link changeModel}). */
@@ -217,6 +227,7 @@ export class ConnectionLifecycle {
       return;
     }
     this.stopped = true;
+    this.deps.facts?.closed();
     this.wakeUp?.();
     this.loss?.(new FatalSerialError(new Error("Stopping.")));
     await this.running;
@@ -250,7 +261,10 @@ export class ConnectionLifecycle {
           this.deps.log.info("Display: reconnecting to apply the settings.");
           // A picture that is cut off leaves the panel waiting for its pixels: it would take the next commands for them.
           await this.interruptible(transferEnded);
-        } else this.warnOutage(`Display: connection lost (${describe(error)}).`);
+        } else {
+          this.deps.facts?.lost();
+          this.warnOutage(`Display: connection lost (${describe(error)}).${this.context()}`);
+        }
         await this.closeLink();
         this.lcd = null;
         // An error state stays until the next success, so a retry in the same state is not logged again.
@@ -259,7 +273,9 @@ export class ConnectionLifecycle {
         if (this.stopped || error instanceof Stopped) return;
         await this.closeLink();
         this.lcd = null;
-        this.setState(stateOfError(error), error);
+        const failure = stateOfError(error);
+        this.deps.facts?.failed(failure);
+        this.setState(failure, error);
         // A stop during the wait ends it with `Stopped`; the loop condition then ends the run. Another model ends it, too.
         this.waiting = true;
         await this.interruptibleSleep(nextReconnectDelayMs(this.reconnectAttempts, this.deps.random)).catch(
@@ -284,6 +300,7 @@ export class ConnectionLifecycle {
       this.resetDoneThisEpisode = true;
       this.deps.log.info("Display: resetting the panel.");
     }
+    this.deps.facts?.step("init");
     const settings = this.deps.settings();
     lcd = await runInitSequence(
       lcd,
@@ -293,7 +310,11 @@ export class ConnectionLifecycle {
           await this.closeLink();
           watch.obeyed = this.deps.watchReset?.() ?? null;
         },
-        reopenSession: () => this.reopen(),
+        reopenSession: async () => {
+          const reopened = await this.reopen();
+          this.deps.facts?.step("init");
+          return reopened;
+        },
         applyOrientation: () => this.applyOrientation(settings.orientation),
         sleep: (ms) => this.interruptibleSleep(ms),
         log: (message) => this.deps.log.debug(message),
@@ -305,6 +326,8 @@ export class ConnectionLifecycle {
     await this.catchUp(lcd, settings);
     // A stop during these writes had nothing to interrupt: untilLost() would wait forever.
     if (this.stopped) throw new Stopped();
+    if (responding) this.deps.facts?.connected();
+    else this.deps.facts?.failed("notResponding");
     this.setState(responding ? "connected" : "notResponding");
     this.deps.onConnected(lcd, { width: lcd.getWidth(), height: lcd.getHeight() });
   }
@@ -335,6 +358,7 @@ export class ConnectionLifecycle {
    */
   private async open(): Promise<PanelDriver> {
     this.modelChanged = false;
+    this.deps.facts?.step("open");
     const link = await this.deps.openLink(
       (error) => {
         if (this.loss) this.loss(error);
@@ -344,7 +368,14 @@ export class ConnectionLifecycle {
     );
     this.link = link;
     const lcd = link.createDriver();
+    this.deps.facts?.step("greeting");
     await lcd.initSize();
+    this.deps.facts?.sized(lcd.getPortraitSize(), lcd.capabilities);
+    for (const note of lcd.notes) {
+      if (this.noted.has(note)) continue;
+      this.noted.add(note);
+      this.deps.log.warn(`Display: ${note}.${this.context()}`);
+    }
     this.lcd = lcd;
     return lcd;
   }
@@ -421,6 +452,12 @@ export class ConnectionLifecycle {
     return result.value;
   }
 
+  /** @returns protocol, USB IDs and step for the end of a log line, empty without a record */
+  private context(): string {
+    const label = this.deps.facts?.label();
+    return label === undefined ? "" : ` [${label}]`;
+  }
+
   /**
    * Log a problem of the connection; the end of the outage is logged when the display is connected again.
    * @param message the message
@@ -434,6 +471,7 @@ export class ConnectionLifecycle {
 
   /** The display is connected: say so, and how long it was gone when the log told about it. */
   private logConnected(): void {
+    this.noted.clear();
     if (this.outage === null) {
       this.deps.log.info("Display: connected.");
       return;
@@ -450,16 +488,19 @@ export class ConnectionLifecycle {
    */
   private setState(state: DisplayState, error?: unknown): void {
     const cause = error === undefined ? undefined : describe(error);
-    if (state === this.state && (cause === undefined || this.outage?.causes.has(cause))) return;
+    const key = error === undefined ? undefined : causeKey(error);
+    if (state === this.state && (key === undefined || this.outage?.causes.has(key))) return;
     const hint =
       state === "noPermission"
         ? " DEVICE_GID must be the group of the device on the host (docs/docker.md)."
         : "";
     this.state = state;
     if (state === "notResponding" && cause === undefined) {
-      this.warnOutage("Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.");
+      this.warnOutage(
+        `Display: the panel ignored the reset. Unplug it briefly; it comes back on its own.${this.context()}`,
+      );
     } else if (cause !== undefined) {
-      this.warnOutage(`Display: ${state} (${cause}); retrying.${hint}`, cause);
+      this.warnOutage(`Display: ${state} (${cause}); retrying.${hint}${this.context()}`, key);
     } else if (state === "connected") {
       this.logConnected();
     }

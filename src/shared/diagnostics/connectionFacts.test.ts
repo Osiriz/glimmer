@@ -97,3 +97,31 @@ describe("ConnectionFacts", () => {
     expect(FactsSnapshotSchema.safeParse(facts.snapshot()).success).toBe(true);
   });
 });
+
+describe("ConnectionFacts, the first picture and a close on purpose", () => {
+  const found = { ids: null, way: "serial", protocol: "revA" } as const;
+
+  it("is at the first picture until one has arrived", () => {
+    const facts = new ConnectionFacts(() => 1);
+    facts.found(found);
+    facts.connected();
+    expect(facts.label()).toContain("step firstFrame");
+    facts.transfer({ kind: "failed", bytes: 0, ms: 1 });
+    expect(facts.label()).toContain("step firstFrame");
+    facts.transfer({ kind: "full", bytes: 1, ms: 1 });
+    expect(facts.label()).toContain("step running");
+    facts.step("init");
+    facts.transfer({ kind: "full", bytes: 1, ms: 1 });
+    expect(facts.label()).toContain("step init");
+  });
+
+  it("is idle after a close, and the next connect is no reconnect", () => {
+    const facts = new ConnectionFacts(() => 1);
+    facts.connected();
+    facts.lost();
+    facts.closed();
+    expect(facts.snapshot().connection).toMatchObject({ state: "idle", connectedSince: null, losses: 1 });
+    facts.connected();
+    expect(facts.snapshot().connection.reconnects).toBe(0);
+  });
+});

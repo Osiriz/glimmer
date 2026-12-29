@@ -41,6 +41,7 @@ vi.mock("../shared/display/initSequence", () => ({ runInitSequence: vi.fn() }));
 vi.mock("../sources/mediaplayer/options/priority", () => ({ applyMediaplayerPriority: vi.fn() }));
 
 import { applyOrientation } from "./applyOrientation";
+import { connectionFacts } from "./connectionFacts";
 import { renderDiff, resetPixelDiff } from "./scene";
 import { connect, disconnect, portList, reconnectWithModel } from "./connection";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
@@ -1563,5 +1564,52 @@ describe("connection state details", () => {
       expect(state.sendLoop).toBeNull();
       expect(connection.phase.kind).toBe("idle");
     });
+  });
+});
+
+describe("what the problem report records", () => {
+  it("follows a connect, a loss and the reconnect", async () => {
+    vi.useFakeTimers();
+    stubSerial([turingPort()]);
+    const before = connectionFacts.snapshot().connection;
+    await connect();
+    expect(connectionFacts.snapshot()).toMatchObject({
+      display: { protocol: "revA", way: "serial", ids: { vendor: 0x1a86, product: 0x5722 } },
+      connection: { state: "connected" },
+    });
+
+    vi.mocked(attachDisconnectListener).mock.calls.at(-1)![1]();
+    expect(connectionFacts.snapshot().connection).toMatchObject({ state: "lost", losses: before.losses + 1 });
+    expect(elements.logger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/Connection lost .* \[revA, USB 1a86:5722, step firstFrame\]$/),
+    );
+    await vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS);
+    expect(connectionFacts.snapshot().connection).toMatchObject({
+      state: "connected",
+      reconnects: before.reconnects + 1,
+    });
+
+    await settled(disconnect());
+    expect(connectionFacts.snapshot().connection.state).toBe("idle");
+  });
+
+  it("records why and at which step a connect failed", async () => {
+    stubSerial([turingPort()]);
+    vi.mocked(openSession).mockRejectedValueOnce(new PortOpenError(new Error("busy")));
+    await connect();
+    expect(connectionFacts.snapshot().connection).toMatchObject({
+      state: "failed",
+      lastFailure: { code: "portUnavailable", step: "open" },
+    });
+    expect(elements.logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("[revA, USB 1a86:5722, step open]"),
+    );
+  });
+
+  it("does not take the step of an earlier connection for a chooser that fails", async () => {
+    connectionFacts.connected();
+    stubSerial([], new Error("broken"));
+    await connect({ viaUserGesture: true });
+    expect(connectionFacts.snapshot().connection.lastFailure).toMatchObject({ step: "open" });
   });
 });

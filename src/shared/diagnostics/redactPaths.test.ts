@@ -70,3 +70,14 @@ describe("redactPaths for Unix paths", () => {
     }
   });
 });
+
+describe("redactPaths and the routes of the server", () => {
+  it("keeps a route of its own readable", () => {
+    expect(redactPaths("The request /api/state failed")).toBe("The request /api/state failed");
+    expect(redactPaths("The request /api/own/list failed")).toBe("The request /api/own/list failed");
+  });
+
+  it("still masks a path that only looks similar", () => {
+    expect(redactPaths("open /apifiles/x and ~/api/y")).toBe("open <path> and <path>");
+  });
+});

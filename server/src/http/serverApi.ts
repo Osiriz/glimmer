@@ -4,7 +4,7 @@
  */
 
 import type { UpdateCheck } from "../../../src/core/updateCheck";
-import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
+import type { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
 import { buildReport, reportSettingsOf } from "../../../src/shared/diagnostics/report";
 import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import type { AppSettings } from "../../../src/shared/settings";
@@ -49,6 +49,8 @@ export interface ServerApiOptions {
   readonly config: ServerConfig;
   readonly store: SettingsStore;
   readonly engine: DisplayEngine;
+  /** What the problem report says about the display. */
+  readonly facts: ConnectionFacts;
   /** What the display is, in words, for the page. */
   readonly target: string;
   readonly history: TransferHistory;
@@ -183,16 +185,13 @@ async function diagnosticsText(options: ServerApiOptions): Promise<string> {
  */
 function reportText(options: ServerApiOptions): string {
   const { deps } = options;
-  // Only whether there is a connection is known here so far.
-  const facts = new ConnectionFacts(deps.wallClock).snapshot();
-  if (options.engine.state === "connected") facts.connection.state = "connected";
   const target = parseDisplayTarget(options.config.DISPLAY_PATH)?.kind;
   return buildReport({
     version: deps.version,
     variant: "Docker",
     runtime: `Chromium ${options.chromium() ?? "not running"}, Node ${process.versions.node}`,
     system: deps.system,
-    context: { mode: options.content.current, facts },
+    context: { mode: options.content.current, facts: options.facts.snapshot() },
     settings: reportSettingsOf(options.store.get(), target === "serial" ? "path" : target),
     log: deps.recentLog(),
     logError: null,

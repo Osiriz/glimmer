@@ -17,6 +17,7 @@ import {
   UsbOpenError,
 } from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
+import { connectionFacts } from "./connectionFacts";
 import { BAUDRATE } from "./constants";
 import { outage } from "./connectionOutage";
 import { panelOf, UsbPort, withSerialTimeout, type DisplayPort } from "./displayPorts";
@@ -235,9 +236,13 @@ export async function openSession(
   port: DisplayPort,
   onConnectionLoss: (reason: string) => void,
 ): Promise<PanelDriver> {
+  connectionFacts.step("open");
   const lcd = await openDriver(port);
+  connectionFacts.step("greeting");
   // The size of the display comes from the panel (D49), not from a constant; what it can do is known after that, too.
   const size = await lcd.initSize();
+  connectionFacts.sized(lcd.getPortraitSize(), lcd.capabilities);
+  for (const note of lcd.notes) outage.once("warn", `Display: ${note}.`, connectionFacts.label());
   setCapabilities(lcd.capabilities);
   setDisplaySize(size);
   // The Resolution under the preview follows the size (another display, not only another orientation).
@@ -253,6 +258,7 @@ export async function openSession(
       onConnectionLoss(`Send loop: ${error.message}`);
     },
     onRetry: (error, retry) => {
+      connectionFacts.retried();
       if (retry === 1) logger.warn(`Sending to the display failed, trying again: ${error.message}`);
     },
   });

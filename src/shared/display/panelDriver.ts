@@ -65,6 +65,8 @@ export const DEFAULT_CAPABILITIES: PanelCapabilities = {
 /** A connected panel. All calls are queued and run one after another. */
 export interface PanelDriver {
   readonly capabilities: PanelCapabilities;
+  /** What `initSize()` accepted although it did not expect it, for the log; no serial number is in it. */
+  readonly notes: readonly string[];
   /** Ask the panel for its variant and size, where it can tell; call it before anything else. Returns the size in portrait. */
   initSize(): Promise<DisplaySize>;
   /** The size of the panel in portrait, as far as it is known. */

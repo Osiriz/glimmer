@@ -84,3 +84,19 @@ describe("LcdCommRevB", () => {
     expect(port.writes).toEqual([]);
   });
 });
+
+describe("LcdCommRevB, what the log is told", () => {
+  it("notes a variant it does not know, and nothing for one it knows", async () => {
+    const odd = new LcdCommRevB(panel(0x77));
+    await finish(odd.initSize());
+    expect(odd.notes).toEqual(["unknown panel variant 0x77"]);
+    const known = new LcdCommRevB(panel(0x12));
+    await finish(known.initSize());
+    expect(known.notes).toEqual([]);
+  });
+
+  it("names the start of an unexpected answer", async () => {
+    const lcd = new LcdCommRevB(new FakePort(() => Uint8Array.of(7, 8)));
+    await expect(finish(lcd.initSize())).rejects.toThrow("unexpected answer to HELLO (07 08 07 08");
+  });
+});

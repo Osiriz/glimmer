@@ -15,6 +15,9 @@ import {
   withKnownSize,
   type PanelMatch,
 } from "../shared/display/panelModels";
+import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
+import type { FoundDisplay } from "../shared/diagnostics/connectionFacts";
+import type { SeenDevice } from "../shared/diagnostics/displayFacts";
 import { wakePanel } from "../shared/display/panelWakeUp";
 import { FatalSerialError, UnsupportedDisplayError } from "../shared/display/serialErrors";
 import type { UsbDeviceLike } from "../shared/display/usb/usbBulkLink";
@@ -135,6 +138,44 @@ async function allPorts(): Promise<DisplayPort[]> {
   const serial = await navigator.serial.getPorts();
   const devices = (await usbApi()?.getDevices()) ?? [];
   return [...serial, ...devices.map(usbPortOf)];
+}
+
+/**
+ * How a display is reached and which USB IDs it has, for the problem report.
+ * @param port the display
+ * @returns both; no IDs for a simulated display or a port without them
+ */
+function reachOf(port: DisplayPort): Pick<FoundDisplay, "ids" | "way"> {
+  if (simulatedDisplayOf(port)) return { ids: null, way: "simulated" };
+  const { usbVendorId: vendor, usbProductId: product } = port.getInfo();
+  return {
+    ids: vendor === undefined || product === undefined ? null : { vendor, product },
+    way: port instanceof UsbPort ? "usb" : "serial",
+  };
+}
+
+/**
+ * What the problem report says about a display that was found.
+ * @param port the display
+ * @returns the facts
+ * @throws UnsupportedDisplayError when it is no supported display
+ */
+export function foundDisplayOf(port: DisplayPort): FoundDisplay {
+  return { ...reachOf(port), protocol: panelOf(port).protocol };
+}
+
+/**
+ * Every device the app may use and what it does with it, for the problem report; nothing is opened.
+ * @returns the devices; serial ports without USB IDs are left out
+ */
+export async function seenDevices(): Promise<SeenDevice[]> {
+  return (await allPorts()).flatMap((port): SeenDevice[] => {
+    const reach = reachOf(port);
+    if (reach.ids === null && reach.way !== "simulated") return [];
+    if (port === state.serialPort) return [{ ...reach, verdict: "used" }];
+    if (matchPanel(port)) return [{ ...reach, verdict: "available" }];
+    return [{ ...reach, verdict: isUnsupportedPanel(port.getInfo()) ? "unsupported" : "ignored" }];
+  });
 }
 
 /** @returns the connected displays the app supports, the sure matches first */

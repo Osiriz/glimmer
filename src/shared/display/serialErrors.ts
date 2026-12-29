@@ -54,10 +54,32 @@ export class UsbOpenError extends Error {
 
 /** The panel does not answer to its greeting: it hangs, or it is another model than the one that was picked. */
 export class NoAnswerError extends FatalSerialError {
-  constructor() {
-    super(new Error("The display did not answer to HELLO."));
+  /** The start of what the panel sent instead, as hex (`replyExcerpt`); empty when nothing may be shown or nothing came. */
+  readonly reply: string;
+
+  /** @param reply the start of what the panel sent */
+  constructor(reply = "") {
+    super(
+      new Error(
+        reply === ""
+          ? "The display gave no answer to HELLO."
+          : `The display gave an unexpected answer to HELLO (${reply}).`,
+      ),
+    );
     this.name = "NoAnswerError";
+    this.reply = reply;
   }
+}
+
+/**
+ * What makes two failures the same cause in the log of an outage. The bytes of an unexpected answer may differ with
+ * every try, so they do not count.
+ * @param error why it failed
+ * @returns the key
+ */
+export function causeKey(error: unknown): string {
+  if (!(error instanceof NoAnswerError)) return String(error);
+  return `${error.name}: ${error.reply === "" ? "no answer" : "unexpected answer"}`;
 }
 
 /** A display the app knows and does not support (too small for its content): trying again is useless. */

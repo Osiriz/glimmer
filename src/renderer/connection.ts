@@ -11,11 +11,12 @@ import { nextReconnectDelayMs } from "../shared/display/reconnectPolicy";
 import { connectFailureOf, isPortChooserDismissed } from "../shared/display/serialErrors";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import { applyOrientation } from "./applyOrientation";
+import { connectionFacts } from "./connectionFacts";
 import { connection, type ConnectAttempt } from "./connectionMachine";
 import { outage } from "./connectionOutage";
 import { drawConnection, showCapabilities } from "./connectionPanel";
 import type { ConnectionView } from "./connectionView";
-import { awakePort, panelOf, waitForReappearedPort, type DisplayPort } from "./displayPorts";
+import { awakePort, foundDisplayOf, panelOf, waitForReappearedPort, type DisplayPort } from "./displayPorts";
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, screenModeTitle } from "../shared/settings";
 import { brightnessRange, logger } from "./elements";
@@ -68,7 +69,8 @@ function scheduleReconnect(label: string): void {
  */
 function handleConnectionLoss(reason: string): void {
   if (!connection.beginLoss()) return;
-  outage.lost(reason);
+  connectionFacts.lost();
+  outage.lost(reason, connectionFacts.label());
   // Schedule only after the teardown: a retry timer that fires earlier would find the connection still
   // closing and silently drop the reconnect.
   lossTeardown = teardownSerial().finally(() => {
@@ -135,7 +137,11 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
     await sleep(ms);
     if (!connection.owns(attempt)) throw new Error("The connection was closed while the display woke up.");
   };
+  connectionFacts.step("open");
+  connectionFacts.found(foundDisplayOf(chosenPort));
   let port = await awakePort(chosenPort, sleepWhileOwned);
+  // Awake it is another device.
+  if (port !== chosenPort) connectionFacts.found(foundDisplayOf(port));
   const openOwned = async (): Promise<PanelDriver> => {
     try {
       return await openSession(port, handleConnectionLoss);
@@ -155,16 +161,20 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
   }
   const previousKey = portKey(port);
   const { protocol } = panelOf(port);
+  connectionFacts.step("init");
   const lcd = await runInitSequence(
     firstLcd,
     { resetFirst, brightness: () => Math.min(Number(brightnessRange.value), BRIGHTNESS_MAX) },
     {
       closeSession: () => closeSession(noteCloseFailure),
       reopenSession: async () => {
+        connectionFacts.step("open");
         port = await waitForReappearedPort(previousKey, protocol, sleep);
         // A disconnect ended this attempt meanwhile: it must not open the port again.
         if (!connection.owns(attempt)) throw new Error("The connection was closed during the reset.");
-        return openOwned();
+        const reopened = await openOwned();
+        connectionFacts.step("init");
+        return reopened;
       },
       applyOrientation: () => applyOrientation(false),
       sleep,
@@ -189,6 +199,7 @@ function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
   connection.established(attempt, portDesc);
   showConnection({ kind: "connected", portDesc });
   showCapabilities(port);
+  connectionFacts.connected();
   resetPixelDiff();
   renderDiff();
   outage.connected();
@@ -206,13 +217,18 @@ async function handleConnectFailure(error: unknown, attempt: ConnectAttempt): Pr
   // A disconnect (suspend) or a connection loss took over: it closes the session and decides what comes next.
   if (!connection.owns(attempt)) {
     logger.info(`Connect attempt ended: ${error}`);
+    // The disconnect that took over has ended the record, this attempt may have written into it since.
+    if (!connection.wanted) connectionFacts.closed();
     return;
   }
   // The user dismissed the Web Serial chooser (NotFoundError: "No port
   // selected by the user") or the attempt had no user gesture (SecurityError).
   // That is NOT a transient link problem — the user decided not to connect.
   const dismissed = isPortChooserDismissed(error);
-  if (!dismissed) outage.failed(error);
+  if (!dismissed) {
+    connectionFacts.failed(connectFailureOf(error));
+    outage.failed(error, connectionFacts.label());
+  }
   // Clean up any partially established session (open port, writer, send
   // loop) so a retry does not run with stale state or a locked port.
   await closeSession(noteCloseFailure);
@@ -266,7 +282,11 @@ export async function connect(options: { viaUserGesture?: boolean } = {}): Promi
   enterConnectingState();
   const model = state.displayModel;
   try {
-    const port = await portList.choose(options.viaUserGesture ?? false);
+    const port = await portList.choose(options.viaUserGesture ?? false).catch((error: unknown) => {
+      // Nothing was found, so the failure is not one of the step an earlier connection reached.
+      if (!isPortChooserDismissed(error)) connectionFacts.step("open");
+      throw error;
+    });
     if (!port) return waitForDevice();
     enterConnectedState(await establishSession(port, attempt), attempt);
     // Another model was picked before the display was open: this connection still speaks the old one.
@@ -343,6 +363,7 @@ async function tearDownSession(): Promise<void> {
   // Release reader/writer, detach the disconnect listener, close the port.
   await closeSession((what, error) => logger.warn(`${what} failed: ${error}`));
   connection.ended();
+  connectionFacts.closed();
   showConnection({ kind: "idle" });
   logger.info("Disconnected.");
 }

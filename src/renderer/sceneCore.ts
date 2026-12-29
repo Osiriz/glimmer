@@ -18,6 +18,7 @@ import {
 } from "../shared/display/panelDriver";
 import { createPanelDiff, sendFrame } from "../shared/display/sendFrame";
 import { isViewMode } from "./screenModeView";
+import { connectionFacts } from "./connectionFacts";
 import { connection } from "./connectionMachine";
 import { sceneState } from "./sceneState";
 import { state } from "./state";
@@ -107,7 +108,10 @@ export async function transferFrame(frame: Uint8Array): Promise<void> {
     lcd,
     diff: pixelDiff,
     frame,
-    record: (record) => sceneState.transferHistory.record(record),
+    record: (record) => {
+      sceneState.transferHistory.record(record);
+      connectionFacts.transfer(record);
+    },
     // The overlay on the preview flashes changed regions (not full frames) right away: the writes take long on the
     // serial link, and the preview already shows the new picture.
     onRegions: (areas) =>

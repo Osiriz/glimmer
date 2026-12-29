@@ -15,7 +15,8 @@ const h = vi.hoisted(() => {
     screenModeSelect: new FakeControl(),
     copyReport: vi.fn((_context: unknown) => Promise.resolve()),
     bridge: { present: true },
-    logger: { warn: vi.fn() },
+    logger: { warn: vi.fn(), debug: vi.fn() },
+    seenDevices: vi.fn(),
   };
 });
 
@@ -29,7 +30,9 @@ vi.mock("../elements", () => ({
   screenModeSelect: h.screenModeSelect,
 }));
 
-import { state } from "../state";
+vi.mock("../displayPorts", () => ({ seenDevices: h.seenDevices }));
+
+import { connectionFacts } from "../connectionFacts";
 import { REPORT_STATUS_MS, wireReportButton } from "./reportButton";
 
 /** Click the button and wait until the handler has finished. */
@@ -46,7 +49,7 @@ beforeEach(() => {
   h.screenModeSelect.value = "clock";
   h.reportStatus.hidden = true;
   h.reportStatus.textContent = "";
-  state.lcd = null;
+  h.seenDevices.mockResolvedValue([]);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -55,11 +58,15 @@ wireReportButton();
 
 describe("report button", () => {
   it("sends the active content and the connection state and shows that it worked", async () => {
-    state.lcd = {} as never;
+    connectionFacts.connected();
+    h.seenDevices.mockResolvedValue([{ ids: null, way: "serial", verdict: "used" }]);
     await click();
     expect(h.copyReport).toHaveBeenCalledWith({
       mode: "clock",
-      facts: expect.objectContaining({ connection: expect.objectContaining({ state: "connected" }) }),
+      facts: expect.objectContaining({
+        connection: expect.objectContaining({ state: "connected" }),
+        seen: [{ ids: null, way: "serial", verdict: "used" }],
+      }),
     });
     expect(h.reportStatus.dataset["state"]).toBe("copied");
     expect(h.reportStatus.hidden).toBe(false);
@@ -68,6 +75,7 @@ describe("report button", () => {
 
   it("reports an unknown content without a mode", async () => {
     h.screenModeSelect.value = "something-else";
+    connectionFacts.closed();
     await click();
     expect(h.copyReport).toHaveBeenCalledWith({
       mode: null,
@@ -98,6 +106,13 @@ describe("report button", () => {
     expect(h.reportStatus.dataset["state"]).toBe("failed");
     expect(h.reportStatus.hidden).toBe(false);
     expect(h.logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies the report although the devices cannot be listed", async () => {
+    h.seenDevices.mockRejectedValue(new Error("no serial"));
+    await click();
+    expect(h.copyReport).toHaveBeenCalledTimes(1);
+    expect(h.reportStatus.dataset["state"]).toBe("copied");
   });
 
   it("does nothing without the bridge", async () => {

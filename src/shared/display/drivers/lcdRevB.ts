@@ -12,6 +12,7 @@
 import { Orientation, TURING_3_5_SIZE, isPortrait, type DisplaySize } from "../panelDriver";
 import type { PanelCapabilities, SerialWriter } from "../panelDriver";
 import { NoAnswerError } from "../serialErrors";
+import { replyExcerpt } from "../../diagnostics/replyExcerpt";
 import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 import { pause } from "./panelTransactions";
 import { toBigEndian565, turnRect } from "./pixels";
@@ -26,6 +27,8 @@ const PACKET_BYTES = 10;
 const REVISION_MARK = 0x0a;
 /** The variants whose backlight has steps (A11 and the "flagship" A12); A01 and A02 only know on and off. */
 const DIMMING_VARIANTS: ReadonlySet<number> = new Set([0x11, 0x12]);
+/** The variants the original knows. */
+const KNOWN_VARIANTS: ReadonlySet<number> = new Set([0x01, 0x02, 0x11, 0x12]);
 /**
  * How often the panel is asked. Three requests are 30 bytes, which is five commands of a Rev A panel: one that was taken
  * for a Rev B panel (a wrong choice in the settings) is not left in the middle of a command. None of them means anything there.
@@ -65,15 +68,20 @@ export class LcdCommRevB extends PanelBase {
    * @throws NoAnswerError when the panel does not answer
    */
   override async initSize(): Promise<DisplaySize> {
+    let reply = "";
     const variant = await this.wire.run(() =>
       this.wire.ask({
         data: packet(Cmd.HELLO, HELLO),
         parse: variantInAnswer,
         attempts: HELLO_ATTEMPTS,
         waitMs: REV_B_HELLO_WAIT_MS,
+        unanswered: (received) => (reply = replyExcerpt("revB", received)),
       }),
     );
-    if (variant === null) throw new NoAnswerError();
+    if (variant === null) throw new NoAnswerError(reply);
+    if (!KNOWN_VARIANTS.has(variant)) {
+      this.notes.push(`unknown panel variant 0x${variant.toString(16).padStart(2, "0")}`);
+    }
     this.dimming = DIMMING_VARIANTS.has(variant);
     return this.getPortraitSize();
   }

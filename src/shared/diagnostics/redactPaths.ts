@@ -17,7 +17,8 @@ export function redactPaths(message: string): string {
       .replace(/(['"`])[^'"`\r\n]*[\\/][^'"`\r\n]*\1/g, "$1<path>$1")
       .replace(/[A-Za-z]:[\\/][^\s'"`]*/g, "<path>")
       .replace(/[\\/]{2}[^\s'"`]+/g, "<path>")
-      // An absolute Unix path; a slash inside a word, a number or a type ("a/b", "16/9", "text/plain") is none.
-      .replace(/(?<![\w./\\~>-])~?\/(?![/\s])[^\s'"`]*[^\s'"`:,;.)\]]/g, "<path>")
+      // An absolute Unix path; a slash inside a word, a number or a type ("a/b", "16/9", "text/plain") is none, and
+      // "/api/..." is a route of Glimmer itself.
+      .replace(/(?<![\w./\\~>-])(?:~\/|\/(?!api\/))(?![/\s])[^\s'"`]*[^\s'"`:,;.)\]]/g, "<path>")
   );
 }

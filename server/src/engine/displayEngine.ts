@@ -23,6 +23,7 @@ import type { RgbaImage } from "../../../src/shared/display/rgb565";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import type { AppSettings } from "../../../src/shared/settings";
 import { BRIGHTNESS_MAX } from "../../../src/shared/settings";
+import type { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
 import type { TransferHistory } from "../../../src/shared/display/transferHistory";
 import { ConnectionLifecycle } from "./connectionLifecycle";
 import type { DisplayState, LifecycleDeps } from "./connectionLifecycle";
@@ -41,6 +42,8 @@ export interface DisplayEngineOptions {
   /** The transfers so far, for the status page. */
   readonly history: TransferHistory;
   readonly log: LifecycleDeps["log"];
+  /** Records the connection for the problem report. */
+  readonly facts?: ConnectionFacts;
   readonly onState?: (state: DisplayState) => void;
   /** A new picture arrived (the preview changed). */
   readonly onFrame?: () => void;
@@ -123,6 +126,7 @@ export class DisplayEngine {
       onDisconnected: () => this.disconnected(),
       ...(options.onState ? { onState: options.onState } : {}),
       log: options.log,
+      ...(options.facts ? { facts: options.facts } : {}),
       ...(options.sleep ? { sleep: options.sleep } : {}),
       ...(options.random ? { random: options.random } : {}),
     });
@@ -351,8 +355,11 @@ export class DisplayEngine {
       onFatalError: (error) => {
         this.lifecycle.lost(error instanceof FatalSerialError ? error : new FatalSerialError(error));
       },
-      onRetry: (error) => {
-        this.options.log.warn(`Display: sending failed, trying again (${errorMessage(error)}).`);
+      onRetry: (error, retry) => {
+        this.options.facts?.retried();
+        if (retry === 1) {
+          this.options.log.warn(`Display: sending failed, trying again (${errorMessage(error)}).`);
+        }
       },
       onWrongSize: (width, height) => {
         if (this.wrongSizeLogged) return;

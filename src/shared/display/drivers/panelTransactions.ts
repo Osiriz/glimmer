@@ -20,11 +20,13 @@ export interface PanelRequest<T> {
   readonly attempts: number;
   /** How long each attempt waits for the answer. */
   readonly waitMs: number;
+  /** Gets everything that came when no answer was found in it. */
+  readonly unanswered?: (received: Uint8Array) => void;
 }
 
 /** Collects what a panel sends until somebody finds what they wait for in it. */
 class Inbox<T> {
-  private received: Uint8Array = new Uint8Array(0);
+  received: Uint8Array = new Uint8Array(0);
   private wake: (() => void) | null = null;
   private readonly parse: PanelRequest<T>["parse"];
 
@@ -154,6 +156,7 @@ export class PanelTransactions {
         const answer = await inbox.wait(request.waitMs);
         if (answer !== null) return answer;
       }
+      request.unanswered?.(inbox.received);
       return null;
     } finally {
       stopListening();

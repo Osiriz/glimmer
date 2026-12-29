@@ -17,6 +17,7 @@ import {
   type DisplaySize,
   type SerialWriter,
 } from "../panelDriver";
+import { replyExcerpt } from "../../diagnostics/replyExcerpt";
 import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 
 /**
@@ -94,14 +95,17 @@ export class LcdCommRevA extends PanelBase {
    * @returns the size of the panel in portrait
    */
   override async initSize(): Promise<DisplaySize> {
+    let reply = "";
     const size = await this.wire.run(() =>
       this.wire.ask({
         data: new Uint8Array(HELLO_BYTES).fill(Cmd.HELLO),
         parse: sizeInAnswer,
         attempts: HELLO_ATTEMPTS,
         waitMs: HELLO_WAIT_MS,
+        unanswered: (received) => (reply = replyExcerpt("revA", received)),
       }),
     );
+    if (reply !== "") this.notes.push(`unexpected answer to the size request (${reply})`);
     if (size) this.takeSize(size);
     return this.getPortraitSize();
   }
