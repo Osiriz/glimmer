@@ -148,6 +148,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D139. Three HID displays that share one text protocol: Thermaltake, Cooler Master, AIGO, experimental (2026-12-29)](#d139-three-hid-displays-that-share-one-text-protocol-thermaltake-cooler-master-aigo-experimental-2026-12-29)
 - [D140. The LCD caps of Corsair: HID without any greeting, darkened pixels, experimental (2026-12-30)](#d140-the-lcd-caps-of-corsair-hid-without-any-greeting-darkened-pixels-experimental-2026-12-30)
 - [D141. Round displays: simulated ones, and a round preview (2026-12-30)](#d141-round-displays-simulated-ones-and-a-round-preview-2026-12-30)
+- [D142. Round views of the cards (2026-12-30)](#d142-round-views-of-the-cards-2026-12-30)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1828,3 +1829,13 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Preview:** `#screen-viewport` gets `data-round` and a style rule rounds it, with the overlay of the last transfer; the frames that are sent and the PNG of the simulated display of the server keep their corners. This holds for every connected display that says it is round, not only for simulated ones.
 - **Rev. C:** its 480x480 displays are round, and their driver says so once the size is known.
 - **The card pages** learn it from the bridge (`onRound`), never from the size: the app sends it with the announced display size, the server opens a page with it and draws the content anew when only the shape changed. The shared runtime sets `data-round` on the root element.
+
+## D142. Round views of the cards (2026-12-30)
+
+- **Why:** the cards are rectangles; a round display cuts their corners, and with them badges, names and values.
+- **One view per card beside the normal one**, in the same page, chosen by `data-round` (D141). The normal view does not change. Each is drawn for 480x480: text of at least 22 px, white or a strong colour, never grey; text within a radius of 210, rings within 240. No animation (every changed pixel costs transfer time).
+- **Not a shrunken card:** a view shows what matters most (one value with an arc, rings, a short list) and leaves the rest out. Problem, stale and disabled states stay visible in a strong colour.
+- **Sensor cards (LibreHardwareMonitor, Beszel)** have a fixed layout; the choice of cards is locked with a hint while a round display is connected, and what is saved stays. A third accent colour is computed from the two hues.
+- **Custom API** has no fixed places, as nobody knows the values: the user picks one section, `planBoard` divides it for twelve rectangles inside the circle, and the one that leaves out the least and writes largest wins (`roundBoard.ts`). Only here text may be below 22 px, because values would be left out instead.
+- **Messages** of all cards share one look (`message.css`, `round.css`), and the setup code of the server has a round form.
+- **Not covered:** websites and gallery pictures keep their corners, which the note about a round display says. Tried with simulated displays only.

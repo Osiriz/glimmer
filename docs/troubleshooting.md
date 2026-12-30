@@ -80,7 +80,7 @@ Logs: `%APPDATA%\Glimmer\logs\Glimmer.log` (portable build: `GlimmerData\logs\Gl
 ## Known limitations
 
 - Tested with one panel only: Turing 3.5" Rev. A (320×480 portrait / 480×320 landscape). All other displays in the [README](../README.md#supported-displays) are experimental: built from working open-source projects or the documents of the manufacturer, tested with simulated devices. The table there says how likely each one is to work.
-- Round displays cut off the corners of the cards. A XuanFang display that cannot be dimmed runs at full brightness, above the 60 % limit of the other displays; **Disconnect** turns it off.
+- Round displays cut off the corners of websites and pictures (the cards have views of their own). A XuanFang display that cannot be dimmed runs at full brightness, above the 60 % limit of the other displays; **Disconnect** turns it off.
 - Windows is the only tested platform for the app; the installer is unsigned. The Docker variant was tested on one host only, an Unraid server, and it has no Media Player (it needs the media sessions of Windows).
 - Web Serial needs one user gesture for the first connection.
 - The Unraid source is built for a server in the LAN. Self-signed certificates are not accepted and remote access beyond a reachable, validly certified origin is not implemented (a possible future opt-in).

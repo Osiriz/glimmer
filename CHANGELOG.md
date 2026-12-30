@@ -6,11 +6,16 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- **Views for round displays** for every card, in the app and the Docker variant (the media player: Windows only). They are made for the circle, so nothing is cut off; Steam shows the friends who are online. They have been tried with simulated displays only.
+- For your own APIs you pick the section a round display shows.
+
 ### Changed
 
 - The preview of a connected round display is round, in the app and on the page of the Docker variant.
-- Uptime Kuma, calendar and RSS cards have compact round-display views.
-- Discord, Steam and media player cards have compact round-display views.
+- While a round display is connected, LibreHardwareMonitor and Beszel show a fixed layout; your choice of cards is kept for other displays.
+- The setup code of the Docker variant fits round displays, and the note about them now names what still loses its corners: websites and pictures.
 - Waiting, setup and error messages look the same on all cards: a symbol in the colour of the source, larger text and no grey.
 - New symbols for Discord, Steam and AdGuard Home.
 

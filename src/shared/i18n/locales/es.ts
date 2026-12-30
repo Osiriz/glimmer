@@ -54,7 +54,8 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "device.simulatedOption": "{port} – no se envía nada",
   "device.note.makerSoftware":
     "El software del ventilador o de la refrigeración (por ejemplo L-Connect, iCUE, NZXT CAM o Armoury Crate) debe estar cerrado: solo un programa puede usar la pantalla.",
-  "device.note.round": "Esta pantalla es redonda: las esquinas de una tarjeta se recortan.",
+  "device.note.round":
+    "Esta pantalla es redonda: las esquinas de las páginas web y de las imágenes se recortan.",
   "content.title": "Fuente de contenido",
   "content.subtitle": "Elige qué se muestra en la segunda pantalla",
   "content.label": "Contenido",

@@ -302,6 +302,10 @@ would briefly show black or only the background colour, and every such flash can
 
 When a hold ends by time, a fresh capture is taken and sent, but only if the scene already holds a captured frame. A view mode with no captured frame yet never sends its black placeholder (`viewFrameDrawn`, checked in `renderDiff`).
 
+### Round displays (D142)
+
+The driver says `capabilities.round`; the card page gets it over its bridge (`onRound`), never from the size, since square displays of 480x480 exist. `fitToDisplay` then sets `data-round` on the root element and scales by the 480 pixels the round views are drawn for. A change of the shape alone is passed on as a resize, so the page draws itself again. The frames that are sent stay square; the panel cuts the corners.
+
 ### Orientation
 
 `applyOrientation` sends `SET_ORIENTATION` and recreates the scene and the diff baseline at the new size, so the first frame after

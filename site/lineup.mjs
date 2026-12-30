@@ -77,12 +77,12 @@ function drawing({ name, rows, slot, gap, label, below, unit }) {
       const { width, height } = sizeOf(display);
       const middle = x + slotOf(display) / 2;
       x += slotOf(display) + space;
-      const kind = inches === TESTED ? ' class="tested"' : round ? ' class="round"' : "";
+      const kind = inches === TESTED ? ' class="tested"' : "";
       return `<g${kind} data-inches="${inches}"><rect x="${(middle - width / 2).toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle.toFixed(1)}" y="${floor + label}">${inches}${unit}</text></g>`;
     });
   });
   const total = Math.ceil(inner + 4);
-  return `<svg class="${name}" viewBox="0 0 ${total} ${floor + below}" width="${total}" height="${floor + below}" role="img" aria-label="${DISPLAYS.length} display sizes from 2.1 to 14.5 inches, drawn to scale. Only the 3.5 inch one is filled: it is the tested one. The round ones are grey: the cards are not optimized for them.">${shapes.join("")}</svg>`;
+  return `<svg class="${name}" viewBox="0 0 ${total} ${floor + below}" width="${total}" height="${floor + below}" role="img" aria-label="${DISPLAYS.length} display sizes from 2.1 to 14.5 inches, drawn to scale. Only the 3.5 inch one is filled: it is the tested one.">${shapes.join("")}</svg>`;
 }
 
 /**
@@ -93,6 +93,6 @@ export function lineup() {
   return `<figure class="lineup">
           ${drawing(WIDE)}
           ${drawing(NARROW)}
-          <figcaption><span class="key tested">tested on the real display</span><span class="key">built in, experimental</span><span class="key round">round: current cards not optimized, corners cut off</span><span>All to scale, diagonals in inches</span></figcaption>
+          <figcaption><span class="key tested">tested on the real display</span><span class="key">built in, experimental</span><span>All to scale, diagonals in inches</span></figcaption>
         </figure>`;
 }

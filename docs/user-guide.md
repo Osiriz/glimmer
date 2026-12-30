@@ -29,6 +29,14 @@ where to find the value and where it is in the menu of the other program. A clic
 The flag button in the top bar copies a **problem report** to the clipboard. A small panel says that it worked and offers **Create issue on GitHub**, which opens the issue form in your browser; paste the report there with Ctrl+V. The issue is public, so read the report before you send it. Without a GitHub account you can paste it wherever you ask for help. The app sends the report nowhere itself; what it holds and what opening the form sends is in [privacy.md](privacy.md#the-problem-report).
 In the Docker variant on a plain `http://` address a browser may refuse to copy; the page then saves the report as a file, which you attach to the issue. The version is also shown at the bottom of the settings dialog.
 
+## Round displays
+
+On a round display every card shows a view made for the circle; you do not have to set anything, and the preview is round as well. Websites and the pictures of the image gallery lose their corners.
+
+- **LibreHardwareMonitor and Beszel** have a fixed layout there, so the choice and order of their cards is locked while a round display is connected. What you saved stays for other displays. For LibreHardwareMonitor, choosing only the CPU or only the GPU card shows that one alone.
+- **Your own APIs** show one section, which you pick under **Section on the round display** (offered while a round display is connected and the source has more than one section). A very full section is written smaller, and what has no room is counted.
+- **Steam** shows the friends who are online, not your own profile.
+
 ## Display settings
 
 - **Language:** the first entry of the settings dialog: _System language_ (default, the language of Windows), _English_, _Deutsch_, _Français_ or _Español_. Any other system language shows English. The window reloads when you change it. The cards on the display are English for now. The Windows installer follows the language of Windows as well. Details: [docs/i18n.md](i18n.md).

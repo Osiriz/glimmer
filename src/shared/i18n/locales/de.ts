@@ -51,7 +51,7 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "device.simulatedOption": "{port} – es wird nichts gesendet",
   "device.note.makerSoftware":
     "Kühler- und Lüfter-Software (z. B. L-Connect, iCUE, NZXT CAM oder Armoury Crate) muss geschlossen sein: nur ein Programm kann das Display verwenden.",
-  "device.note.round": "Dieses Display ist rund: die Ecken einer Karte werden abgeschnitten.",
+  "device.note.round": "Dieses Display ist rund: Bei Webseiten und Bildern werden die Ecken abgeschnitten.",
   "content.title": "Inhaltsquelle",
   "content.subtitle": "Festlegen, was auf dem Zweitbildschirm angezeigt wird",
   "content.label": "Inhalt",

@@ -330,6 +330,8 @@ More about users is in the [Beszel guide](https://www.beszel.dev/guide/user-acco
 
 ## Custom API card
 
+On a round display the card shows one section, picked under **Section on the round display**, as large as the circle allows ([round displays](user-guide.md#round-displays)).
+
 Shows any values of a JSON or XML API as content sources you set up yourself, in the look of the LibreHardwareMonitor, RSS and Uptime Kuma cards. For everything that has an API but no source of its own: a solar inverter, a backup job, a sensor, your own script.
 
 **Setup:** click **Set up your own content source…** above the list of content sources. Everything you save there is a content source of its own: it stands under **Your APIs** in the list with the name you give it, can be shown, rotated and picked in the tray menu like any other, and has an address, a login, an interval and colours of its own. **Edit content source…** changes the selected one, its name included, or deletes it with its address and login.

@@ -54,7 +54,7 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "device.simulatedOption": "{port} – rien n'est envoyé",
   "device.note.makerSoftware":
     "Le logiciel du ventilateur ou du refroidissement (par exemple L-Connect, iCUE, NZXT CAM ou Armoury Crate) doit être fermé : un seul programme peut utiliser l'écran.",
-  "device.note.round": "Cet écran est rond : les coins d'une carte sont coupés.",
+  "device.note.round": "Cet écran est rond : les coins des pages web et des images sont coupés.",
   "content.title": "Source de contenu",
   "content.subtitle": "Choisissez ce qui s'affiche sur le second écran",
   "content.label": "Contenu",

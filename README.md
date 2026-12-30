@@ -15,6 +15,8 @@ Glimmer turns a **Turing Smart Screen** or a similar USB display into a small se
 
 ![Three more cards: Uptime Kuma, a custom API with solar and humidity values, and the media player](docs/images/cards-more.jpg)
 
+![Round displays get views of their own: clock, PC sensors, weather, Pi-hole, Uptime Kuma and Unraid](docs/images/cards-round.png)
+
 - **Free and open source** (GPL-3.0-or-later): no account, no subscription, no telemetry, no ads.
 - **Private by design:** only the services you set up yourself are contacted, and saved keys are stored encrypted. The one exception is a daily look for a new version on GitHub, which can be turned off ([details](docs/privacy.md#the-update-check)).
 - **Runs unattended:** starts with Windows, finds the display, reconnects on its own and can rotate through the contents you pick.
@@ -27,7 +29,7 @@ Glimmer is developed on the first display of this table. We do not own the other
 - **Works, tested:** runs on the real display every day.
 - **Likely:** the protocol is well known. It is the one of the tested display (UsbPCMonitor), comes from an open-source project that drives these displays, or is documented by the manufacturer ([credits](#credits-and-license)). Several rows are the same hardware under another name or in another size.
 - **Uncertain:** the protocol is known too, but there is an open point, named below the table.
-- **Round:** the cards are made for rectangles, so their corners are cut off.
+- **Round:** every card has a view of its own for these; websites and pictures lose their corners.
 
 If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
 
@@ -66,7 +68,7 @@ The app finds the display by itself. Some models look the same to the computer: 
 Good to know:
 
 - **Brightness:** some XuanFang displays (A01, A02) only know off and full brightness. The brightness setting is then locked and says so.
-- **Round displays** cut off the corners of a card. The minimal clock, the image gallery and a webpage of your own fit best.
+- **Round displays:** every card shows a view made for the circle (see the pictures above; tried with simulated displays only). Websites and the pictures of the gallery lose their corners.
 - **Lian Li displays** (`1cbe`): the panels of the coolers, the case and the screens are the same hardware as the Turing/TURZX ones above and share their USB IDs, so a row of this list may name either product. Close **L-Connect** first: only one program can use the display. The HydroShift II panels are coolers. The HydroShift II LCD Square and the Universal Screen 8.8" take smaller pictures, so their quality may drop a little on busy cards.
 - **BeadaPanel:** the display tells its size itself, so there is no model to pick. Firmware older than 5.00 does not answer that question; it needs the update of the manufacturer first.
 - **Trofeo Vision:** close the software of the manufacturer first, because only one program can use the display. Its backlight cannot be set and is always at full strength; the brightness setting and the dark mode darken the picture instead. Other Thermalright displays share its USB ID: if Glimmer says that it does not recognise the display, pick the model or click **Connect** only if it really is the 6.86". While another display was in use, Glimmer does not take such a device by itself.
