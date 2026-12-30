@@ -146,7 +146,7 @@
     },
     "app-builder-lib": {
       "minimatch": "11.0.10",
-      "tar": "8.1.0",
+      "tar": "8.1.12",
       "@electron/asar": "4.3.4",
       "@electron/universal": "3.0.6",
       "semver@~7.7.3": "7.8.6",
@@ -164,7 +164,7 @@
       "@electron/asar": "4.3.4"
     },
     "node-gyp": {
-      "tar": "8.1.0"
+      "tar": "8.1.12"
     }
   }
 }
