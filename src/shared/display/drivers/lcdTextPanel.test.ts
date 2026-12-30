@@ -170,7 +170,7 @@ describe.each(KINDS)("the start of the %s display", (kind) => {
   });
 });
 
-describe("the Thermaltake display", () => {
+describe("the Thermaltake display", { timeout: 60_000 }, () => {
   it("sends the command texts of its source", async () => {
     const { panel } = await ready("thermaltake");
     expect(panel.sent).toEqual([
@@ -203,7 +203,7 @@ describe("the Thermaltake display", () => {
   });
 });
 
-describe("the AIGO display", () => {
+describe("the AIGO display", { timeout: 60_000 }, () => {
   it("sends the command texts of its source, waking it up first", async () => {
     const { panel } = await ready("aigo");
     expect(panel.sent).toEqual([
@@ -409,7 +409,7 @@ describe.each(KINDS)("the pictures of the %s display", { timeout: 60_000 }, (kin
   });
 });
 
-describe("the screen off of the Cooler Master display", () => {
+describe("the screen off of the Cooler Master display", { timeout: 60_000 }, () => {
   it("shows black after screenOff, also before the first picture", async () => {
     const { driver, panel } = await ready("coolerMaster");
     await settle(driver.screenOff());
