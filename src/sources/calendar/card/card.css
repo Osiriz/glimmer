@@ -389,3 +389,112 @@ body {
     flex: 1;
   }
 }
+
+/* include: round.css */
+.round {
+  background:
+    radial-gradient(circle at 50% 5%, var(--ambient), transparent 62%),
+    radial-gradient(circle at 20% 90%, var(--ambient-2), transparent 55%), var(--page);
+}
+.round-label {
+  top: 103px;
+  font-size: 28px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.round-title {
+  --inset: 56px;
+  top: 144px;
+  height: 100px;
+  white-space: normal;
+  font-size: 54px;
+  line-height: 1.05;
+  font-weight: 700;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  text-wrap: balance;
+}
+.round-title[data-two-lines="true"] {
+  font-size: 46px;
+  line-height: 1;
+}
+.round-when {
+  top: 252px;
+  font-size: 30px;
+  font-weight: 600;
+}
+.round-divider {
+  position: absolute;
+  top: 296px;
+  left: 104px;
+  width: 272px;
+  height: 2px;
+  background: color-mix(in srgb, var(--on-surface) 22%, transparent);
+}
+.round-rows {
+  position: absolute;
+  top: 304px;
+  left: 96px;
+  width: 288px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.round-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 40px;
+  font-size: 25px;
+  line-height: 32px;
+  font-weight: 600;
+}
+.round-weekday {
+  flex: none;
+  width: 58px;
+  color: var(--accent);
+  text-align: left;
+}
+.round-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.round-row-when {
+  flex: none;
+  max-width: 104px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 23px;
+}
+.round-row-when[data-tone="warn"] {
+  color: var(--warn);
+}
+.round-stale {
+  --inset: 75px;
+  top: 356px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--warn);
+}
+:root[data-theme="light"] .round {
+  --round-day-past: color-mix(in srgb, var(--on-surface) 30%, transparent);
+  --round-day-future: color-mix(in srgb, var(--on-surface) 12%, transparent);
+}
+:root:not([data-theme="light"]) .round {
+  --round-day-past: #ffffff28;
+  --round-day-future: #ffffff14;
+}
+
+.round-date {
+  top: 62px;
+  font-size: 24px;
+  font-weight: 600;
+}

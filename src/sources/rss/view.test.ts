@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  buildRoundRss,
   nextPage,
   pageColumns,
   pageCount,
@@ -12,6 +13,52 @@ import {
   textLines,
 } from "./view";
 import { RSS_DEFAULT_PAGE_SECONDS, RSS_MAX_ENTRIES, RSS_PAGE_SECONDS, RssPageSecondsSchema } from "./model";
+import type { RssEntry, RssListBody } from "./model";
+
+const roundEntry = (title: string, published: number | null): RssEntry => ({
+  feed: "News",
+  title,
+  text: "",
+  published,
+});
+const roundBody = (items: RssEntry[], stale = false): RssListBody => ({
+  kind: "feed",
+  feeds: 1,
+  entries: items,
+  stale,
+});
+
+describe("buildRoundRss", () => {
+  it("keeps undated headlines in order, limits the ring to ten, and marks whether the current headline has time", () => {
+    const items = [
+      roundEntry("Newest", 100),
+      roundEntry("No date", null),
+      ...Array.from({ length: 10 }, (_, i) => roundEntry(`Older ${i}`, 90 - i)),
+    ];
+    const firstPage = buildRoundRss(roundBody(items), 0, "time");
+    expect(firstPage).toMatchObject({ title: "Newest", hasTime: true, time: "time" });
+    const undated = buildRoundRss(roundBody(items), 1, "");
+    expect(undated).toMatchObject({ title: "No date", hasTime: false, time: "" });
+    expect(undated?.strokes).toHaveLength(10);
+    expect(buildRoundRss(roundBody(items, true), 1, "")).toMatchObject({
+      title: "No date",
+      hasTime: false,
+      time: "",
+      stale: true,
+    });
+    const tenth = buildRoundRss(roundBody(items), 9, "time");
+    expect(tenth?.title).toBe("Older 7");
+    expect(tenth?.strokes.filter(({ color }) => color === "var(--accent)")).toHaveLength(1);
+    expect(buildRoundRss(roundBody(items), Number.NaN, "time")?.title).toBe("Newest");
+  });
+
+  it("returns null when the list is empty or its first entry is missing", () => {
+    const sparse: RssEntry[] = [];
+    sparse.length = 1;
+    expect(buildRoundRss(roundBody([]), 0, "")).toBeNull();
+    expect(buildRoundRss(roundBody(sparse), 0, "")).toBeNull();
+  });
+});
 
 describe("pages", () => {
   it("holds three pages of the biggest page and the allowed times", () => {
@@ -39,8 +86,10 @@ describe("pages", () => {
     const all = Array.from({ length: 30 }, (_, index) => index);
     expect(pageCount(30, 5)).toBe(3);
     expect(pageCount(30)).toBe(3);
+    expect(pageCount(30, 1, 10)).toBe(10);
     expect(pageEntries(all, 1, 5)).toEqual([5, 6, 7, 8, 9]);
     expect(pageEntries(all, 9, 5)).toEqual([10, 11, 12, 13, 14]);
+    expect(pageEntries(all, 19, 1, 10)).toEqual([9]);
   });
 
   it.each([
@@ -178,6 +227,15 @@ describe("PageRotation", () => {
     expect(rotation.show(entries(25), 30, 6)).toBe(true);
     expect(rotation.show(entries(25), 30, 25)).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("turns at most ten round headlines and ignores entries outside that rotation", () => {
+    expect(rotation.show(entries(12), 30, 1, 10)).toBe(true);
+    expect(rotation.show(entries(11), 30, 1, 10)).toBe(false);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(30_000);
+    expect(turn).toHaveBeenCalledTimes(1);
+    expect(rotation.show(entries(12), 30, 1, 9)).toBe(true);
   });
 
   it("has nothing to turn with a single page", () => {

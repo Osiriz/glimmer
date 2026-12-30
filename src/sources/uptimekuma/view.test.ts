@@ -4,6 +4,7 @@ import { UPTIMEKUMA_MAX_CHECKS } from "./model";
 import type { Check, Monitor, MonitorState, UptimekumaStatus } from "./model";
 import {
   boardLayout,
+  buildRoundStatus,
   formatDuration,
   formatPing,
   formatUptime,
@@ -73,6 +74,93 @@ const side = (rest: Partial<Monitor>) => only(status([failed("down", rest)])).si
 const box = (width: number, height: number) => ({ width, height, gap: 6 });
 const tilesOf = (width: number, height: number, count: number) =>
   boardLayout(box(width, height), false, many(count)).tiles;
+
+describe("buildRoundStatus", () => {
+  it("uses all counts for the ring and reports the ordered problems and all-up uptime", () => {
+    const problems = status(
+      [
+        failed("down", { name: "Mail" }),
+        failed("pending", { name: "Backup" }),
+        failed("maintenance", { name: "Wiki" }),
+        monitor(),
+      ],
+      { counts: { up: 9, down: 1, pending: 1, maintenance: 1, unknown: 0 } },
+    );
+    const view = buildRoundStatus(problems);
+    expect([view.up, view.total, view.caption]).toEqual([9, 12, "monitors up"]);
+    expect(view.lines.map(({ name, state }) => [name, state])).toEqual([
+      ["Mail", "Down"],
+      ["Backup", "Pending"],
+      ["Wiki", "Maintenance"],
+    ]);
+    expect(view.strokes).toHaveLength(12);
+    const all = buildRoundStatus(status([monitor()], { uptime: 98.5 }));
+    expect(all).toMatchObject({
+      allUp: true,
+      caption: "All monitors up",
+      uptime: "98.50% uptime",
+      lines: [],
+    });
+  });
+
+  it.each([1, 24, 25, 60])("keeps the ring to counts for %i monitors", (count) => {
+    const view = buildRoundStatus(many(count));
+    expect(view.total).toBe(count);
+    expect(view.strokes.length).toBeLessThanOrEqual(count <= 24 ? 24 : 5);
+    if (count <= 24) expect(view.strokes).toHaveLength(count);
+    else expect(view.strokes.map(({ color }) => color)).toEqual(["var(--accent)"]);
+  });
+
+  it("shows stale instead of the last available problem line when there is no overflow", () => {
+    const problems = [failed("down", { name: "A" }), failed("pending", { name: "B" })];
+    const view = buildRoundStatus(status(problems, { stale: true }));
+    expect(view.lines.map(({ kind }) => kind)).toEqual(["monitor", "monitor", "stale"]);
+    expect(view.uptime).toBe("STALE");
+  });
+
+  it("shows a warning for stale all-up data without a known uptime", () => {
+    const view = buildRoundStatus(status([monitor()], { uptime: null, stale: true }));
+    expect(view).toMatchObject({ allUp: true, uptime: "STALE", uptimeTone: "warn", lines: [] });
+  });
+
+  it("leaves an unknown non-stale uptime empty", () => {
+    const view = buildRoundStatus(status([monitor()], { uptime: null }));
+    expect(view).toMatchObject({ allUp: true, uptime: "", uptimeTone: "normal" });
+  });
+
+  it("falls back safely for an unexpected monitor state", () => {
+    const unexpected = { ...failed("down"), state: "future" as MonitorState };
+    const view = buildRoundStatus(
+      status([unexpected], { counts: { up: 0, down: 1, pending: 0, maintenance: 0, unknown: 0 } }),
+    );
+    expect(view.lines[0]).toMatchObject({ state: "Unknown", tone: "neutral" });
+  });
+
+  it("uses shares above 24 and shows stale data in place of the least important line", () => {
+    const monitors = [
+      failed("down", { name: "A" }),
+      failed("pending", { name: "B" }),
+      failed("maintenance", { name: "C" }),
+      failed("unknown", { name: "D" }),
+    ];
+    const view = buildRoundStatus(
+      status(monitors, {
+        counts: { up: 21, down: 15, pending: 10, maintenance: 8, unknown: 6 },
+        stale: true,
+      }),
+    );
+    expect(view.strokes).toHaveLength(4);
+    expect(view.strokes.map(({ color }) => color)).toEqual([
+      "var(--accent)",
+      "var(--on-surface)",
+      "var(--warn)",
+      "var(--critical)",
+    ]);
+    expect(view.lines).toHaveLength(3);
+    expect(view.lines.at(-1)).toMatchObject({ kind: "more", tone: "normal" });
+    expect(view.uptime).toBe("STALE");
+  });
+});
 
 describe("the figures", () => {
   it("give a duration in one whole unit, never more than has passed", () => {

@@ -15,6 +15,7 @@
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
 import {
+  buildRoundRss,
   nextPage,
   pageColumns,
   pageCount,
@@ -23,13 +24,15 @@ import {
   pageLayout,
   PageRotation,
   rowHeights,
+  RSS_ROUND_HEADLINES,
   SMALL_PAGE,
   textLines,
 } from "../view";
 import type { PageLayout } from "../view";
 import type { RssCard, RssEntry, RssListBody } from "../model";
 import { BASE_LONG_SIDE } from "../../../shared/display/displayScale";
-import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
+import { createRenderNotifier, el, fitToDisplay, setRoundMessage } from "../../../sourcekit/card/runtime";
 
 /** The longest title, in lines (the text gets the rest of the row). */
 const RSS_MAX_TITLE_LINES = 3;
@@ -41,6 +44,8 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
 });
+const ROUND_TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const ROUND_DATE_FORMAT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 
 /**
  * Apply the accent colour and the theme.
@@ -116,6 +121,22 @@ function fitRow(row: HTMLElement): void {
 fitToDisplay();
 const notifyRendered = createRenderNotifier(400);
 
+/**
+ * Format a headline with the time today, or only the date for an older entry.
+ * @param published the publication time in epoch milliseconds
+ * @returns the localized time or short date
+ */
+function roundDate(published: number | null): string {
+  if (published === null) return "";
+  const date = new Date(published);
+  const now = new Date();
+  const today =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  return today ? ROUND_TIME_FORMAT.format(date) : ROUND_DATE_FORMAT.format(date);
+}
+
 /** The sizes of the entry texts, largest first: a list with few or short entries is written larger. */
 const TEXT_SCALES = [2, 1.75, 1.5, 1.25] as const;
 /** Layout pixels of a column per step of text size: a narrow column keeps smaller text, so its lines hold a few words. */
@@ -126,9 +147,18 @@ let allEntries: readonly RssEntry[] = [];
 let pageSeconds = 0;
 let page = 0;
 let layout: PageLayout = SMALL_PAGE;
+let currentBody: RssListBody | null = null;
+let roundMode = false;
+let lastRoundSignature = "";
 const rotation = new PageRotation(() => {
-  page = nextPage(page, pageCount(allEntries.length, layout.perPage));
-  showPage();
+  if (roundMode) {
+    const count = Math.min(RSS_ROUND_HEADLINES, allEntries.length);
+    page = nextPage(page, pageCount(count, 1, RSS_ROUND_HEADLINES));
+    showRoundPage();
+  } else {
+    page = nextPage(page, pageCount(allEntries.length, layout.perPage));
+    showPage();
+  }
   notifyRendered();
 });
 
@@ -231,21 +261,58 @@ function showPage(): void {
   for (const row of list.children) if (row instanceof HTMLElement) fitRow(row);
 }
 
+/** Draw the current round headline. The ring advances only when the shared rotation timer calls it. */
+function showRoundPage(): void {
+  if (currentBody === null) return;
+  const entries = allEntries.slice(0, RSS_ROUND_HEADLINES);
+  const entry = entries[page];
+  const view = entry === undefined ? null : buildRoundRss(currentBody, page, roundDate(entry.published));
+  const signature = JSON.stringify(view);
+  if (signature === lastRoundSignature) return;
+  lastRoundSignature = signature;
+  if (view === null) {
+    el("round-feed").textContent = "";
+    el("round-headline").textContent = "";
+    el("round-time").textContent = "";
+    el("round-time").hidden = true;
+    drawStrokes(el("round-ring"), []);
+    return;
+  }
+  drawStrokes(el("round-ring"), view.strokes);
+  el("round-feed").textContent = view.feed;
+  el("round-headline").textContent = view.title;
+  const time = el("round-time");
+  const hasStatus = view.stale || view.hasTime;
+  time.hidden = !hasStatus;
+  time.textContent = view.stale ? "STALE" : view.time;
+  time.dataset["tone"] = view.stale ? "warn" : "normal";
+}
+
 /**
- * Write the whole live card and turn its pages. A card with the same list (new colours, sent every
- * second by the colour cycle) keeps the page that is shown and its running time.
+ * Write the whole live card and turn its pages. A card with the same entries (new colours, sent every second by the
+ * colour cycle) keeps its page and timer.
  * @param body the entries
  * @param seconds how long a page stays
  */
 function showEntries(body: RssListBody, seconds: number): void {
+  setRoundMessage(false);
+  const same = JSON.stringify(body.entries) === JSON.stringify(allEntries);
+  currentBody = body;
+  const round = document.documentElement.hasAttribute("data-round");
+  allEntries = body.entries;
+  pageSeconds = seconds;
+  if (round) {
+    roundMode = true;
+    const roundEntries = allEntries.slice(0, RSS_ROUND_HEADLINES);
+    if (rotation.show(roundEntries, pageSeconds, 1, RSS_ROUND_HEADLINES)) page = 0;
+    showRoundPage();
+    return;
+  }
+  roundMode = false;
   el("message").hidden = true;
   el("status").hidden = false;
   el("badge").dataset["state"] = body.stale ? "stale" : "live";
   el("badge-text").textContent = `${body.feeds} ${body.feeds === 1 ? "feed" : "feeds"}`;
-  // Dividing the list writes into it: only for other entries than those on the screen.
-  const same = JSON.stringify(body.entries) === JSON.stringify(allEntries);
-  allEntries = body.entries;
-  pageSeconds = seconds;
   if (!same) layout = measureLayout();
   if (rotation.show(allEntries, pageSeconds, layout.perPage) || !same) showPage();
 }
@@ -255,6 +322,10 @@ function showEntries(body: RssListBody, seconds: number): void {
  * @param card the message card
  */
 function showMessage(card: Extract<RssCard["body"], { kind: "message" }>): void {
+  setRoundMessage(true);
+  roundMode = document.documentElement.hasAttribute("data-round");
+  currentBody = null;
+  lastRoundSignature = "";
   el("message").dataset["reason"] = card.reason;
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
@@ -271,6 +342,7 @@ window.templateBridge.onCard((raw) => {
     rotation.stop();
     // The next list is divided anew: the display may have been turned in the meantime.
     allEntries = [];
+    page = 0;
     showMessage(card.body);
   } else {
     showEntries(card.body, card.pageSeconds);
@@ -280,10 +352,19 @@ window.templateBridge.onCard((raw) => {
 
 // A resize (orientation change) re-lays out the page: divide and fit the rows again and capture.
 window.addEventListener("resize", () => {
-  if (!el("status").hidden) {
-    layout = measureLayout();
-    rotation.show(allEntries, pageSeconds, layout.perPage);
-    showPage();
+  if (currentBody !== null) {
+    if (document.documentElement.hasAttribute("data-round")) {
+      showEntries(currentBody, pageSeconds);
+    } else {
+      roundMode = false;
+      el("message").hidden = true;
+      el("status").hidden = false;
+      el("badge").dataset["state"] = currentBody.stale ? "stale" : "live";
+      el("badge-text").textContent = `${currentBody.feeds} ${currentBody.feeds === 1 ? "feed" : "feeds"}`;
+      layout = measureLayout();
+      if (rotation.show(allEntries, pageSeconds, layout.perPage)) page = 0;
+      showPage();
+    }
   }
   notifyRendered();
 });

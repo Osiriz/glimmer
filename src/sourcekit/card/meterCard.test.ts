@@ -17,6 +17,15 @@ describe("the style sheet of the sensor cards", () => {
     expect(script).toContain("setRoundMessage(false)");
   });
 
+  it("writes the messages of a round display at a size that reads on a small one", () => {
+    for (const part of ["title", "detail"]) {
+      const rule = new RegExp(`\\[data-message\\] \\.message-${part} \\{[^}]*font-size: (\\d+)px`).exec(
+        roundStyles,
+      );
+      expect(Number(rule?.[1]), part).toBeGreaterThanOrEqual(22);
+    }
+  });
+
   it("paints the soft two-colour gradient with the variables the palette sets", () => {
     expect(styles).toMatch(/radial-gradient\([^)]*var\(--ambient\)/);
     expect(styles).toMatch(/radial-gradient\([^)]*var\(--ambient-2\)/);

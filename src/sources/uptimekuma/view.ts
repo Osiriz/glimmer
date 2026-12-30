@@ -3,6 +3,8 @@
  */
 
 import { PLACEHOLDER, clampPercent } from "../../sourcekit/format";
+import { ringPieces } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import type { Check, Monitor, MonitorState, UptimekumaStatus } from "./model";
 
 /** The colour of a dot, a bar or a cell; `normal` is the accent. */
@@ -22,6 +24,19 @@ const NOT_UP = [
   title: string;
   tone: Tone;
 }[];
+const NOT_UP_BY_STATE = {
+  down: NOT_UP[0],
+  pending: NOT_UP[1],
+  unknown: NOT_UP[2],
+  maintenance: NOT_UP[3],
+} satisfies Record<Exclude<MonitorState, "up">, (typeof NOT_UP)[number]>;
+const ROUND_STATE_COLORS: Record<MonitorState, string> = {
+  up: "var(--accent)",
+  maintenance: "var(--on-surface)",
+  unknown: "var(--on-surface)",
+  pending: "var(--warn)",
+  down: "var(--critical)",
+};
 
 /** Shown for a monitor in an unknown state without a check that could say since when. */
 const NO_DATA = "No data";
@@ -66,6 +81,30 @@ export interface StatusView {
   readonly badge: BadgeView;
   readonly tiles: readonly TileView[];
   readonly monitors: readonly MonitorView[];
+}
+
+/** One monitor that is not up in the round view. */
+export interface RoundMonitorLine {
+  readonly kind: "monitor" | "more" | "stale";
+  readonly name: string;
+  readonly state: string;
+  readonly tone: Tone;
+}
+
+/** Everything shown by the compact round view. */
+export interface RoundStatusView {
+  readonly up: number;
+  readonly total: number;
+  readonly allUp: boolean;
+  readonly caption: string;
+  readonly captionTone: Tone;
+  readonly uptime: string;
+  readonly uptimeTone: Tone;
+  readonly stale: boolean;
+  readonly lines: readonly RoundMonitorLine[];
+  readonly more: number;
+  readonly overflow: boolean;
+  readonly strokes: readonly RoundStroke[];
 }
 
 /**
@@ -208,6 +247,55 @@ export function statusView(status: UptimekumaStatus): StatusView {
     badge,
     tiles: tileViews(status, totalOf(status)),
     monitors: monitors.map((monitor) => monitorView(monitor, measured)),
+  };
+}
+
+/**
+ * The live figures and problem list of the round view.
+ * @param status the monitors and their counts
+ * @returns the compact summary and its ring
+ */
+export function buildRoundStatus(status: UptimekumaStatus): RoundStatusView {
+  const { counts, monitors, stale } = status;
+  const total = totalOf(status);
+  const states: readonly MonitorState[] = ["up", "maintenance", "unknown", "pending", "down"];
+  const ringColors =
+    total <= 24
+      ? states.flatMap((state) => Array.from({ length: counts[state] }, () => ROUND_STATE_COLORS[state]))
+      : ["var(--accent)", "var(--on-surface)", "var(--warn)", "var(--critical)"];
+  const weights =
+    total <= 24 ? undefined : [counts.up, counts.maintenance + counts.unknown, counts.pending, counts.down];
+  const notUp = monitors.filter(
+    (monitor): monitor is Monitor & { state: Exclude<MonitorState, "up"> } => monitor.state !== "up",
+  );
+  const notUpCount = total - counts.up;
+  const allUp = total > 0 && counts.up === total;
+  const overflow = notUpCount > 3;
+  const shownIssues = notUp.slice(0, overflow || stale ? 2 : 3).map(({ name, state }): RoundMonitorLine => {
+    const view = NOT_UP_BY_STATE[state];
+    return { kind: "monitor", name, state: view?.title ?? "Unknown", tone: view?.tone ?? "neutral" };
+  });
+  const more = Math.max(0, notUpCount - shownIssues.length);
+  const lines = [...shownIssues];
+  if (!allUp && more > 0) {
+    lines.push({ kind: "more", name: "", state: `+${more} more`, tone: "normal" });
+  } else if (!allUp && stale) {
+    lines.push({ kind: "stale", name: "", state: "STALE", tone: "warn" });
+  }
+  const uptime = status.uptime === null || !allUp ? "" : `${formatUptime(status.uptime)} uptime`;
+  return {
+    up: counts.up,
+    total,
+    allUp,
+    caption: allUp ? "All monitors up" : "monitors up",
+    captionTone: "normal",
+    uptime: stale ? "STALE" : uptime,
+    uptimeTone: stale ? "warn" : status.uptime === null ? "normal" : uptimeTone(status.uptime),
+    stale,
+    lines: allUp ? [] : lines,
+    more,
+    overflow,
+    strokes: ringPieces(ringColors, 222, 20, weights),
   };
 }
 

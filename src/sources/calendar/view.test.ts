@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarAgenda, CalendarEvent } from "./model";
-import { agendaView, badgeDate, listHeight, listLayout, ROW_HEIGHT, whenText } from "./view";
+import {
+  agendaView,
+  badgeDate,
+  buildRoundCalendar,
+  listHeight,
+  listLayout,
+  ROW_HEIGHT,
+  whenText,
+} from "./view";
 
 const TODAY = "2026-12-25";
 
@@ -91,6 +99,91 @@ describe("whenText", () => {
     const last = event("2026-12-23", { endDay: TODAY, running: true });
     expect(digits(last, true)).toEqual([]);
     expect(whenText(last, TODAY, true)).not.toBe(whenText(event(TODAY), TODAY, true));
+  });
+});
+
+describe("buildRoundCalendar", () => {
+  it("handles an empty agenda and skips an event whose day range is reversed", () => {
+    const empty = buildRoundCalendar({
+      kind: "agenda",
+      today: "2026-06-17",
+      calendars: 1,
+      events: [],
+      stale: false,
+    });
+    expect(empty).toMatchObject({ title: "", when: "", rows: [], label: "NO UPCOMING EVENTS" });
+    const reversed = buildRoundCalendar({
+      kind: "agenda",
+      today: "2026-06-17",
+      calendars: 1,
+      events: [event("2026-07-02", { endDay: "2026-06-15" })],
+      stale: false,
+    });
+    expect(reversed.days.some(({ hasEvent }) => hasEvent)).toBe(false);
+  });
+
+  it("applies Gregorian century leap-year rules and the fallback for an out-of-range month", () => {
+    const february = (today: string) =>
+      buildRoundCalendar({ kind: "agenda", today, calendars: 1, events: [event(today)], stale: false }).days;
+    expect(february("2100-02-10")).toHaveLength(28);
+    expect(february("2000-02-10")).toHaveLength(29);
+    expect(
+      buildRoundCalendar({
+        kind: "agenda",
+        today: "2026-13-10",
+        calendars: 1,
+        events: [event("2026-13-10")],
+        stale: false,
+      }).days,
+    ).toHaveLength(30);
+  });
+
+  it("marks every February day for an event spanning the whole month in a leap year", () => {
+    const agenda: CalendarAgenda = {
+      kind: "agenda",
+      today: "2024-02-15",
+      calendars: 1,
+      events: [event("2024-01-28", { endDay: "2024-03-03", running: true })],
+      stale: false,
+    };
+    const result = buildRoundCalendar(agenda);
+    expect(result.days).toHaveLength(29);
+    expect(result.days.every(({ hasEvent }) => hasEvent)).toBe(true);
+    expect(result.days[14]).toMatchObject({ day: 15, today: true, past: false, stroke: { width: 20 } });
+    expect(result.label).toBe("NOW");
+  });
+
+  it("formats coming and running rows, replacing empty event titles", () => {
+    const agenda: CalendarAgenda = {
+      kind: "agenda",
+      today: "2026-06-17",
+      calendars: 1,
+      events: [
+        event("2026-06-18"),
+        event("2026-06-19", { title: "", startTime: "12:30" }),
+        event("2026-06-15", { endDay: "2026-06-20", running: true }),
+      ],
+      stale: false,
+    };
+    expect(buildRoundCalendar(agenda).rows).toMatchObject([
+      { weekday: "FRI", title: "(No title)", when: "12:30" },
+      { weekday: "WED", title: "Paper bin", when: "until 20 Jun" },
+    ]);
+  });
+
+  it("marks an event's days in the month using ISO dates without crossing into adjacent months", () => {
+    const agenda: CalendarAgenda = {
+      kind: "agenda",
+      today: "2026-06-17",
+      calendars: 1,
+      events: [event("2026-05-29", { endDay: "2026-07-02", running: true })],
+      stale: true,
+    };
+    const result = buildRoundCalendar(agenda);
+    expect(result.days).toHaveLength(30);
+    expect(result.days.every(({ hasEvent }) => hasEvent)).toBe(true);
+    expect(result.stale).toBe(true);
+    expect(result.days[0]?.stroke.d).toContain("M");
   });
 });
 
