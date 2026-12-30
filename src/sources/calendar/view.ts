@@ -233,12 +233,20 @@ export function buildRoundCalendar(agenda: CalendarAgenda): RoundCalendarView {
     for (let day = firstDay; day <= lastDay; day += 1) eventDays.add(String(day));
   }
   const today = Number(agenda.today.slice(8, 10));
+  // A day that has passed stands for the same day of the next month when an event is there: at the end of a month the
+  // events that are listed would otherwise have no stroke.
+  const nextMonth = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
+  const nextDays = new Set<number>();
+  for (let day = 1; day < today; day += 1) {
+    const date = `${nextMonth}-${String(day).padStart(2, "0")}`;
+    if (agenda.events.some(({ startDay, endDay }) => startDay <= date && date <= endDay)) nextDays.add(day);
+  }
   const days = Array.from({ length: monthLength }, (_, index) => {
     const day = index + 1;
     const angle = ((index + 0.5) * 360) / monthLength;
-    const hasEvent = eventDays.has(String(day));
+    const hasEvent = eventDays.has(String(day)) || nextDays.has(day);
     const isToday = day === today;
-    const past = day < today;
+    const past = day < today && !nextDays.has(day);
     const color = isToday
       ? "var(--on-surface)"
       : past
