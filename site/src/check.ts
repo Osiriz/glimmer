@@ -13,6 +13,11 @@ import {
   USB_PANEL_VENDORS,
   type PanelMatch,
 } from "../../src/shared/display/panelModels";
+import { BEADA_MODELS } from "../../src/shared/display/usb/beadaPanel";
+import { CORSAIR_INCHES } from "../../src/shared/display/usb/corsairLcd";
+import { TEXT_PANELS } from "../../src/shared/display/usb/textPanels";
+import { TROFEO_INCHES } from "../../src/shared/display/usb/trofeo";
+import { TURING_USB_MODELS } from "../../src/shared/display/usb/turingUsbModels";
 
 const DOCS = "https://github.com/Osiriz/glimmer";
 /** The serial number of the display Glimmer is tested on; its USB IDs alone belong to other models too (D7). */
@@ -32,8 +37,8 @@ interface Answer {
   readonly title: string;
   readonly text: string;
   readonly links: readonly (keyof typeof LINKS)[];
-  /** The diagonal, when it is known: this display lights up in the drawing. */
-  readonly inches?: string;
+  /** The diagonals it can have, as far as they are known: these displays light up in the drawing. */
+  readonly inches?: readonly string[];
 }
 
 /** The parts of WebUSB that are used (TypeScript has no types for it). */
@@ -57,33 +62,33 @@ const TESTED: Answer = {
   title: "Yes. This is the one.",
   text: 'The Turing Smart Screen 3.5" (Rev. A) is the display Glimmer is built and tested on. Windows brings the driver along.',
   links: ["start"],
-  inches: "3.5",
+  inches: ["3.5"],
 };
 
 /**
  * The answer for a display that is built in but was never tried.
  * @param name what it is called
- * @param inches the diagonal, when it is known
+ * @param inches the diagonals it can have, as far as they are known
  * @returns the answer
  */
-function experimental(name: string, inches?: string): Answer {
+function experimental(name: string, ...inches: readonly string[]): Answer {
   return {
     state: "experimental",
     title: "Most likely yes.",
     text: `${name}: the protocol is well known and built in. We do not own this display, so it is experimental until somebody tells us. Your report would help a lot.`,
     links: ["start", "report"],
-    ...(inches ? { inches } : {}),
+    inches,
   };
 }
 
 /**
  * The answer for an experimental display with a plain USB connection.
  * @param name what it is called
- * @param inches the diagonal, when it is known
+ * @param inches the diagonals it can have, as far as they are known
  * @returns the answer
  */
-function experimentalUsb(name: string, inches?: string): Answer {
-  const answer = experimental(name, inches);
+function experimentalUsb(name: string, ...inches: readonly string[]): Answer {
+  const answer = experimental(name, ...inches);
   return {
     ...answer,
     text: `${answer.text} On Windows it needs WinUSB, which sometimes has to be assigned by hand.`,
@@ -92,7 +97,10 @@ function experimentalUsb(name: string, inches?: string): Answer {
 }
 
 /** All models have the same USB ID, and the page does not open the display to ask which one it is. */
-const BEADA_PANEL = experimentalUsb("BeadaPanel (NXElec), firmware 5.00 or later");
+const BEADA_PANEL = experimentalUsb(
+  "BeadaPanel (NXElec), firmware 5.00 or later",
+  ...BEADA_MODELS.map(({ inches }) => inches),
+);
 
 /** Other displays of the manufacturer use the same USB ID. */
 const TROFEO: Answer = {
@@ -100,6 +108,7 @@ const TROFEO: Answer = {
   title: "Maybe.",
   text: 'Thermalright uses this ID for several displays. If it is the Trofeo Vision 6.86", it is supported experimentally: built from the known protocol, never tried on the real thing.',
   links: ["start", "report"],
+  inches: [TROFEO_INCHES],
 };
 
 const THERMALTAKE: Answer = {
@@ -107,6 +116,7 @@ const THERMALTAKE: Answer = {
   title: "Supported, but experimental.",
   text: 'The Thermaltake 6" LCD Panel Kit is built from the known protocol and never tried on the real thing.',
   links: ["start", "report"],
+  inches: [TEXT_PANELS.thermaltake.inches],
 };
 
 const COOLER_MASTER: Answer = {
@@ -114,6 +124,7 @@ const COOLER_MASTER: Answer = {
   title: "Supported, but experimental.",
   text: 'The Cooler Master Core LCD 6" is built from the known protocol and never tried on the real thing. Close the software of the manufacturer first.',
   links: ["start", "report"],
+  inches: [TEXT_PANELS.coolerMaster.inches],
 };
 
 const AIGO: Answer = {
@@ -121,6 +132,7 @@ const AIGO: Answer = {
   title: "Supported, but experimental.",
   text: "AIGO's case screen is built from the known protocol and never tried on the real thing.",
   links: ["start", "report"],
+  inches: [TEXT_PANELS.aigo.inches],
 };
 
 const CORSAIR: Answer = {
@@ -128,6 +140,7 @@ const CORSAIR: Answer = {
   title: "Supported, but experimental.",
   text: "The LCD caps of Corsair's coolers and water blocks are built from the known protocol and never tried on the real thing. Close iCUE first.",
   links: ["start", "report"],
+  inches: [CORSAIR_INCHES],
 };
 
 /**
@@ -204,7 +217,9 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
       return experimental('XuanFang 3.5" (Rev. B)', "3.5");
     case "revC": {
       const inches = revCInches(panel.size);
-      return experimental(inches ? `Turing ${inches}" (Rev. C)` : "A Turing display of Rev. C", inches);
+      return inches
+        ? experimental(`Turing ${inches}" (Rev. C)`, inches)
+        : experimental("A Turing display of Rev. C");
     }
     case "revD":
       return experimental('Kipye Qiye 3.5" (Rev. D)', "3.5");
@@ -245,42 +260,51 @@ function answerForDevice(device: PickedDevice): Answer {
 const TOO_SMALL = "It is too small or too flat for readable content.";
 const OTHER_PROTOCOL = "It speaks a protocol of its own, which Glimmer does not know.";
 
-/** The list for everybody without WebUSB or without the display at hand (README, "Supported displays"). */
-const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
-  ['Turing Smart Screen 3.5" (Rev. A)', TESTED],
-  ...[
-    ['UsbPCMonitor 3.5"', "3.5"],
-    ['UsbPCMonitor 5"', "5"],
-    ['UsbPCMonitor 7"', "7"],
-    ['XuanFang 3.5" (Rev. B)', "3.5"],
-    ['Turing 2.1", round (Rev. C)', "2.1"],
-    ['Turing 2.8", round (Rev. C)', "2.8"],
-    ['Turing 5" (Rev. C)', "5"],
-    ['Turing 8.8" V1.0 (Rev. C)', "8.8"],
-    ['Kipye Qiye 3.5" (Rev. D)', "3.5"],
-    ['WeAct Studio Display FS V1 3.5"', "3.5"],
-  ].map(([name = "", inches]) => [name, experimental(name, inches)] as const),
-  ['Turing/TURZX with plain USB, 2.1" to 14.5"', experimentalUsb("Turing/TURZX with plain USB")],
+/** The list for everybody without WebUSB or without the display at hand (README, "Supported displays"), in alphabetical
+ *  order whatever the order here. */
+const MODELS = (
   [
-    'Lian Li HydroShift II, Lancool 207 Digital, Vision 9.2" or Universal Screen 8.8"',
-    experimentalUsb("These Lian Li displays"),
-  ],
-  ["BeadaPanel (NXElec)", BEADA_PANEL],
-  ['Thermalright Trofeo Vision 6.86"', TROFEO],
-  ['Thermaltake 6" LCD Panel Kit (View 600 TG)', THERMALTAKE],
-  ['Cooler Master Core LCD 6"', COOLER_MASTER],
-  ["AIGO case screen", AIGO],
-  ["Corsair LCD cap (the coolers and water blocks)", CORSAIR],
-  ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],
-  ['WeAct Studio 0.96"', unsupported(TOO_SMALL)],
-  [
-    'Turing/TURZX as a second monitor ("desktop" mode)',
-    unsupported("This mode needs the driver of the manufacturer."),
-  ],
-  ["AX206 (AIDA64) photo frame", unsupported(OTHER_PROTOCOL)],
-  ["ACEMAGIC S1 or Fuldho", unsupported(OTHER_PROTOCOL)],
-  ["Waveshare or GUITION", unsupported("It needs a firmware or a driver of its own.")],
-];
+    ['Turing Smart Screen 3.5" (Rev. A)', TESTED],
+    ...[
+      ['UsbPCMonitor 3.5"', "3.5"],
+      ['UsbPCMonitor 5"', "5"],
+      ['UsbPCMonitor 7"', "7"],
+      ['XuanFang 3.5" (Rev. B)', "3.5"],
+      ['Turing 2.1", round (Rev. C)', "2.1"],
+      ['Turing 2.8", round (Rev. C)', "2.8"],
+      ['Turing 5" (Rev. C)', "5"],
+      ['Turing 8.8" V1.0 (Rev. C)', "8.8"],
+      ['Kipye Qiye 3.5" (Rev. D)', "3.5"],
+      ['WeAct Studio Display FS V1 3.5"', "3.5"],
+    ].map(([name = "", inches = ""]) => [name, experimental(name, inches)] as const),
+    [
+      'Turing/TURZX with plain USB, 2.1" to 14.5"',
+      experimentalUsb(
+        "Turing/TURZX with plain USB",
+        ...Array.from(TURING_USB_MODELS.values(), ({ inches }) => inches),
+      ),
+    ],
+    [
+      'Lian Li HydroShift II, Lancool 207 Digital, Vision 9.2" or Universal Screen 8.8"',
+      experimentalUsb("These Lian Li displays", "2.1", "3.4", "6.5", "6.8", "8.8", "9.2"),
+    ],
+    ["BeadaPanel (NXElec)", BEADA_PANEL],
+    ['Thermalright Trofeo Vision 6.86"', TROFEO],
+    ['Thermaltake 6" LCD Panel Kit (View 600 TG)', THERMALTAKE],
+    ['Cooler Master Core LCD 6"', COOLER_MASTER],
+    ["AIGO case screen", AIGO],
+    ["Corsair LCD cap (the coolers and water blocks)", CORSAIR],
+    ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],
+    ['WeAct Studio 0.96"', unsupported(TOO_SMALL)],
+    [
+      'Turing/TURZX as a second monitor ("desktop" mode)',
+      unsupported("This mode needs the driver of the manufacturer."),
+    ],
+    ["AX206 (AIDA64) photo frame", unsupported(OTHER_PROTOCOL)],
+    ["ACEMAGIC S1 or Fuldho", unsupported(OTHER_PROTOCOL)],
+    ["Waveshare or GUITION", unsupported("It needs a firmware or a driver of its own.")],
+  ] as readonly (readonly [name: string, answer: Answer])[]
+).toSorted(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
 
 // ---- The page ---------------------------------------------------------------------------------
 
@@ -296,14 +320,27 @@ export interface CheckParts {
 }
 
 /**
- * Light up the picked display in the drawing. The tested one is lit already.
+ * Light up the sizes the picked display can have in the drawing, with a gleam that runs from one to the next.
  * @param lineup the drawing
  * @param answer the answer, null for none
  */
 function mark(lineup: Element | null, answer: Answer | null): void {
-  const inches = answer?.state === "tested" ? undefined : answer?.inches;
-  for (const shape of lineup?.querySelectorAll<SVGElement>("[data-inches]") ?? []) {
-    shape.classList.toggle("yours", shape.dataset["inches"] === inches);
+  for (const drawing of lineup?.querySelectorAll("svg") ?? []) {
+    // None of the sizes is the picked display: all of them step back.
+    drawing.classList.toggle("none", answer?.state === "unsupported");
+    let order = 0;
+    for (const shape of drawing.querySelectorAll<SVGElement>("[data-inches]")) {
+      shape.querySelector(".gleam")?.remove();
+      const picked = answer?.inches?.includes(shape.dataset["inches"] ?? "") ?? false;
+      shape.classList.toggle("yours", picked);
+      // The tested display keeps its own colour.
+      shape.classList.toggle("other", picked && answer?.state !== "tested");
+      if (!picked) continue;
+      const gleam = shape.querySelector("rect")?.cloneNode() as SVGElement;
+      gleam.classList.add("gleam");
+      gleam.style.animationDelay = `${order++ * 90}ms`;
+      shape.append(gleam);
+    }
   }
 }
 
@@ -363,7 +400,13 @@ async function ask(usb: UsbChooser): Promise<Answer> {
 export function mountCheck(parts: CheckParts): void {
   const { button, list, result, note, lineup } = parts;
   const noAnswer = [...result.childNodes];
-  MODELS.forEach(([name], i) => list.add(new Option(name, String(i))));
+  // The displays that do not work stand below the others, under a heading of their own.
+  const notSupported = document.createElement("optgroup");
+  notSupported.label = "— Not supported —";
+  MODELS.forEach(([name, { state }], i) => {
+    (state === "unsupported" ? notSupported : list).append(new Option(name, String(i)));
+  });
+  list.append(notSupported);
   // A reload may bring back the old choice without its answer.
   list.value = "";
   list.addEventListener("change", () => {

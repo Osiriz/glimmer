@@ -9,13 +9,16 @@ const DISPLAYS = [
   [3.5, 320, 480],
   [3.92, 1080, 1240],
   [4, 720, 720],
+  [4.3, 480, 800],
   [4.5, 768, 1024],
   [4.6, 320, 960],
   [5, 480, 800],
   [5.2, 720, 1280],
+  [6, 540, 1110],
   [6.2, 480, 1280],
   [6.5, 720, 1568],
   [6.8, 1080, 2320],
+  [6.86, 480, 1280],
   [7, 600, 1024],
   [8, 800, 1280],
   [8.8, 480, 1920],
@@ -34,7 +37,7 @@ const WIDE = { name: "wide", rows: [DISPLAYS], slot: 25, gap: 13, label: 19, bel
 /** Two rows for a phone, with labels that are still readable at half the size. The caption names the unit. */
 const NARROW = {
   name: "narrow",
-  rows: [DISPLAYS.slice(0, 12), DISPLAYS.slice(12)],
+  rows: [DISPLAYS.slice(0, 14), DISPLAYS.slice(14)],
   slot: 48,
   gap: 6,
   label: 24,
@@ -74,12 +77,12 @@ function drawing({ name, rows, slot, gap, label, below, unit }) {
       const { width, height } = sizeOf(display);
       const middle = x + slotOf(display) / 2;
       x += slotOf(display) + space;
-      const tested = inches === TESTED ? ' class="tested"' : "";
-      return `<g${tested} data-inches="${inches}"><rect x="${(middle - width / 2).toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle.toFixed(1)}" y="${floor + label}">${inches}${unit}</text></g>`;
+      const kind = inches === TESTED ? ' class="tested"' : round ? ' class="round"' : "";
+      return `<g${kind} data-inches="${inches}"><rect x="${(middle - width / 2).toFixed(1)}" y="${(floor - height).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="${round ? (width / 2).toFixed(1) : 3}"/><text x="${middle.toFixed(1)}" y="${floor + label}">${inches}${unit}</text></g>`;
     });
   });
   const total = Math.ceil(inner + 4);
-  return `<svg class="${name}" viewBox="0 0 ${total} ${floor + below}" width="${total}" height="${floor + below}" role="img" aria-label="${DISPLAYS.length} display sizes from 2.1 to 14.5 inches, drawn to scale. Only the 3.5 inch one is filled: it is the tested one.">${shapes.join("")}</svg>`;
+  return `<svg class="${name}" viewBox="0 0 ${total} ${floor + below}" width="${total}" height="${floor + below}" role="img" aria-label="${DISPLAYS.length} display sizes from 2.1 to 14.5 inches, drawn to scale. Only the 3.5 inch one is filled: it is the tested one. The round ones are grey: the cards are not optimized for them.">${shapes.join("")}</svg>`;
 }
 
 /**
@@ -90,6 +93,6 @@ export function lineup() {
   return `<figure class="lineup">
           ${drawing(WIDE)}
           ${drawing(NARROW)}
-          <figcaption><span class="key tested">tested on the real display</span><span class="key">likely to work, experimental</span><span>All to scale, diagonals in inches</span></figcaption>
+          <figcaption><span class="key tested">tested on the real display</span><span class="key">built in, experimental</span><span class="key round">round: current cards not optimized, corners cut off</span><span>All to scale, diagonals in inches</span></figcaption>
         </figure>`;
 }
