@@ -7,7 +7,7 @@ import * as z from "zod";
 import { CardThemeSchema, HueSchema } from "../../shared/appearance/cardStyle";
 import { t } from "../../shared/i18n/translate";
 import { CUSTOMAPI_NAME_MAX_LENGTH } from "./constants";
-import { CUSTOMAPI_DEFAULT_STYLE, CustomapiSetupSchema, fitsSettings } from "./model";
+import { CUSTOMAPI_DEFAULT_STYLE, CustomapiSetupSchema, fitsSettings, RoundSectionSchema } from "./model";
 import type { CustomapiSetup } from "./model";
 
 /** The most own cards. */
@@ -52,14 +52,16 @@ export const OwnCardSchema = z.object({
   theme: CardThemeSchema,
   // Whether the card takes the colours of the app. The sliders keep its own colours meanwhile.
   useAppColors: z.boolean(),
+  // The section of the card that a round display shows.
+  roundSection: RoundSectionSchema.default(0),
 });
 export type OwnCard = z.infer<typeof OwnCardSchema>;
 
 /** The look of an own card. */
-export type OwnCardLook = Pick<OwnCard, "hue" | "hue2" | "theme" | "useAppColors">;
+export type OwnCardLook = Pick<OwnCard, "hue" | "hue2" | "theme" | "useAppColors" | "roundSection">;
 
 /** The look of a new card. */
-export const NEW_CARD_LOOK: OwnCardLook = { ...CUSTOMAPI_DEFAULT_STYLE, useAppColors: true };
+export const NEW_CARD_LOOK: OwnCardLook = { ...CUSTOMAPI_DEFAULT_STYLE, useAppColors: true, roundSection: 0 };
 
 /** The saved cards: an id twice is refused. */
 export const OwnCardsSchema = z
@@ -227,6 +229,7 @@ function oldCard(raw: object): OwnCard | null {
     hue2: old.customapiHue2,
     theme: old.customapiTheme,
     useAppColors: old.customapiUseAppColors,
+    roundSection: 0,
   };
 }
 

@@ -390,9 +390,9 @@ describe("saveSettings", () => {
     });
     saveSettings();
     await settingsSaved();
-    const { id, hue, hue2, theme, useAppColors } = OWN_CARDS[0]!;
+    const { id, hue, hue2, theme, useAppColors, roundSection } = OWN_CARDS[0]!;
     expect(vi.mocked(customapi.change).mock.calls).toEqual([
-      [{ action: "look", id, hue, hue2, theme, useAppColors }],
+      [{ action: "look", id, hue, hue2, theme, useAppColors, roundSection }],
     ]);
     expect(save.mock.calls[0]![0]).not.toHaveProperty("customapiCards");
   });

@@ -436,9 +436,18 @@ export const CustomapiDataSchema = z.object({
 export type CustomapiData = z.infer<typeof CustomapiDataSchema>;
 export type CardData = CustomapiData["cards"][number];
 
-/** Everything the template needs: the colours and the content. */
+/** The section of a card that a round display shows: the index of one of its sections. */
+export const RoundSectionSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(CUSTOMAPI_MAX_CARDS - 1);
+
+/** Everything the template needs: the colours, the section for the round display and the content. */
 export const CustomapiCardSchema = z.object({
   style: CardStyleSchema,
+  // The index of the section that a round display shows; all sections are sent anyway.
+  roundSection: RoundSectionSchema.default(0),
   body: z.discriminatedUnion("kind", [CustomapiDataSchema, MessageCardSchema]),
 });
 export type CustomapiCard = z.infer<typeof CustomapiCardSchema>;

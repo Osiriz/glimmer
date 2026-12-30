@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CUSTOMAPI_MAX_CARDS } from "./constants";
+import { RoundSectionSchema } from "./model";
 import {
   cardOf,
   cardWithSetup,
@@ -8,6 +10,7 @@ import {
   nameProblem,
   OWN_CARDS_MAX,
   OwnCardIdSchema,
+  OwnCardSchema,
   OwnCardsSchema,
   ownMode,
   ownModes,
@@ -66,6 +69,18 @@ describe("the list of cards", () => {
     const own = { ...SOLAR, hue: 11 };
     expect(cardWithSetup([HEATING, own], "main", setup)).toEqual({ ...own, setup });
     expect(cardWithSetup([own], "00000002", setup)).toEqual({ ...NEW_CARD_LOOK, id: "00000002", setup });
+  });
+
+  it("reads a card saved without a section as the first one, and refuses one outside the cards", () => {
+    const card = OwnCardSchema.parse({ ...SOLAR, roundSection: undefined });
+    expect(card.roundSection).toBe(0);
+    expect(NEW_CARD_LOOK.roundSection).toBe(0);
+    for (const section of [0, CUSTOMAPI_MAX_CARDS - 1]) {
+      expect(RoundSectionSchema.safeParse(section).success).toBe(true);
+    }
+    for (const section of [-1, CUSTOMAPI_MAX_CARDS, 1.5, "0"]) {
+      expect(RoundSectionSchema.safeParse(section).success).toBe(false);
+    }
   });
 
   it("takes a changed card in its place and a new one at the end", () => {

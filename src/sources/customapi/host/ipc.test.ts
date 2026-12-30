@@ -18,7 +18,7 @@ const CONNECTION: Connection = {
 const TEXT = connectionText(CONNECTION);
 const OWN = connectionText({ address: "http://127.0.0.1/", login: { type: "none" } });
 const SETUP = valuesSetup([{ label: "Power", path: pathOf("power"), display: numberDisplay("figure") }]);
-const START = ["main", SETUP, 1, 2, "dark"] as const;
+const START = ["main", SETUP, 1, 2, "dark", 0] as const;
 
 const handlers = new Map<string, Handler>();
 const listeners = new Map<string, Handler>();
@@ -275,10 +275,14 @@ describe("the card", () => {
     await save("main", TEXT);
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
-    expect(cards[0]).toMatchObject({ style: { hue: 1, hue2: 2, theme: "dark" }, body: { kind: "data" } });
+    expect(cards[0]).toMatchObject({
+      style: { hue: 1, hue2: 2, theme: "dark" },
+      roundSection: 0,
+      body: { kind: "data" },
+    });
     expect(sent).toContainEqual(["customapi:connected", true]);
-    listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
-    expect(cards.at(-1)?.style).toEqual({ hue: 9, hue2: 8, theme: "light" });
+    listeners.get("customapi:setStyle")?.({}, 9, 8, "light", 2);
+    expect(cards.at(-1)).toMatchObject({ style: { hue: 9, hue2: 8, theme: "light" }, roundSection: 2 });
   });
 
   it("does not start without a stored connection", async () => {
@@ -320,7 +324,7 @@ describe("the card", () => {
     await call("customapi:start", ...START);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
     await remove("main");
-    listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
+    listeners.get("customapi:setStyle")?.({}, 9, 8, "light", 0);
     expect(cards).toHaveLength(1);
   });
 });
@@ -341,12 +345,12 @@ describe("two cards", () => {
     expect(await call("customapi:status")).toMatchObject({
       stored: expect.arrayContaining(["main", "00000001"]),
     });
-    await call("customapi:start", "00000001", SETUP, 1, 2, "dark");
+    await call("customapi:start", "00000001", SETUP, 1, 2, "dark", 1);
     await vi.waitFor(() => expect(cards).toHaveLength(1));
     expect(fetchFn.mock.calls.map(([url]) => url)).toEqual(["http://192.0.2.2/"]);
     await remove("main");
     // The card on the display goes on.
-    listeners.get("customapi:setStyle")?.({}, 9, 8, "light");
+    listeners.get("customapi:setStyle")?.({}, 9, 8, "light", 0);
     expect(cards).toHaveLength(2);
     expect(await call("customapi:status")).toMatchObject({ stored: ["00000001"] });
     await expect(call("customapi:start", ...START)).rejects.toThrow();

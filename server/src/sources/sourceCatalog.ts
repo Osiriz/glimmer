@@ -196,12 +196,26 @@ function sourceStarts(parts: CatalogParts): Record<ServerTemplateMode, SourceSta
         if (card === undefined) return Promise.reject(new Error("This card does not exist."));
         const own = { primary: card.hue, secondary: card.hue2 };
         const { primary, secondary } = card.useAppColors ? appColors(settings) : own;
-        return ipc.invoke("customapi:start", card.id, card.setup, primary, secondary, card.theme);
+        return ipc.invoke(
+          "customapi:start",
+          card.id,
+          card.setup,
+          primary,
+          secondary,
+          card.theme,
+          card.roundSection,
+        );
       },
       restyle: (ipc, settings, mode) => {
         const card = cardOf(settings.customapiCards, mode);
         if (!card?.useAppColors) return;
-        ipc.send("customapi:setStyle", settings.appHuePrimary, settings.appHueSecondary, card.theme);
+        ipc.send(
+          "customapi:setStyle",
+          settings.appHuePrimary,
+          settings.appHueSecondary,
+          card.theme,
+          card.roundSection,
+        );
       },
       usableModes: ({ customapiCards }, { stored = [] }) => startableModes(customapiCards, stored),
     },

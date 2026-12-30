@@ -29,6 +29,7 @@ function card(id: string, title: string): AppSettings["customapiCards"][number] 
     hue2: 2,
     theme: "dark",
     useAppColors: true,
+    roundSection: 0,
   };
 }
 

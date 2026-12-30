@@ -50,6 +50,6 @@ export function afterExists(
  * @returns the change
  */
 export function cardLook(id: string, look: OwnCardLook): OwnCardChange {
-  const { hue, hue2, theme, useAppColors } = look;
-  return { action: "look", id, hue, hue2, theme, useAppColors };
+  const { hue, hue2, theme, useAppColors, roundSection } = look;
+  return { action: "look", id, hue, hue2, theme, useAppColors, roundSection };
 }

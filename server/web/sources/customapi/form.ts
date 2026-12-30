@@ -9,6 +9,7 @@ import { editedCard } from "../../../../src/sources/customapi/editor/editedCard"
 import { cardOf, NEW_CARD_LOOK, newCardId, ownMode } from "../../../../src/sources/customapi/ownCards";
 import type { OwnCard, OwnCardLook } from "../../../../src/sources/customapi/ownCards";
 import { mountKeptCards } from "../../../../src/sources/customapi/form/form";
+import { sectionLabel } from "../../../../src/sources/customapi/form/roundSection";
 import type { KeptName } from "../../../../src/sources/customapi/keptCards";
 import { SampleAnswerSchema } from "../../../../src/sources/customapi/sample";
 import type { Context } from "../../ui/context";
@@ -137,27 +138,39 @@ export function openOwnCard(ctx: Context, card?: OwnCard): void {
 }
 
 /**
- * The theme and the colours of an own card.
+ * The theme, the colours and the section of an own card.
  * @param kit what the form is built with
  * @param look its look; it is changed
+ * @param sections the sections of its setup
  * @returns the nodes
  */
 function lookControls(
   kit: FormKit,
   look: { -readonly [K in keyof OwnCardLook]: OwnCardLook[K] },
+  sections: readonly { title: string }[],
 ): HTMLElement[] {
   const theme = dropdown(t("common.theme"), themes(), look.theme, (value) => {
     look.theme = value;
     kit.touched();
   });
   const colors = { follow: look.useAppColors, primary: look.hue, secondary: look.hue2 };
-  return [
-    theme.root,
-    ...kit.colorControls(colors, ({ follow, primary, secondary }) => {
-      Object.assign(look, { useAppColors: follow, hue: primary, hue2: secondary });
+  const colour = kit.colorControls(colors, ({ follow, primary, secondary }) => {
+    Object.assign(look, { useAppColors: follow, hue: primary, hue2: secondary });
+    kit.touched();
+  });
+  if (sections.length < 2) return [theme.root, ...colour];
+  const section = dropdown(
+    t("customapi.roundSection"),
+    sections.map((one, index) => ({ value: index, text: sectionLabel(one, index) })),
+    Math.min(look.roundSection, sections.length - 1),
+    (value) => {
+      look.roundSection = value;
       kit.touched();
-    }),
-  ];
+    },
+  );
+  // Only while a round display is connected, like the field of the app.
+  section.root.classList.add("round-hint");
+  return [theme.root, ...colour, section.root];
 }
 
 /**
@@ -176,7 +189,7 @@ export function customapiForm(kit: FormKit): SourceForm {
   });
   open.id = OPEN_ID;
   return {
-    nodes: [open, ...lookControls(kit, look)],
+    nodes: [open, ...lookControls(kit, look, card()?.setup.cards ?? [])],
     check: () => ({ ok: true, patch: {}, secrets: [] }),
     send: () => ctx.api.ownCard(cardLook(id, look)),
   };

@@ -16,7 +16,7 @@ it("saves what the editor hands over, with the address only when one was typed",
 });
 
 it("sends the colours of the form only: the editor saves the rest", () => {
-  const look = { hue: 11, hue2: 12, theme: "light", useAppColors: false } as const;
+  const look = { hue: 11, hue2: 12, theme: "light", useAppColors: false, roundSection: 1 } as const;
   expect(cardLook("main", { ...ownCard("00000001"), ...look })).toEqual({
     action: "look",
     id: "main",

@@ -105,6 +105,7 @@ export class CustomapiService {
   private readonly deps: CustomapiServiceDeps;
   private readonly now: () => number;
   private style: CardStyle = CUSTOMAPI_DEFAULT_STYLE;
+  private roundSection = 0;
   private run: Run | null = null;
   /** What is kept of each card, by its id. */
   private readonly memos = new Map<string, Memo>();
@@ -121,8 +122,15 @@ export class CustomapiService {
    * @param connection the address and the login
    * @param setup what is shown
    * @param style the colours of the card
+   * @param roundSection the section of the card that a round display shows
    */
-  start(id: string, connection: Connection, setup: CustomapiSetup, style: CardStyle): void {
+  start(
+    id: string,
+    connection: Connection,
+    setup: CustomapiSetup,
+    style: CardStyle,
+    roundSection: number,
+  ): void {
     this.stop();
     const intervalMs = setup.intervalS * 1000;
     const key = `${intervalMs} ${connectionText(connection)}`;
@@ -142,6 +150,7 @@ export class CustomapiService {
           };
     this.memos.set(id, memo);
     this.style = style;
+    this.roundSection = roundSection;
     const run: Run = {
       id,
       connection,
@@ -213,15 +222,18 @@ export class CustomapiService {
     if (run) this.stop();
     memo.refused = false;
     memo.poll = null;
-    if (run) this.start(id, run.connection, run.setup, this.style);
+    if (run) this.start(id, run.connection, run.setup, this.style, this.roundSection);
   }
 
   /**
-   * Change the colours; the card on screen is republished right away (no request).
+   * Change the colours and the section for the round display; the card on screen is republished right away (no
+   * request).
    * @param style the new colours
+   * @param roundSection the section of the card that a round display shows
    */
-  setStyle(style: CardStyle): void {
+  setStyle(style: CardStyle, roundSection: number): void {
     this.style = style;
+    this.roundSection = roundSection;
     const { run } = this;
     if (run?.body) this.publish(run, run.body);
   }
@@ -234,7 +246,7 @@ export class CustomapiService {
 
   private publish(run: Run, body: CustomapiBody): void {
     run.body = body;
-    run.output.publish({ style: this.style, body });
+    run.output.publish({ style: this.style, roundSection: this.roundSection, body });
   }
 
   private isStale(run: Run, { at }: LastAnswer): boolean {

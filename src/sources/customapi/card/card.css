@@ -869,3 +869,69 @@ body {
   line-height: 18px;
   color: var(--subline-2);
 }
+
+/* ---- the round display: the section alone, in the circle, without frames ---- */
+/* include: round.css */
+.round {
+  background:
+    radial-gradient(circle at 50% 30%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--ambient-2), transparent 55%), var(--page);
+}
+.round-board {
+  position: absolute;
+  overflow: visible;
+  text-align: left;
+}
+/* Nothing square on a round display, and nothing grey. */
+.round-board .panel,
+.round-board .tile,
+.round-board .box {
+  background: none;
+  border-color: transparent;
+}
+.round-board .panel {
+  overflow: visible;
+}
+.round-board .plot-area {
+  border-color: transparent;
+}
+.round-board .axis {
+  display: none;
+}
+.round-board {
+  --subline-2: var(--on-surface);
+}
+.round-board .panel-head {
+  justify-content: center;
+}
+/* round.css is made for the drawings of other cards: it fills the display with every svg and keeps text in one line. */
+.round-board {
+  white-space: normal;
+  line-height: normal;
+}
+.round .ring-drawing {
+  position: static;
+  width: 100%;
+  height: auto;
+  stroke-linecap: butt;
+}
+.round .plot-lines {
+  width: 100%;
+  height: 100%;
+}
+/* A long name under the only value ends with "…" instead of growing past its card, which the circle would cut. */
+.round-board .figure[data-alone] .label {
+  max-width: 100%;
+}
+.round-board .tile {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.round-stale {
+  --inset: 180px;
+  bottom: 14px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--warn);
+}

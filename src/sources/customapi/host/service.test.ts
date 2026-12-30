@@ -96,7 +96,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const start = (changes: Partial<Connection> = {}, shown = SETUP) =>
-  s.service.start("main", { ...CONNECTION, ...changes }, shown, STYLE);
+  s.service.start("main", { ...CONNECTION, ...changes }, shown, STYLE, 0);
 
 describe("polling", () => {
   it("shows the first answer at once and asks again after the interval", async () => {
@@ -123,7 +123,7 @@ describe("polling", () => {
   it("does nothing without a run", () => {
     s.service.stop();
     s.service.refreshSoon();
-    s.service.setStyle(STYLE);
+    s.service.setStyle(STYLE, 0);
     expect(s.requests).toHaveLength(0);
     expect(s.cards).toHaveLength(0);
   });
@@ -155,11 +155,12 @@ describe("polling", () => {
 
   it("changes the colours without a request", async () => {
     start();
-    s.service.setStyle({ ...STYLE, hue: 1 });
+    s.service.setStyle({ ...STYLE, hue: 1 }, 0);
     expect(s.cards).toHaveLength(0);
     await pass(0);
-    s.service.setStyle({ ...STYLE, hue: 200 });
+    s.service.setStyle({ ...STYLE, hue: 200 }, 1);
     expect(s.cards.map(({ style }) => style.hue)).toEqual([1, 200]);
+    expect(s.cards.map(({ roundSection }) => roundSection)).toEqual([0, 1]);
     expect(s.requests).toHaveLength(1);
   });
 
@@ -282,7 +283,7 @@ describe("two cards", () => {
     start();
     await pass(0);
     s.world.power = 7;
-    s.service.start("00000001", OTHER, SETUP, STYLE);
+    s.service.start("00000001", OTHER, SETUP, STYLE, 0);
     await pass(0);
     expect(powerOf(s.cards.at(-1))).toBe("7");
     start();
@@ -298,7 +299,7 @@ describe("two cards", () => {
     start();
     await pass(0);
     s.world.answer = null;
-    s.service.start("00000001", { ...CONNECTION, address: OTHER.address }, SETUP, STYLE);
+    s.service.start("00000001", { ...CONNECTION, address: OTHER.address }, SETUP, STYLE, 0);
     await pass(0);
     expect(powerOf(s.cards.at(-1))).toBe("100");
     // An answer for the other card says nothing about this one, and does not disturb the one that runs.
@@ -315,7 +316,7 @@ describe("two cards", () => {
     start();
     await pass(0);
     s.world.answer = null;
-    s.service.start("00000001", OTHER, SETUP, STYLE);
+    s.service.start("00000001", OTHER, SETUP, STYLE, 0);
     await pass(0);
     const shown = s.cards.length;
     s.service.sampleAnswered("main");

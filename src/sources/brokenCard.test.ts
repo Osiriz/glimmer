@@ -173,6 +173,7 @@ const CASES: readonly Case[] = [
         { address: "http://api.local/", login: { type: "none" } },
         valuesSetup([{ label: "Power", path: pathOf("power"), display: { kind: "text" } }]),
         CUSTOMAPI_DEFAULT_STYLE,
+        0,
       );
       return service;
     },

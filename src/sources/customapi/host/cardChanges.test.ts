@@ -116,13 +116,14 @@ describe("the colours of a card", () => {
     hue2: 8,
     theme: "dark",
     useAppColors: true,
+    roundSection: 1,
   } as const;
 
   it("are saved for this card alone, and it is selected", async () => {
     const { change, world } = setup();
     expect(await change(look)).toMatchObject({ ok: true });
     expect(world.settings.customapiCards).toEqual([
-      { ...SOLAR, hue: 9, hue2: 8, theme: "dark", useAppColors: true },
+      { ...SOLAR, hue: 9, hue2: 8, theme: "dark", useAppColors: true, roundSection: 1 },
       HEATING,
     ]);
     expect(world.settings.screenMode).toBe("customapi:main");

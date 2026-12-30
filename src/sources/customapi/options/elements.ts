@@ -13,5 +13,7 @@ export const customapiHueRange = mustGet("customapi-hue", HTMLInputElement);
 export const customapiSwatch = mustGet("customapi-swatch", HTMLSpanElement);
 export const customapiHue2Range = mustGet("customapi-hue2", HTMLInputElement);
 export const customapiSwatch2 = mustGet("customapi-swatch2", HTMLSpanElement);
+export const customapiRoundField = mustGet("customapi-round-field", HTMLDivElement);
+export const customapiRoundSection = mustGet("customapi-round-section", HTMLSelectElement);
 export const customapiLoadBtn = mustGet("customapi-load", HTMLButtonElement);
 export const customapiStatus = mustGet("customapi-status", HTMLParagraphElement);

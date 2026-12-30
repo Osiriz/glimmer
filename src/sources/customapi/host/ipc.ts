@@ -145,7 +145,7 @@ export function registerCustomapiIpc(
     return answer;
   });
 
-  shared.handle("customapi:start", async (id, setup, hue, hue2, theme) => {
+  shared.handle("customapi:start", async (id, setup, hue, hue2, theme, roundSection) => {
     shown = id;
     let connection: Connection | ConnectionProblem | "missing" = "missing";
     await shared.start(
@@ -154,11 +154,13 @@ export function registerCustomapiIpc(
         if (connection === "missing") throw new Error(t("customapi.problem.missing"));
         if (typeof connection === "string") throw new Error(connectionProblemText(connection));
       },
-      () => service.start(id, connection as Connection, setup, { hue, hue2, theme }),
+      () => service.start(id, connection as Connection, setup, { hue, hue2, theme }, roundSection),
     );
   });
 
-  shared.on("customapi:setStyle", (hue, hue2, theme) => service.setStyle({ hue, hue2, theme }));
+  shared.on("customapi:setStyle", (hue, hue2, theme, roundSection) =>
+    service.setStyle({ hue, hue2, theme }, roundSection),
+  );
 
   return shared.register(service);
 }

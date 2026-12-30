@@ -689,7 +689,9 @@ describe("hasCompleteSettings", () => {
       ...before,
       screenMode: "customapi:main",
       switcherOrder: ["rss", "customapi:main"],
-      customapiCards: [{ id: "main", setup, hue: 1, hue2: 2, theme: "light", useAppColors: false }],
+      customapiCards: [
+        { id: "main", setup, hue: 1, hue2: 2, theme: "light", useAppColors: false, roundSection: 0 },
+      ],
     });
   });
 
