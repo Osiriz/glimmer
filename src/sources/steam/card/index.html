@@ -14,6 +14,21 @@
     <main id="card" class="card" data-kind="loading">
       <!-- Status / error card -->
       <section id="message" class="message" hidden>
+        <span class="message-mark" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="16" cy="8" r="4.6" />
+            <circle cx="6.2" cy="17.4" r="2.9" />
+            <path d="M12.4 11l-4 4.2" />
+            <path d="M16 8h.01" stroke-width="3" />
+          </svg>
+        </span>
         <h1 id="message-title" class="message-title"></h1>
         <p id="message-detail" class="message-detail"></p>
       </section>
@@ -72,6 +87,22 @@
         </section>
       </div>
     </main>
+    <section id="round" class="round" aria-label="Steam friends online">
+      <svg id="round-ring" viewBox="0 0 480 480" aria-hidden="true"></svg>
+      <div class="round-line round-title">Friends online</div>
+      <div id="round-count" class="round-line round-count"></div>
+      <ul id="round-friends" class="round-friends"></ul>
+      <div id="round-more" class="round-line round-more"></div>
+    </section>
+    <template id="round-friend">
+      <li class="round-friend">
+        <img class="round-friend-avatar" alt="" />
+        <span class="round-friend-text">
+          <span class="round-friend-name"></span>
+          <span class="round-friend-sub"></span>
+        </span>
+      </li>
+    </template>
     <script src="./card.js"></script>
   </body>
 </html>

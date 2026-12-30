@@ -97,31 +97,11 @@ body {
   height: 14px;
 }
 
-/* ---------- Message card ---------- */
-.message {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 0 24px;
-  text-align: center;
-  background:
-    radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.16), transparent 55%),
-    radial-gradient(circle at 75% 60%, rgba(168, 85, 247, 0.18), transparent 55%), var(--bg);
+:root {
+  --message-accent: var(--purple);
 }
-.message-title {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-.message-detail {
-  font-size: 12px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.7);
-}
+
+/* include: message.css */
 
 /* ---------- Track card ---------- */
 .player {
@@ -552,4 +532,55 @@ body {
       font-size: clamp(12px, min(2cqw, 6cqh), 18px);
     }
   }
+}
+
+/* include: round.css */
+
+/* The round view of the track: the cover, the gradient progress ring and the track data at the bottom. */
+:root[data-round] .round {
+  background: var(--bg);
+}
+.round-cover {
+  position: absolute;
+  inset: 0;
+}
+.round-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.round-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 38%, #0a0818d9 66%, #0a0818f7);
+}
+.round-ring path {
+  stroke-linecap: butt;
+}
+.round-ring {
+  filter: drop-shadow(0 0 9px rgba(168, 85, 247, 0.85));
+}
+.round-knob {
+  fill: #fff;
+  filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.9));
+}
+.round-title {
+  --inset: 80px;
+  top: 274px;
+  font-size: 34px;
+  line-height: 46px;
+  font-weight: 700;
+}
+.round-artist {
+  --inset: 80px;
+  top: 322px;
+  font-size: 28px;
+  line-height: 33px;
+}
+.round-time {
+  --inset: 80px;
+  top: 364px;
+  font-size: 27px;
+  font-weight: 600;
 }

@@ -7,6 +7,8 @@
  */
 
 import { relativeText } from "../../sourcekit/format";
+import { arcPath, ROUND_TRACK } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import type { DiscordActivity, DiscordServerCard, DiscordStatusValue, DiscordVoiceMember } from "./model";
 
 const MINUTE_MS = 60_000;
@@ -52,6 +54,7 @@ export interface DiscordChannelView {
 
 /** What the whole card shows. */
 export interface DiscordView {
+  readonly kind: "square";
   readonly name: string;
   readonly icon: string;
   /** For example "14 online". */
@@ -166,6 +169,7 @@ export function buildDiscordView(card: DiscordServerCard, now: number): DiscordV
       }
     : null;
   return {
+    kind: "square",
     name: card.name,
     icon: card.icon,
     onlineText: `${card.online} online`,
@@ -174,5 +178,79 @@ export function buildDiscordView(card: DiscordServerCard, now: number): DiscordV
     voice,
     channel,
     live: !card.stale,
+  };
+}
+
+/** The radius of the middle of the round view's ring. */
+const ROUND_RING_RADIUS = 224;
+
+/** The width of the round view's ring. */
+const ROUND_RING_WIDTH = 16;
+
+/** One row of the round view's online list. */
+export interface DiscordRoundPerson {
+  readonly name: string;
+  readonly avatar: string;
+  readonly status: DiscordStatusValue;
+  /** What the member does ("" shows the name alone, vertically centred). */
+  readonly text: string;
+}
+
+/** The compact round view of the server. */
+export interface DiscordRoundView {
+  readonly kind: "round";
+  readonly name: string;
+  readonly icon: string;
+  /** The first letter of the name, for the avatar without a picture. */
+  readonly initial: string;
+  /** For example "14 online" or "Nobody online". */
+  readonly onlineText: string;
+  /** Nobody is online: the list and the voice line give way. */
+  readonly nobody: boolean;
+  readonly people: readonly DiscordRoundPerson[];
+  /** The first voice channel with someone in it ("" without one). */
+  readonly voiceName: string;
+  /** The people in that channel (0 without one). */
+  readonly voiceCount: number;
+  /** The card is outdated: only the track is lit. */
+  readonly stale: boolean;
+  readonly strokes: readonly RoundStroke[];
+}
+
+/**
+ * Derive the compact round view from the card. It does not depend on the time: the ring shows the share
+ * of the members that are online, the list the first online members and their activities.
+ * @param card the server card
+ * @returns the round view model
+ */
+export function buildDiscordRoundView(card: DiscordServerCard): DiscordRoundView {
+  const nobody = card.online === 0;
+  const voiceChannel = card.voice.find((channel) => channel.count > 0) ?? null;
+  const people = card.people.slice(0, 3).map((person): DiscordRoundPerson => {
+    const text = person.activity ? activityText(person.activity) : person.voice ? "In a voice channel" : "";
+    return { name: person.name, avatar: person.avatar, status: person.status, text };
+  });
+  const strokes: RoundStroke[] = [
+    { d: arcPath(ROUND_RING_RADIUS, 0, 360), color: ROUND_TRACK, width: ROUND_RING_WIDTH },
+  ];
+  if (!card.stale && card.total > 0 && card.online > 0) {
+    strokes.push({
+      d: arcPath(ROUND_RING_RADIUS, 0, 360 * Math.min(1, card.online / card.total)),
+      color: "var(--online)",
+      width: ROUND_RING_WIDTH,
+    });
+  }
+  return {
+    kind: "round",
+    name: card.name,
+    icon: card.icon,
+    initial: card.name.slice(0, 1).toUpperCase(),
+    onlineText: nobody ? "Nobody online" : `${card.online} online`,
+    nobody,
+    people: nobody ? [] : people,
+    voiceName: nobody ? "" : (voiceChannel?.name ?? ""),
+    voiceCount: nobody ? 0 : (voiceChannel?.count ?? 0),
+    stale: card.stale,
+    strokes,
   };
 }

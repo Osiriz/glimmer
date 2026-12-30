@@ -10,6 +10,9 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - The preview of a connected round display is round, in the app and on the page of the Docker variant.
 - Uptime Kuma, calendar and RSS cards have compact round-display views.
+- Discord, Steam and media player cards have compact round-display views.
+- Waiting, setup and error messages look the same on all cards: a symbol in the colour of the source, larger text and no grey.
+- New symbols for Discord, Steam and AdGuard Home.
 
 ## [0.25.0] - 2026-12-30
 

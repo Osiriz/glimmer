@@ -54,28 +54,11 @@ body {
   flex-direction: column;
 }
 
-/* ---------- Message card ---------- */
-.message {
-  margin: auto 0;
-  text-align: center;
-  padding: 0 16px;
+:root {
+  --message-accent: var(--green);
 }
-.message-mark {
-  display: block;
-  margin: 0 auto 16px;
-}
-.message-title {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 700;
-  margin-bottom: 8px;
-}
-.message-detail {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--muted);
-  text-wrap: balance;
-}
+
+/* include: message.css */
 
 /* ---------- Status card ---------- */
 .status {

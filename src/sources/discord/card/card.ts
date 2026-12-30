@@ -9,9 +9,10 @@
  * show more of them.
  */
 
-import { buildDiscordView } from "../view";
-import type { DiscordPersonView, DiscordView, DiscordVoiceView } from "../view";
-import type { DiscordCard } from "../model";
+import { buildDiscordRoundView, buildDiscordView } from "../view";
+import type { DiscordPersonView, DiscordRoundView, DiscordView, DiscordVoiceView } from "../view";
+import type { DiscordCard, DiscordServerCard } from "../model";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
 import {
   childElements,
   createRenderNotifier,
@@ -20,6 +21,7 @@ import {
   hideOverflow,
   mountTickingCard,
   ROW_SIZES,
+  setRoundMessage,
 } from "../../../sourcekit/card/runtime";
 
 type MessageCard = Extract<DiscordCard, { kind: "message" }>;
@@ -249,6 +251,8 @@ function showServer(view: DiscordView): void {
  */
 function showMessage(card: MessageCard): void {
   imagesToDecode = [];
+  currentCard = null;
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   // The dots say "still trying": only while there is no connection.
@@ -262,17 +266,72 @@ const RENDER_TIMEOUT_MS = 1000;
 fitToDisplay();
 const notifyRendered = createRenderNotifier(RENDER_TIMEOUT_MS);
 
-mountTickingCard<DiscordCard, MessageCard, DiscordView>({
+/** The live server card on the screen, null while a message is shown (also the source of the round view). */
+let currentCard: DiscordServerCard | null = null;
+
+/**
+ * Draw the compact round view without touching the normal card.
+ * @param view the round view model
+ */
+function drawRound(view: DiscordRoundView): void {
+  imagesToDecode = [];
+  drawStrokes(el("round-ring"), view.strokes);
+  setImage(el<HTMLImageElement>("round-icon"), view.icon);
+  el("round-fallback").textContent = view.initial;
+  el("round-name").textContent = view.name;
+  el("round-online").textContent = view.onlineText;
+  el("round-online").dataset["tone"] = view.nobody ? "none" : "good";
+  el("round-people").replaceChildren(
+    ...view.people.map((person) => {
+      const row = fromTemplate("round-person");
+      row.dataset["status"] = person.status;
+      row.dataset["plain"] = String(person.text === "");
+      setImage(part<HTMLImageElement>(row, ".round-person-avatar"), person.avatar);
+      part(row, ".round-person-name").textContent = person.name;
+      part(row, ".round-person-sub").textContent = person.text;
+      return row;
+    }),
+  );
+  const bottom = el("round-bottom");
+  bottom.hidden = view.nobody && !view.stale;
+  bottom.dataset["tone"] = view.stale ? "stale" : "voice";
+  el("round-voice-name").textContent = view.stale ? "" : view.voiceName;
+  el("round-voice-count").textContent = view.stale || view.voiceCount === 0 ? "" : String(view.voiceCount);
+  el("round-stale").hidden = !view.stale;
+}
+
+/**
+ * Show the compact round view.
+ * @param view the round view model
+ */
+function showRound(view: DiscordRoundView): void {
+  setRoundMessage(false);
+  drawRound(view);
+}
+
+mountTickingCard<DiscordCard, MessageCard, DiscordView | DiscordRoundView>({
   tickMs: TICK_MS,
   notify: () => notifyRendered(imagesToDecode),
   isMessage: (card): card is MessageCard => card.kind === "message",
   showMessage,
-  buildView: buildDiscordView,
-  showView: showServer,
+  buildView: (card, nowMs) => {
+    currentCard = card;
+    return document.documentElement.hasAttribute("data-round")
+      ? buildDiscordRoundView(card)
+      : buildDiscordView(card, nowMs);
+  },
+  showView: (view) => {
+    if (view.kind === "round") showRound(view);
+    else showServer(view);
+  },
 });
 
-// A resize (orientation change) re-lays out the page: fit the rows again (mountTickingCard
-// reports the repaint).
+// A resize (orientation change) re-lays out the page: draw the present card again, in the new
+// shape from the start (mountTickingCard reports the repaint).
 window.addEventListener("resize", () => {
-  if (!el("server").hidden) fitRows();
+  if (currentCard !== null) {
+    if (document.documentElement.hasAttribute("data-round")) drawRound(buildDiscordRoundView(currentCard));
+    else showServer(buildDiscordView(currentCard, Date.now()));
+  }
+  notifyRendered(imagesToDecode);
 });

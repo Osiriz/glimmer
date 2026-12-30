@@ -14,7 +14,9 @@
     <main id="card" class="card">
       <!-- Status / error card -->
       <section id="message" class="message" hidden>
-        <span class="eq eq-large" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="message-mark" aria-hidden="true"
+          ><span class="eq eq-large"><span></span><span></span><span></span></span
+        ></span>
         <h1 id="message-title" class="message-title"></h1>
         <p id="message-detail" class="message-detail"></p>
       </section>
@@ -83,6 +85,19 @@
         </footer>
       </div>
     </main>
+    <section id="round" class="round" aria-label="Now playing">
+      <div class="round-cover">
+        <img id="round-cover-img" class="round-cover-img" alt="" />
+      </div>
+      <div class="round-overlay" aria-hidden="true"></div>
+      <svg id="round-ring" class="round-ring" viewBox="0 0 480 480" aria-hidden="true"></svg>
+      <svg class="round-knob-layer" viewBox="0 0 480 480" aria-hidden="true">
+        <circle id="round-knob" class="round-knob" r="12" hidden />
+      </svg>
+      <h1 id="round-title" class="round-line round-title"></h1>
+      <p id="round-artist" class="round-line round-artist"></p>
+      <div id="round-time" class="round-line round-time mono"></div>
+    </section>
     <script src="./card.js"></script>
   </body>
 </html>

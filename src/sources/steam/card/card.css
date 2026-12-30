@@ -17,6 +17,8 @@
   --ingame: #90ba3c;
   --away: #e6b34a;
   --offline: #6b7488;
+  --round-ingame: #a9d64a;
+  --round-glow: #17345f;
 }
 
 * {
@@ -78,22 +80,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- status / error card ---- */
-.message {
-  margin: auto 0;
-  text-align: center;
-  padding: 0 16px;
+:root {
+  --message-accent: #66c0f4;
 }
-.message-title {
-  font-size: 20px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.message-detail {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--muted);
-}
+
+/* include: message.css */
 
 /* ---- profile card (portrait) ---- */
 .profile {
@@ -711,4 +702,81 @@ body {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
+}
+
+/* include: round.css */
+
+/* The round view of the profile: the ring of friends online and up to three of them in the middle. */
+:root[data-round] .round {
+  background: radial-gradient(circle at 50% 0, var(--round-glow), transparent 62%), var(--bg-0);
+}
+.round-title {
+  top: 58px;
+  font-size: 26px;
+  font-weight: 600;
+}
+.round-count {
+  top: 86px;
+  font-size: 58px;
+  font-weight: 700;
+}
+.round-friends {
+  position: absolute;
+  left: 100px;
+  top: 168px;
+  width: 288px;
+  list-style: none;
+}
+.round-friend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+}
+.round-friend-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid var(--online);
+  object-fit: cover;
+  flex: none;
+}
+.round-friend[data-tone="online"] .round-friend-avatar {
+  border-color: var(--online);
+}
+.round-friend[data-tone="ingame"] .round-friend-avatar {
+  border-color: var(--round-ingame);
+}
+.round-friend-text {
+  display: flex;
+  flex-direction: column;
+  width: 232px;
+  overflow: hidden;
+  text-align: left;
+}
+.round-friend-name {
+  font-size: 25px;
+  line-height: 32px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.round-friend-sub {
+  font-size: 22px;
+  line-height: 26px;
+  color: var(--online);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.round-friend[data-tone="ingame"] .round-friend-sub {
+  color: var(--round-ingame);
+}
+.round-more {
+  top: 358px;
+  font-size: 25px;
+  font-weight: 600;
+  --inset: 80px;
+}
+.round-more[data-note] {
+  top: 230px;
 }

@@ -8,10 +8,19 @@
  */
 
 import { MEDIAPLAYER_TICK_MS } from "../intervals";
-import { buildPlayerView } from "../view";
-import type { PlayerView } from "../view";
+import { buildPlayerRoundView, buildPlayerView } from "../view";
+import type { PlayerRoundView, PlayerView } from "../view";
 import type { MediaplayerCard } from "../model";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
+import {
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  mountTickingCard,
+  setRoundMessage,
+} from "../../../sourcekit/card/runtime";
+
+type PlayerLiveCard = Exclude<MediaplayerCard, { kind: "message" }>;
 
 fitToDisplay();
 
@@ -47,6 +56,7 @@ function showText(id: string, text: string): void {
  * @param view the view model
  */
 function showPlayer(view: PlayerView): void {
+  setRoundMessage(false);
   el("message").hidden = true;
   el("player").hidden = false;
   el("player").dataset["state"] = view.status;
@@ -76,6 +86,8 @@ function showPlayer(view: PlayerView): void {
  * @param card the message card
  */
 function showMessage(card: Extract<MediaplayerCard, { kind: "message" }>): void {
+  liveCard = null;
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   el("message").hidden = false;
@@ -84,12 +96,70 @@ function showMessage(card: Extract<MediaplayerCard, { kind: "message" }>): void 
 
 const notifyRendered = createRenderNotifier(600);
 
-mountTickingCard<MediaplayerCard, Extract<MediaplayerCard, { kind: "message" }>, PlayerView>({
+const roundCoverImage = el<HTMLImageElement>("round-cover-img");
+
+/** The live card on the screen; mountTickingCard keeps its own copy private, so a resize needs this one to redraw. */
+let liveCard: PlayerLiveCard | null = null;
+
+/**
+ * All cover images with a source, for the decode wait of the notifier.
+ * @returns the images whose src is set
+ */
+const covers = (): HTMLImageElement[] =>
+  [coverImage, ambientImage, roundCoverImage].filter((image) => image.hasAttribute("src"));
+
+window.addEventListener("resize", () => {
+  // A shape change re-lays out the page: draw the present card again, in the new shape from the start.
+  if (liveCard !== null) {
+    if (document.documentElement.hasAttribute("data-round"))
+      showRound(buildPlayerRoundView(liveCard, Date.now()));
+    else showPlayer(buildPlayerView(liveCard, Date.now()));
+  }
+  notifyRendered(covers());
+});
+
+/**
+ * Write the whole track card into the round page.
+ * @param view the round view model
+ */
+function showRound(view: PlayerRoundView): void {
+  setRoundMessage(false);
+  drawStrokes(el("round-ring"), view.strokes);
+  roundCoverImage.hidden = view.cover === "";
+  if (view.cover === "") roundCoverImage.removeAttribute("src");
+  else if (roundCoverImage.getAttribute("src") !== view.cover) roundCoverImage.src = view.cover;
+  el("round-title").textContent = view.title;
+  const artist = el("round-artist");
+  artist.textContent = view.artist;
+  artist.hidden = view.artist === "";
+  el("round-time").textContent = view.timeText;
+  // An SVG element has no `hidden` property, only the attribute.
+  el("round-knob").toggleAttribute("hidden", view.knob === "");
+  if (view.knob !== "") {
+    const [x, y] = view.knob.split(" ");
+    el("round-knob").setAttribute("cx", x ?? "");
+    el("round-knob").setAttribute("cy", y ?? "");
+  }
+}
+
+mountTickingCard<
+  MediaplayerCard,
+  Extract<MediaplayerCard, { kind: "message" }>,
+  PlayerView | PlayerRoundView
+>({
   tickMs: MEDIAPLAYER_TICK_MS,
   // The cover is decoded asynchronously; capturing before that would show a gap.
-  notify: () => notifyRendered([coverImage, ambientImage].filter((image) => image.hasAttribute("src"))),
+  notify: () => notifyRendered(covers()),
   isMessage: (card): card is Extract<MediaplayerCard, { kind: "message" }> => card.kind === "message",
   showMessage,
-  buildView: buildPlayerView,
-  showView: showPlayer,
+  buildView: (card, nowMs) => {
+    liveCard = card;
+    return document.documentElement.hasAttribute("data-round")
+      ? buildPlayerRoundView(card, nowMs)
+      : buildPlayerView(card, nowMs);
+  },
+  showView: (view) => {
+    if (view.kind === "round") showRound(view);
+    else showPlayer(view);
+  },
 });

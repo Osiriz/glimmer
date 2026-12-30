@@ -215,27 +215,11 @@ body {
   text-overflow: ellipsis;
 }
 
-/* ---- status / error card ---- */
-.message {
-  margin: auto 0;
-  text-align: center;
-  padding: 0 16px;
+:root {
+  --message-accent: var(--cyan);
 }
-.message-mark {
-  display: block;
-  margin: 0 auto 16px;
-}
-.message-title {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 700;
-  margin-bottom: 8px;
-}
-.message-detail {
-  font-size: 14px;
-  line-height: 20px;
-  color: rgba(255, 255, 255, 0.75);
-}
+
+/* include: message.css */
 
 /* ---- forecast card (portrait): hero, hourly and daily take their natural height, the rain panel the rest ---- */
 .forecast {

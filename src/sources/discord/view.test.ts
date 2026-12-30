@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { digitGroups } from "../../testUtils";
 import type { DiscordActivity, DiscordServerCard, DiscordVoiceMember } from "./model";
-import { activityText, buildDiscordView, formatAgo, formatElapsed } from "./view";
+import { activityText, buildDiscordRoundView, buildDiscordView, formatAgo, formatElapsed } from "./view";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -201,5 +201,68 @@ describe("view boundaries", () => {
     const [inVoice, plain] = view.people;
     expect(inVoice?.text).not.toBe("");
     expect(inVoice?.text).not.toBe(plain?.text);
+  });
+});
+
+describe("buildDiscordRoundView", () => {
+  it("keeps the header, the first people and the first voice channel, and drops the elapsed times", () => {
+    const view = buildDiscordRoundView(card());
+    expect(view.kind).toBe("round");
+    expect(view.name).toBe("Server");
+    expect(view.initial).toBe("S");
+    expect(view.nobody).toBe(false);
+    expect(digitGroups(view.onlineText)).toEqual(["14"]);
+    expect(view.people).toHaveLength(3);
+    expect(view.people.map((person) => person.name)).toEqual(["Luca", "Jana", "Finn"]);
+    expect(view.people[0]?.text).not.toBe("");
+    expect(view.people[1]?.text).not.toBe("");
+    expect(view.people[2]?.text).toBe("");
+    expect(view.voiceName).toContain("Lounge");
+    expect(view.voiceCount).toBe(5);
+    // The round view does not change with the clock: drawing it again gives the same view.
+    expect(buildDiscordRoundView(card())).toEqual(buildDiscordRoundView(card()));
+  });
+
+  it("draws the track and, on a live card with members, the share of the online ones", () => {
+    const strokes = buildDiscordRoundView(card()).strokes;
+    expect(strokes).toHaveLength(2);
+    const [track, lit] = strokes;
+    expect(track?.color).toBe("#ffffff24");
+    expect(lit?.color).toBe("var(--online)");
+    // Half of 40 members are online: half of the circle, drawn as two SVG arcs.
+    expect(lit?.d.split("A")).toHaveLength(3);
+    expect(buildDiscordRoundView(card({ online: 10 })).strokes[1]?.d).not.toBe(lit?.d);
+  });
+
+  it("lights only the track when the card is stale or has no members at all", () => {
+    expect(buildDiscordRoundView(card({ stale: true })).strokes).toHaveLength(1);
+    expect(buildDiscordRoundView(card({ online: 0 })).strokes).toHaveLength(1);
+  });
+
+  it("shows the empty state without people and without a voice line", () => {
+    const view = buildDiscordRoundView(card({ online: 0 }));
+    expect(view.nobody).toBe(true);
+    expect(view.people).toEqual([]);
+    expect(view.voiceName).toBe("");
+    expect(view.voiceCount).toBe(0);
+    expect(view.onlineText).not.toContain("14");
+  });
+
+  it("omits the second line of a member without an activity and not in voice", () => {
+    const view = buildDiscordRoundView(card({ people: [card().people[2]!] }));
+    expect(view.people[0]?.text).toBe("");
+  });
+
+  it("keeps the avatars and the statuses of the rows", () => {
+    const view = buildDiscordRoundView(card());
+    expect(view.people[0]).toMatchObject({ avatar: "", status: "online" });
+    expect(view.people[2]?.status).toBe("dnd");
+  });
+
+  it("keeps the list without an occupied voice channel", () => {
+    const view = buildDiscordRoundView(card({ voice: [{ name: "Quiet", count: 0, members: [] }] }));
+    expect(view.nobody).toBe(false);
+    expect(view.voiceName).toBe("");
+    expect(view.voiceCount).toBe(0);
   });
 });

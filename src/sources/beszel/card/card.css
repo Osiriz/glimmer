@@ -1,6 +1,12 @@
 /* include: round.css */
 /* include: meterCard.css */
 
+:root {
+  --message-accent: var(--icon-2);
+}
+
+/* include: message.css */
+
 /* ---- what only the Beszel card has ----
    The name of the server in the header, the state of the server in the badge, a speed as the big figure, rows with a
    state, and up to four lists on the screen. */
