@@ -171,6 +171,18 @@ describe("buildRoundCalendar", () => {
     ]);
   });
 
+  it("marks events of the next month on the days that have passed", () => {
+    const { days } = buildRoundCalendar({
+      kind: "agenda",
+      today: "2026-12-31",
+      calendars: 1,
+      events: [event("2027-01-02"), event("2027-02-05")],
+      stale: false,
+    });
+    expect(days.filter(({ hasEvent }) => hasEvent).map(({ day }) => day)).toEqual([2]);
+    expect(days[1]).toMatchObject({ past: false, stroke: { color: "var(--accent)" } });
+  });
+
   it("marks an event's days in the month using ISO dates without crossing into adjacent months", () => {
     const agenda: CalendarAgenda = {
       kind: "agenda",

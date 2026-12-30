@@ -10,6 +10,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 - **Views for round displays** for every card, in the app and the Docker variant (the media player: Windows only). They are made for the circle, so nothing is cut off; Steam shows the friends who are online. They have been tried with simulated displays only.
 - For your own APIs you pick the section a round display shows.
+- The display on the website can be switched to a round one.
+- The month ring of the calendar on round displays also marks events of the next month, on the days that have passed.
 
 ### Changed
 
