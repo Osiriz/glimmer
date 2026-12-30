@@ -1,6 +1,6 @@
 {
   "name": "glimmer",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "Turns a small USB display into a live dashboard: clock, webpages, pictures and status cards.",
   "author": "Leonard Flake",
   "license": "GPL-3.0-or-later",

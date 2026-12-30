@@ -6,6 +6,8 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-31
+
 ### Added
 
 - **Views for round displays** for every card, in the app and the Docker variant (the media player: Windows only). They are made for the circle, so nothing is cut off; Steam shows the friends who are online. They have been tried with simulated displays only.
