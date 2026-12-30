@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DAY_MS } from "./model";
 import type { UsageCard } from "./model";
-import { buildUsageView } from "./view";
+import { buildRoundUsageView, buildUsageView } from "./view";
 import { digitGroups } from "../../testUtils";
 
 const TODAY = Date.UTC(2026, 11, 11);
@@ -34,6 +34,55 @@ function card(overrides: Partial<UsageCard> = {}): UsageCard {
     ...overrides,
   };
 }
+
+describe("buildRoundUsageView", () => {
+  it("builds the budget arc, seven day bars, headline values, and positive balance", () => {
+    const round = buildRoundUsageView(buildUsageView(card()));
+    expect(round.costText).toBe("$14.82");
+    expect(round.percentLine).toBe("59% of $25");
+    expect(round.tokensText).toContain("tokens");
+    expect(round.balanceText).toBe("$18.20 left");
+    expect(round.strokes[0]?.d).toContain("A224 224");
+    expect(round.strokes[0]?.color).toBe("#ffffff24");
+    expect(round.bars[4]?.color).toBe("var(--lime)");
+    expect(round.bars).toHaveLength(7);
+    expect(round.bars.map((bar) => bar.x)).toEqual([122, 157, 192, 227, 262, 297, 332]);
+    expect(round.bars[4]?.height).toBe(56);
+    expect(round.bars[0]?.height).toBe(9);
+  });
+
+  it("omits the budget arc and percent without a budget", () => {
+    const round = buildRoundUsageView(buildUsageView(card({ budget: null })));
+    expect(round.percentLine).toBe("");
+    expect(round.strokes).toEqual([]);
+    expect(round.bars).toHaveLength(7);
+  });
+
+  it("draws zero-height bars when none of the seven days had spend", () => {
+    const days = card().days.map((day) => ({ ...day, cost: 0 }));
+    const round = buildRoundUsageView(buildUsageView(card({ days })));
+    expect(round.bars.every((bar) => bar.height === 0)).toBe(true);
+  });
+
+  it("keeps a budget track without a lit arc at zero spend and preserves an unknown balance", () => {
+    const round = buildRoundUsageView(buildUsageView(card({ cost: 0, balance: null })));
+    expect(round.strokes).toHaveLength(1);
+    expect(round.strokes[0]?.width).toBe(20);
+    expect(round.balanceText).toBe("");
+    expect(round.balanceVisible).toBe(false);
+  });
+
+  it("fills the arc and emphasizes over-budget, stale, and negative-balance states", () => {
+    const over = buildRoundUsageView(buildUsageView(card({ cost: 30, balance: -3.2 })));
+    expect(over.overBudget).toBe(true);
+    expect(over.strokes[1]?.color).toBe("var(--round-over)");
+    expect(over.balanceText).toBe("$3.20 due");
+    expect(over.balanceVisible).toBe(true);
+    const stale = buildRoundUsageView(buildUsageView(card({ stale: true })));
+    expect(stale.stale).toBe(true);
+    expect(stale.strokes[1]?.color).toBe("var(--amber)");
+  });
+});
 
 describe("buildUsageView", () => {
   it("carries the figures of the card as numbers the page can write", () => {

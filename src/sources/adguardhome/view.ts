@@ -11,6 +11,8 @@ import type { AdguardhomeEntry, AdguardhomeGraph, Protection, Share, StatusCard 
 import { formatClock, formatCount, PLACEHOLDER } from "../../sourcekit/format";
 import { buildQueryGraph } from "../../sourcekit/queryGraph";
 import type { QueryGraph } from "../../sourcekit/queryGraph";
+import { buildRoundDnsView } from "../../sourcekit/roundDns";
+import type { RoundDnsView } from "../../sourcekit/roundDns";
 
 /** Number of labels under the graph: four times and "Now". */
 const AXIS_STEPS = 4;
@@ -60,6 +62,7 @@ export interface StatusView {
   readonly topQueried: readonly RowView[];
   readonly topClients: readonly RowView[];
   readonly topUpstreams: readonly RowView[];
+  readonly round: RoundDnsView;
 }
 
 /**
@@ -181,7 +184,7 @@ function rows(entries: readonly AdguardhomeEntry[]): RowView[] {
  * @returns the view model
  */
 export function buildStatusView(card: StatusCard, nowMs: number): StatusView {
-  return {
+  const view = {
     stale: card.stale,
     badge: protectionBadge(card.protection, card.pausedMinutes),
     clockText: formatClock(nowMs),
@@ -198,5 +201,22 @@ export function buildStatusView(card: StatusCard, nowMs: number): StatusView {
       label,
       valueText: formatLatency(averageMs),
     })),
+  };
+  return {
+    ...view,
+    round: buildRoundDnsView({
+      titleAccent: "",
+      titleRest: "AdGuard Home",
+      percent: card.total === 0 ? null : card.blocked.percent,
+      percentText: view.blocked.footText,
+      blockedText: view.blocked.valueText,
+      totalText: view.total.valueText,
+      state: view.badge.state,
+      stateText: view.badge.text,
+      stale: view.stale,
+      graph: view.graph,
+      blockedColor: "var(--round-blocked)",
+      totalColor: "var(--round-total)",
+    }),
   };
 }

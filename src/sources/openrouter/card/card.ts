@@ -8,8 +8,9 @@
  */
 
 import { PLACEHOLDER } from "../../../sourcekit/format";
-import { buildUsageView } from "../view";
+import { buildRoundUsageView, buildUsageView } from "../view";
 import type { ModelView, UsageView } from "../view";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
 import type { OpenrouterCard } from "../model";
 import {
   createRenderNotifier,
@@ -17,6 +18,7 @@ import {
   fitToDisplay,
   hideOverflowByHeight,
   mountTickingCard,
+  setRoundMessage,
 } from "../../../sourcekit/card/runtime";
 
 /** The page has no clock of its own; this only keeps the shared skeleton's timer from running often. */
@@ -83,12 +85,49 @@ function showModels(models: readonly ModelView[]): void {
 }
 
 /**
+ * Write the round usage view.
+ * @param view the usage view model
+ */
+function showRoundUsage(view: UsageView): void {
+  const round = buildRoundUsageView(view);
+  drawStrokes(el("round-arcs"), round.strokes);
+  const bars = el("round-bars");
+  round.bars.forEach((bar, index) => {
+    const rect = bars.querySelector<SVGRectElement>(`#round-bar-${index}`);
+    if (!rect) throw new Error("Round bar element is missing.");
+    rect.setAttribute("x", String(bar.x));
+    rect.setAttribute("y", String(bar.y));
+    rect.setAttribute("height", String(bar.height));
+    rect.style.fill = bar.color;
+  });
+  const percent = el("round-percent");
+  percent.textContent = round.percentLine;
+  percent.hidden = round.percentLine === "";
+  percent.dataset["state"] = round.stale ? "stale" : round.overBudget ? "over" : "ok";
+  const cost = el("round-cost");
+  cost.textContent = round.costText;
+  const costSize = Math.max(22, Math.min(84, 440 / (round.costText.length * 0.58)));
+  cost.style.fontSize = `${costSize}px`;
+  cost.style.lineHeight = `${Math.round(costSize * 1.1)}px`;
+  cost.dataset["state"] = round.stale ? "stale" : round.overBudget ? "over" : "ok";
+  el("round-status").hidden = !round.stale;
+  el("round-status").textContent = round.stale ? "STALE" : "";
+  el("round-tokens").textContent = round.tokensText;
+  const balance = el("round-balance");
+  balance.textContent = round.balanceText;
+  balance.hidden = !round.balanceVisible;
+  balance.dataset["state"] = round.stale ? "stale" : round.overBudget ? "over" : "ok";
+}
+
+/**
  * Write the whole usage card.
  * @param view the view model
  */
 function showUsage(view: UsageView): void {
+  setRoundMessage(false);
   el("message").hidden = true;
   el("usage").hidden = false;
+  showRoundUsage(view);
 
   el("badge").dataset["state"] = view.stale ? "stale" : "ok";
   el("badge-text").textContent = view.stale ? "Stale" : "API";
@@ -125,6 +164,7 @@ function showUsage(view: UsageView): void {
  * @param card the message card
  */
 function showMessage(card: Extract<OpenrouterCard, { kind: "message" }>): void {
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   el("message").hidden = false;

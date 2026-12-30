@@ -950,3 +950,135 @@ body {
     height: 60px;
   }
 }
+
+/* include: round.css */
+
+/* ---- round display (480x480) ---- */
+#round {
+  --inset: 52px;
+  background: linear-gradient(180deg, #1d4f9c, #153a73 50%, #0d2548);
+}
+#round[data-sky="clear-night"] {
+  background: linear-gradient(180deg, #1a1a52, #121240 50%, #0a0a26);
+}
+#round[data-sky="partly-cloudy"] {
+  background: linear-gradient(180deg, #1e4a85, #163a68 50%, #0e2644);
+}
+#round[data-sky="overcast"] {
+  background: linear-gradient(180deg, #2b3558, #1f2945 50%, #141b30);
+}
+#round[data-sky="fog"] {
+  background: linear-gradient(180deg, #2a4552, #203541 50%, #15242d);
+}
+#round[data-sky="drizzle"] {
+  background: linear-gradient(180deg, #172b47, #112138 50%, #0b1524);
+}
+#round[data-sky="rain"] {
+  background: linear-gradient(180deg, #12244a, #0e1c3b 50%, #09132a);
+}
+#round[data-sky="freezing"] {
+  background: linear-gradient(180deg, #12445a, #0e3447 50%, #09222f);
+}
+#round[data-sky="snow"] {
+  background: linear-gradient(180deg, #2a4474, #203560 50%, #15233f);
+}
+#round[data-sky="thunderstorm"] {
+  background: linear-gradient(180deg, #261a52, #1b1340 50%, #110b2a);
+}
+.round {
+  color: #fff;
+}
+.round-place {
+  left: 128px;
+  right: 128px;
+  top: 62px;
+  font-size: 28px;
+  font-weight: 700;
+}
+.round-temp {
+  top: 104px;
+  left: 76px;
+  right: auto;
+  width: 216px;
+  font-size: 112px;
+  line-height: 126px;
+  font-weight: 300;
+  text-align: center;
+}
+.round .round-icon {
+  position: absolute;
+  inset: 128px auto auto 300px;
+  width: 96px;
+  height: 96px;
+  fill: none;
+}
+.round-condition {
+  top: 222px;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+}
+.round-range {
+  top: 256px;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 700;
+}
+.round-hour {
+  position: absolute;
+  top: 300px;
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #fff;
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 700;
+}
+#round-hour-0 {
+  left: 106px;
+}
+#round-hour-1 {
+  left: 198px;
+}
+#round-hour-2 {
+  left: 290px;
+}
+.round-hour-time {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+}
+.round .round-hour-icon {
+  position: static;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  fill: none;
+}
+.round-hour-temp {
+  width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.round-sun {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 5px solid #ffc93c;
+  border-radius: 50%;
+  background: #fff3c4;
+  transform: translate(-50%, -50%);
+}
+.round-stale {
+  left: 150px;
+  right: 150px;
+  top: 414px;
+  color: #ffdf70;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}

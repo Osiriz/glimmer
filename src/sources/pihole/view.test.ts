@@ -142,6 +142,33 @@ describe("buildStatusView", () => {
     expect(view.topClients[0]?.label).toBe("macbook.lan");
   });
 
+  it("builds the round view from blocked share, counts and query history", () => {
+    const round = buildStatusView(card(), NOW).round;
+    expect(digitGroups(round.percentText)).toEqual(["24", "8"]);
+    expect(digitGroups(round.countText)).toEqual(["10", "619", "42", "819"]);
+    expect(round.rings).toHaveLength(2);
+    expect(round.totalLine).not.toBe("");
+    expect(round.blockedLine).not.toBe("");
+    expect(round.state).toBe("ok");
+  });
+
+  it("shows an unknown share rather than a zero percent before the first query", () => {
+    const round = buildStatusView(card({ total: 0, blocked: 0, percentBlocked: 0 }), NOW).round;
+    expect(round.percentText).toBe("—");
+  });
+
+  it("keeps disabled, stale and absent history visible in its round view", () => {
+    const round = buildStatusView(
+      card({ blocking: "disabled", disabledMinutes: 4, stale: true, graph: null }),
+      NOW,
+    ).round;
+    expect(round.state).toBe("off");
+    expect(round.stale).toBe(true);
+    expect(round.rings).toHaveLength(2);
+    expect(round.totalLine).toBe("");
+    expect(round.blockedLine).toBe("");
+  });
+
   it("has no graph without history and builds one from a real card", () => {
     expect(buildStatusView(card({ graph: null }), NOW).graph).toBeNull();
     const built = buildStatusCard(

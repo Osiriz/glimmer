@@ -7,6 +7,8 @@
  * Imports from model.ts are type-only, so the template bundle does not pull in zod.
  */
 
+import { arcPath, roundPoint, ROUND_TRACK } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import { PLACEHOLDER } from "../../sourcekit/format";
 import type { ForecastCard } from "./model";
 
@@ -131,11 +133,33 @@ export interface WeatherView {
   /** Up to seven days; the page shows as many as its height holds. */
   readonly days: readonly DayView[];
   readonly sunsetText: string;
+  /** Compact view for a round display. */
+  readonly round: RoundWeatherView;
+}
+
+/** The compact weather display for a round screen. */
+export interface RoundWeatherView {
+  readonly titleText: string;
+  readonly tempText: string;
+  readonly icon: IconName;
+  readonly conditionText: string;
+  readonly dailyRangeText: string | null;
+  readonly hours: readonly HourView[];
+  readonly sunStrokes: readonly RoundStroke[];
+  /** Centre of the sun marker, or null when it is not daytime or the sun times are unusable. */
+  readonly sunPosition: { readonly x: number; readonly y: number } | null;
+  readonly stale: boolean;
 }
 
 const HOUR_MS = 3_600_000;
 const QUARTER_MS = 900_000;
 const DAY_MS = 86_400_000;
+const ROUND_SUN_START = 225;
+const ROUND_SUN_SWEEP = 270;
+const ROUND_SUN_RADIUS = 224;
+const ROUND_SUN_WIDTH = 14;
+const SUN_COLOR = "#ffc93c";
+const SUN_TRACK = ROUND_TRACK;
 /**
  * A day of forecast in steps of three hours: the most slots the widest and tallest layouts show. The slots a
  * layout hides only ever change together with its first one (and hidden days with today's row), so they
@@ -259,7 +283,7 @@ export function buildWeatherView(card: ForecastCard, now: number): WeatherView {
   const nowLocal = now + card.utcOffsetSeconds * 1000;
   const { current } = card;
   const look = weatherGroup(current.code, current.isDay);
-  return {
+  const view = {
     sky: look.sky,
     day: current.isDay,
     stale: card.stale,
@@ -280,5 +304,72 @@ export function buildWeatherView(card: ForecastCard, now: number): WeatherView {
     radar: radarView(card, nowLocal),
     days: daysView(card, nowLocal),
     sunsetText: clockText(current.sunsetMs),
+  };
+  return { ...view, round: buildRoundWeatherView(card, view, now) };
+}
+
+/**
+ * Build the compact weather view for a round display.
+ * @param card the forecast
+ * @param view its already-built view model
+ * @param now the real clock (epoch ms)
+ * @returns the round view, with no sun marker when daylight cannot be established
+ */
+export function buildRoundWeatherView(
+  card: ForecastCard,
+  view: Pick<WeatherView, "titleText" | "hero" | "hourly" | "days" | "stale">,
+  now: number,
+): RoundWeatherView {
+  const sunrise = card.current.sunriseMs;
+  const sunset = card.current.sunsetMs;
+  const nowLocal = now + card.utcOffsetSeconds * 1000;
+  const validSunTimes =
+    sunrise !== null &&
+    sunset !== null &&
+    Number.isFinite(sunrise) &&
+    Number.isFinite(sunset) &&
+    sunset > sunrise &&
+    Math.floor(sunrise / DAY_MS) === Math.floor(sunset / DAY_MS) &&
+    sunset - sunrise <= DAY_MS;
+  const sunStrokes: RoundStroke[] = [
+    {
+      d: arcPath(ROUND_SUN_RADIUS, ROUND_SUN_START, ROUND_SUN_START + ROUND_SUN_SWEEP),
+      color: SUN_TRACK,
+      width: ROUND_SUN_WIDTH,
+    },
+  ];
+  let sunPosition: RoundWeatherView["sunPosition"] = null;
+  if (
+    validSunTimes &&
+    Number.isFinite(nowLocal) &&
+    card.current.isDay &&
+    nowLocal >= sunrise &&
+    nowLocal <= sunset
+  ) {
+    const progress = (nowLocal - sunrise) / (sunset - sunrise);
+    if (progress > 0) {
+      sunStrokes.push({
+        d: arcPath(ROUND_SUN_RADIUS, ROUND_SUN_START, ROUND_SUN_START + ROUND_SUN_SWEEP * progress),
+        color: SUN_COLOR,
+        width: ROUND_SUN_WIDTH,
+      });
+    }
+    const [x = "240", y = "240"] = roundPoint(
+      ROUND_SUN_START + ROUND_SUN_SWEEP * progress,
+      ROUND_SUN_RADIUS,
+    ).split(" ");
+    sunPosition = { x: Number(x), y: Number(y) };
+  }
+  const today = view.days.find((day) => day.nameText === "Today");
+  return {
+    titleText: view.titleText,
+    tempText: view.hero.tempText,
+    icon: view.hero.icon,
+    conditionText: view.hero.labelText,
+    dailyRangeText: today?.rangeText ?? null,
+    hours: view.hourly.slice(0, 3),
+    sunStrokes,
+    sunPosition,
+    stale: view.stale,
   };
 }

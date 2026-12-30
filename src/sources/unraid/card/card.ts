@@ -7,11 +7,18 @@
  * the main process captures the page only when its text actually changed.
  */
 
-import { buildStatusView, diskColumns } from "../view";
-import type { BarView, PoolView, StatusView, TileView } from "../view";
+import { buildStatusView, buildUnraidRoundView, diskColumns } from "../view";
+import type { BarView, PoolView, StatusView, TileView, UnraidRoundView } from "../view";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
 import type { UnraidCard } from "../model";
 import { isLowUprightPage } from "../../../shared/display/displayScale";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import {
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  mountTickingCard,
+  setRoundMessage,
+} from "../../../sourcekit/card/runtime";
 
 /** How often the uptime is re-evaluated (its text changes once a minute at most). */
 const TICK_MS = 30_000;
@@ -125,6 +132,8 @@ function showTile(prefix: string, view: TileView): void {
  * @param view the view model
  */
 function showStatus(view: StatusView): void {
+  setRoundMessage(false);
+  showRound(buildUnraidRoundView(view));
   el("message").hidden = true;
   el("status").hidden = false;
 
@@ -159,10 +168,40 @@ function showStatus(view: StatusView): void {
 }
 
 /**
+ * Show the round view.
+ * @param view the round status data
+ */
+function showRound(view: UnraidRoundView): void {
+  drawStrokes(el("round-rings"), view.strokes);
+  for (let index = 0; index < 3; index += 1) {
+    const row = el(`round-row-${index}`);
+    const value = view.rows[index];
+    row.hidden = value === undefined;
+    if (!value) continue;
+    row.style.top = `${value.top}px`;
+    row.style.setProperty("--ring", value.color);
+    const name = row.querySelector<HTMLElement>(".round-name");
+    const figure = row.querySelector<HTMLElement>(".round-figure");
+    const number = figure?.firstElementChild;
+    const note = row.querySelector<HTMLElement>(".round-note");
+    if (name) name.textContent = value.name;
+    if (number) number.textContent = String(Math.round(value.percent));
+    if (note) {
+      note.textContent = value.note;
+      note.hidden = value.note === "";
+    }
+  }
+  const status = el("round-status");
+  status.textContent = view.statusText;
+  status.dataset["state"] = view.statusState;
+}
+
+/**
  * Show a status/error card.
  * @param card the message card
  */
 function showMessage(card: Extract<UnraidCard, { kind: "message" }>): void {
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   el("message").hidden = false;

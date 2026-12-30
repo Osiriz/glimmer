@@ -31,7 +31,14 @@ import type {
   SubBarView,
 } from "../meterView";
 import { showRoundMeter } from "./roundMeter";
-import { childElements, createRenderNotifier, el, fitToDisplay, hideOverflow } from "./runtime";
+import {
+  childElements,
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  hideOverflow,
+  setRoundMessage,
+} from "./runtime";
 
 /** What the page shows. */
 export interface MeterScreen {
@@ -399,8 +406,8 @@ class MeterPage {
    * @param full the view model with every card of the layout
    */
   showStatus(full: MeterScreen): void {
+    setRoundMessage(false);
     const root = document.documentElement;
-    root.removeAttribute("data-message");
     el("round").hidden = false;
     // The round view is another page: the normal one is not on the screen and cannot be measured.
     if (root.hasAttribute("data-round")) {
@@ -429,7 +436,7 @@ class MeterPage {
    * @param card the message card
    */
   showMessage(card: MessageCard): void {
-    document.documentElement.setAttribute("data-message", "");
+    setRoundMessage(true);
     el("round").hidden = true;
     el("message").dataset["reason"] = card.reason;
     el("message-title").textContent = card.title;

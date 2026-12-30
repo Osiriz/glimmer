@@ -383,6 +383,32 @@
         </article>
       </div>
     </main>
+
+    <section id="round" class="round" aria-label="Weather forecast" hidden>
+      <svg id="round-sunpath" viewBox="0 0 480 480" aria-hidden="true"></svg>
+      <div id="round-place" class="round-line round-place"></div>
+      <div id="round-temp" class="round-line round-temp"></div>
+      <svg id="round-icon" class="round-icon icon" aria-hidden="true"><use href="#i-clear" /></svg>
+      <div id="round-condition" class="round-line round-condition"></div>
+      <div id="round-range" class="round-line round-range" hidden></div>
+      <div id="round-hour-0" class="round-hour" hidden>
+        <span data-field="time" class="round-hour-time mono"></span>
+        <svg class="round-hour-icon icon" aria-hidden="true"><use href="#i-clear" /></svg>
+        <span data-field="temp" class="round-hour-temp"></span>
+      </div>
+      <div id="round-hour-1" class="round-hour" hidden>
+        <span data-field="time" class="round-hour-time mono"></span>
+        <svg class="round-hour-icon icon" aria-hidden="true"><use href="#i-clear" /></svg>
+        <span data-field="temp" class="round-hour-temp"></span>
+      </div>
+      <div id="round-hour-2" class="round-hour" hidden>
+        <span data-field="time" class="round-hour-time mono"></span>
+        <svg class="round-hour-icon icon" aria-hidden="true"><use href="#i-clear" /></svg>
+        <span data-field="temp" class="round-hour-temp"></span>
+      </div>
+      <span id="round-sun" class="round-sun" aria-hidden="true" hidden></span>
+      <div id="round-stale" class="round-line round-stale" hidden></div>
+    </section>
     <script src="./card.js"></script>
   </body>
 </html>

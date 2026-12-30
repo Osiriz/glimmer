@@ -12,7 +12,14 @@
 import { buildWeatherView } from "../view";
 import type { DayView, HourView, IconName, WeatherView } from "../view";
 import type { WeatherCard } from "../model";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
+import {
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  mountTickingCard,
+  setRoundMessage,
+} from "../../../sourcekit/card/runtime";
 
 /** How often the view is re-evaluated (its texts change at most once a minute). */
 const TICK_MS = 60_000;
@@ -148,10 +155,55 @@ function showRadar(view: WeatherView["radar"]): void {
 }
 
 /**
+ * Write one hourly forecast in the round strip.
+ * @param index the slot index
+ * @param view the forecast slot, or undefined to hide it
+ */
+function showRoundHour(index: number, view: HourView | undefined): void {
+  const slot = el(`round-hour-${index}`);
+  slot.hidden = view === undefined;
+  if (!view) return;
+  field(slot, "time").textContent = view.timeText;
+  field(slot, "temp").textContent = view.tempText;
+  setIcon(iconOf(slot), view.icon);
+}
+
+/**
+ * Write the round weather view using the shared round drawing helper.
+ * @param view the full forecast view
+ */
+function showRoundForecast(view: WeatherView): void {
+  const round = view.round;
+  const section = el("round");
+  section.hidden = false;
+  section.dataset["sky"] = view.sky;
+  drawStrokes(el("round-sunpath"), round.sunStrokes);
+  el("round-place").textContent = round.titleText;
+  el("round-temp").textContent = round.tempText;
+  el("round-condition").textContent = round.conditionText;
+  const range = el("round-range");
+  range.hidden = round.dailyRangeText === null;
+  range.textContent = round.dailyRangeText ?? "";
+  el("round-temp").style.fontSize = `${Math.max(22, Math.min(112, 216 / (round.tempText.length * 0.62)))}px`;
+  setIcon(el("round-icon"), round.icon);
+  for (let index = 0; index < 3; index += 1) showRoundHour(index, round.hours[index]);
+  const sun = el("round-sun");
+  sun.hidden = round.sunPosition === null;
+  if (round.sunPosition !== null) {
+    sun.style.left = `${round.sunPosition.x}px`;
+    sun.style.top = `${round.sunPosition.y}px`;
+  }
+  const stale = el("round-stale");
+  stale.textContent = round.stale ? "STALE" : "";
+  stale.hidden = !round.stale;
+}
+
+/**
  * Write the whole forecast card.
  * @param view the view model
  */
 function showForecast(view: WeatherView): void {
+  setRoundMessage(false);
   el("message").hidden = true;
   el("forecast").hidden = false;
   const card = el("card");
@@ -180,6 +232,7 @@ function showForecast(view: WeatherView): void {
   for (let index = 0; index < HOUR_SLOTS; index++) showHour(index, view.hourly[index]);
   showRadar(view.radar);
   for (let index = 0; index < DAY_ROWS; index++) showDay(index, view.days[index]);
+  showRoundForecast(view);
 }
 
 /**
@@ -187,10 +240,12 @@ function showForecast(view: WeatherView): void {
  * @param card the message card
  */
 function showMessage(card: Extract<WeatherCard, { kind: "message" }>): void {
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   el("message").hidden = false;
   el("forecast").hidden = true;
+  el("round").hidden = true;
   const root = el("card");
   root.dataset["sky"] = "overcast";
 }

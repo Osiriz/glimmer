@@ -25,6 +25,28 @@ describe("the Pi-hole template page", () => {
     expect(lists.toSorted()).toEqual(["list-blocked", "list-clients", "list-permitted"]);
   });
 
+  it("has a round view with every target of its shared writer", () => {
+    for (const id of [
+      "round",
+      "round-ring",
+      "round-graph",
+      "round-title-accent",
+      "round-title-rest",
+      "round-percent-number",
+      "round-percent-unit",
+      "round-state",
+      "round-count",
+      "round-total-area",
+      "round-total-line",
+      "round-blocked-area",
+      "round-blocked-line",
+    ])
+      expect(present.has(id), id).toBe(true);
+    expect(styles).toContain("/* include: round.css */");
+    expect(styles).toContain("--round-total:");
+    expect(styles).toContain("--round-blocked:");
+  });
+
   it("styles what the script marks", () => {
     for (const state of ["ok", "off", "failed", "unknown"]) {
       expect(markup + styles, state).toContain(state === "ok" ? 'data-state="ok"' : `data-state="${state}"`);
