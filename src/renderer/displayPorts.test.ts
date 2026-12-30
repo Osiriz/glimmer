@@ -1,4 +1,5 @@
 import { FakeTrofeo } from "../testContracts/fakeTrofeo";
+import { FakeTextPanel } from "../testContracts/fakeTextPanel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./elements", () => ({ logger: { info: vi.fn() } }));
@@ -289,7 +290,7 @@ describe("HID displays", () => {
 
   it("gives the device back when it is closed, also while it is still being opened", async () => {
     const device = new FakeTrofeo().hid();
-    const port = new HidPort(device);
+    const port = new HidPort(device, { protocol: "trofeo", unsure: true });
     const link = await port.open();
     await port.close();
     expect(link.closed).toBe(true);
@@ -299,5 +300,57 @@ describe("HID displays", () => {
     await port.close();
     await expect(opening).rejects.toThrow();
     expect(device.opened).toBe(false);
+  });
+
+  it("knows which display it is, from the collection it is found by", async () => {
+    const thermaltake = new FakeTextPanel("thermaltake");
+    stubHid(thermaltake.hid());
+    const [port] = (await grantedPanels()) as [HidPort];
+    expect(port.panel).toEqual({ protocol: "thermaltake" });
+    expect(port.getInfo()).toEqual({
+      usbVendorId: 0x264a,
+      usbProductId: 0x2347,
+      productName: thermaltake.kind.productName,
+    });
+  });
+
+  it("takes the Cooler Master where one device offers both of its report IDs, in whatever collection", async () => {
+    const panel = new FakeTextPanel("coolerMaster");
+    // The reset collection comes first: `sendReport` takes the report's ID, so the entry with both is the one to use.
+    const withResetFirst = [
+      { outputReports: [{ reportId: 0x02 }] },
+      { outputReports: [{ reportId: 0x1e }, { reportId: 0x1f }] },
+    ];
+    stubHid(panel.hid(withResetFirst));
+    expect(await grantedPanels()).toHaveLength(1);
+    // The two reports may sit in two collections of the same device.
+    const twoCollections = [
+      { outputReports: [{ reportId: 0x02 }, { reportId: 0x1e }] },
+      { outputReports: [{ reportId: 0x1f }] },
+    ];
+    stubHid(panel.hid(twoCollections));
+    expect(await grantedPanels()).toHaveLength(1);
+    // The reports may sit in a collection inside another one.
+    const nested = [{ children: [{ outputReports: [{ reportId: 0x1e }, { reportId: 0x1f }] }] }];
+    stubHid(panel.hid(nested));
+    expect(await grantedPanels()).toHaveLength(1);
+  });
+
+  it("leaves the Cooler Master out where its two report IDs are spread over two devices", async () => {
+    const panel = new FakeTextPanel("coolerMaster");
+    const first = panel.hid([{ outputReports: [{ reportId: 0x1e }] }]);
+    const second = panel.hid([{ outputReports: [{ reportId: 0x1f }] }]);
+    stubHid(first, second);
+    expect(await grantedPanels()).toHaveLength(0);
+  });
+
+  it("takes AIGO only where the product names it", async () => {
+    const panel = new FakeTextPanel("aigo");
+    stubHid(panel.hid());
+    expect(await grantedPanels()).toHaveLength(1);
+    stubHid({ ...panel.hid(), productName: "Linux Gadget" });
+    expect(await grantedPanels()).toHaveLength(0);
+    stubHid({ ...panel.hid(), productName: undefined });
+    expect(await grantedPanels()).toHaveLength(0);
   });
 });

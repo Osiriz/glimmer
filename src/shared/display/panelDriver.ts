@@ -26,7 +26,12 @@ export const TURING_3_5_SIZE: DisplaySize = { width: 320, height: 480 };
 
 /** The connection to a panel: a serial port (Web Serial, node-serialport) or the bulk endpoints of a USB device. */
 export interface SerialWriter {
-  write(data: Uint8Array): Promise<void>;
+  /**
+   * Send data.
+   * @param data the bytes
+   * @param reportId the HID report's ID where the device numbers its reports; a serial port and a bulk link have none
+   */
+  write(data: Uint8Array, reportId?: number): Promise<void>;
   /** Resolve once everything written so far has been transmitted (optional; used by drain mode). */
   drain?(): Promise<void>;
   /** Hand over what the panel sends until the returned function is called. Absent where nothing can answer. */

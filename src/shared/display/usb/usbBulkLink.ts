@@ -14,6 +14,8 @@ export interface UsbDeviceLike {
   /** The class of the device, where known; 9 is a hub. */
   readonly deviceClass?: number;
   readonly serialNumber?: string | null | undefined;
+  /** The product name, where the platform tells it (AIGO's screen names itself here). */
+  readonly productName?: string | null | undefined;
   /** The active configuration; null or undefined before one is selected. */
   readonly configuration?:
     | {

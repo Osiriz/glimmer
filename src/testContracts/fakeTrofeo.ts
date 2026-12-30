@@ -154,7 +154,7 @@ export class FakeTrofeo {
    * @returns a `HIDDevice`
    */
   hid(reports = true): HidDeviceLike & {
-    readonly collections: readonly { readonly outputReports: readonly unknown[] }[];
+    readonly collections: readonly { readonly outputReports: readonly { readonly reportId?: number }[] }[];
   } {
     const wrapped = new Map<(event: HidInputReportLike) => void, (report: Uint8Array) => void>();
     const device = {

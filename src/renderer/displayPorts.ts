@@ -14,8 +14,10 @@ import {
   SERIAL_PANEL_IDS,
   supportedPanels,
   withKnownSize,
+  type HidPanel,
   type PanelMatch,
 } from "../shared/display/panelModels";
+import { namesAigo } from "../shared/display/usb/textPanels";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import type { FoundDisplay } from "../shared/diagnostics/connectionFacts";
 import type { SeenDevice } from "../shared/diagnostics/displayFacts";
@@ -117,13 +119,14 @@ export class UsbPort {
 
 /** A collection of a HID device, as far as it is read. */
 interface HidCollectionLike {
-  readonly outputReports?: readonly unknown[];
+  readonly outputReports?: readonly { readonly reportId?: number }[];
   readonly children?: readonly HidCollectionLike[];
 }
 
 /** A `HIDDevice` as `navigator.hid` lists it. */
 interface HidEntry extends HidDeviceLike {
   readonly collections?: readonly HidCollectionLike[];
+  readonly productName?: string;
 }
 
 /** The part of `navigator.hid` that is used (TypeScript has no types for WebHID). */
@@ -141,20 +144,30 @@ function hidApi(): HidApi | null {
 /** A HID display, with the few members of a `SerialPort` the connection needs. */
 export class HidPort {
   readonly device: HidEntry;
+  /** What is known of the display: which protocol it speaks. */
+  readonly panel: HidPanel;
   private link: WebHidLink | null = null;
   /** How often it was closed: an open that was overtaken by a close gives the device back. */
   private closes = 0;
   private readonly watching = new Map<() => void, (event: { readonly device: HidEntry }) => void>();
 
-  /** @param device the device */
-  constructor(device: HidEntry) {
+  /**
+   * @param device the device
+   * @param panel what is known of the display
+   */
+  constructor(device: HidEntry, panel: HidPanel) {
     this.device = device;
+    this.panel = panel;
   }
 
   /** @returns the identity, like a serial port tells it */
   getInfo(): PortInfoLike {
-    const { vendorId, productId } = this.device;
-    return { usbVendorId: vendorId, usbProductId: productId };
+    const { vendorId, productId, productName } = this.device;
+    return {
+      usbVendorId: vendorId,
+      usbProductId: productId,
+      ...(productName === undefined ? {} : { productName }),
+    };
   }
 
   /**
@@ -214,12 +227,13 @@ const hidPorts = new WeakMap<HidEntry, HidPort>();
 /**
  * Wrap a HID device.
  * @param device the device
+ * @param panel what is known of the display
  * @returns its port, the same one on every call
  */
-function hidPortOf(device: HidEntry): HidPort {
+function hidPortOf(device: HidEntry, panel: HidPanel): HidPort {
   let port = hidPorts.get(device);
   if (!port) {
-    port = new HidPort(device);
+    port = new HidPort(device, panel);
     hidPorts.set(device, port);
   }
   return port;
@@ -235,20 +249,56 @@ function takesOutput(collection: HidCollectionLike): boolean {
 }
 
 /**
+ * Whether a collection takes an output report with this ID.
+ * @param collection the collection
+ * @param reportId the report's ID
+ * @returns true when so
+ */
+function takesReport(collection: HidCollectionLike, reportId: number): boolean {
+  return (
+    Boolean(collection.outputReports?.some((report) => report.reportId === reportId)) ||
+    (collection.children ?? []).some((child) => takesReport(child, reportId))
+  );
+}
+
+/**
+ * Whether one device entry offers every report the display is written with. Windows lists one device per top-level
+ * collection, and the Cooler Master has several output reports, one of which resets the display: `sendReport` takes the
+ * report's ID, so both of them must be reachable through the same `HIDDevice`, in whatever collection of it. A display
+ * whose two reports only appear on two devices (two entries that are not one physical one) is left out instead of guessed.
+ * @param protocol the display's protocol
+ * @param collections the collections of one device entry
+ * @returns whether this entry offers every report
+ */
+function offersReports(protocol: HidPanel["protocol"], collections: readonly HidCollectionLike[]): boolean {
+  if (!collections.some(takesOutput)) return false;
+  return (
+    protocol !== "coolerMaster" ||
+    (collections.some((collection) => takesReport(collection, 0x1e)) &&
+      collections.some((collection) => takesReport(collection, 0x1f)))
+  );
+}
+
+/**
  * The HID displays. One physical device can be listed several times, once per collection: the one that can be written to
- * counts, once for each pair of IDs.
+ * counts, once for each pair of IDs. AIGO's vendor ID belongs to any Linux gadget, so only a product that names AIGO
+ * counts.
  * @returns their ports
  */
 async function hidDisplays(): Promise<HidPort[]> {
   const devices = (await hidApi()?.getDevices()) ?? [];
-  return HID_PANEL_IDS.flatMap(({ usbVendorId, usbProductId }) => {
+  return HID_PANEL_IDS.flatMap((ids): HidPort[] => {
     const device = devices.find(
       (candidate) =>
-        candidate.vendorId === usbVendorId &&
-        candidate.productId === usbProductId &&
-        (candidate.collections ?? []).some(takesOutput),
+        candidate.vendorId === ids.usbVendorId &&
+        candidate.productId === ids.usbProductId &&
+        !(ids.protocol === "aigo" && !namesAigo(candidate.productName)) &&
+        offersReports(ids.protocol, candidate.collections ?? []),
     );
-    return device ? [hidPortOf(device)] : [];
+    if (!device) return [];
+    // The Trofeo shares its IDs with other devices and AIGO's vendor ID belongs to any Linux gadget.
+    const unsure = ids.protocol === "trofeo" || ids.protocol === "aigo";
+    return [hidPortOf(device, { protocol: ids.protocol, ...(unsure ? { unsure: true as const } : {}) })];
   });
 }
 

@@ -122,6 +122,14 @@ function onPortDisconnect(): void {
   handleConnectionLoss("USB disconnected (disconnect event)");
 }
 
+/** Whether a port is the Trofeo Vision, the only HID display whose greeting is held back by the handshake gate: its IDs
+ *  belong to other devices that a greeting could restart. AIGO is recognised by its name and greeted safely.
+ *  @param port the display
+ *  @returns true for it */
+function isTrofeo(port: DisplayPort): port is HidPort {
+  return port instanceof HidPort && port.panel.protocol === "trofeo";
+}
+
 /** A connect attempt is running: cancel a pending retry and the port polling. */
 function enterConnectingState(): void {
   reconnectTimer.cancel();
@@ -160,8 +168,7 @@ async function establishSession(chosenPort: DisplayPort, attempt: ConnectAttempt
     try {
       const opened = await openSession(port, handleConnectionLoss);
       // From now on no attempt goes by itself to a HID display that never answered.
-      if (!simulatedDisplayOf(port))
-        handshakeGate.connected(port instanceof HidPort ? TROFEO_KEY : OTHER_DISPLAY);
+      if (!simulatedDisplayOf(port)) handshakeGate.connected(isTrofeo(port) ? TROFEO_KEY : OTHER_DISPLAY);
       return opened;
     } finally {
       // The port may have opened only after a disconnect had closed everything: nobody else would close it.

@@ -25,8 +25,8 @@ export interface HidDeviceLike {
   removeEventListener(type: "inputreport", listener: (event: HidInputReportLike) => void): void;
 }
 
-/** The report ID of a device that does not number its reports. */
-const REPORT_ID = 0;
+/** The report ID of a device that does not number its reports (the default). */
+export const NO_REPORT_ID = 0;
 
 /** An open HID display. */
 export class WebHidLink implements UsbChannels {
@@ -73,12 +73,13 @@ export class WebHidLink implements UsbChannels {
   /**
    * Send a block as one output report.
    * @param data the bytes
+   * @param reportId the report's ID, 0 for a device that does not number its reports
    * @throws FatalSerialError when the panel is gone or takes nothing any more
    */
-  async write(data: Uint8Array): Promise<void> {
+  async write(data: Uint8Array, reportId = 0): Promise<void> {
     if (this.isClosed) throw new FatalSerialError(new Error("The display was closed."));
     try {
-      await within(this.device.sendReport(REPORT_ID, Uint8Array.from(data)), USB_WRITE_TIMEOUT_MS, () => {
+      await within(this.device.sendReport(reportId, Uint8Array.from(data)), USB_WRITE_TIMEOUT_MS, () => {
         throw new Error(`USB write timed out after ${USB_WRITE_TIMEOUT_MS / 1000} s.`);
       });
     } catch (error) {

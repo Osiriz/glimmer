@@ -191,7 +191,7 @@ unplugged, and a display that comes back under another name (`ttyACM1`) needs a 
 **Variant B (search).** With `DISPLAY_PATH=auto` the server looks for the display itself. The container then starts without the display and
 follows a renamed device. Some displays work **only** this way:
 
-- the ones without a serial port (USB vendors `1cbe` and `4e58` and the Trofeo Vision `0416:5302`, see the table in the [README](../README.md#supported-displays));
+- the ones without a serial port (USB vendors `1cbe` and `4e58` and the HID displays `0416:5302`, `264a:2347`, `2516:023a` and `1d6b:0103`, see the table in the [README](../README.md#supported-displays));
 - Turing 2.1", 2.8", 5" and 8.8" V1.0: they sleep as one USB device and wake up as another.
 
 Replace `devices:` with cgroup rules and a mount of `/dev` in `compose.override.yaml` (the lines are in the example file):
@@ -219,12 +219,19 @@ the default. Rule 189 covers every USB device the group of the container may wri
 SUBSYSTEM=="usb", ATTR{idVendor}=="1cbe", MODE="0660", GROUP="dialout"
 SUBSYSTEM=="usb", ATTR{idVendor}=="4e58", MODE="0660", GROUP="dialout"
 SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5302", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="264a", ATTR{idProduct}=="2347", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="2516", ATTR{idProduct}=="023a", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d6b", ATTR{idProduct}=="0103", MODE="0660", GROUP="dialout"
 ```
 
 Then run `sudo udevadm control --reload-rules && sudo udevadm trigger` or replug the display. The search among serial devices was tested
 with a real display; the USB displays and the ones that wake up as another device were tested with simulated devices only.
 
-The Trofeo Vision is a HID device. The server detaches the HID driver of the host from it while it shows a picture and gives it back when it closes the device. If another display was in use, the server does not take this one by itself; change the display model or restart the container to use it. It was tested with a simulated device only; its rule names vendor and product, because other devices share the vendor ID.
+The HID displays are HID devices. The server detaches the HID driver of the host from them while it shows a picture and gives it back when it
+closes the device. The rule of the Trofeo Vision names vendor and product, because other devices share the vendor ID; if another display was in
+use, the server does not take this one by itself; change the display model or restart the container to use it. The rule of AIGO names the ID
+`1d6b:0103`, which belongs to the USB gadget driver of Linux and may sit on other small boards too: the server takes such a device only where
+its product name contains "Aigo", and leaves the rest alone. The three were tested with simulated devices only.
 
 The kernel driver that the manufacturer of the BeadaPanel offers turns it into a monitor and keeps the device for itself. Glimmer cannot use the
 display while that driver is loaded.

@@ -78,4 +78,17 @@ describe("seenDevices", () => {
       ["usb", "noAccess"],
     ]);
   });
+
+  it("reads the product name where it can, and takes a failing read as none", () => {
+    const named = usb(0x1d6b, 0x0103);
+    Object.defineProperty(named, "productName", { value: "Aigo USB Device" });
+    const throwing = usb(0x1d6b, 0x0103);
+    Object.defineProperty(throwing, "productName", {
+      get: () => {
+        throw new Error("no access");
+      },
+    });
+    const seen = seenDevices([], [named, throwing], undefined);
+    expect(seen.map((device) => device.verdict)).toEqual(["available", "ignored"]);
+  });
 });

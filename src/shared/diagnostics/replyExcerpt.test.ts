@@ -32,4 +32,18 @@ describe("replyExcerpt", () => {
     const silent = PANEL_PROTOCOLS.filter((protocol) => replyExcerpt(protocol, long) === "");
     expect(silent).toEqual(["revD", "weAct", "turingUsb"]);
   });
+
+  describe("the text protocols", () => {
+    it("shows the status line of an answer, and never the body with its serial number", () => {
+      const answer = new TextEncoder().encode('1 200\r\nAckNumber=2\r\n\r\n{"sn":"SECRET"}');
+      for (const protocol of ["thermaltake", "coolerMaster", "aigo"] as const) {
+        expect(replyExcerpt(protocol, answer)).toBe('"1 200"');
+      }
+    });
+
+    it("takes a line that ends in LF only, and an empty answer as nothing", () => {
+      expect(replyExcerpt("aigo", new TextEncoder().encode("1 200\nAckNumber=2"))).toBe('"1 200"');
+      expect(replyExcerpt("aigo", new Uint8Array())).toBe("");
+    });
+  });
 });

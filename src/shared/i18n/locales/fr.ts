@@ -177,6 +177,9 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "about.beada": "Notes techniques sur les écrans BeadaPanel.",
   "about.lianli": "Limites d'image et produits des panneaux Lian Li derrière les mêmes ID USB.",
   "about.trofeo": "Notes techniques sur l’écran Trofeo Vision.",
+  "about.thermaltake": "Notes sur le protocole du kit d’écran LCD 6 pouces de Thermaltake.",
+  "about.coolerMaster": "Notes sur le protocole du Core LCD 6 pouces de Cooler Master.",
+  "about.aigo": "Notes sur le protocole des écrans de boîtier AIGO, avec les notes de LanScreen.",
   "about.servicesTitle": "Données et services",
   "about.servicesIntro":
     "Les services en ligne dont les cartes de contenu tirent leurs données. Les données des autres cartes, par exemple «\u00A0Unraid\u00A0», «\u00A0Pi-hole\u00A0» ou «\u00A0Flux RSS\u00A0», proviennent de serveurs et d'adresses que vous configurez vous-même.",

@@ -61,7 +61,20 @@ export function seenDevices(
     if (ttys.has(`${vendor}:${product}`)) return [];
     if (deviceClass === HUB_CLASS || (vendor === ROOT_HUB_VENDOR && ROOT_HUB_PRODUCTS.has(product)))
       return [];
-    const info = { getInfo: () => ({ usbVendorId: vendor, usbProductId: product }) };
+    // AIGO's screen is only one where the product name says so; an unreadable name counts as none.
+    let productName: string | undefined;
+    try {
+      productName = device.productName ?? undefined;
+    } catch {
+      productName = undefined;
+    }
+    const info = {
+      getInfo: () => ({
+        usbVendorId: vendor,
+        usbProductId: product,
+        ...(productName === undefined ? {} : { productName }),
+      }),
+    };
     const panel = matchPanel(info);
     let verdict: SeenDevice["verdict"] = verdictOf(info);
     // A serial display without a serial port cannot be opened.

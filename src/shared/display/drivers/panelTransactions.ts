@@ -109,9 +109,10 @@ export class PanelTransactions {
   /**
    * Write inside a transaction.
    * @param data the bytes
+   * @param reportId the HID report's ID, where the display numbers its reports
    */
-  async write(data: Uint8Array): Promise<void> {
-    await this.port.write(data);
+  async write(data: Uint8Array, reportId?: number): Promise<void> {
+    await this.port.write(data, reportId);
     if (this.drain) await this.drain();
   }
 

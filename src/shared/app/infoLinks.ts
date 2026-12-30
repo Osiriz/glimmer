@@ -35,6 +35,10 @@ export const INFO_LINK_URLS = [
   "https://github.com/emaspa/InfoPanel-linux",
   "https://github.com/usausa/turing-smart-screen",
   "https://github.com/Lexonight1/thermalright-trcc-linux",
+  "https://github.com/deniswsrosa/thermaltake-6inch-lcd-linux",
+  "https://github.com/borferkic/corelcd-linux",
+  "https://github.com/syntensa/libre-panel",
+  "https://github.com/Savathun/LanScreen",
 ] as const;
 
 export const InfoLinkUrlSchema = z.enum(INFO_LINK_URLS);
