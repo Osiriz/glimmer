@@ -1701,10 +1701,6 @@ figcaption {
   stroke-dasharray: none;
   filter: drop-shadow(0 0 9px var(--primary));
 }
-.lineup .round rect {
-  fill: color-mix(in oklab, var(--soft) 8%, var(--ground));
-  stroke: color-mix(in oklab, var(--soft) 60%, var(--ground));
-}
 /* While a display is picked, the sizes it does not have step back. */
 .lineup g {
   transition: opacity 400ms;
@@ -1762,11 +1758,6 @@ figcaption {
   border: 1px dashed var(--secondary);
   border-radius: 2px;
   vertical-align: -0.15rem;
-}
-.key.round::before {
-  width: 1rem;
-  border-color: var(--soft);
-  border-radius: 50%;
 }
 .key.tested::before {
   border: 0;

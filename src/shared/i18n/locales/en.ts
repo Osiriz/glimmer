@@ -52,7 +52,7 @@ export const en = {
   "device.simulatedOption": "{port} — nothing is sent",
   "device.note.makerSoftware":
     "Cooler and fan software (for example L-Connect, iCUE, NZXT CAM or Armoury Crate) must be closed: only one program can use the display.",
-  "device.note.round": "This display is round: the corners of a card are cut off.",
+  "device.note.round": "This display is round: websites and pictures lose their corners.",
   "content.title": "Content source",
   "content.subtitle": "Choose what's shown on the second screen",
   "content.label": "Content",

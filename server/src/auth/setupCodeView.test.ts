@@ -7,13 +7,19 @@ import { SETUP_CODE_PAGE, SetupCodeCardSchema, SetupCodeView } from "./setupCode
 
 /** @returns a view over a browser whose pages paint on request */
 function setup() {
-  const pages: { events: CardPageEvents; size: unknown; urls: string[]; closed: boolean }[] = [];
+  const pages: {
+    events: CardPageEvents;
+    size: unknown;
+    round: boolean | undefined;
+    urls: string[];
+    closed: boolean;
+  }[] = [];
   const cards: unknown[] = [];
   const gate = { shot: Promise.resolve() };
   const goto = vi.fn(async () => undefined);
   const browser = {
-    newPage: async (size: { width: number; height: number }, events: CardPageEvents) => {
-      const page = { events, size, urls: [] as string[], closed: false };
+    newPage: async (size: { width: number; height: number }, events: CardPageEvents, round?: boolean) => {
+      const page = { events, size, round, urls: [] as string[], closed: false };
       pages.push(page);
       return {
         goto: async (url: string) => {
@@ -32,7 +38,11 @@ function setup() {
       };
     },
   };
-  const display = { showOverlay: vi.fn(), frameSize: vi.fn(() => ({ width: 2, height: 3 })) };
+  const display = {
+    showOverlay: vi.fn(),
+    frameSize: vi.fn(() => ({ width: 2, height: 3 })),
+    capabilities: {} as { round?: true },
+  };
   const log = { warn: vi.fn(), debug: vi.fn() };
   const view = new SetupCodeView({ templatesDir: path.resolve("templates"), minutes: 10, display, log });
   return { view, browser, pages, cards, gate, goto, display, log };
@@ -91,6 +101,18 @@ describe("the setup code on the display", () => {
       { width: 4, height: 5 },
     ]);
     expect(pages[0]?.closed).toBe(true);
+    view.show(null);
+  });
+
+  it("opens its page as round on a round display, also when that one comes later", async () => {
+    const { view, browser, pages, cards, display } = setup();
+    view.start(browser);
+    view.show("482913");
+    await eventually(() => expect(cards).toHaveLength(1));
+    display.capabilities = { round: true };
+    view.redraw();
+    await eventually(() => expect(cards).toHaveLength(2));
+    expect(pages.map(({ round }) => round)).toEqual([false, true]);
     view.show(null);
   });
 

@@ -85,6 +85,34 @@ h1 {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* A round display (480 pixels, fitToDisplay): everything within the circle, nothing below 22px. */
+:root[data-round] .card {
+  gap: 16px;
+  padding: 16px 60px 40px;
+}
+:root[data-round] .head {
+  flex-direction: column;
+  gap: 8px;
+}
+:root[data-round] .logo {
+  width: 52px;
+  height: 52px;
+}
+:root[data-round] h1 {
+  font-size: 28px;
+  line-height: 34px;
+}
+:root[data-round] .code {
+  font-size: 62px;
+}
+:root[data-round] .text {
+  max-width: 300px;
+  text-wrap: balance;
+  font-size: 22px;
+  line-height: 28px;
+  color: #fff;
+}
+
 /* Upright formats that are little higher than wide (a square display), and sideways: less height, so the icon stands
    beside the title. */
 @media (min-aspect-ratio: 4/5) {

@@ -34,6 +34,8 @@ export interface SetupCodeViewOptions {
     /** Lay a picture over the content, or take it away (null). */
     showOverlay(image: RgbaImage | null): void;
     frameSize(): DisplaySize;
+    /** What the connected panel can do: a round one gets the round form of the page. */
+    readonly capabilities?: { readonly round?: true };
   };
   readonly log: { warn(message: string): void; debug(message: string): void };
 }
@@ -84,6 +86,9 @@ export class SetupCodeView {
         // A capture that is running when the page closes is dropped by its host: it does not bring the code back.
         submit: (image) => display.showOverlay(image),
         frameSize: () => display.frameSize(),
+        get capabilities() {
+          return { ...display.capabilities };
+        },
       },
       log,
     });
