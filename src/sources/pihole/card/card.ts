@@ -10,6 +10,7 @@
 import { PLACEHOLDER } from "../../../sourcekit/format";
 import { GRAPH_HEIGHT, GRAPH_WIDTH } from "../../../sourcekit/queryGraph";
 import { buildStatusView } from "../view";
+import { showRoundDns } from "../../../sourcekit/card/roundDns";
 import type { GraphView, RowView, StatusView, TileView } from "../view";
 import type { PiholeCard } from "../model";
 import {
@@ -18,6 +19,7 @@ import {
   fitToDisplay,
   hideOverflowByHeight,
   mountTickingCard,
+  setRoundMessage,
 } from "../../../sourcekit/card/runtime";
 
 /** How often the clock and the axis are re-evaluated (their text changes once a minute at most). */
@@ -108,8 +110,10 @@ function fitLists(): void {
  * @param view the view model
  */
 function showStatus(view: StatusView): void {
+  setRoundMessage(false);
   el("message").hidden = true;
   el("status").hidden = false;
+  showRoundDns(view.round);
 
   el("badge").dataset["state"] = view.badge.state;
   el("badge-text").textContent = view.badge.text;
@@ -133,6 +137,7 @@ function showStatus(view: StatusView): void {
  * @param card the message card
  */
 function showMessage(card: Extract<PiholeCard, { kind: "message" }>): void {
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   el("message").hidden = false;

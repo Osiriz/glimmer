@@ -20,6 +20,7 @@
   --violet-light: #a78bfa;
   --sky: #38bdf8;
   --amber: #f59e0b;
+  --round-over: #fb7185;
 
   --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
@@ -717,4 +718,71 @@ body {
     color: var(--muted);
     white-space: nowrap;
   }
+}
+
+/* include: round.css */
+.round {
+  background:
+    radial-gradient(circle at 40% 0, rgb(184 245 0 / 13%), transparent 60%),
+    radial-gradient(circle at 75% 100%, rgb(118 36 244 / 15%), transparent 55%), var(--bg);
+  color: #fff;
+}
+.round-title {
+  top: 66px;
+  font-size: 27px;
+  line-height: 33px;
+  font-weight: 600;
+}
+.round-cost {
+  top: 98px;
+  font-family: var(--font-body);
+  font-size: 84px;
+  line-height: 92px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.round-cost[data-state="over"] {
+  color: var(--round-over);
+}
+.round-cost[data-state="stale"] {
+  color: var(--amber);
+}
+.round-status {
+  top: 396px;
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 800;
+  color: var(--amber);
+}
+.round-percent {
+  top: 202px;
+  font-size: 27px;
+  line-height: 33px;
+  font-weight: 700;
+  color: var(--lime);
+}
+.round-percent[data-state="over"] {
+  color: var(--round-over);
+}
+.round-percent[data-state="stale"] {
+  color: var(--amber);
+}
+.round-tokens {
+  top: 240px;
+  font-size: 25px;
+  line-height: 31px;
+  font-weight: 600;
+  color: var(--violet-light);
+}
+.round-balance {
+  top: 358px;
+  font-size: 27px;
+  line-height: 33px;
+  font-weight: 600;
+}
+.round-balance[data-state="over"] {
+  color: var(--round-over);
+}
+.round-balance[data-state="stale"] {
+  color: var(--amber);
 }

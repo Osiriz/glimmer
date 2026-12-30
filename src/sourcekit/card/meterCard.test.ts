@@ -5,8 +5,18 @@ import { planCards } from "../meterPlan";
 
 // The page script is not run in the tests (no DOM): this keeps the style sheet in step with the palette.
 const styles = readFileSync(new URL("./meterCard.css", import.meta.url), "utf8");
+const roundStyles = readFileSync(new URL("./round.css", import.meta.url), "utf8");
+const script = readFileSync(new URL("./meterCard.ts", import.meta.url), "utf8");
 
 describe("the style sheet of the sensor cards", () => {
+  it("keeps waiting and error messages visible instead of round data", () => {
+    expect(roundStyles).toContain(":root[data-round][data-message] .card");
+    expect(roundStyles).toContain(":root[data-round][data-message] .round");
+    expect(styles).not.toContain("data-round][data-message]");
+    expect(script).toContain("setRoundMessage(true)");
+    expect(script).toContain("setRoundMessage(false)");
+  });
+
   it("paints the soft two-colour gradient with the variables the palette sets", () => {
     expect(styles).toMatch(/radial-gradient\([^)]*var\(--ambient\)/);
     expect(styles).toMatch(/radial-gradient\([^)]*var\(--ambient-2\)/);

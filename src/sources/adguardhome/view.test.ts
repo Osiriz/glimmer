@@ -147,6 +147,33 @@ describe("buildStatusView", () => {
     ]);
   });
 
+  it("builds the round view from the blocked share, counts and query history", () => {
+    const round = buildStatusView(card(), NOW).round;
+    expect(digitGroups(round.percentText)).toEqual(["20", "5"]);
+    expect(digitGroups(round.countText)).toEqual(["9", "874", "48", "213"]);
+    expect(round.rings).toHaveLength(2);
+    expect(round.totalLine).not.toBe("");
+    expect(round.blockedLine).not.toBe("");
+    expect(round.state).toBe("ok");
+  });
+
+  it("keeps protection-off and unknown percentages visible and omits a missing graph", () => {
+    const round = buildStatusView(
+      card({
+        total: 0,
+        protection: "disabled",
+        pausedMinutes: 12,
+        blocked: { count: 0, percent: 0 },
+        graph: null,
+      }),
+      NOW,
+    ).round;
+    expect(round.state).toBe("paused");
+    expect(round.percentText).toBe("—");
+    expect(round.rings).toHaveLength(1);
+    expect(round.totalLine).toBe("");
+  });
+
   it("has a graph only when the card has one", () => {
     expect(buildStatusView(card(), NOW).graph?.axis).toHaveLength(5);
     expect(buildStatusView(card({ graph: null }), NOW).graph).toBeNull();

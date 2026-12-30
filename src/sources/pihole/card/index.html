@@ -164,6 +164,23 @@
         </section>
       </div>
     </main>
+    <section id="round" class="round" aria-label="Pi-hole status">
+      <svg viewBox="0 0 480 480" aria-hidden="true"><g id="round-ring"></g></svg>
+      <svg id="round-graph" viewBox="0 0 480 480" aria-hidden="true">
+        <path id="round-total-area" />
+        <path id="round-blocked-area" />
+        <path id="round-total-line" />
+        <path id="round-blocked-line" />
+      </svg>
+      <div class="round-line round-title">
+        <span id="round-title-accent"></span><span id="round-title-rest"></span>
+      </div>
+      <div class="round-line round-percent">
+        <span id="round-percent-number"></span><small id="round-percent-unit">%</small>
+      </div>
+      <div id="round-state" class="round-line round-state"></div>
+      <div id="round-count" class="round-line round-count"></div>
+    </section>
     <script src="./card.js"></script>
   </body>
 </html>

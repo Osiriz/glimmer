@@ -1016,10 +1016,6 @@ body {
 :root[data-theme="light"] {
   --round-track: #0000001f;
 }
-/* Waiting and error messages have no round view yet: the normal card shows them. */
-:root[data-round][data-message] .card {
-  display: flex;
-}
 .round {
   color: var(--on-surface);
   background:

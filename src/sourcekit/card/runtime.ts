@@ -23,6 +23,15 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 /**
+ * Mark whether the page currently shows a waiting or error message instead of card data.
+ * @param showingMessage true while the message card is visible
+ * @returns nothing
+ */
+export function setRoundMessage(showingMessage: boolean): void {
+  document.documentElement.toggleAttribute("data-message", showingMessage);
+}
+
+/**
  * Scale the page to the display it is rendered for (D56): the layout is drawn for the 3.5" panel and is
  * enlarged by CSS `zoom` on a bigger one, so text, spacing and proportions stay the same. In portrait the extra
  * height of the page is offered to the CSS as the custom property `--extra` (layout pixels) and the width of a 1 px line as `--hair`, kept to whole device pixels. Re-applied on every
@@ -31,6 +40,7 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
  * It also marks a round display with `data-round` on the root element, which the round view of a card is styled by
  * (round.css). That view is drawn for 480 pixels. A change of the shape is passed on as a resize, so the page lays
  * itself out again and reports the new picture.
+ * @returns nothing
  */
 export function fitToDisplay(): void {
   const root = document.documentElement;

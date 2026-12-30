@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { digitGroups } from "../../testUtils";
 import { PLACEHOLDER } from "../../sourcekit/format";
 import type { ForecastCard } from "./model";
-import { buildWeatherView, weatherGroup } from "./view";
+import { buildRoundWeatherView, buildWeatherView, weatherGroup } from "./view";
 import type { WeatherGroup } from "./view";
 
 const H = 3_600_000;
@@ -319,6 +319,84 @@ describe("buildWeatherView days", () => {
 
   it("has no rows without data", () => {
     expect(buildWeatherView(card({ daily: [] }), clock(10, 20)).days).toEqual([]);
+  });
+});
+
+describe("buildRoundWeatherView", () => {
+  it("shows the place, current weather, today's range, and three later forecasts", () => {
+    const forecast = card();
+    const view = buildWeatherView(forecast, clock(12, 40));
+    const round = buildRoundWeatherView(forecast, view, clock(12, 40));
+    expect(round).toMatchObject({
+      titleText: "Berlin",
+      tempText: "6°",
+      icon: "clear",
+      conditionText: "Clear",
+      dailyRangeText: "2° / 7°",
+      stale: false,
+    });
+    expect(round.hours.map((hour) => [hour.timeText, hour.tempText, hour.icon])).toEqual([
+      ["13:00", "3°", "overcast"],
+      ["16:00", "6°", "overcast"],
+      ["19:00", "9°", "overcast"],
+    ]);
+    expect(round.sunStrokes).toHaveLength(2);
+    expect(round.sunPosition).not.toBeNull();
+    expect(round.sunPosition?.x).toBeGreaterThan(320);
+    expect(round.sunPosition?.x).toBeLessThan(340);
+    expect(round.sunPosition?.y).toBeGreaterThan(20);
+    expect(round.sunPosition?.y).toBeLessThan(45);
+  });
+
+  it("keeps the sun path at night and omits the sun marker", () => {
+    const base = card();
+    const forecast = card({ current: { ...base.current, isDay: false } });
+    const round = buildRoundWeatherView(forecast, buildWeatherView(forecast, clock(10, 20)), clock(10, 20));
+    expect(round.sunStrokes).toHaveLength(1);
+    expect(round.sunPosition).toBeNull();
+  });
+
+  it.each([
+    ["before sunrise", clock(6, 0)],
+    ["after sunset", clock(18, 0)],
+  ])("does not place the sun %s", (_label, now) => {
+    const forecast = card();
+    const round = buildRoundWeatherView(forecast, buildWeatherView(forecast, now), now);
+    expect(round.sunStrokes).toHaveLength(1);
+    expect(round.sunPosition).toBeNull();
+  });
+
+  it.each([
+    ["missing sunrise", { sunriseMs: null, sunsetMs: DAY0 + 15 * H }],
+    ["missing sunset", { sunriseMs: DAY0 + 8 * H, sunsetMs: null }],
+    ["reversed times", { sunriseMs: DAY0 + 16 * H, sunsetMs: DAY0 + 8 * H }],
+    ["extreme duration", { sunriseMs: DAY0, sunsetMs: DAY0 + DAY0 }],
+    ["cross-day times", { sunriseMs: DAY0 + 23 * H, sunsetMs: DAY0 + 25 * H }],
+    ["non-finite time", { sunriseMs: Number.NaN, sunsetMs: DAY0 + 15 * H }],
+  ])("keeps the track and omits the marker for %s", (_label, times) => {
+    const base = card().current;
+    const forecast = card({ current: { ...base, ...times } });
+    const round = buildRoundWeatherView(forecast, buildWeatherView(forecast, clock(10, 20)), clock(10, 20));
+    expect(round.sunStrokes).toHaveLength(1);
+    expect(round.sunPosition).toBeNull();
+  });
+
+  it("omits today's range and stops the hourly strip when data is unavailable", () => {
+    const forecast = card({ daily: [], hourly: [] });
+    const round = buildRoundWeatherView(forecast, buildWeatherView(forecast, clock(10, 20)), clock(10, 20));
+    expect(round.dailyRangeText).toBeNull();
+    expect(round.hours).toEqual([]);
+  });
+
+  it("clamps the marker at sunrise and sunset", () => {
+    const base = card().current;
+    const forecast = card({ current: { ...base, sunriseMs: DAY0 + 8 * H, sunsetMs: DAY0 + 16 * H } });
+    const atSunrise = buildRoundWeatherView(forecast, buildWeatherView(forecast, clock(8, 0)), clock(8, 0));
+    const atSunset = buildRoundWeatherView(forecast, buildWeatherView(forecast, clock(16, 0)), clock(16, 0));
+    expect(atSunrise.sunPosition).not.toBeNull();
+    expect(atSunrise.sunStrokes).toHaveLength(1);
+    expect(atSunset.sunPosition).not.toBeNull();
+    expect(atSunset.sunStrokes).toHaveLength(2);
   });
 });
 

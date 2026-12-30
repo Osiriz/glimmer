@@ -9,6 +9,8 @@
 
 import { formatBudget, formatTokens, formatUsd, modelDisplayName, monthLabel, weekdayLabel } from "./format";
 import type { UsageCard } from "./model";
+import { arcPath, ROUND_TRACK } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import { formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 
 /** The largest share the text names (the field is narrow; more only says "far over budget"). */
@@ -53,6 +55,7 @@ export interface UsageView {
   /** Fill of the budget bar, 0–100 (the text may say more than 100 %). */
   readonly barPercent: number;
   readonly hasBudget: boolean;
+  readonly overBudget: boolean;
   /** For example "Today $1.24". */
   readonly todayText: string;
   /** For example "/$25"; empty without a budget. */
@@ -72,6 +75,33 @@ export interface UsageView {
   readonly peakText: string;
   readonly bars: readonly BarView[];
   readonly models: readonly ModelView[];
+}
+
+/** The values and geometry the round OpenRouter card writes. */
+export interface RoundUsageView {
+  /** The month cost. */
+  readonly costText: string;
+  /** The cost as a share of the budget, empty when there is no budget. */
+  readonly percentLine: string;
+  /** Total tokens with their unit. */
+  readonly tokensText: string;
+  /** The credits left, including a visible unknown placeholder. */
+  readonly balanceText: string;
+  /** Whether these figures are from an earlier successful refresh. */
+  readonly stale: boolean;
+  /** Whether spending is above the configured budget. */
+  readonly overBudget: boolean;
+  /** Whether a balance is available to display. */
+  readonly balanceVisible: boolean;
+  /** The budget track and used arc, when a budget is configured. */
+  readonly strokes: readonly RoundStroke[];
+  /** The seven daily-spend bars, oldest first. */
+  readonly bars: readonly {
+    readonly x: number;
+    readonly y: number;
+    readonly height: number;
+    readonly color: string;
+  }[];
 }
 
 /**
@@ -135,6 +165,7 @@ export function buildUsageView(card: UsageCard): UsageView {
     percentText: spent === null ? "" : `${Math.min(MAX_PERCENT_TEXT, Math.round(spent))}%`,
     barPercent: spent === null ? 0 : Math.min(100, oneDecimal(spent)),
     hasBudget: card.budget !== null,
+    overBudget: card.budget !== null && card.cost > card.budget,
     todayText: `Today ${formatUsd(card.today)}`,
     budgetShortText: card.budget === null ? "" : `/${formatBudget(card.budget)}`,
     budgetText: card.budget === null ? "" : `Budget ${formatBudget(card.budget)}`,
@@ -151,5 +182,53 @@ export function buildUsageView(card: UsageCard): UsageView {
       tokensText: formatTokens(row.tokens),
       costText: formatUsd(row.cost),
     })),
+  };
+}
+
+/**
+ * Build the compact OpenRouter view for a round display.
+ * @param view the existing usage view
+ * @returns the round view with SVG strokes and text
+ */
+export function buildRoundUsageView(view: UsageView): RoundUsageView {
+  const alertColor = view.stale ? "var(--amber)" : "var(--round-over)";
+  const mainColor = view.stale ? "var(--amber)" : view.overBudget ? "var(--round-over)" : "var(--lime)";
+  const strokes: RoundStroke[] = [];
+  if (view.hasBudget) {
+    strokes.push({ d: arcPath(224, 225, 495), color: ROUND_TRACK, width: 20 });
+    if (view.barPercent > 0) {
+      strokes.push({
+        d: arcPath(224, 225, 225 + (270 * view.barPercent) / 100),
+        color: mainColor,
+        width: 20,
+      });
+    }
+  }
+  const bars = view.bars.map((bar, index) => {
+    const height = bar.costText === "" ? 0 : Math.round((bar.heightPercent / 100) * 56);
+    return {
+      x: 122 + index * 35,
+      y: 338 - height,
+      height,
+      color: view.stale ? alertColor : bar.kind === "today" ? "var(--violet-light)" : "var(--lime)",
+    };
+  });
+  const balanceAmount = view.balanceText.replace(/^Balance /, "");
+  const balanceVisible = balanceAmount !== PLACEHOLDER;
+  const balanceText = !balanceVisible
+    ? ""
+    : balanceAmount.startsWith("-")
+      ? `${balanceAmount.slice(1)} due`
+      : `${balanceAmount} left`;
+  return {
+    costText: view.costText,
+    percentLine: view.hasBudget ? `${view.percentText} of ${view.budgetText.replace(/^Budget /, "")}` : "",
+    tokensText: `${view.tokensText} tokens`,
+    balanceText,
+    stale: view.stale,
+    overBudget: view.overBudget,
+    balanceVisible,
+    strokes,
+    bars,
   };
 }

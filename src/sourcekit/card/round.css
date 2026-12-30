@@ -18,6 +18,12 @@
   white-space: nowrap;
   line-height: 1.2;
 }
+:root[data-round][data-message] .card {
+  display: flex;
+}
+:root[data-round][data-message] .round {
+  display: none;
+}
 .round svg {
   position: absolute;
   inset: 0;

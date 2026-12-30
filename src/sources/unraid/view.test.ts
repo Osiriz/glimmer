@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatusCard, UnraidHealth } from "./model";
 import { PLACEHOLDER } from "../../sourcekit/format";
-import { buildStatusView, diskColumns } from "./view";
+import { buildStatusView, buildUnraidRoundView, diskColumns } from "./view";
 import { digitGroups } from "../../testUtils";
 
 const MIN = 60_000;
@@ -359,6 +359,95 @@ describe("buildStatusView: texts from the card are trimmed", () => {
   it("shows a padded version like the bare one", () => {
     expect(versionTextOf("  7.2.0 ")).toBe(versionTextOf("7.2.0"));
     expect(versionTextOf("7.2.0")).not.toBe("");
+  });
+});
+
+describe("buildUnraidRoundView", () => {
+  it("builds fixed-color rings and usage rows from the status view", () => {
+    const view = buildUnraidRoundView(buildStatusView(card(), NOW));
+    expect(view.rows.map(({ name, percent, note, top }) => ({ name, percent, note, top }))).toEqual([
+      { name: "CPU", percent: 16, note: "48°C", top: 100 },
+      { name: "RAM", percent: 58, note: "37.1 GB", top: 178 },
+      { name: "Array", percent: 71, note: "34°C", top: 256 },
+    ]);
+    expect(view.rows.map((row) => row.color)).toEqual(["#ff8c2f", "#38bdf8", "#4ade80"]);
+    expect(view.strokes).toHaveLength(6);
+    expect(view.strokes[0]?.color).toBe("#ffffff24");
+    expect(view.strokes[0]?.d).toContain("A227");
+    expect(view.strokes[1]?.d).toContain("A227");
+    expect(view.statusState).toBe("ok");
+    expect(digitGroups(view.statusText)).toEqual(["14", "16"]);
+  });
+
+  it("keeps empty tracks for zero and omits unavailable readings", () => {
+    const view = buildUnraidRoundView(
+      buildStatusView(
+        card({
+          cpu: { percent: 0, threads: null, tempC: null },
+          ram: null,
+          array: null,
+        }),
+        NOW,
+      ),
+    );
+    expect(view.rows.map((row) => [row.name, row.percent, row.note])).toEqual([["CPU", 0, ""]]);
+    expect(view.strokes).toHaveLength(1);
+    expect(view.strokes[0]?.d).toContain("A227");
+    expect(view.statusState).toBe("unavailable");
+  });
+
+  it("uses used capacity when an array temperature is unavailable", () => {
+    const view = buildUnraidRoundView(
+      buildStatusView(
+        card({
+          cpu: null,
+          ram: { percent: 0, usedBytes: 0, totalBytes: GB },
+          array: { percent: 0, usedBytes: 2 * TB, totalBytes: 3 * TB, disks: 1, avgTempC: null, temps: [] },
+        }),
+        NOW,
+      ),
+    );
+    expect(view.rows.map(({ name, note }) => [name, note])).toEqual([
+      ["RAM", "0 B"],
+      ["Array", "2 TB"],
+    ]);
+    expect(view.strokes).toHaveLength(2);
+    expect(view.statusState).toBe("ok");
+  });
+
+  it("keeps capacity notes intact when the pair uses two units or lacks a unit", () => {
+    const base = buildStatusView(card({ cpu: null, ram: null }), NOW);
+    const viewFor = (sizeText: string) =>
+      buildUnraidRoundView({
+        ...base,
+        storage: {
+          ...base.storage,
+          array: { ...base.storage.array, sizeText },
+          avgTempText: PLACEHOLDER,
+        },
+      });
+    expect(viewFor("2 GB / 3 TB (67%)").rows[0]?.note).toBe("2 GB");
+    expect(viewFor("2 / 3 TB (67%)").rows[0]?.note).toBe("2 TB");
+    expect(viewFor("2 / 3 (67%)").rows[0]?.note).toBe("2");
+  });
+
+  it.each([
+    ["checking", false, "checking"],
+    ["checking", true, "stale"],
+    ["attention", false, "attention"],
+    ["stopped", false, "stopped"],
+    ["ok", true, "stale"],
+  ] as const)("uses an explicit state for %s (stale: %s)", (health, stale, expected) => {
+    const view = buildUnraidRoundView(buildStatusView(card({ health, stale }), NOW));
+    expect(view.statusState).toBe(expected);
+    expect(view.statusText).not.toBe("");
+  });
+
+  it("shows no Docker ratio when the array is not known to be started or Docker is unavailable", () => {
+    const unknownArray = buildUnraidRoundView(buildStatusView(card({ array: null, health: "ok" }), NOW));
+    const unavailableDocker = buildUnraidRoundView(buildStatusView(card({ docker: null }), NOW));
+    expect(unknownArray.statusState).toBe("unavailable");
+    expect(unavailableDocker.statusState).toBe("docker-unavailable");
   });
 });
 

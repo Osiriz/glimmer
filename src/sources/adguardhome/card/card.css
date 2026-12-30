@@ -526,3 +526,55 @@ body {
 .status:has(.plot[hidden]) .lists {
   grid-column: 1 / -1;
 }
+
+/* include: round.css */
+
+.round {
+  --round-total: #67b279;
+  --round-blocked: var(--red);
+  background: radial-gradient(circle at 50% 0, #23402b, transparent 65%), var(--bg);
+}
+#round-ring path:nth-child(2) {
+  filter: drop-shadow(0 0 5px var(--round-blocked));
+}
+.round-title {
+  top: 66px;
+  font-size: 27px;
+  line-height: 33px;
+  font-weight: 600;
+}
+.round-percent {
+  --inset: 36px;
+  top: 108px;
+  font-size: 92px;
+  line-height: 106px;
+  font-weight: 700;
+}
+.round-percent small {
+  font-size: 48px;
+  line-height: 1;
+  vertical-align: 0.16em;
+}
+.round-state {
+  --inset: 54px;
+  top: 206px;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  color: var(--round-blocked);
+}
+.round-state[data-stale],
+.round-state[data-state="off"],
+.round-state[data-state="paused"] {
+  color: #ffc857;
+}
+.round-state[data-state="ok"]:not([data-stale]) {
+  color: var(--round-blocked);
+}
+.round-count {
+  --inset: 42px;
+  top: 244px;
+  font-size: 25px;
+  line-height: 31px;
+  font-weight: 600;
+}

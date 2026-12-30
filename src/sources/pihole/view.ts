@@ -11,6 +11,8 @@ import type { PiholeBlocking, PiholeEntry, PiholeGraph, StatusCard } from "./mod
 import { formatClock, formatInteger, PLACEHOLDER } from "../../sourcekit/format";
 import { buildQueryGraph } from "../../sourcekit/queryGraph";
 import type { QueryGraph } from "../../sourcekit/queryGraph";
+import { buildRoundDnsView } from "../../sourcekit/roundDns";
+import type { RoundDnsView } from "../../sourcekit/roundDns";
 
 /** Number of labels under the graph: four times and "Now". */
 const AXIS_STEPS = 4;
@@ -58,6 +60,7 @@ export interface StatusView {
   readonly topBlocked: readonly RowView[];
   readonly topPermitted: readonly RowView[];
   readonly topClients: readonly RowView[];
+  readonly round: RoundDnsView;
 }
 
 /**
@@ -153,7 +156,7 @@ export function buildGraphView(graph: PiholeGraph): GraphView {
  * @returns the view model
  */
 export function buildStatusView(card: StatusCard, nowMs: number): StatusView {
-  return {
+  const view = {
     stale: card.stale,
     badge: blockingBadge(card.blocking, card.disabledMinutes),
     clockText: formatClock(nowMs),
@@ -178,5 +181,22 @@ export function buildStatusView(card: StatusCard, nowMs: number): StatusView {
     topBlocked: rows(card.topBlocked),
     topPermitted: rows(card.topPermitted),
     topClients: rows(card.topClients),
+  };
+  return {
+    ...view,
+    round: buildRoundDnsView({
+      titleAccent: "Pi",
+      titleRest: "-hole",
+      percent: card.total === 0 ? null : card.percentBlocked,
+      percentText: view.percent.valueText,
+      blockedText: view.blocked.valueText,
+      totalText: view.total.valueText,
+      state: view.badge.state,
+      stateText: view.badge.text,
+      stale: view.stale,
+      graph: view.graph,
+      blockedColor: "var(--round-blocked)",
+      totalColor: "var(--round-total)",
+    }),
   };
 }

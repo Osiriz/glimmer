@@ -16,6 +16,9 @@ import {
   usageLevel,
 } from "../../sourcekit/format";
 import { formatBytes, formatCapacityPair, formatRatio, formatUptime } from "./format";
+import { arcPath, ROUND_TRACK } from "../../sourcekit/roundShapes";
+import { roundRowTop } from "../../sourcekit/roundMeter";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import type { UsageLevel } from "../../sourcekit/format";
 import type { CapacityCard, RunningCard, StatusCard, UnraidHealth } from "./model";
 
@@ -97,6 +100,26 @@ export interface StatusView {
   readonly docker: TileView;
   readonly vms: TileView;
   readonly uptime: TileView;
+}
+
+/** A CPU, RAM or array row of the round view. */
+export interface UnraidRoundRow {
+  readonly name: string;
+  readonly percent: number;
+  readonly note: string;
+  readonly color: string;
+  readonly top: number;
+}
+
+/** The health state shown in the round footer. */
+export type UnraidRoundState = UnraidHealth | "stale" | "unavailable" | "docker-unavailable";
+
+/** The round view of the status card, derived from the normal view model. */
+export interface UnraidRoundView {
+  readonly rows: readonly UnraidRoundRow[];
+  readonly strokes: readonly RoundStroke[];
+  readonly statusText: string;
+  readonly statusState: UnraidRoundState;
 }
 
 /**
@@ -192,6 +215,95 @@ function runningTile(card: RunningCard | null): TileView {
 function arrayState(health: UnraidHealth, known: boolean): string {
   if (!known) return PLACEHOLDER;
   return health === "stopped" ? "Stopped" : "Started";
+}
+
+/**
+ * Used capacity from the pair shown by the normal view.
+ * @param sizeText the capacity pair and percentage
+ * @returns the used value with its unit, or an empty string when absent
+ */
+function usedCapacityText(sizeText: string): string {
+  if (sizeText === PLACEHOLDER) return "";
+  const pair = sizeText.replace(/ \(.*$/, "");
+  const [used = "", total = ""] = pair.split(" / ");
+  const unit = total.match(/[A-Z]+$/)?.[0] ?? "";
+  return /[A-Z]+$/.test(used) || unit === "" ? used : `${used} ${unit}`;
+}
+
+/**
+ * Build the status page's round view.
+ * @param view the status view
+ * @returns the texts, state and ring strokes
+ */
+export function buildUnraidRoundView(view: StatusView): UnraidRoundView {
+  const candidates = [
+    {
+      name: "CPU",
+      percent: view.cpu.percentText === PLACEHOLDER ? null : view.cpu.percent,
+      note: view.cpu.tempText === PLACEHOLDER ? "" : view.cpu.tempText,
+      color: "#ff8c2f",
+      radius: 227,
+    },
+    {
+      name: "RAM",
+      percent: view.ram.percentText === PLACEHOLDER ? null : view.ram.percent,
+      note: view.ram.usedText === PLACEHOLDER ? "" : view.ram.usedText,
+      color: "#38bdf8",
+      radius: 208,
+    },
+    {
+      name: "Array",
+      percent: view.storage.array.sizeText === PLACEHOLDER ? null : view.storage.array.percent,
+      note:
+        view.storage.avgTempText === PLACEHOLDER
+          ? usedCapacityText(view.storage.array.sizeText)
+          : view.storage.avgTempText,
+      color: "#4ade80",
+      radius: 189,
+    },
+  ];
+  const availableRows = candidates.flatMap((candidate) =>
+    candidate.percent === null ? [] : [{ ...candidate, percent: candidate.percent }],
+  );
+  const rows = availableRows.map((row, index): UnraidRoundRow => ({
+    name: row.name,
+    percent: row.percent,
+    note: row.note,
+    color: row.color,
+    top: roundRowTop(index, availableRows.length, true),
+  }));
+  const strokes = candidates.flatMap((candidate): RoundStroke[] => {
+    if (candidate.percent === null) return [];
+    const ring: RoundStroke[] = [{ d: arcPath(candidate.radius, 0, 360), color: ROUND_TRACK, width: 14 }];
+    if (candidate.percent > 0) {
+      ring.push({
+        d: arcPath(candidate.radius, 0, 3.6 * candidate.percent),
+        color: candidate.color,
+        width: 14,
+      });
+    }
+    return ring;
+  });
+
+  let statusText: string;
+  let statusState: UnraidRoundState;
+  if (view.stale) {
+    statusText = view.badge.state === "ok" ? "STALE" : `STALE · ${view.badge.text}`;
+    statusState = "stale";
+  } else if (view.badge.state !== "ok") {
+    statusText = view.badge.text;
+    statusState = view.badge.state;
+  } else if (view.storage.array.sizeText === PLACEHOLDER) {
+    statusText = "Array unavailable";
+    statusState = "unavailable";
+  } else if (view.docker.valueText === PLACEHOLDER) {
+    statusText = "Docker unavailable";
+    statusState = "docker-unavailable";
+  } else {
+    statusText = `Docker ${view.docker.valueText}`;
+    statusState = "ok";
+  }
+  return { rows, strokes, statusText, statusState };
 }
 
 /**
