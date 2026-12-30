@@ -559,7 +559,7 @@ body {
   stroke-linecap: butt;
 }
 .round-ring {
-  filter: drop-shadow(0 0 9px rgba(168, 85, 247, 0.85));
+  filter: drop-shadow(0 0 9px rgba(170, 170, 170, 0.85));
 }
 .round-knob {
   fill: #fff;
