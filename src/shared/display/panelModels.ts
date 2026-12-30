@@ -9,6 +9,7 @@
  */
 
 import type { PortInfoLike, PortLike } from "./deviceMatcher";
+import { CORSAIR_MODELS, CORSAIR_VENDOR_ID, type CorsairModel } from "./usb/corsairLcd";
 import type { DisplayModel, NamedDisplayModel } from "./displayModels";
 import { REV_C_SIZES } from "./drivers/lcdRevC";
 import { simulatedDisplayOf } from "./simulatedDisplay";
@@ -24,7 +25,7 @@ export const SERIAL_PROTOCOLS = ["revA", "revB", "revC", "revD", "weAct"] as con
 export type SerialProtocol = (typeof SERIAL_PROTOCOLS)[number];
 
 /** The protocols of the HID displays. */
-export const HID_PROTOCOLS = ["trofeo", "thermaltake", "coolerMaster", "aigo"] as const;
+export const HID_PROTOCOLS = ["trofeo", "thermaltake", "coolerMaster", "aigo", "corsair"] as const;
 
 /** One of {@link HID_PROTOCOLS}. */
 export type HidProtocol = (typeof HID_PROTOCOLS)[number];
@@ -42,11 +43,11 @@ export type UsbPanel =
   | HidPanel;
 
 /** A display that is a HID device. AIGO shares its IDs with any Linux gadget, the others with no known device; where the
- *  identity could still be wrong (`unsure`), the device comes after every sure match. */
-export interface HidPanel {
-  readonly protocol: HidProtocol;
-  readonly unsure?: true;
-}
+ *  identity could still be wrong (`unsure`), the device comes after every sure match. The Corsair caps are known by their
+ *  product: which of them it is decides byte 2 of their pictures. */
+export type HidPanel =
+  | { readonly protocol: Exclude<HidProtocol, "corsair">; readonly unsure?: true }
+  | { readonly protocol: "corsair"; readonly model: CorsairModel; readonly unsure?: never };
 
 /** What is known of a connected display before it is opened. */
 export type PanelMatch =
@@ -95,13 +96,27 @@ interface UsbIds {
   readonly usbProductId: number;
 }
 
+/** The USB IDs of a HID display and its protocol; the Corsair caps also name their model. */
+export type HidPanelIds = UsbIds &
+  (
+    | { readonly protocol: Exclude<HidProtocol, "corsair"> }
+    | { readonly protocol: "corsair"; readonly corsair: CorsairModel }
+  );
+
 /** The exact IDs of the HID displays. Their vendors make many other devices, so no vendor counts alone; AIGO's ID belongs to
  *  the USB gadget driver of Linux and is only taken when the product names AIGO. */
-export const HID_PANEL_IDS: readonly (UsbIds & { readonly protocol: HidProtocol })[] = [
+export const HID_PANEL_IDS: readonly HidPanelIds[] = [
   { usbVendorId: 0x0416, usbProductId: 0x5302, protocol: "trofeo" },
   { usbVendorId: 0x264a, usbProductId: 0x2347, protocol: "thermaltake" },
   { usbVendorId: 0x2516, usbProductId: 0x023a, protocol: "coolerMaster" },
   { usbVendorId: 0x1d6b, usbProductId: 0x0103, protocol: "aigo" },
+  // The LCD caps of Corsair's coolers and water blocks (D140); what is left out on purpose stands there.
+  ...CORSAIR_MODELS.map((corsair) => ({
+    usbVendorId: CORSAIR_VENDOR_ID,
+    usbProductId: corsair.usbProductId,
+    protocol: "corsair" as const,
+    corsair,
+  })),
 ];
 
 /** The IDs of the CH340 chip in the 3.5" displays of Turing and XuanFang and in the UsbPCMonitor. */
@@ -197,6 +212,7 @@ function identify(port: PortLike): PanelMatch | null {
     (ids) => hasIds(info, ids) && (ids.protocol !== "aigo" || namesAigo(info.productName)),
   );
   if (hid) {
+    if (hid.protocol === "corsair") return { protocol: "corsair", model: hid.corsair };
     // The Trofeo shares its IDs with other devices, AIGO's vendor ID belongs to any Linux gadget; the other two are sure.
     const unsure = hid.protocol === "trofeo" || hid.protocol === "aigo";
     return unsure ? { protocol: hid.protocol, unsure: true } : { protocol: hid.protocol };

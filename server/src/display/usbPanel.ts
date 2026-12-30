@@ -17,6 +17,7 @@ import {
   type UsbPanel,
 } from "../../../src/shared/display/panelModels";
 import type { HidReportLayout } from "../../../src/shared/display/usb/usbHidLink";
+import { CORSAIR_REPORT_BYTES } from "../../../src/shared/display/usb/corsairLcd";
 import { TEXT_PANELS } from "../../../src/shared/display/usb/textPanels";
 import { UsbBulkLink, type UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
 import { UsbHidLink } from "../../../src/shared/display/usb/usbHidLink";
@@ -63,22 +64,19 @@ function productNameOf(device: UsbDeviceLike): string | undefined {
 }
 
 /**
- * The report IDs a display answers with, for the link that takes them apart. Only the text panels number their reports;
- * every other HID display keeps the default.
+ * The report IDs a display answers with, for the link that takes them apart. The Corsair caps are written with the
+ * numbered report `02` and answer nothing; the text panels number their reports and answer some of their commands.
  * @param panel what is known of the display
  * @returns the layout
  */
 function hidLayoutOf(panel: HidPanel): HidReportLayout {
-  const config =
-    panel.protocol === "trofeo"
-      ? undefined
-      : TEXT_PANELS[panel.protocol as Exclude<HidPanel["protocol"], "trofeo">];
-  return config === undefined
-    ? {}
-    : {
-        ...(config.answerReportId === undefined ? {} : { answerReportId: config.answerReportId }),
-        maxReportBytes: config.reportBytes + (config.answerReportId === undefined ? 0 : 1),
-      };
+  if (panel.protocol === "trofeo") return {};
+  if (panel.protocol === "corsair") return { maxReportBytes: CORSAIR_REPORT_BYTES + 1 };
+  const config = TEXT_PANELS[panel.protocol];
+  return {
+    ...(config.answerReportId === undefined ? {} : { answerReportId: config.answerReportId }),
+    maxReportBytes: config.reportBytes + (config.answerReportId === undefined ? 0 : 1),
+  };
 }
 
 /**

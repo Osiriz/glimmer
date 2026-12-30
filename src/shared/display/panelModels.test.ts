@@ -219,6 +219,13 @@ describe("the HID displays", () => {
       { usbVendorId: 0x264a, usbProductId: 0x2347 },
       { usbVendorId: 0x2516, usbProductId: 0x023a },
       { usbVendorId: 0x1d6b, usbProductId: 0x0103 },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c39 },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c33 },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c4e },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c43 },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c42 },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c55 },
+      { usbVendorId: 0x1b1c, usbProductId: 0x0c57 },
     ]);
     for (const { usbVendorId } of HID_PANEL_IDS) {
       expect(USB_PANEL_VENDORS).not.toContain(usbVendorId);
@@ -288,5 +295,40 @@ describe("the AIGO Xingcanchen case screen", () => {
     expect(matchPanel(namedDevice(0x1d6b, 0x0103, "Linux Gadget"))).toBeNull();
     expect(matchPanel(namedDevice(0x1d6b, 0x0103, ""))).toBeNull();
     expect(matchPanel(usbDevice(0x1d6b, 0x0103))).toBeNull();
+  });
+});
+
+describe("the Corsair LCD caps", () => {
+  it.each([
+    [0x0c39, 0x40],
+    [0x0c33, 0x40],
+    [0x0c4e, 0x01],
+    [0x0c43, 0x01],
+    [0x0c42, 0x00],
+    [0x0c55, 0x00],
+    [0x0c57, 0x00],
+  ] as const)("is a sure match for the cap %i, with its byte 2", (usbProductId, mode) => {
+    expect(matchPanel(usbDevice(0x1b1c, usbProductId))).toEqual({
+      protocol: "corsair",
+      model: { usbProductId, mode },
+    });
+  });
+
+  it.each([
+    ["the pump and fan controllers of the H150i and H100i RGB ELITE", 0x0c37],
+    ["the other controller behind corsair-elite-display's list", 0x0c40],
+    ["a cap of which no second source knows the protocol", 0x0c53],
+    ["the other one of them", 0x0c5b],
+    ["a keyboard of the maker", 0x1b3e],
+  ] as const)("never takes %s (%#x)", (_name, usbProductId) => {
+    expect(matchPanel(usbDevice(0x1b1c, usbProductId))).toBeNull();
+    expect(matchPanel(device(0x1b1c, usbProductId))).toBeNull();
+  });
+
+  it("does not take the vendor alone, and counts as a display without a serial port", () => {
+    expect(matchPanel(device(0x1b1c, 0x0001))).toBeNull();
+    expect(matchPanel(usbDevice(0x1b1c, 0x0c39))).not.toBeNull();
+    expect(isUsbPanel(matchPanel(usbDevice(0x1b1c, 0x0c39))!)).toBe(true);
+    expect(USB_PANEL_VENDORS).not.toContain(0x1b1c);
   });
 });

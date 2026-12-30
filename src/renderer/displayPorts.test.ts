@@ -1,5 +1,6 @@
 import { FakeTrofeo } from "../testContracts/fakeTrofeo";
 import { FakeTextPanel } from "../testContracts/fakeTextPanel";
+import { FakeCorsair } from "../testContracts/fakeCorsair";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./elements", () => ({ logger: { info: vi.fn() } }));
@@ -352,5 +353,29 @@ describe("HID displays", () => {
     expect(await grantedPanels()).toHaveLength(0);
     stubHid({ ...panel.hid(), productName: undefined });
     expect(await grantedPanels()).toHaveLength(0);
+  });
+
+  it("takes the Corsair LCD caps only where the entry offers output report 02", async () => {
+    const panel = new FakeCorsair(0x0c39);
+    stubHid(panel.hid());
+    expect(await grantedPanels()).toHaveLength(1);
+    // Other devices of the maker sit behind other report IDs: the entry without report 02 is left out.
+    stubHid(panel.hid([{ outputReports: [{ reportId: 0x07 }] }]), panel.hid([{ outputReports: [] }]));
+    expect(await grantedPanels()).toHaveLength(0);
+    // A report 02 in a collection inside another one counts too.
+    stubHid(panel.hid([{ children: [{ outputReports: [{ reportId: 0x02 }] }] }]));
+    expect(await grantedPanels()).toHaveLength(1);
+    expect((await grantedPanels())[0]).toMatchObject({ panel: { protocol: "corsair" } });
+    // The pump and fan controllers of the H150i and H100i RGB ELITE, the two caps without a second source, and a
+    // keyboard of the maker are never listed and never opened, whatever they offer.
+    stubHid(
+      ...[0x0c37, 0x0c40, 0x0c53, 0x0c5b, 0x1b3e].map((productId) => ({
+        vendorId: 0x1b1c,
+        productId,
+        collections: [{ outputReports: [{ reportId: 0x02 }] }],
+      })),
+    );
+    expect(await grantedPanels()).toHaveLength(0);
+    expect(await seenDevices()).toEqual([]);
   });
 });

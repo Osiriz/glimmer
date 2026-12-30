@@ -125,6 +125,7 @@ const PROTOCOL_NAMES: Readonly<Record<PanelProtocol, string>> = {
   thermaltake: "Thermaltake 6-inch LCD display",
   coolerMaster: "Cooler Master 6-inch LCD display",
   aigo: "AIGO case screen (HID)",
+  corsair: "Corsair LCD cap (coolers and water blocks)",
 };
 
 /**

@@ -6,6 +6,7 @@
 
 import type { DisplayFacts } from "../diagnostics/displayFacts";
 import type { PanelCapabilities } from "./panelDriver";
+import { corsairModelOf } from "./usb/corsairLcd";
 import { textPanelOf } from "./usb/textPanels";
 import { turingUsbModelOf } from "./usb/turingUsbModels";
 
@@ -38,7 +39,9 @@ export function deviceNoteFlags(
   return {
     makerSoftware:
       turingUsbModelOf(ids?.vendor, ids?.product)?.makerSoftware === true ||
-      textPanelOf(ids?.vendor, ids?.product)?.makerSoftware === true,
+      textPanelOf(ids?.vendor, ids?.product)?.makerSoftware === true ||
+      // The caps sit on coolers: iCUE must be closed (D140).
+      corsairModelOf(ids?.vendor, ids?.product) !== undefined,
     round: connected && capabilities.round === true,
   };
 }

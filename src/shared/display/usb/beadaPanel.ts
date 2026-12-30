@@ -9,6 +9,25 @@ import type { DisplaySize } from "../panelDriver";
 /** The USB IDs, the same for every model. */
 export const BEADA_IDS = { usbVendorId: 0x4e58, usbProductId: 0x1001 } as const;
 
+/** A model of the BeadaPanel. */
+export interface BeadaModel {
+  readonly names: readonly string[];
+  readonly inches: string;
+  readonly native: DisplaySize;
+}
+
+/**
+ * The models whose diagonal is known; there are more, up to 1920x480. A display never says which one it is, only the size
+ * of its picture, so nothing in the driver depends on this list.
+ */
+export const BEADA_MODELS: readonly BeadaModel[] = [
+  { names: ["3"], inches: "3.5", native: { width: 480, height: 320 } },
+  { names: ["4"], inches: "4.3", native: { width: 800, height: 480 } },
+  { names: ["5", "5C", "5P"], inches: "5", native: { width: 800, height: 480 } },
+  { names: ["5S"], inches: "5", native: { width: 854, height: 480 } },
+  { names: ["6", "6P"], inches: "6.8", native: { width: 1280, height: 480 } },
+];
+
 /** The endpoint number of Status-Link, in both directions (firmware 5.00 and later). Panel-Link has number 1. */
 export const STATUS_ENDPOINT = 2;
 

@@ -173,6 +173,7 @@ export const en = {
   "about.thermaltake": "Protocol notes on the Thermaltake 6-inch LCD Panel Kit.",
   "about.coolerMaster": "Protocol notes on the Cooler Master Core LCD 6-inch.",
   "about.aigo": "Protocol notes on AIGO's case screens, together with LanScreen's notes.",
+  "about.corsair": "Protocol notes on the LCD caps of Corsair's coolers and water blocks.",
   "about.servicesTitle": "Data and services",
   "about.servicesIntro":
     "The public services the content cards get their data from. The data of other cards, for example Unraid, Pi-hole or RSS Feeds, comes from servers and addresses you set up yourself.",

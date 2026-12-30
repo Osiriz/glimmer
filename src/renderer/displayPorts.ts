@@ -18,6 +18,7 @@ import {
   type PanelMatch,
 } from "../shared/display/panelModels";
 import { namesAigo } from "../shared/display/usb/textPanels";
+import { CORSAIR_REPORT_ID } from "../shared/display/usb/corsairLcd";
 import { simulatedDisplayOf } from "../shared/display/simulatedDisplay";
 import type { FoundDisplay } from "../shared/diagnostics/connectionFacts";
 import type { SeenDevice } from "../shared/diagnostics/displayFacts";
@@ -264,19 +265,25 @@ function takesReport(collection: HidCollectionLike, reportId: number): boolean {
 /**
  * Whether one device entry offers every report the display is written with. Windows lists one device per top-level
  * collection, and the Cooler Master has several output reports, one of which resets the display: `sendReport` takes the
- * report's ID, so both of them must be reachable through the same `HIDDevice`, in whatever collection of it. A display
- * whose two reports only appear on two devices (two entries that are not one physical one) is left out instead of guessed.
+ * report's ID, so both of them must be reachable through the same `HIDDevice`, in whatever collection of it. The Corsair
+ * caps are written with output report `02` only, and other devices of the maker sit behind other report IDs. A display
+ * whose reports only appear on two devices (two entries that are not one physical one) is left out instead of guessed.
  * @param protocol the display's protocol
  * @param collections the collections of one device entry
  * @returns whether this entry offers every report
  */
 function offersReports(protocol: HidPanel["protocol"], collections: readonly HidCollectionLike[]): boolean {
   if (!collections.some(takesOutput)) return false;
-  return (
-    protocol !== "coolerMaster" ||
-    (collections.some((collection) => takesReport(collection, 0x1e)) &&
-      collections.some((collection) => takesReport(collection, 0x1f)))
-  );
+  if (protocol === "coolerMaster") {
+    return (
+      collections.some((collection) => takesReport(collection, 0x1e)) &&
+      collections.some((collection) => takesReport(collection, 0x1f))
+    );
+  }
+  if (protocol === "corsair") {
+    return collections.some((collection) => takesReport(collection, CORSAIR_REPORT_ID));
+  }
+  return true;
 }
 
 /**
@@ -296,6 +303,7 @@ async function hidDisplays(): Promise<HidPort[]> {
         offersReports(ids.protocol, candidate.collections ?? []),
     );
     if (!device) return [];
+    if (ids.protocol === "corsair") return [hidPortOf(device, { protocol: "corsair", model: ids.corsair })];
     // The Trofeo shares its IDs with other devices and AIGO's vendor ID belongs to any Linux gadget.
     const unsure = ids.protocol === "trofeo" || ids.protocol === "aigo";
     return [hidPortOf(device, { protocol: ids.protocol, ...(unsure ? { unsure: true as const } : {}) })];
