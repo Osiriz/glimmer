@@ -91,6 +91,23 @@
         </li>
       </template>
     </main>
+    <section id="round" class="round" aria-label="Calendar">
+      <svg id="round-ring" viewBox="0 0 480 480" aria-hidden="true"></svg>
+      <div id="round-date" class="round-line round-date"></div>
+      <div id="round-label" class="round-line round-label"></div>
+      <div id="round-title" class="round-line round-title"></div>
+      <div id="round-when" class="round-line round-when"></div>
+      <div id="round-divider" class="round-divider" hidden></div>
+      <div id="round-rows" class="round-rows"></div>
+      <div id="round-stale" class="round-line round-stale" hidden>STALE</div>
+    </section>
+    <template id="round-row">
+      <div class="round-row">
+        <span class="round-weekday"></span>
+        <span class="round-row-title"></span>
+        <span class="round-row-when"></span>
+      </div>
+    </template>
     <script src="./card.js"></script>
   </body>
 </html>

@@ -40,6 +40,15 @@ describe("the Uptime Kuma template page", () => {
     }
   });
 
+  it("has a separate round template with a stroked ring and fitted issue-row template", () => {
+    expect(markup).toContain('id="round" class="round"');
+    expect(markup).toContain('<svg id="round-ring" viewBox="0 0 480 480"');
+    expect(markup).toContain('<template id="round-monitor">');
+    expect(styles).toContain("/* include: round.css */");
+    expect(script).toContain("setRoundMessage(true)");
+    expect(script).toContain("setRoundMessage(false)");
+  });
+
   it("looks like the other cards: near-black page, white glass, two soft glows", () => {
     expect(styles).toContain("--page: #07090d");
     expect(styles).toContain("--panel: rgba(255, 255, 255, 0.04)");

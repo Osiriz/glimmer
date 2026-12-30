@@ -11,10 +11,11 @@
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
-import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
+import { createRenderNotifier, el, fitToDisplay, setRoundMessage } from "../../../sourcekit/card/runtime";
 import type { CalendarAgenda, CalendarCard } from "../model";
-import { agendaView, listHeight, listLayout } from "../view";
-import type { AgendaView, ListLayout, RowView } from "../view";
+import { agendaView, buildRoundCalendar, listHeight, listLayout } from "../view";
+import type { AgendaView, ListLayout, RoundCalendarRow, RowView } from "../view";
 
 /** The sizes of the title of the next event in layout pixels, largest first. */
 const HERO_SIZES = [96, 80, 64, 56, 48, 42, 36, 32, 28, 25, 22, 20, 18] as const;
@@ -134,6 +135,62 @@ function fitHero(): void {
 }
 
 /**
+ * Render one compact event under the hero.
+ * @param view the event
+ * @returns the round row
+ */
+function roundEventRow(view: RoundCalendarRow): HTMLElement {
+  const row = el<HTMLTemplateElement>("round-row").content.firstElementChild?.cloneNode(true);
+  if (!(row instanceof HTMLElement)) throw new Error("Template #round-row is empty.");
+  const weekday = row.querySelector<HTMLElement>(".round-weekday");
+  const title = row.querySelector<HTMLElement>(".round-row-title");
+  const when = row.querySelector<HTMLElement>(".round-row-when");
+  if (!weekday || !title || !when) throw new Error("Template #round-row is incomplete.");
+  weekday.textContent = view.weekday;
+  title.textContent = view.title;
+  when.textContent = view.when;
+  return row;
+}
+
+/**
+ * Write the compact round calendar without measuring the normal card.
+ * @param agenda the upcoming events
+ */
+function drawRound(agenda: CalendarAgenda): void {
+  const view = buildRoundCalendar(agenda);
+  drawStrokes(
+    el("round-ring"),
+    view.days.map(({ stroke }) => stroke),
+  );
+  el("round-date").textContent = view.date;
+  el("round-label").textContent = view.label;
+  const title = el("round-title");
+  title.textContent = view.title;
+  title.style.setProperty("-webkit-line-clamp", "none");
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const lineTops = new Set([...range.getClientRects()].map(({ top }) => top));
+  title.dataset["twoLines"] = String(lineTops.size > 1);
+  title.style.setProperty("-webkit-line-clamp", "2");
+  el("round-when").textContent = view.when;
+  const rows = view.rows.map(roundEventRow);
+  const stale = el("round-stale");
+  stale.hidden = true;
+  if (view.stale && rows.length > 1) {
+    rows.pop();
+    stale.hidden = false;
+  } else if (view.stale && rows.length === 1) {
+    const when = rows[0]?.querySelector<HTMLElement>(".round-row-when");
+    if (when) {
+      when.textContent = "STALE";
+      when.dataset["tone"] = "warn";
+    }
+  } else if (view.stale) stale.hidden = false;
+  el("round-rows").replaceChildren(...rows);
+  el("round-divider").hidden = rows.length === 0;
+}
+
+/**
  * Write the agenda and divide the display between the next event and the others.
  * @param view the texts
  */
@@ -170,12 +227,20 @@ const notifyRendered = createRenderNotifier(400);
 
 /** The agenda on the screen, null while a message is shown. */
 let current: AgendaView | null = null;
+let currentAgenda: CalendarAgenda | null = null;
 
 /**
  * Show an agenda. One with the same texts (new colours, sent every second by the colour cycle) is not drawn again.
  * @param agenda the events
  */
 function showAgenda(agenda: CalendarAgenda): void {
+  setRoundMessage(false);
+  currentAgenda = agenda;
+  if (document.documentElement.hasAttribute("data-round")) {
+    current = null;
+    drawRound(agenda);
+    return;
+  }
   el("message").hidden = true;
   el("status").hidden = false;
   el("badge").dataset["state"] = agenda.stale ? "stale" : "live";
@@ -191,6 +256,8 @@ function showAgenda(agenda: CalendarAgenda): void {
  */
 function showMessage(card: Extract<CalendarCard["body"], { kind: "message" }>): void {
   current = null;
+  currentAgenda = null;
+  setRoundMessage(true);
   el("message").dataset["reason"] = card.reason;
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
@@ -210,6 +277,12 @@ window.templateBridge.onCard((raw) => {
 
 // A resize (orientation change) divides the page anew and is captured.
 window.addEventListener("resize", () => {
-  if (current !== null) draw(current);
+  if (document.documentElement.hasAttribute("data-round")) {
+    if (currentAgenda !== null) drawRound(currentAgenda);
+  } else if (currentAgenda !== null) {
+    // The texts are the same, but the room is not: draw them again.
+    current = null;
+    showAgenda(currentAgenda);
+  }
   notifyRendered();
 });

@@ -3,6 +3,8 @@
  * The days and times come ready in the time zone of the host, so nothing here needs a clock or a time zone.
  */
 
+import { arcPath } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import type { CalendarAgenda, CalendarEvent } from "./model";
 
 /** The names of the days and months, three letters each. */
@@ -152,6 +154,33 @@ export interface AgendaView {
   readonly rows: readonly RowView[];
 }
 
+/** One day of the current month in the round calendar ring. */
+export interface RoundCalendarDay {
+  readonly day: number;
+  readonly hasEvent: boolean;
+  readonly today: boolean;
+  readonly past: boolean;
+  readonly stroke: RoundStroke;
+}
+
+/** One of the compact events below the hero. */
+export interface RoundCalendarRow {
+  readonly weekday: string;
+  readonly title: string;
+  readonly when: string;
+}
+
+/** The compact calendar view for a round display. */
+export interface RoundCalendarView {
+  readonly date: string;
+  readonly label: string;
+  readonly title: string;
+  readonly when: string;
+  readonly rows: readonly RoundCalendarRow[];
+  readonly days: readonly RoundCalendarDay[];
+  readonly stale: boolean;
+}
+
 /**
  * What the page writes for an agenda.
  * @param agenda the events (at least one, the next one first)
@@ -178,6 +207,70 @@ export function agendaView(agenda: CalendarAgenda): AgendaView | null {
       const above = now ? "Now" : daysBetween(today, shown) < WEEK_DAYS ? weekday : month;
       return { ...common(event, false), above: above.toUpperCase(), day: String(day) };
     }),
+  };
+}
+
+/**
+ * Build the month ring and compact event list for a round display.
+ * @param agenda the upcoming agenda
+ * @returns the next event, two following rows and one stroke per day
+ */
+export function buildRoundCalendar(agenda: CalendarAgenda): RoundCalendarView {
+  const [first, ...others] = agenda.events;
+  const year = Number(agenda.today.slice(0, 4));
+  const month = Number(agenda.today.slice(5, 7));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthLength = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 30;
+  const monthStart = `${agenda.today.slice(0, 7)}-01`;
+  const monthEnd = `${agenda.today.slice(0, 7)}-${String(monthLength).padStart(2, "0")}`;
+  const eventDays = new Set<string>();
+  for (const event of agenda.events) {
+    const from = event.startDay < monthStart ? monthStart : event.startDay;
+    const to = event.endDay > monthEnd ? monthEnd : event.endDay;
+    if (from > to) continue;
+    const firstDay = Number(from.slice(8, 10));
+    const lastDay = Number(to.slice(8, 10));
+    for (let day = firstDay; day <= lastDay; day += 1) eventDays.add(String(day));
+  }
+  const today = Number(agenda.today.slice(8, 10));
+  const days = Array.from({ length: monthLength }, (_, index) => {
+    const day = index + 1;
+    const angle = ((index + 0.5) * 360) / monthLength;
+    const hasEvent = eventDays.has(String(day));
+    const isToday = day === today;
+    const past = day < today;
+    const color = isToday
+      ? "var(--on-surface)"
+      : past
+        ? "var(--round-day-past)"
+        : hasEvent
+          ? "var(--accent)"
+          : "var(--round-day-future)";
+    return {
+      day,
+      hasEvent,
+      today: isToday,
+      past,
+      stroke: { d: arcPath(222, angle - 2.5, angle + 2.5), color, width: isToday ? 20 : hasEvent ? 16 : 8 },
+    };
+  });
+  const eventView = (event: CalendarEvent): RoundCalendarRow => {
+    const shown = event.running ? agenda.today : event.startDay;
+    return {
+      weekday: dayParts(shown).weekday.toUpperCase(),
+      title: event.title.trim() === "" ? NO_TITLE : event.title,
+      when: whenText(event, agenda.today, false),
+    };
+  };
+  const hero = first === undefined ? null : agendaView({ ...agenda, events: [first] })?.hero;
+  return {
+    date: badgeDate(agenda.today),
+    label: hero?.label ?? "NO UPCOMING EVENTS",
+    title: hero?.title ?? "",
+    when: hero?.when ?? "",
+    rows: others.slice(0, 2).map(eventView),
+    days,
+    stale: agenda.stale,
   };
 }
 

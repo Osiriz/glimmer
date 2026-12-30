@@ -8,16 +8,36 @@ const styles = readFileSync(new URL("./card.css", import.meta.url), "utf8");
 
 describe("the calendar template page", () => {
   it("has every part of a row the page script fills in", () => {
-    const template = /<template id="row">([\s\S]*?)<\/template>/.exec(markup)?.[1] ?? "";
+    const templates = ["row", "round-row"].map(
+      (id) => new RegExp(`<template id="${id}">([\\s\\S]*?)<\\/template>`).exec(markup)?.[1] ?? "",
+    );
     const wanted = new Set([...script.matchAll(/HTMLElement>\("\.([\w-]+)"\)/g)].map((match) => match[1]));
     expect(wanted.size).toBeGreaterThanOrEqual(6);
-    for (const name of wanted) expect(template, name).toMatch(new RegExp(`class="${name}"`));
+    for (const name of wanted)
+      expect(
+        templates.some((template) => template.includes(`class="${name}"`)),
+        name,
+      ).toBe(true);
   });
 
   it("uses the variables the page script sets", () => {
     const set = [...script.matchAll(/setProperty\("(--[\w-]+)"/g)].map((match) => match[1]);
     expect(set).toEqual(expect.arrayContaining(["--columns", "--rows", "--row-scale", "--hero-size"]));
     for (const name of set) expect(styles).toContain(`var(${name}`);
+  });
+
+  it("has a separate round view and a template for its compact event rows", () => {
+    expect(markup).toContain('id="round" class="round"');
+    expect(markup).toContain('<svg id="round-ring" viewBox="0 0 480 480"');
+    expect(markup).toContain('<template id="round-row">');
+    expect(styles).toContain("/* include: round.css */");
+    expect(script).toContain("setRoundMessage(true)");
+    expect(script).toContain("setRoundMessage(false)");
+  });
+
+  it("divides the page again when the display is turned, though the texts are the same", () => {
+    const resize = script.slice(script.indexOf('addEventListener("resize"'));
+    expect(resize).toMatch(/current = null;\s*showAgenda\(currentAgenda\)/);
   });
 
   it("looks like the Clock, LibreHardwareMonitor and RSS: near-black page, white glass, two soft glows", () => {

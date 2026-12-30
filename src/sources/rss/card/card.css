@@ -295,3 +295,46 @@ body {
   line-height: 16px;
   color: var(--subline-2);
 }
+
+:root {
+  --round-track: rgba(255, 255, 255, 0.14);
+}
+:root[data-theme="light"] {
+  --round-track: rgba(0, 0, 0, 0.16);
+}
+
+/* include: round.css */
+.round {
+  background:
+    radial-gradient(circle at 50% 5%, var(--ambient), transparent 62%),
+    radial-gradient(circle at 20% 90%, var(--ambient-2), transparent 55%), var(--page);
+}
+.round-feed {
+  --inset: 100px;
+  top: 74px;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.round-headline {
+  --inset: 64px;
+  top: 128px;
+  height: 176px;
+  white-space: normal;
+  font-size: 35px;
+  line-height: 1.23;
+  font-weight: 700;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  text-wrap: balance;
+}
+.round-time {
+  top: 330px;
+  font-size: 27px;
+  font-weight: 600;
+}
+.round-time[data-tone="warn"] {
+  color: var(--warn);
+}

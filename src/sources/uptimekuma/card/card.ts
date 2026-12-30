@@ -9,11 +9,12 @@
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
-import { createRenderNotifier, el, fitToDisplay } from "../../../sourcekit/card/runtime";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
+import { createRenderNotifier, el, fitToDisplay, setRoundMessage } from "../../../sourcekit/card/runtime";
 import { stripCells } from "../../../sourcekit/strip";
 import type { Monitor, UptimekumaCard, UptimekumaStatus } from "../model";
-import { boardLayout, moreText, statusView, stripView } from "../view";
-import type { CellView, MonitorView, TileView } from "../view";
+import { boardLayout, buildRoundStatus, moreText, statusView, stripView } from "../view";
+import type { CellView, MonitorView, RoundMonitorLine, TileView } from "../view";
 
 /**
  * Apply the accent colours and the theme.
@@ -117,6 +118,36 @@ function drawStrip(row: HTMLElement, monitor: Monitor): void {
 }
 
 /**
+ * Draw one line of the round list.
+ * @param view the monitor or summary line
+ * @returns the rendered line
+ */
+function roundLine(view: RoundMonitorLine): HTMLElement {
+  const line = copyOf("round-monitor");
+  line.dataset["tone"] = view.tone;
+  line.dataset["kind"] = view.kind;
+  part(line, ".round-name").textContent = view.name;
+  part(line, ".round-state").textContent = view.state;
+  part(line, ".round-dot").hidden = view.kind !== "monitor";
+  return line;
+}
+
+/**
+ * Write the compact round view without measuring any of the normal card.
+ * @param status the monitors and counts
+ */
+function drawRoundStatus(status: UptimekumaStatus): void {
+  const view = buildRoundStatus(status);
+  drawStrokes(el("round-ring"), view.strokes);
+  el("round-count").textContent = `${view.up}/${view.total}`;
+  el("round-caption").textContent = view.caption;
+  el("round-caption").dataset["tone"] = view.captionTone;
+  el("round-uptime").textContent = view.uptime;
+  el("round-uptime").dataset["tone"] = view.uptimeTone;
+  el("round-lines").replaceChildren(...view.lines.map(roundLine));
+}
+
+/**
  * Write the monitors and divide the display.
  * @param status the monitors
  */
@@ -169,6 +200,13 @@ let current: UptimekumaStatus | null = null;
  * @param status the monitors
  */
 function showStatus(status: UptimekumaStatus): void {
+  setRoundMessage(false);
+  if (document.documentElement.hasAttribute("data-round")) {
+    if (JSON.stringify(status) === JSON.stringify(current)) return;
+    current = status;
+    drawRoundStatus(status);
+    return;
+  }
   el("message").hidden = true;
   el("status").hidden = false;
   if (JSON.stringify(status) === JSON.stringify(current)) return;
@@ -182,6 +220,7 @@ function showStatus(status: UptimekumaStatus): void {
  */
 function showMessage(card: Extract<UptimekumaCard["body"], { kind: "message" }>): void {
   current = null;
+  setRoundMessage(true);
   el("message").dataset["reason"] = card.reason;
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
@@ -201,6 +240,13 @@ window.templateBridge.onCard((raw) => {
 
 // A resize (orientation change) divides the page anew and is captured.
 window.addEventListener("resize", () => {
-  if (current !== null) draw(current);
+  if (current !== null) {
+    if (document.documentElement.hasAttribute("data-round")) drawRoundStatus(current);
+    else {
+      el("message").hidden = true;
+      el("status").hidden = false;
+      draw(current);
+    }
+  }
   notifyRendered();
 });

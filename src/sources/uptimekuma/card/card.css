@@ -510,3 +510,101 @@ body {
   line-height: calc(13px * var(--s));
   color: var(--subline-2);
 }
+
+/* include: round.css */
+.round {
+  background:
+    radial-gradient(circle at 50% 28%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 20% 85%, var(--ambient-2), transparent 55%), var(--page);
+}
+.round-brand {
+  --inset: 110px;
+  top: 62px;
+  font-size: 28px;
+  font-weight: 600;
+}
+.round-count {
+  --inset: 0px;
+  top: 98px;
+  font-size: 92px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+.round-caption {
+  top: 197px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.round-caption[data-tone="warn"] {
+  color: var(--warn);
+}
+.round-lines {
+  position: absolute;
+  top: 258px;
+  left: 100px;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.round-monitor {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  font-size: 25px;
+  line-height: 32px;
+  font-weight: 600;
+}
+.round-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.round-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.round-state {
+  flex: none;
+  max-width: 190px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone);
+}
+.round-monitor[data-tone="normal"] {
+  --tone: var(--accent);
+}
+.round-monitor[data-tone="warn"] {
+  --tone: var(--warn);
+}
+.round-monitor[data-tone="critical"] {
+  --tone: var(--critical);
+}
+.round-monitor[data-tone="neutral"] {
+  --tone: var(--on-surface);
+}
+.round-monitor[data-kind="more"] .round-state {
+  margin-left: auto;
+}
+.round-uptime {
+  top: 228px;
+  font-size: 26px;
+  font-weight: 600;
+}
+.round-uptime:empty {
+  display: none;
+}
+.round-uptime[data-tone="warn"] {
+  color: var(--warn);
+}

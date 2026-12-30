@@ -58,6 +58,50 @@ export function arcPath(radius: number, from: number, to: number): string {
 }
 
 /**
+ * Equal pieces clockwise from the top, with gaps between their round ends. Above 24 pieces, pass one colour and
+ * weight per state to draw one arc per state instead; present states retain at least six degrees.
+ * @param colors the colours, one per piece or state
+ * @param radius the radius of the middle of the line
+ * @param width the width of the line
+ * @param weights the amount represented by each state when there are more than 24 pieces
+ * @returns the paths and colours, empty when there are no pieces
+ */
+export function ringPieces(
+  colors: readonly string[],
+  radius: number,
+  width: number,
+  weights?: readonly number[],
+): RoundStroke[] {
+  if (colors.length === 0) return [];
+  if (weights === undefined && colors.length > 24) throw new Error("Large rings need one weight per state.");
+  if (weights !== undefined && weights.length !== colors.length)
+    throw new Error("Ring shares need one weight per colour.");
+  if (weights?.some((weight) => !Number.isFinite(weight) || weight < 0)) {
+    throw new Error("Ring shares must be finite and non-negative.");
+  }
+  const active = colors.flatMap((color, index) => {
+    const weight = weights?.[index];
+    return weight === undefined || weight > 0 ? [{ color, weight: weight ?? 1 }] : [];
+  });
+  if (active.length === 0) return [];
+  if (active.length === 1) {
+    return active.flatMap(({ color }) => [{ d: arcPath(radius, 0, 360), color, width }]);
+  }
+  const gap = (width / radius) * (180 / Math.PI) + 2;
+  const available = 360 - active.length * gap;
+  const minimum = weights === undefined ? 0 : 6;
+  const weightedSpace = available - active.length * minimum;
+  const total = active.reduce((sum, piece) => sum + piece.weight, 0);
+  let angle = gap / 2;
+  return active.map(({ color, weight }) => {
+    const sweep = minimum + (weightedSpace * weight) / total;
+    const stroke = { d: arcPath(radius, angle, angle + sweep), color, width };
+    angle += sweep + gap;
+    return stroke;
+  });
+}
+
+/**
  * A line towards the middle.
  * @param angle where
  * @param inner the radius of its inner end

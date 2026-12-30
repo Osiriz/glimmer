@@ -47,6 +47,15 @@ describe("the RSS template page", () => {
     expect(styles).toMatch(/\.entry \{[^}]*background: var\(--panel\)/);
   });
 
+  it("has a separate round headline template with its shared ring style", () => {
+    expect(markup).toContain('id="round" class="round"');
+    expect(markup).toContain('<svg id="round-ring" viewBox="0 0 480 480"');
+    expect(markup).toContain('id="round-headline"');
+    expect(styles).toContain("/* include: round.css */");
+    expect(script).toContain("setRoundMessage(true)");
+    expect(script).toContain("setRoundMessage(false)");
+  });
+
   it("keeps the page indicator out of the entry list", () => {
     expect(markup).toMatch(/<ol id="entries"[^>]*><\/ol>\s*<footer id="pager"/);
   });

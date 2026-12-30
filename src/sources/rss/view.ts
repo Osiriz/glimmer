@@ -2,12 +2,18 @@
  * The pages of the RSS card. Without zod, because the card page bundles this file.
  */
 
+import { ringPieces } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
+import type { RssListBody } from "./model";
+
 /** Entries on one page of the screen at least (the 3.5" panel shows just these). */
 export const RSS_PAGE_SIZE = 3;
 /** Entries on one page at most (a very tall or very wide display). */
 export const RSS_MAX_PER_PAGE = 10;
 /** Pages the screen rotates through. */
 export const RSS_MAX_PAGES = 3;
+/** Headlines the round view rotates through before refreshing its list. */
+export const RSS_ROUND_HEADLINES = 10;
 /** Columns of entries at most. */
 const MAX_COLUMNS = 3;
 /** Narrowest column that still reads well, in layout pixels. */
@@ -25,6 +31,41 @@ export interface PageLayout {
   readonly rows: number;
   /** Entries of one page. */
   readonly perPage: number;
+}
+
+/** Text and ring of the current RSS headline on a round display. */
+export interface RoundRssView {
+  readonly feed: string;
+  readonly title: string;
+  readonly time: string;
+  readonly hasTime: boolean;
+  readonly stale: boolean;
+  readonly strokes: readonly RoundStroke[];
+}
+
+/**
+ * Build the current RSS headline page and ring. Headlines are kept whether or not they have a publication time.
+ * @param body the feed list
+ * @param page the selected round page
+ * @param time the card-formatted date or time, empty when the entry has no publication time
+ * @returns the compact view, null when there are no entries
+ */
+export function buildRoundRss(body: RssListBody, page: number, time: string): RoundRssView | null {
+  const entries = body.entries.slice(0, RSS_ROUND_HEADLINES);
+  if (entries.length === 0) return null;
+  const requestedPage = Number.isFinite(page) ? Math.trunc(page) : 0;
+  const index = Math.min(Math.max(0, requestedPage), entries.length - 1);
+  const entry = entries[index];
+  if (entry === undefined) return null;
+  const colors = entries.map((_, current) => (current === index ? "var(--accent)" : "var(--round-track)"));
+  return {
+    feed: entry.feed,
+    title: entry.title,
+    time,
+    hasTime: entry.published !== null,
+    stale: body.stale,
+    strokes: ringPieces(colors, 224, 12),
+  };
 }
 
 /** The page of the 3.5" panel, whatever the entries are. */
@@ -119,10 +160,11 @@ export function rowHeights(needs: readonly number[], height: number, gap: number
  * How many pages a list of entries fills.
  * @param count the number of entries
  * @param perPage the entries of one page
- * @returns the number of pages, 0 for no entry, at most RSS_MAX_PAGES
+ * @param maxPages the most pages to show
+ * @returns the number of pages, 0 for no entry, at most maxPages
  */
-export function pageCount(count: number, perPage = RSS_PAGE_SIZE): number {
-  return Math.min(RSS_MAX_PAGES, Math.ceil(Math.max(0, count) / perPage));
+export function pageCount(count: number, perPage = RSS_PAGE_SIZE, maxPages = RSS_MAX_PAGES): number {
+  return Math.min(maxPages, Math.ceil(Math.max(0, count) / perPage));
 }
 
 /**
@@ -130,10 +172,16 @@ export function pageCount(count: number, perPage = RSS_PAGE_SIZE): number {
  * @param entries all entries
  * @param page the page, counted from 0 (a page beyond the last shows the last)
  * @param perPage the entries of one page
+ * @param maxPages the most pages in the list
  * @returns up to perPage entries
  */
-export function pageEntries<T>(entries: readonly T[], page: number, perPage = RSS_PAGE_SIZE): T[] {
-  const last = Math.max(0, pageCount(entries.length, perPage) - 1);
+export function pageEntries<T>(
+  entries: readonly T[],
+  page: number,
+  perPage = RSS_PAGE_SIZE,
+  maxPages = RSS_MAX_PAGES,
+): T[] {
+  const last = Math.max(0, pageCount(entries.length, perPage, maxPages) - 1);
   const start = Math.min(Math.max(0, page), last) * perPage;
   return entries.slice(start, start + perPage);
 }
@@ -168,15 +216,22 @@ export class PageRotation {
    * @param entries all entries
    * @param pageSeconds how long a page stays
    * @param perPage the entries of one page
+   * @param maxPages the most pages the display can show
    * @returns whether the list is new and has to be drawn
    */
-  show(entries: readonly unknown[], pageSeconds: number, perPage = RSS_PAGE_SIZE): boolean {
+  show(
+    entries: readonly unknown[],
+    pageSeconds: number,
+    perPage = RSS_PAGE_SIZE,
+    maxPages = RSS_MAX_PAGES,
+  ): boolean {
     // Entries beyond the last page are never seen: a change there is none for the screen.
-    const next = JSON.stringify([entries.slice(0, perPage * RSS_MAX_PAGES), pageSeconds, perPage]);
+    const next = JSON.stringify([entries.slice(0, perPage * maxPages), pageSeconds, perPage, maxPages]);
     if (next === this.shown) return false;
     this.stop();
     this.shown = next;
-    if (pageCount(entries.length, perPage) > 1) this.timer = setInterval(this.turn, pageSeconds * 1000);
+    if (pageCount(entries.length, perPage, maxPages) > 1)
+      this.timer = setInterval(this.turn, pageSeconds * 1000);
     return true;
   }
 
