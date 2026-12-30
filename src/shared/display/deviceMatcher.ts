@@ -13,6 +13,8 @@ export interface PortInfoLike {
   bluetoothServiceClassId?: string | number;
   /** USB serial number string (Chrome 121+); undefined when unavailable. */
   serialNumber?: string;
+  /** The product name of a HID or USB device, where the platform tells it; undefined when unavailable. */
+  productName?: string;
 }
 
 export interface PortLike {

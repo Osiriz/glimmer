@@ -87,9 +87,28 @@ describe("createUsbDriver", () => {
 });
 
 describe("createHidDriver", () => {
-  it("builds the driver of the HID display, which repeats its picture", () => {
-    const driver = createHidDriver({ closed: false } as never, new HandshakeGate());
+  it("builds the driver of the Trofeo, which repeats its picture", () => {
+    const driver = createHidDriver(
+      { protocol: "trofeo", unsure: true },
+      { closed: false } as never,
+      new HandshakeGate(),
+    );
     expect(driver.capabilities).toMatchObject({ pixelFormat: "rgba", dimming: true, resendMs: 500 });
     expect(driver.getPortraitSize()).toEqual({ width: 480, height: 1280 });
+  });
+
+  it.each([
+    ["thermaltake", 540, 1110, 2000],
+    ["coolerMaster", 480, 960, 2000],
+    ["aigo", 462, 1920, 2500],
+  ] as const)("builds the driver of the %s display", (protocol, width, height, resendMs) => {
+    const driver = createHidDriver({ protocol }, { closed: false } as never, new HandshakeGate());
+    expect(driver.getPortraitSize()).toEqual({ width, height });
+    expect(driver.capabilities).toMatchObject({
+      resendMs,
+      reset: false,
+      partial: false,
+      pixelFormat: "rgba",
+    });
   });
 });

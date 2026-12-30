@@ -15,6 +15,7 @@ import { simulatedDisplayOf } from "./simulatedDisplay";
 import type { DisplaySize } from "./panelDriver";
 import { BEADA_IDS } from "./usb/beadaPanel";
 import { TURING_USB_VID, turingUsbModelOf, type TuringUsbModel } from "./usb/turingUsbModels";
+import { namesAigo } from "./usb/textPanels";
 
 /** The protocols of the serial displays. */
 export const SERIAL_PROTOCOLS = ["revA", "revB", "revC", "revD", "weAct"] as const;
@@ -22,8 +23,14 @@ export const SERIAL_PROTOCOLS = ["revA", "revB", "revC", "revD", "weAct"] as con
 /** One of {@link SERIAL_PROTOCOLS}. */
 export type SerialProtocol = (typeof SERIAL_PROTOCOLS)[number];
 
+/** The protocols of the HID displays. */
+export const HID_PROTOCOLS = ["trofeo", "thermaltake", "coolerMaster", "aigo"] as const;
+
+/** One of {@link HID_PROTOCOLS}. */
+export type HidProtocol = (typeof HID_PROTOCOLS)[number];
+
 /** Every protocol of a display. */
-export const PANEL_PROTOCOLS = [...SERIAL_PROTOCOLS, "turingUsb", "beadaPanel", "trofeo"] as const;
+export const PANEL_PROTOCOLS = [...SERIAL_PROTOCOLS, "turingUsb", "beadaPanel", ...HID_PROTOCOLS] as const;
 
 /** One of {@link PANEL_PROTOCOLS}. */
 export type PanelProtocol = (typeof PANEL_PROTOCOLS)[number];
@@ -34,10 +41,11 @@ export type UsbPanel =
   | { readonly protocol: "beadaPanel"; readonly unsure?: never }
   | HidPanel;
 
-/** A display that is a HID device. Its IDs are used by other devices too, so it comes after every sure match. */
+/** A display that is a HID device. AIGO shares its IDs with any Linux gadget, the others with no known device; where the
+ *  identity could still be wrong (`unsure`), the device comes after every sure match. */
 export interface HidPanel {
-  readonly protocol: "trofeo";
-  readonly unsure: true;
+  readonly protocol: HidProtocol;
+  readonly unsure?: true;
 }
 
 /** What is known of a connected display before it is opened. */
@@ -87,8 +95,14 @@ interface UsbIds {
   readonly usbProductId: number;
 }
 
-/** The exact IDs of the displays that are HID devices. Their vendors make many other devices, so no vendor counts. */
-export const HID_PANEL_IDS: readonly UsbIds[] = [{ usbVendorId: 0x0416, usbProductId: 0x5302 }];
+/** The exact IDs of the HID displays. Their vendors make many other devices, so no vendor counts alone; AIGO's ID belongs to
+ *  the USB gadget driver of Linux and is only taken when the product names AIGO. */
+export const HID_PANEL_IDS: readonly (UsbIds & { readonly protocol: HidProtocol })[] = [
+  { usbVendorId: 0x0416, usbProductId: 0x5302, protocol: "trofeo" },
+  { usbVendorId: 0x264a, usbProductId: 0x2347, protocol: "thermaltake" },
+  { usbVendorId: 0x2516, usbProductId: 0x023a, protocol: "coolerMaster" },
+  { usbVendorId: 0x1d6b, usbProductId: 0x0103, protocol: "aigo" },
+];
 
 /** The IDs of the CH340 chip in the 3.5" displays of Turing and XuanFang and in the UsbPCMonitor. */
 export const TURING_IDS: UsbIds = { usbVendorId: 0x1a86, usbProductId: 0x5722 };
@@ -155,7 +169,7 @@ export function isUsbPanel(panel: PanelMatch): panel is UsbPanel {
  * @returns true for such a display
  */
 export function isHidPanel(panel: PanelMatch): panel is HidPanel {
-  return panel.protocol === "trofeo";
+  return HID_PROTOCOLS.includes(panel.protocol as HidProtocol);
 }
 
 /**
@@ -179,7 +193,14 @@ function identify(port: PortLike): PanelMatch | null {
   if (simulated) return { protocol: "revA", size: simulated.size };
   const info = port.getInfo();
   if (isUnsupportedPanel(info)) return null;
-  if (HID_PANEL_IDS.some((ids) => hasIds(info, ids))) return { protocol: "trofeo", unsure: true };
+  const hid = HID_PANEL_IDS.find(
+    (ids) => hasIds(info, ids) && (ids.protocol !== "aigo" || namesAigo(info.productName)),
+  );
+  if (hid) {
+    // The Trofeo shares its IDs with other devices, AIGO's vendor ID belongs to any Linux gadget; the other two are sure.
+    const unsure = hid.protocol === "trofeo" || hid.protocol === "aigo";
+    return unsure ? { protocol: hid.protocol, unsure: true } : { protocol: hid.protocol };
+  }
   const model = turingUsbModelOf(info.usbVendorId, info.usbProductId);
   if (model) return { protocol: "turingUsb", model };
   if (hasIds(info, BEADA_IDS)) return { protocol: "beadaPanel" };

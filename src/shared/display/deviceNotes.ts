@@ -6,6 +6,7 @@
 
 import type { DisplayFacts } from "../diagnostics/displayFacts";
 import type { PanelCapabilities } from "./panelDriver";
+import { textPanelOf } from "./usb/textPanels";
 import { turingUsbModelOf } from "./usb/turingUsbModels";
 
 /** The catalogue keys of the notes, in the order they are shown. */
@@ -35,7 +36,9 @@ export function deviceNoteFlags(
   capabilities: Pick<PanelCapabilities, "round">,
 ): { makerSoftware: boolean; round: boolean } {
   return {
-    makerSoftware: turingUsbModelOf(ids?.vendor, ids?.product)?.makerSoftware === true,
+    makerSoftware:
+      turingUsbModelOf(ids?.vendor, ids?.product)?.makerSoftware === true ||
+      textPanelOf(ids?.vendor, ids?.product)?.makerSoftware === true,
     round: connected && capabilities.round === true,
   };
 }

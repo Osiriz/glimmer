@@ -5,12 +5,14 @@ import { LcdCommRevA } from "./drivers/lcdRevA";
 import { LcdCommRevB } from "./drivers/lcdRevB";
 import { LcdCommRevC } from "./drivers/lcdRevC";
 import { LcdCommRevD } from "./drivers/lcdRevD";
+import { LcdTextPanel } from "./drivers/lcdTextPanel";
 import { LcdTrofeo, type HidLink } from "./drivers/lcdTrofeo";
 import { LcdTuringUsb } from "./drivers/lcdTuringUsb";
 import { LcdCommWeAct } from "./drivers/lcdWeAct";
 import { TURING_3_5_SIZE, type DisplaySize, type PanelDriver, type SerialWriter } from "./panelDriver";
 import type { HandshakeGate } from "./handshakeGate";
 import type { HidPanel, SerialProtocol, UsbPanel } from "./panelModels";
+import { TEXT_PANELS } from "./usb/textPanels";
 import type { UsbChannels } from "./usb/usbBulkLink";
 
 /** What the driver of a serial display is built from (a `PanelMatch`). */
@@ -72,11 +74,13 @@ export function createUsbDriver(panel: Exclude<UsbPanel, HidPanel>, link: UsbCha
 }
 
 /**
- * Build the driver of a HID display; there is only one kind so far.
+ * Build the driver of a HID display.
+ * @param panel what is known of the display
  * @param link the open device
- * @param gate remembers failed handshakes for as long as the app runs
+ * @param gate remembers failed handshakes for as long as the app runs; only the Trofeo needs it
  * @returns the driver; `initSize()` comes first
  */
-export function createHidDriver(link: HidLink, gate: HandshakeGate): PanelDriver {
-  return new LcdTrofeo(link, gate);
+export function createHidDriver(panel: HidPanel, link: HidLink, gate: HandshakeGate): PanelDriver {
+  if (panel.protocol === "trofeo") return new LcdTrofeo(link, gate);
+  return new LcdTextPanel(TEXT_PANELS[panel.protocol], link);
 }

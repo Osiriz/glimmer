@@ -130,6 +130,15 @@ describe("UsbHidLink", () => {
     await expect(link.write(Uint8Array.of(1))).rejects.toBeInstanceOf(FatalSerialError);
   });
 
+  it("writes a numbered report with its ID in front", async () => {
+    const { device } = fakeDevice();
+    const link = await UsbHidLink.open(device, { answerReportId: 0x20, maxReportBytes: 1024 });
+    await link.write(Uint8Array.of(1, 2), 0x1e);
+    expect(device.transferOut).toHaveBeenCalledWith(2, Uint8Array.of(0x1e, 1, 2));
+    await link.write(Uint8Array.of(1, 2));
+    expect(device.transferOut).toHaveBeenLastCalledWith(2, Uint8Array.of(1, 2));
+  });
+
   it("joins the packets of a report up to a short one", async () => {
     const { device, packet } = fakeDevice();
     const link = await UsbHidLink.open(device);
@@ -148,6 +157,19 @@ describe("UsbHidLink", () => {
     // The read that was waiting then starts the next report.
     await packet([1, 2]);
     expect(await link.read(10)).toEqual(Uint8Array.of(1, 2));
+  });
+
+  it("takes the answer's report ID off, and an answer without it as it is", async () => {
+    const { device, packet } = fakeDevice();
+    const link = await UsbHidLink.open(device, { answerReportId: 0x20, maxReportBytes: 1024 });
+    const read = link.read(1000);
+    await packet([0x20, ...Array.from({ length: 1023 }, (_, i) => i % 256)]);
+    // The ID is taken off; the rest of the report is what the driver sees.
+    expect(await read).toEqual(Uint8Array.from(Array.from({ length: 1023 }, (_, i) => i % 256)));
+    // An answer that does not start with the ID is handed on as it is.
+    const unnumbered = link.read(1000);
+    await packet(Array.from({ length: 1024 }, (_, i) => (i + 1) % 256));
+    expect(await unnumbered).toEqual(Uint8Array.from(Array.from({ length: 1024 }, (_, i) => (i + 1) % 256)));
   });
 
   it("ends a report at its largest length, and ignores an empty packet", async () => {

@@ -726,7 +726,7 @@ describe("openSession with other displays", () => {
     try {
       const panel = new FakeTrofeo();
       const device = panel.hid();
-      const opening = openSession(new HidPort(device), vi.fn());
+      const opening = openSession(new HidPort(device, { protocol: "trofeo", unsure: true }), vi.fn());
       await vi.runAllTimersAsync();
       const lcd = await opening;
       expect(setDisplaySize).toHaveBeenCalledWith({ width: 480, height: 1280 });
@@ -744,20 +744,24 @@ describe("openSession with other displays", () => {
     device.open = async () => {
       throw new DOMException("Access denied.", "NotAllowedError");
     };
-    await expect(openSession(new HidPort(device), vi.fn())).rejects.toBeInstanceOf(PortOpenError);
+    await expect(
+      openSession(new HidPort(device, { protocol: "trofeo", unsure: true }), vi.fn()),
+    ).rejects.toBeInstanceOf(PortOpenError);
     vi.useFakeTimers();
     try {
       device.open = () => new Promise(() => undefined);
-      const opening = expect(openSession(new HidPort(device), vi.fn())).rejects.toBeInstanceOf(
-        FatalSerialError,
-      );
+      const opening = expect(
+        openSession(new HidPort(device, { protocol: "trofeo", unsure: true }), vi.fn()),
+      ).rejects.toBeInstanceOf(FatalSerialError);
       await vi.advanceTimersByTimeAsync(SERIAL_WRITE_TIMEOUT_MS);
       await opening;
     } finally {
       vi.useRealTimers();
     }
     const other = { ...new FakeTrofeo().hid(), vendorId: 0x1a86, productId: 0x5722 };
-    await expect(openSession(new HidPort(other), vi.fn())).rejects.toBeInstanceOf(UnsupportedDisplayError);
+    await expect(
+      openSession(new HidPort(other, { protocol: "trofeo", unsure: true }), vi.fn()),
+    ).rejects.toBeInstanceOf(UnsupportedDisplayError);
   });
 
   it("tells a USB display that cannot be opened from one that does not answer", async () => {

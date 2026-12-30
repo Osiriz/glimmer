@@ -214,8 +214,13 @@ describe("a Rev C panel that was woken up", () => {
 
 describe("the HID displays", () => {
   it("are named by exact IDs only, never by a vendor", () => {
-    for (const { usbVendorId, usbProductId } of HID_PANEL_IDS) {
-      expect([usbVendorId, usbProductId]).toEqual([0x0416, 0x5302]);
+    expect(HID_PANEL_IDS.map(({ usbVendorId, usbProductId }) => ({ usbVendorId, usbProductId }))).toEqual([
+      { usbVendorId: 0x0416, usbProductId: 0x5302 },
+      { usbVendorId: 0x264a, usbProductId: 0x2347 },
+      { usbVendorId: 0x2516, usbProductId: 0x023a },
+      { usbVendorId: 0x1d6b, usbProductId: 0x0103 },
+    ]);
+    for (const { usbVendorId } of HID_PANEL_IDS) {
       expect(USB_PANEL_VENDORS).not.toContain(usbVendorId);
     }
   });
@@ -232,6 +237,10 @@ const usbDevice = (usbVendorId: number, usbProductId: number) => ({
   getInfo: () => ({ usbVendorId, usbProductId }),
 });
 
+const namedDevice = (usbVendorId: number, usbProductId: number, productName: string) => ({
+  getInfo: () => ({ usbVendorId, usbProductId, productName }),
+});
+
 describe("the Trofeo Vision", () => {
   it("is recognised by its exact IDs only, and comes after every sure match", () => {
     expect(matchPanel(usbDevice(0x0416, 0x5302))).toEqual({ protocol: "trofeo", unsure: true });
@@ -246,5 +255,38 @@ describe("the Trofeo Vision", () => {
     expect(matchPanel(usbDevice(0x1a86, 0x5722), "trofeo-6.86")).toEqual(
       matchPanel(usbDevice(0x1a86, 0x5722)),
     );
+  });
+});
+
+describe("the Thermaltake 6-inch LCD Panel Kit", () => {
+  it("is a sure match by its exact IDs", () => {
+    expect(matchPanel(usbDevice(0x264a, 0x2347))).toEqual({ protocol: "thermaltake" });
+    expect(matchPanel(usbDevice(0x264a, 0x2346))).toBeNull();
+    expect(matchPanel(usbDevice(0x264a, 0x233c))).toBeNull();
+  });
+});
+
+describe("the Cooler Master Core LCD 6-inch", () => {
+  it("is a sure match by its exact IDs", () => {
+    expect(matchPanel(usbDevice(0x2516, 0x023a))).toEqual({ protocol: "coolerMaster" });
+    expect(matchPanel(usbDevice(0x2516, 0x023b))).toBeNull();
+    // Its bootloader shows as 33c3:6677 and is not a display of ours.
+    expect(matchPanel(usbDevice(0x33c3, 0x6677))).toBeNull();
+  });
+});
+
+describe("the AIGO Xingcanchen case screen", () => {
+  it("is only taken where the product names AIGO, and comes after every sure match", () => {
+    expect(matchPanel(namedDevice(0x1d6b, 0x0103, "Aigo USB Device"))).toEqual({
+      protocol: "aigo",
+      unsure: true,
+    });
+    expect(matchPanel(namedDevice(0x1d6b, 0x0103, "AIGO screen"))).toEqual({
+      protocol: "aigo",
+      unsure: true,
+    });
+    expect(matchPanel(namedDevice(0x1d6b, 0x0103, "Linux Gadget"))).toBeNull();
+    expect(matchPanel(namedDevice(0x1d6b, 0x0103, ""))).toBeNull();
+    expect(matchPanel(usbDevice(0x1d6b, 0x0103))).toBeNull();
   });
 });

@@ -3,8 +3,11 @@
  * the `usb` package (see `UsbDeviceLike`), without the driver of the system. One read is always waiting, so that the panel
  * is always read.
  *
- * A read asks for one packet. A report ends with a packet that is not full, at {@link HID_REPORT_BYTES}, or when no further
+ * A read asks for one packet. A report ends with a packet that is not full, at `maxReportBytes`, or when no further
  * packet follows: a report that fills its packets exactly ends with nothing that says so.
+ *
+ * A device that numbers its reports carries the ID as the first byte on the wire, also of an answer; it is put in front of
+ * every write and taken off every answer, so that both variants of the app hand the driver the same bytes.
  */
 
 import { FatalSerialError } from "../serialErrors";
@@ -13,12 +16,20 @@ import { within, writeOut, type UsbChannels, type UsbDeviceLike } from "./usbBul
 
 /** The class of a HID interface. */
 const HID_CLASS = 3;
-/** The longest report that is taken. */
+/** The longest report that is taken, unless the display names a longer one. */
 export const HID_REPORT_BYTES = 512;
 /** How long a report waits for its next packet. */
 export const HID_PACKET_GAP_MS = 50;
 /** The longest wait for one step of giving the interface back. */
 export const HID_RELEASE_MS = 1000;
+
+/** The report IDs of a display, where it numbers them. */
+export interface HidReportLayout {
+  /** The first byte of every answer is this report ID, which is taken off; undefined for unnumbered reports. */
+  readonly answerReportId?: number;
+  /** The bytes of the longest report, ID included (default 512). */
+  readonly maxReportBytes?: number;
+}
 
 /** What was taken from the system. */
 interface Taken {
@@ -66,25 +77,36 @@ export class UsbHidLink implements UsbChannels {
   private readonly outEndpoint: number;
   private readonly input: InEndpoint;
   private readonly reports = new ReportQueue();
+  private readonly answerReportId: number | undefined;
+  private readonly maxReportBytes: number;
   private reading = false;
   private isClosed = false;
   private closing: Promise<void> | null = null;
   private readonly taken: Taken;
 
-  private constructor(device: UsbDeviceLike, taken: Taken, outEndpoint: number, input: InEndpoint) {
+  private constructor(
+    device: UsbDeviceLike,
+    taken: Taken,
+    outEndpoint: number,
+    input: InEndpoint,
+    layout: HidReportLayout,
+  ) {
     this.device = device;
     this.taken = taken;
     this.outEndpoint = outEndpoint;
     this.input = input;
+    this.answerReportId = layout.answerReportId;
+    this.maxReportBytes = layout.maxReportBytes ?? HID_REPORT_BYTES;
   }
 
   /**
    * Open a display, take its HID interface from the driver of the system and start to read.
    * @param device the display
+   * @param layout which report IDs it uses
    * @returns the link
    * @throws whatever the USB library throws, and an Error for a device without a HID interface with both endpoints
    */
-  static async open(device: UsbDeviceLike): Promise<UsbHidLink> {
+  static async open(device: UsbDeviceLike, layout: HidReportLayout = {}): Promise<UsbHidLink> {
     if (!device.opened) await device.open();
     let taken: Taken | null = null;
     try {
@@ -106,10 +128,16 @@ export class UsbHidLink implements UsbChannels {
       }
       await device.claimInterface(taken.interfaceNumber);
       taken.claimed = true;
-      const link = new UsbHidLink(device, taken, output.endpointNumber, {
-        endpointNumber: input.endpointNumber,
-        packetSize: input.packetSize ?? HID_REPORT_BYTES,
-      });
+      const link = new UsbHidLink(
+        device,
+        taken,
+        output.endpointNumber,
+        {
+          endpointNumber: input.endpointNumber,
+          packetSize: input.packetSize ?? HID_REPORT_BYTES,
+        },
+        layout,
+      );
       void link.receive();
       return link;
     } catch (error) {
@@ -131,13 +159,15 @@ export class UsbHidLink implements UsbChannels {
 
   /**
    * Send a block as one output report.
-   * @param data the bytes
+   * @param data the bytes, without the report ID
+   * @param reportId the report's ID, which goes in front of the bytes on the wire; undefined for unnumbered reports
    * @returns resolves once the panel has taken all of it
    * @throws FatalSerialError when the panel is gone or takes nothing any more, TransientWriteError when it took only a part
    */
-  write(data: Uint8Array): Promise<void> {
+  write(data: Uint8Array, reportId = 0): Promise<void> {
     if (this.isClosed) return Promise.reject(new FatalSerialError(new Error("The display was closed.")));
-    return writeOut(this.device, this.outEndpoint, data);
+    const bytes = reportId === 0 ? data : Uint8Array.from([reportId, ...data]);
+    return writeOut(this.device, this.outEndpoint, bytes);
   }
 
   /**
@@ -158,7 +188,14 @@ export class UsbHidLink implements UsbChannels {
     const { endpointNumber, packetSize } = this.input;
     const packets: number[] = [];
     const deliver = () => {
-      if (packets.length > 0) this.reports.push(Uint8Array.from(packets.splice(0)));
+      if (packets.length > 0) {
+        const report = Uint8Array.from(packets.splice(0));
+        this.reports.push(
+          this.answerReportId !== undefined && report[0] === this.answerReportId
+            ? report.subarray(1)
+            : report,
+        );
+      }
     };
     try {
       while (!this.isClosed) {
@@ -172,7 +209,7 @@ export class UsbHidLink implements UsbChannels {
         const { data } = await transfer;
         if (!data) break;
         packets.push(...new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
-        if (data.byteLength < packetSize || packets.length >= HID_REPORT_BYTES) deliver();
+        if (data.byteLength < packetSize || packets.length >= this.maxReportBytes) deliver();
       }
     } catch {
       // A panel that is gone shows with the next write; until then a failed read is an answer that did not come.

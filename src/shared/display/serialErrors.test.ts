@@ -11,6 +11,7 @@ import {
   causeKey,
   NoAnswerError,
   UnrecognisedDisplayError,
+  RefusedError,
 } from "./serialErrors";
 
 function namedError(name: string, message: string): Error {
@@ -146,5 +147,15 @@ describe("UnrecognisedDisplayError", () => {
     expect(connectFailureOf(new UnsupportedDisplayError())).toBe("unsupported");
     expect(causeKey(asked)).toBe(causeKey(new UnrecognisedDisplayError()));
     expect(asked.message).toContain("da db");
+  });
+});
+
+describe("RefusedError", () => {
+  it("is notResponding and one cause, with or without an excerpt", () => {
+    const refused = new RefusedError('"1 500"');
+    expect(connectFailureOf(refused)).toBe("notResponding");
+    expect(causeKey(refused)).toBe(causeKey(new RefusedError()));
+    expect(refused.message).toContain("1 500");
+    expect(new RefusedError().message).toContain("without saying why");
   });
 });

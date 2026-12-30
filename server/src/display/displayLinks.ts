@@ -122,12 +122,14 @@ function foundDisplay(found: FoundPanel, protocol: FoundDisplay["protocol"]): Fo
 }
 
 /**
- * Whether a display that was found is a HID device.
+ * Whether a display that was found is the Trofeo Vision, the only HID display whose greeting is held back by the
+ * handshake gate: its IDs belong to other devices that a greeting could restart. AIGO is recognised by its name and
+ * greeted safely; the other HID displays are sure matches.
  * @param found the display
- * @returns true for such a device
+ * @returns true for it
  */
-function isHid(found: FoundPanel): boolean {
-  return "device" in found && isHidPanel(found.panel);
+function isTrofeo(found: FoundPanel): boolean {
+  return "device" in found && isHidPanel(found.panel) && found.panel.protocol === "trofeo";
 }
 
 /**
@@ -205,9 +207,9 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     }
   };
 
-  // A HID display that did not identify itself is not opened again, and one without a success does not take the
-  // place of another display that was in use: both count as not there.
-  const mayTry = (found: FoundPanel): boolean => !isHid(found) || options.gate.mayAutoTry(TROFEO_KEY);
+  // The Trofeo Vision is the only HID display that is not opened again after it did not identify itself, and the only
+  // one that does not take the place of another display that was in use: both count as not there.
+  const mayTry = (found: FoundPanel): boolean => !isTrofeo(found) || options.gate.mayAutoTry(TROFEO_KEY);
   let skipLogged = false;
 
   // The displays the container can open: serial and USB, the sure matches first.
@@ -230,7 +232,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       const found = panels.find(mayTry);
       const [held] = panels;
       if (!found && held) {
-        if (options.gate.isBlocked(TROFEO_KEY)) {
+        if (isTrofeo(held) && options.gate.isBlocked(TROFEO_KEY)) {
           options.facts?.found(foundDisplay(held, "trofeo"));
           throw new UnrecognisedDisplayError();
         }
@@ -304,10 +306,10 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     return { createDriver: () => createSerialDriver(panel, link), close: () => link.close() };
   };
 
-  // What the gate is told once the display answered.
-  const identifying = (link: DisplayLink, hid: boolean): DisplayLink => ({
+  // What the gate is told once the display answered: the Trofeo Vision by its own key, every other display as the one in use.
+  const identifying = (link: DisplayLink, trofeo: boolean): DisplayLink => ({
     ...link,
-    identified: () => options.gate.connected(hid ? TROFEO_KEY : OTHER_DISPLAY),
+    identified: () => options.gate.connected(trofeo ? TROFEO_KEY : OTHER_DISPLAY),
   });
 
   return {
@@ -326,7 +328,10 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
       if ("device" in found) {
         const { device, panel: usbPanel } = found;
         const { gate, usbDevices: list } = options;
-        return identifying(await openUsbPanel({ device, panel: usbPanel, list, gate, onLost }), isHid(found));
+        return identifying(
+          await openUsbPanel({ device, panel: usbPanel, list, gate, onLost }),
+          isTrofeo(found),
+        );
       }
       // A device sysfs does not know is tried as the 3.5" panel, which it was before there were others.
       if (!panel) {

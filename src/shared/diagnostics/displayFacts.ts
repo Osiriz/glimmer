@@ -122,6 +122,9 @@ const PROTOCOL_NAMES: Readonly<Record<PanelProtocol, string>> = {
   turingUsb: "USB display, Win207 protocol (Turing/TURZX or Lian Li)",
   beadaPanel: "BeadaPanel",
   trofeo: "Thermalright HID display",
+  thermaltake: "Thermaltake 6-inch LCD display",
+  coolerMaster: "Cooler Master 6-inch LCD display",
+  aigo: "AIGO case screen (HID)",
 };
 
 /**

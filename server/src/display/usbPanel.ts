@@ -9,7 +9,15 @@
 import type { PortLike } from "../../../src/shared/display/deviceMatcher";
 import { createHidDriver, createUsbDriver } from "../../../src/shared/display/panelDrivers";
 import type { FatalSerialError } from "../../../src/shared/display/serialErrors";
-import { isHidPanel, isUsbPanel, matchPanel, type UsbPanel } from "../../../src/shared/display/panelModels";
+import {
+  isHidPanel,
+  isUsbPanel,
+  matchPanel,
+  type HidPanel,
+  type UsbPanel,
+} from "../../../src/shared/display/panelModels";
+import type { HidReportLayout } from "../../../src/shared/display/usb/usbHidLink";
+import { TEXT_PANELS } from "../../../src/shared/display/usb/textPanels";
 import { UsbBulkLink, type UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
 import { UsbHidLink } from "../../../src/shared/display/usb/usbHidLink";
 import type { HandshakeGate } from "../../../src/shared/display/handshakeGate";
@@ -42,6 +50,38 @@ function serialOf(device: UsbDeviceLike): string | null | undefined {
 }
 
 /**
+ * Read the product name of a device (AIGO's screen is only one where the name says so).
+ * @param device the device
+ * @returns the name, undefined when the container may not read it
+ */
+function productNameOf(device: UsbDeviceLike): string | undefined {
+  try {
+    return device.productName ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The report IDs a display answers with, for the link that takes them apart. Only the text panels number their reports;
+ * every other HID display keeps the default.
+ * @param panel what is known of the display
+ * @returns the layout
+ */
+function hidLayoutOf(panel: HidPanel): HidReportLayout {
+  const config =
+    panel.protocol === "trofeo"
+      ? undefined
+      : TEXT_PANELS[panel.protocol as Exclude<HidPanel["protocol"], "trofeo">];
+  return config === undefined
+    ? {}
+    : {
+        ...(config.answerReportId === undefined ? {} : { answerReportId: config.answerReportId }),
+        maxReportBytes: config.reportBytes + (config.answerReportId === undefined ? 0 : 1),
+      };
+}
+
+/**
  * List the USB displays with their identity. A display with a serial port is on the USB bus too; it is left out here, its
  * port is found in sysfs.
  * @param list the devices of the package
@@ -51,7 +91,12 @@ export async function scanUsbDevices(list: UsbDeviceLister): Promise<UsbPortEntr
   const devices = await list().catch((): readonly UsbDeviceLike[] => []);
   return devices.flatMap((device) => {
     const { vendorId: usbVendorId, productId: usbProductId } = device;
-    const getInfo = () => ({ usbVendorId, usbProductId });
+    const productName = productNameOf(device);
+    const getInfo = () => ({
+      usbVendorId,
+      usbProductId,
+      ...(productName === undefined ? {} : { productName }),
+    });
     const panel = matchPanel({ getInfo });
     return panel && isUsbPanel(panel) ? [{ device, panel, getInfo }] : [];
   });
@@ -81,9 +126,9 @@ export async function openUsbPanel(options: {
   let cancel: DisplayLink["cancel"];
   try {
     if (isHidPanel(panel)) {
-      const hid = await UsbHidLink.open(device);
+      const hid = await UsbHidLink.open(device, hidLayoutOf(panel));
       link = hid;
-      createDriver = () => createHidDriver(hid, gate);
+      createDriver = () => createHidDriver(panel, hid, gate);
       // Ends a handshake that waits for the panel.
       cancel = () => hid.close();
     } else {

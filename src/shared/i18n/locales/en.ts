@@ -170,6 +170,9 @@ export const en = {
   "about.lianli": "The picture limits and products of the Lian Li panels behind the same USB IDs.",
   "about.beada": "Technical notes on the BeadaPanel displays.",
   "about.trofeo": "Technical notes on the Trofeo Vision display.",
+  "about.thermaltake": "Protocol notes on the Thermaltake 6-inch LCD Panel Kit.",
+  "about.coolerMaster": "Protocol notes on the Cooler Master Core LCD 6-inch.",
+  "about.aigo": "Protocol notes on AIGO's case screens, together with LanScreen's notes.",
   "about.servicesTitle": "Data and services",
   "about.servicesIntro":
     "The public services the content cards get their data from. The data of other cards, for example Unraid, Pi-hole or RSS Feeds, comes from servers and addresses you set up yourself.",

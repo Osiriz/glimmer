@@ -10,6 +10,13 @@ protocol facts (IDs, byte layout, order of commands) come from turing-smart-scre
 (https://github.com/usausa/turing-smart-screen, MIT, Copyright (c) 2021 machi_pon) and thermalright-trcc-linux
 (https://github.com/Lexonight1/thermalright-trcc-linux, GPL-3.0-or-later); no code was copied.
 
+The driver of the three HID text displays (src/shared/display/drivers/lcdTextPanel.ts) is written for Glimmer. Its
+protocol facts (IDs, byte layout, order of commands) come from thermaltake-6inch-lcd-linux
+(https://github.com/deniswsrosa/thermaltake-6inch-lcd-linux, MIT), corelcd-linux
+(https://github.com/borferkic/corelcd-linux, MIT) and libre-panel (https://github.com/syntensa/libre-panel,
+GPL-3.0-or-later), which credits LanScreen (https://github.com/Savathun/LanScreen, MIT) as its second source for AIGO;
+no code was copied.
+
 The picture limits and the products behind the `a`-prefixed product IDs of the Win207 displays
 (src/shared/display/usb/turingUsbModels.ts) come from lian-li-linux
 (https://github.com/sgtaziz/lian-li-linux, MIT, Copyright (c) 2026 sgtaziz); no code was copied.

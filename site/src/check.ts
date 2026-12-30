@@ -41,6 +41,7 @@ interface PickedDevice {
   readonly vendorId: number;
   readonly productId: number;
   readonly serialNumber?: string | null;
+  readonly productName?: string | null;
   forget?(): Promise<void>;
 }
 interface UsbChooser {
@@ -98,6 +99,27 @@ const TROFEO: Answer = {
   state: "unknown",
   title: "Maybe.",
   text: 'Thermalright uses this ID for several displays. If it is the Trofeo Vision 6.86", it is supported experimentally: built from the known protocol, never tried on the real thing.',
+  links: ["start", "report"],
+};
+
+const THERMALTAKE: Answer = {
+  state: "experimental",
+  title: "Supported, but experimental.",
+  text: 'The Thermaltake 6" LCD Panel Kit is built from the known protocol and never tried on the real thing.',
+  links: ["start", "report"],
+};
+
+const COOLER_MASTER: Answer = {
+  state: "experimental",
+  title: "Supported, but experimental.",
+  text: 'The Cooler Master Core LCD 6" is built from the known protocol and never tried on the real thing. Close the software of the manufacturer first.',
+  links: ["start", "report"],
+};
+
+const AIGO: Answer = {
+  state: "experimental",
+  title: "Supported, but experimental.",
+  text: "AIGO's case screen is built from the known protocol and never tried on the real thing.",
   links: ["start", "report"],
 };
 
@@ -183,6 +205,12 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
       return experimental('WeAct Studio Display FS V1 3.5"', "3.5");
     case "trofeo":
       return TROFEO;
+    case "thermaltake":
+      return THERMALTAKE;
+    case "coolerMaster":
+      return COOLER_MASTER;
+    case "aigo":
+      return AIGO;
   }
 }
 
@@ -192,11 +220,12 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
  * @returns the answer
  */
 function answerForDevice(device: PickedDevice): Answer {
-  const { vendorId, productId, serialNumber } = device;
+  const { vendorId, productId, serialNumber, productName } = device;
   const info: PortInfoLike = {
     usbVendorId: vendorId,
     usbProductId: productId,
     ...(serialNumber ? { serialNumber } : {}),
+    ...(productName ? { productName } : {}),
   };
   if (isUnsupportedPanel(info))
     return unsupported("Its USB ID belongs to a family that Glimmer knows, but this model is not supported.");
@@ -229,6 +258,9 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
   ],
   ["BeadaPanel (NXElec)", BEADA_PANEL],
   ['Thermalright Trofeo Vision 6.86"', TROFEO],
+  ['Thermaltake 6" LCD Panel Kit (View 600 TG)', THERMALTAKE],
+  ['Cooler Master Core LCD 6"', COOLER_MASTER],
+  ["AIGO case screen", AIGO],
   ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],
   ['WeAct Studio 0.96"', unsupported(TOO_SMALL)],
   [

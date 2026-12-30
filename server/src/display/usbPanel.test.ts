@@ -1,6 +1,7 @@
 import { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
+import { FakeTextPanel } from "../../../src/testContracts/fakeTextPanel";
 import { FakeUsbDevice } from "../../../src/testContracts/fakeUsbDevice";
 import { DeviceMissingError, NoPermissionError } from "./serialErrorMap";
 import { openUsbPanel, scanUsbDevices, USB_PRESENCE_INTERVAL_MS } from "./usbPanel";
@@ -21,6 +22,19 @@ describe("scanUsbDevices", () => {
     const found = await scanUsbDevices(async () => [...others, display]);
     expect(found.map((entry) => entry.device)).toEqual([display]);
     expect(found[0]!.getInfo()).toEqual({ usbVendorId: 0x1cbe, usbProductId: 0x0088 });
+  });
+
+  it("leaves a display alone whose product name cannot be read", async () => {
+    const panel = new FakeTextPanel("aigo");
+    const device = panel.usb() as unknown as { productName: unknown } & UsbDeviceLike;
+    Object.defineProperty(device, "productName", {
+      get: () => {
+        throw new Error("no access");
+      },
+    });
+    const found = await scanUsbDevices(async () => [device]);
+    // Without the name the display of the generic ID is not ours.
+    expect(found).toEqual([]);
   });
 
   it("finds nothing where the host gives the container no USB", async () => {

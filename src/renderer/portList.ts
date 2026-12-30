@@ -31,9 +31,12 @@ function pickedIndex(): number {
 
 /** Whether an attempt the user did not start may go to the display: else it counts as not there.
  *  @param port the display
- *  @returns false for a HID display the gate holds back */
+ *  @returns false for the Trofeo Vision while the gate holds it back: its IDs belong to other devices that a greeting
+ *  could restart. AIGO is recognised by its name and greeted safely; the other HID displays are sure matches. */
 function mayTryByItself(port: DisplayPort): boolean {
-  return !(port instanceof HidPort) || handshakeGate.mayAutoTry(TROFEO_KEY);
+  return (
+    !(port instanceof HidPort && port.panel.protocol === "trofeo") || handshakeGate.mayAutoTry(TROFEO_KEY)
+  );
 }
 
 /** The displays of the dropdown. */
