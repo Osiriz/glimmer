@@ -545,6 +545,7 @@ function customapi(): CustomapiCard {
     recordGraphs(history, customapiSetup, homeAnswer(step), NOW - (60 - step) * 30_000);
   return {
     style: CUSTOMAPI_DEFAULT_STYLE,
+    roundSection: 0,
     body: buildBody(customapiSetup, homeAnswer(60), history, NOW, false),
   };
 }
@@ -598,6 +599,7 @@ function customapiHistory(): CustomapiCard {
       recordGraphs(history, historySetup, serverAnswer(step), NOW - (119 - step) * 30_000);
   return {
     style: CUSTOMAPI_DEFAULT_STYLE,
+    roundSection: 0,
     body: buildBody(historySetup, serverAnswer(119), history, NOW, false),
   };
 }
@@ -683,6 +685,7 @@ function customapiLooks(): CustomapiCard {
       recordGraphs(history, looksSetup, greenhouseAnswer(step), NOW - (119 - step) * 30_000);
   return {
     style: CUSTOMAPI_DEFAULT_STYLE,
+    roundSection: 0,
     body: buildBody(looksSetup, greenhouseAnswer(119), history, NOW, false),
   };
 }
@@ -748,6 +751,7 @@ function customapiColors(): CustomapiCard {
     recordGraphs(history, colorsSetup, reportsAnswer(step), NOW - (119 - step) * 30_000);
   return {
     style: CUSTOMAPI_DEFAULT_STYLE,
+    roundSection: 0,
     body: buildBody(colorsSetup, reportsAnswer(119), history, NOW, false),
   };
 }
@@ -815,7 +819,11 @@ function customapiLayout(): CustomapiCard {
     power: 380,
   };
   const history = new CustomapiHistory(layoutSetup.intervalS * 1000);
-  return { style: CUSTOMAPI_DEFAULT_STYLE, body: buildBody(layoutSetup, answer, history, NOW, false) };
+  return {
+    style: CUSTOMAPI_DEFAULT_STYLE,
+    roundSection: 0,
+    body: buildBody(layoutSetup, answer, history, NOW, false),
+  };
 }
 
 /** Every picture. */

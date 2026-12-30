@@ -117,7 +117,7 @@ export class SolarFeed {
     // Every answer counts as the next one in time, so that the graph moves on with each change.
     this.at += INTERVAL_S * 1000;
     recordGraphs(this.history, SETUP, answer, this.at);
-    return { style, body: buildBody(SETUP, answer, this.history, this.at, false) };
+    return { style, roundSection: 0, body: buildBody(SETUP, answer, this.history, this.at, false) };
   }
 }
 

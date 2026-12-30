@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { controls, bridge, order, showKept } = vi.hoisted(() => {
+const { controls, bridge, order, showKept, styleTarget } = vi.hoisted(() => {
   /** Minimal stand-in for a DOM control that can fire events. */
   class FakeControl extends EventTarget {
     textContent = "";
@@ -11,17 +11,21 @@ const { controls, bridge, order, showKept } = vi.hoisted(() => {
       customapiForm: new FakeControl(),
       customapiEditBtn: new FakeControl(),
       customapiLoadBtn: new FakeControl(),
+      customapiRoundSection: new FakeControl(),
       customapiStatus: new FakeControl(),
       ownCardNewBtn: new FakeControl(),
       ownCardsKept: {},
     },
     showKept: vi.fn(),
+    /** What wireCardColors received as its target, kept across the mock clearing. */
+    styleTarget: { current: null as { setStyle: (hue: number, hue2: number, theme: string) => void } | null },
     bridge: {
       status: vi.fn(),
       change: vi.fn(),
       sample: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
+      setStyle: vi.fn(),
     },
   };
 });
@@ -32,6 +36,8 @@ vi.mock("./form", () => ({
   customapiColors: { shown: () => ({ hue: 1, hue2: 2, theme: "dark" }) },
   listOwnCards: vi.fn(),
   offerNewCard: vi.fn(),
+  changeRoundSection: vi.fn(),
+  shownRoundSection: vi.fn(() => 0),
 }));
 vi.mock("../form/form", () => ({ mountKeptCards: vi.fn(() => showKept) }));
 vi.mock("./picture", () => ({ mountDisplayPicture: vi.fn() }));
@@ -45,10 +51,17 @@ vi.mock("../../../renderer/elements", () => ({
 vi.mock("../../../renderer/sceneCore", () => ({ frameSize: vi.fn(() => ({ w: 480, h: 320 })) }));
 vi.mock("../../../renderer/settings", () => ({
   applyScreenModeUi: vi.fn(),
+  saveSettings: vi.fn(),
   tookOwnCards: vi.fn(),
 }));
 vi.mock("../../../renderer/trayModes", () => ({ syncTrayModes: vi.fn() }));
-vi.mock("../../../sourcekit/options/cardColorsWiring", () => ({ wireCardColors: vi.fn() }));
+vi.mock("../../../sourcekit/options/cardColorsWiring", () => ({
+  wireCardColors: vi.fn(
+    (_colors: unknown, target: { setStyle: (hue: number, hue2: number, theme: string) => void }) => {
+      styleTarget.current = target;
+    },
+  ),
+}));
 vi.mock("../../../sourcekit/options/templateCard", () => ({
   setCardConnected: vi.fn(),
   startTemplateCard: vi.fn(() => {
@@ -61,7 +74,7 @@ vi.mock("../../../sourcekit/options/templateCard", () => ({
 import { holdContent, releaseContent } from "../../../renderer/contentHold";
 import { showSwitcherSettings } from "../../../renderer/controls/switcherSettings";
 import { logger } from "../../../renderer/elements";
-import { applyScreenModeUi, tookOwnCards } from "../../../renderer/settings";
+import { applyScreenModeUi, saveSettings, tookOwnCards } from "../../../renderer/settings";
 import { switcherState } from "../../../renderer/switcherState";
 import { state } from "../../../renderer/state";
 import { syncTrayModes } from "../../../renderer/trayModes";
@@ -240,7 +253,7 @@ describe("starting the chosen card", () => {
       loadButton: controls.customapiLoadBtn,
     });
     await lastSpec().start();
-    expect(bridge.start).toHaveBeenCalledWith("main", SOLAR.setup, 1, 2, "dark");
+    expect(bridge.start).toHaveBeenCalledWith("main", SOLAR.setup, 1, 2, "dark", 0);
     lastSpec().setStatus("");
     expect(controls.customapiStatus.textContent).toBe("");
     expect(signals).toEqual([["customapi", bridge]]);
@@ -273,6 +286,21 @@ describe("starting the chosen card", () => {
     await settle();
     expect(event.defaultPrevented).toBe(true);
     expect(startTemplateCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the picked section and the colours again when it changes", async () => {
+    const event = new Event("change");
+    controls.customapiRoundSection.dispatchEvent(event);
+    await settle();
+    expect(bridge.setStyle).toHaveBeenCalledWith(1, 2, "dark", 0);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the shown section over when the card colours change", () => {
+    const target = styleTarget.current;
+    if (!target) throw new Error("wireCardColors was not called");
+    target.setStyle(1, 2, "dark");
+    expect(bridge.setStyle).toHaveBeenCalledWith(1, 2, "dark", 0);
   });
 });
 

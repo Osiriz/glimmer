@@ -12,7 +12,7 @@ import { holdContent, releaseContent } from "../../../renderer/contentHold";
 import { appInfo, logger } from "../../../renderer/elements";
 import { ipcErrorMessage } from "../../../renderer/ipcErrors";
 import { frameSize } from "../../../renderer/sceneCore";
-import { applyScreenModeUi, tookOwnCards } from "../../../renderer/settings";
+import { applyScreenModeUi, saveSettings, tookOwnCards } from "../../../renderer/settings";
 import { showSwitcherSettings } from "../../../renderer/controls/switcherSettings";
 import { switcherState } from "../../../renderer/switcherState";
 import { state } from "../../../renderer/state";
@@ -42,11 +42,12 @@ import {
   customapiEditBtn,
   customapiForm,
   customapiLoadBtn,
+  customapiRoundSection,
   customapiStatus,
   ownCardNewBtn,
   ownCardsKept,
 } from "./elements";
-import { customapiColors, listOwnCards, offerNewCard } from "./form";
+import { changeRoundSection, customapiColors, listOwnCards, offerNewCard, shownRoundSection } from "./form";
 import { mountDisplayPicture } from "./picture";
 import { customapiState } from "./state";
 
@@ -105,7 +106,7 @@ async function loadCustomapi(card: OwnCard): Promise<string | null> {
     setStatus,
     start: () => {
       const { hue, hue2, theme } = customapiColors.shown();
-      return customapi.start(id, setup, hue, hue2, theme);
+      return customapi.start(id, setup, hue, hue2, theme, shownRoundSection());
     },
   });
   return startProblem;
@@ -264,6 +265,14 @@ export function wireCustomapiControls(): void {
   customapiForm.addEventListener("submit", (event) => void submitCustomapiForm(event));
   customapiEditBtn.addEventListener("click", () => openEditor(chosenCard()));
   ownCardNewBtn.addEventListener("click", () => openEditor(undefined));
-  wireCardColors(customapiColors, customapi);
+  customapiRoundSection.addEventListener("change", () => {
+    changeRoundSection();
+    const { hue, hue2, theme } = customapiColors.shown();
+    void customapi.setStyle(hue, hue2, theme, shownRoundSection());
+    saveSettings();
+  });
+  wireCardColors(customapiColors, {
+    setStyle: (hue, hue2, theme) => customapi.setStyle(hue, hue2, theme, shownRoundSection()),
+  });
   wireCardSignals("customapi", customapi);
 }

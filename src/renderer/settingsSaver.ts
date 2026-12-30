@@ -31,11 +31,11 @@ const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.s
 /**
  * The look of a card.
  * @param card the card
- * @returns its id and its colours
+ * @returns its id, its colours and its section for the round display
  */
 function lookOf(card: OwnCard): Pick<OwnCard, "id"> & OwnCardLook {
-  const { id, hue, hue2, theme, useAppColors } = card;
-  return { id, hue, hue2, theme, useAppColors };
+  const { id, hue, hue2, theme, useAppColors, roundSection } = card;
+  return { id, hue, hue2, theme, useAppColors, roundSection };
 }
 
 /** Saves the settings of the window. */

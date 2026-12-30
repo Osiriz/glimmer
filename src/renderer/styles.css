@@ -1361,3 +1361,11 @@ dialog::backdrop {
 :root[data-round-display] .round-hint.form-status {
   display: block;
 }
+
+.round-hint.field {
+  display: none;
+}
+
+:root[data-round-display] .round-hint.field:not([hidden]) {
+  display: flex;
+}

@@ -244,7 +244,9 @@ describe("the source catalog", () => {
           ["uptimekuma:setStyle", 11, 22, settings.uptimekumaTheme],
         ]);
         expect(restyleCall("beszel", settings)).toEqual([["beszel:setStyle", 11, 22, settings.beszelTheme]]);
-        expect(restyleCall("customapi", settings)).toEqual([["customapi:setStyle", 11, 22, HEATING.theme]]);
+        expect(restyleCall("customapi", settings)).toEqual([
+          ["customapi:setStyle", 11, 22, HEATING.theme, HEATING.roundSection],
+        ]);
       });
 
       it("a card with colours of its own gets nothing, so the display is not redrawn for nothing", () => {
@@ -352,6 +354,7 @@ describe("the source catalog", () => {
           SET_UP.appHuePrimary,
           SET_UP.appHueSecondary,
           HEATING.theme,
+          HEATING.roundSection,
         ],
       ]);
       await expect(startCall("customapi", DEFAULT_SETTINGS)).rejects.toThrow("does not exist");

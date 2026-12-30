@@ -9,10 +9,14 @@ import { createCardColors } from "../../../sourcekit/options/cardColors";
 import { CUSTOMAPI_DEFAULT_STYLE } from "../model";
 import type { CustomapiSettings } from "../settings";
 import { cardOf, OWN_CARDS_MAX, ownNames } from "../ownCards";
+import type { OwnCard } from "../ownCards";
+import { sectionLabel } from "../form/roundSection";
 import {
   customapiAppColorsCheckbox,
   customapiHue2Range,
   customapiHueRange,
+  customapiRoundField,
+  customapiRoundSection,
   customapiStatus,
   customapiSwatch,
   customapiSwatch2,
@@ -35,12 +39,17 @@ export const customapiColors = createCardColors(
   CUSTOMAPI_DEFAULT_STYLE,
 );
 
+/** The section of the card in the form that a round display shows. */
+let shownSection = 0;
+
 /** Take the colours of the form into the card they belong to. */
 function keepColors(): void {
   const { hue, hue2, theme } = customapiColors.saved();
   const useAppColors = customapiColors.followsApp();
   customapiState.cards = customapiState.cards.map((card) =>
-    card.id === customapiState.inForm ? { ...card, hue, hue2, theme, useAppColors } : card,
+    card.id === customapiState.inForm
+      ? { ...card, hue, hue2, theme, useAppColors, roundSection: shownSection }
+      : card,
   );
 }
 
@@ -67,16 +76,55 @@ export function listOwnCards(): void {
 }
 
 /**
+ * Fill the dropdown with the sections of the card in the form, and show it only with more than one.
+ * @param card the card in the form, if the mode is one
+ */
+function showRoundSection(card: OwnCard | undefined): void {
+  const sections = card?.setup.cards ?? [];
+  customapiRoundSection.replaceChildren(
+    ...sections.map((section, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = sectionLabel(section, index);
+      return option;
+    }),
+  );
+  customapiRoundSection.value = String(Math.min(shownSection, Math.max(sections.length - 1, 0)));
+  customapiRoundField.hidden = sections.length < 2;
+}
+
+/**
+ * Take the picked section of the form into the card it belongs to.
+ */
+export function changeRoundSection(): void {
+  shownSection = Number(customapiRoundSection.value);
+  keepColors();
+}
+
+/**
+ * The section of the card in the form that a round display shows.
+ * @returns the section
+ */
+export function shownRoundSection(): number {
+  return shownSection;
+}
+
+/**
  * Show the colours of the chosen card in the form.
  * @param mode the content mode
  */
 export function showOwnCard(mode: string): void {
   const card = cardOf(customapiState.cards, mode);
-  if (card?.id === customapiState.inForm) return;
+  if (card?.id === customapiState.inForm) {
+    showRoundSection(card);
+    return;
+  }
   keepColors();
   customapiState.inForm = card?.id ?? null;
+  shownSection = card?.roundSection ?? 0;
   customapiStatus.textContent = "";
   if (card) customapiColors.show(card, card.useAppColors, readAppStyle());
+  showRoundSection(card);
 }
 
 /**

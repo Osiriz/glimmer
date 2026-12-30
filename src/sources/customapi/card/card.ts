@@ -9,7 +9,13 @@
 
 import { cardPalette } from "../../../sourcekit/cardPalette";
 import type { CardStyle } from "../../../shared/appearance/cardStyle";
-import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
+import {
+  createRenderNotifier,
+  el,
+  fitToDisplay,
+  mountTickingCard,
+  setRoundMessage,
+} from "../../../sourcekit/card/runtime";
 import type { MessageCard } from "../../../sourcekit/messageCard";
 import { stripCells } from "../../../sourcekit/strip";
 import { boardOf, planBoard } from "../board";
@@ -17,6 +23,7 @@ import type { CardPlan } from "../boardCard";
 import { hasOwnBars } from "../boardLists";
 import type { BlockPlan } from "../boardPlan";
 import type { CustomapiCard, HistoryTrack } from "../model";
+import { planRound } from "../roundBoard";
 import { historyCells, litSegments, segmentsIn } from "../cells";
 import { chartScale } from "../numbers";
 import { pageView, PLOT_GRID, PLOT_MIDLINE, PLOT_VIEWBOX } from "../view";
@@ -529,12 +536,47 @@ function panelElement(card: CardView, plan: CardPlan): HTMLElement {
 
 /** The page on the screen, null while a message is shown. */
 let current: PageView | null = null;
+/** The section the round display shows. */
+let currentSection = 0;
+
+/**
+ * Divide the section on the round display and write it into the round board.
+ * @param view the page
+ * @param sectionIndex which section the user picked for the round display
+ */
+function drawRound(view: PageView, sectionIndex: number): void {
+  const card = view.cards[Math.min(sectionIndex, view.cards.length - 1)];
+  if (!card) return;
+  const { plan, width, height, zoom, left, top } = planRound(card);
+  const board = el("round-board");
+  board.style.setProperty("--s", String(zoom));
+  board.style.left = `${left}px`;
+  board.style.top = `${top}px`;
+  const panel = panelElement(card, { ...plan, column: 0, row: 0, columnSpan: 1, rowSpan: 1 });
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  grid.style.width = `${width}px`;
+  grid.style.setProperty("--columns", "1");
+  grid.style.setProperty("--rows", `${height}px`);
+  grid.append(panel);
+  board.replaceChildren(grid);
+  el("round-stale").hidden = !view.stale;
+  // The strips are measured only when their board is in the document and visible.
+  fillCells();
+}
 
 /**
  * Write the values and divide the display.
  * @param view the page
+ * @param sectionIndex which section the user picked for the round display
  */
-function draw(view: PageView): void {
+function draw(view: PageView, sectionIndex: number): void {
+  setRoundMessage(false);
+  if (document.documentElement.hasAttribute("data-round")) {
+    drawRound(view, sectionIndex);
+    return;
+  }
+  el("round-stale").hidden = true;
   el("message").hidden = true;
   el("data").hidden = false;
   el("data").toggleAttribute("data-stale", view.stale);
@@ -562,6 +604,7 @@ function draw(view: PageView): void {
  */
 function showMessage(card: MessageCard): void {
   current = null;
+  setRoundMessage(true);
   el("message").dataset["reason"] = card.reason;
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
@@ -575,11 +618,15 @@ type LiveCard = CustomapiCard & { readonly body: { readonly kind: "data" } };
 type MessageOnly = CustomapiCard & { readonly body: MessageCard };
 
 fitToDisplay();
-// Before the card is mounted: a resize divides the page anew first and is captured then.
+// Before the card is mounted: a resize (round to square and back) draws the page anew first and is captured then.
 window.addEventListener("resize", () => {
-  if (current !== null) draw(current);
+  if (current !== null) draw(current, currentSection);
 });
-mountTickingCard<LiveCard | MessageOnly, MessageOnly, { style: CardStyle; page: PageView }>({
+mountTickingCard<
+  LiveCard | MessageOnly,
+  MessageOnly,
+  { style: CardStyle; roundSection: number; page: PageView }
+>({
   tickMs: TICK_MS,
   notify: createRenderNotifier(400),
   isMessage: (card): card is MessageOnly => card.body.kind === "message",
@@ -587,12 +634,17 @@ mountTickingCard<LiveCard | MessageOnly, MessageOnly, { style: CardStyle; page: 
     applyStyle(card.style);
     showMessage(card.body);
   },
-  buildView: (card, now) => ({ style: card.style, page: pageView((card as LiveCard).body, now) }),
-  showView: ({ style, page }) => {
+  buildView: (card, now) => ({
+    style: card.style,
+    roundSection: card.roundSection,
+    page: pageView((card as LiveCard).body, now),
+  }),
+  showView: ({ style, roundSection, page }) => {
     applyStyle(style);
     // New colours only (the colour cycle sends them every second): nothing has to be placed again.
-    if (JSON.stringify(page) === JSON.stringify(current)) return;
+    if (JSON.stringify(page) === JSON.stringify(current) && roundSection === currentSection) return;
+    currentSection = roundSection;
     current = page;
-    draw(page);
+    draw(page, roundSection);
   },
 });

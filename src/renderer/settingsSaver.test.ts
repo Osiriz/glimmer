@@ -79,8 +79,8 @@ describe("SettingsSaver", () => {
     expect(onSaved.mock.calls).toEqual([[false], [false, failure], [true]]);
   });
 
-  it("sends the colours of a card on their own, before the rest", async () => {
-    const look = { hue: 9, hue2: 8, theme: "light", useAppColors: false } as const;
+  it("sends the look of a card on its own, before the rest", async () => {
+    const look = { hue: 9, hue2: 8, theme: "light", useAppColors: false, roundSection: 2 } as const;
     const blue = { ...SOLAR, ...look };
     saveLook.mockResolvedValueOnce(cardsSaved([blue, HEATING]));
     saver.save({ ...START, customapiCards: [blue, HEATING], screenMode: "clock" });

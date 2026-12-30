@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DOT_COLORS } from "../constants";
+import type { CustomapiCard } from "../model";
+import type { CardData } from "../model";
 
 // Only what is special about this card; what every card has to keep is in sourcekit/card/markup.test.ts.
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), "utf8");
@@ -121,6 +123,21 @@ describe("the Custom API template page", () => {
     const [, tile] = /padding: 0 (\d+)px;/.exec(ruleOf(".tile")) ?? [];
     expect(2 * Number(tile) + 2).toBe(sizeOf("TILE_PAD_X"));
   });
+
+  it("keeps the name under a single value on round within its card", () => {
+    expect(styles).toMatch(/\.round-board \.figure\[data-alone\] \.label \{\s*max-width: 100%;/);
+  });
+
+  it("has the round section and uses the round framework", () => {
+    expect(markup).toContain('id="round" class="round"');
+    expect(markup).toContain('id="round-board"');
+    expect(markup).toContain('id="round-stale"');
+    expect(styles).toContain("/* include: round.css */");
+    expect(script).toContain("setRoundMessage(false)");
+    expect(script).toContain("setRoundMessage(true)");
+    // After a resize between square and round the page is drawn again.
+    expect(script).toMatch(/resize[\s\S]{0,400}draw\(current, currentSection\)/);
+  });
 });
 
 describe("the heights with a bar", () => {
@@ -131,5 +148,286 @@ describe("the heights with a bar", () => {
     expect(Number(top) + smallBar + Number(bottom)).toBe(sizeOf("BOX_BAR"));
     const [, gap] = /gap: (\d+)px;/.exec(ruleOf(".row")) ?? [];
     expect(sizeOf("ROW_HEIGHT") + Number(gap) + smallBar).toBe(sizeOf("ROW_BAR_HEIGHT"));
+  });
+});
+
+/** What the page script touches of an element: ids, classes, texts, styles and attributes. */
+class FakeElement {
+  id = "";
+  className = "";
+  textContent = "";
+  hidden = false;
+  currentCSSZoom = 1;
+  readonly dataset: Record<string, string> = {};
+  readonly attributes = new Map<string, string>();
+  children: (FakeElement | string)[] = [];
+  readonly style: { [name: string]: string | ((name: string, value: string) => void) };
+  private readonly parts = new Map<string, FakeElement>();
+  private templateChild: FakeElement | null = null;
+
+  constructor() {
+    const style: { [name: string]: string | ((name: string, value: string) => void) } = {
+      setProperty: (name, value) => {
+        style[name] = value;
+      },
+    };
+    this.style = style;
+  }
+
+  /** The template content, only asked for when a copy is made.
+   *
+   * @returns The template content with its first element child.
+   */
+  get content(): { firstElementChild: FakeElement } {
+    this.templateChild ??= new FakeElement();
+    return { firstElementChild: this.templateChild };
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+
+  toggleAttribute(name: string, force?: boolean): boolean {
+    const on = force ?? !this.attributes.has(name);
+    if (on) this.attributes.set(name, "");
+    else this.attributes.delete(name);
+    return on;
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  append(...nodes: (FakeElement | string)[]): void {
+    this.children.push(...nodes);
+  }
+
+  replaceChildren(...nodes: (FakeElement | string)[]): void {
+    this.children = [...nodes];
+  }
+
+  remove(): void {
+    // The place of a part is not looked at again afterwards.
+  }
+
+  /** The parts of a copy: made when they are first asked for, one per class.
+   *
+   * @param selector The class selector of the part.
+   * @returns The part for the selector.
+   */
+  querySelector(selector: string): FakeElement {
+    let part = this.parts.get(selector);
+    if (!part) {
+      part = new FakeElement();
+      part.className = selector.replace(/^\./, "");
+      this.parts.set(selector, part);
+    }
+    return part;
+  }
+
+  cloneNode(_deep: boolean): FakeElement {
+    return new FakeElement();
+  }
+}
+
+type FigureField = {
+  label: string;
+  reading: Extract<CardData["fields"][number]["reading"], { kind: "figure" }>;
+};
+
+/** Makes a figure field.
+ *
+ * @param label The label of the field.
+ * @param text The text of the reading.
+ * @param unit The unit of the reading.
+ * @returns A field with a figure reading at level "normal".
+ */
+const figureField = (label: string, text: string, unit: string): FigureField => ({
+  label,
+  reading: { kind: "figure", text, unit, level: "normal" },
+});
+
+/** Makes a data card with two panels.
+ *
+ * @param roundSection The section index of the card.
+ * @param stale Whether the card is marked stale.
+ * @returns A CustomapiCard for the test.
+ */
+const ownCard = (roundSection: number, stale = false): CustomapiCard => ({
+  style: { hue: 210, hue2: 40, theme: "dark" },
+  roundSection,
+  body: {
+    kind: "data",
+    title: "Home",
+    stale,
+    cards: [
+      { title: "Solar", fields: [figureField("Power", "42", "W")] },
+      { title: "Rooms", fields: [figureField("Heat", "21", "°C")] },
+    ],
+  },
+});
+
+describe("the page on a round display", () => {
+  const page = new Map<string, FakeElement>();
+  const root = new FakeElement();
+  const listeners: Array<() => void> = [];
+  const rendered = vi.fn();
+  let onCard: ((card: CustomapiCard) => void) | null = null;
+  let onRound: ((round: boolean) => void) | null = null;
+
+  /** Looks up an element of the page.
+   *
+   * @param id The id of the element.
+   * @returns The element registered under the id.
+   */
+  const element = (id: string): FakeElement => {
+    const found = page.get(id);
+    if (!found) throw new Error(`#${id} is missing`);
+    return found;
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    page.clear();
+    root.attributes.clear();
+    listeners.length = 0;
+    rendered.mockReset();
+    onCard = null;
+    onRound = null;
+    vi.stubGlobal("HTMLElement", FakeElement);
+    vi.stubGlobal("getComputedStyle", () => ({
+      width: "100px",
+      height: "20px",
+      rowGap: "0px",
+      paddingTop: "0px",
+      lineHeight: "20px",
+      marginTop: "0px",
+    }));
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 16));
+    vi.stubGlobal("document", {
+      documentElement: root,
+      getElementById: (id: string): FakeElement => {
+        let found = page.get(id);
+        if (!found) {
+          found = new FakeElement();
+          found.id = id;
+          page.set(id, found);
+        }
+        return found;
+      },
+      createElement: (): FakeElement => new FakeElement(),
+    });
+    vi.stubGlobal("window", {
+      innerWidth: 480,
+      innerHeight: 480,
+      addEventListener: (_type: string, listener: () => void): void => {
+        listeners.push(listener);
+      },
+      dispatchEvent: (): boolean => {
+        [...listeners].forEach((listener) => listener());
+        return true;
+      },
+      templateBridge: {
+        rendered,
+        onCard: (callback: (card: CustomapiCard) => void): void => {
+          onCard = callback;
+        },
+        onRound: (callback: (round: boolean) => void): void => {
+          onRound = callback;
+        },
+      },
+    });
+    await import("./card");
+    if (!onCard || !onRound) throw new Error("the page did not wire the template bridge");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const messageCard: CustomapiCard = {
+    style: { hue: 210, hue2: 40, theme: "dark" },
+    roundSection: 0,
+    body: { kind: "message", reason: "unauthorized", title: "Key rejected", detail: "Check the key." },
+  };
+
+  /** The title of the panel on the round board.
+   *
+   * @returns The text content of the round panel title.
+   */
+  const roundPanelTitle = (): string => {
+    const grid = element("round-board").children[0];
+    if (!(grid instanceof FakeElement)) throw new Error("the round board has no grid");
+    const panel = grid.children[0];
+    if (!(panel instanceof FakeElement)) throw new Error("the round grid has no panel");
+    return panel.querySelector(".panel-title").textContent;
+  };
+
+  /** The titles of the panels of the square board, in their order.
+   *
+   * @returns The panel title texts of the square board.
+   */
+  const squarePanelTitles = (): string[] => {
+    const grid = element("board").children[0];
+    if (!(grid instanceof FakeElement)) throw new Error("the board has no grid");
+    return grid.children.flatMap((child) =>
+      child instanceof FakeElement ? [child.querySelector(".panel-title").textContent] : [],
+    );
+  };
+
+  it("draws only the chosen section into the round board", () => {
+    onRound!(true);
+    onCard!(ownCard(0));
+    expect(roundPanelTitle()).toBe("Solar");
+    onCard!(ownCard(1));
+    expect(roundPanelTitle()).toBe("Rooms");
+    // The round path never touches the square board.
+    expect(page.get("board")).toBeUndefined();
+  });
+
+  it("takes the last section when the index points past them", () => {
+    onRound!(true);
+    onCard!(ownCard(99));
+    expect(roundPanelTitle()).toBe("Rooms");
+  });
+
+  it("shows STALE only while the data is stale", () => {
+    onRound!(true);
+    onCard!(ownCard(0, true));
+    expect(element("round-stale").hidden).toBe(false);
+    onCard!(ownCard(0, false));
+    expect(element("round-stale").hidden).toBe(true);
+  });
+
+  it("shows the message, then the values again", () => {
+    onRound!(true);
+    onCard!(messageCard);
+    expect(root.hasAttribute("data-message")).toBe(true);
+    const message = element("message");
+    expect([message.hidden, message.dataset["reason"]]).toEqual([false, "unauthorized"]);
+    expect(element("message-dots").hidden).toBe(true);
+    expect(element("data").hidden).toBe(true);
+    onCard!(ownCard(0));
+    expect(root.hasAttribute("data-message")).toBe(false);
+    expect(roundPanelTitle()).toBe("Solar");
+  });
+
+  it("switches between round and square and draws both completely", () => {
+    onRound!(true);
+    onCard!(ownCard(0));
+    expect(roundPanelTitle()).toBe("Solar");
+    onRound!(false);
+    expect(root.hasAttribute("data-round")).toBe(false);
+    expect(squarePanelTitles()).toEqual(["Solar", "Rooms"]);
+    expect([element("message").hidden, element("data").hidden, element("round-stale").hidden]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    onRound!(true);
+    expect(root.hasAttribute("data-round")).toBe(true);
+    expect(roundPanelTitle()).toBe("Solar");
   });
 });

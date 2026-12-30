@@ -99,8 +99,8 @@ export function createCardChanges(deps: CardChangeDeps): (change: OwnCardChange)
     const known = cards.find((card) => card.id === change.id);
     if (change.action === "look") {
       if (known === undefined) return refused("ownCardGone");
-      const { id, hue, hue2, theme, useAppColors } = change;
-      return store(withCard(cards, { ...known, hue, hue2, theme, useAppColors }), ownMode(id));
+      const { id, hue, hue2, theme, useAppColors, roundSection } = change;
+      return store(withCard(cards, { ...known, hue, hue2, theme, useAppColors, roundSection }), ownMode(id));
     }
     // The card stays when its address could not be deleted, so that it can be tried again.
     const failed = await address(() => deps.deleteAddress(change.id));
