@@ -962,6 +962,15 @@ describe("what the server hands to its parts", () => {
     expect((await stateOf(running.port)).display).toMatchObject({ width: 480, height: 800 });
   });
 
+  it("tells the page that a simulated display is round", async () => {
+    const { value } = deps({ DISPLAY_PATH: "simulated:2.8" });
+    const server = await openServer(value);
+    running = server;
+    await eventually(async () =>
+      expect((await stateOf(server.port)).display).toMatchObject({ state: "connected", round: true }),
+    );
+  });
+
   it("lets a real panel use hardware flow control unless SERIAL_RTSCTS is off", async () => {
     for (const [setting, expected] of [
       ["auto", true],

@@ -28,6 +28,8 @@ export const lhmTexts = defineTexts({
     "lhm.cardsPool": "Available cards",
     "lhm.cardsEmpty": "Drop cards here",
     "lhm.cardRemove": "Remove {name} from the display",
+    "lhm.roundHint":
+      "Round displays have a fixed layout: CPU, GPU and RAM. Choose only the CPU or only the GPU card to see it alone.",
     "lhm.history": "Show history graphs",
     "lhm.portInvalid": "Enter a port between 1 and 65535 (default 8085).",
     "lhm.hostInvalid": "Enter a hostname or IP address, e.g. localhost or 192.168.1.20.",
@@ -64,6 +66,8 @@ export const lhmTexts = defineTexts({
     "lhm.cardsPool": "Verfügbare Karten",
     "lhm.cardsEmpty": "Karten hierher ziehen",
     "lhm.cardRemove": "{name} vom Display entfernen",
+    "lhm.roundHint":
+      "Runde Displays haben eine feste Anordnung: CPU, GPU und RAM. Nur mit der CPU- oder nur mit der GPU-Karte erscheint diese allein.",
     "lhm.history": "Verlaufsdiagramme anzeigen",
     "lhm.portInvalid": "Einen Port von 1 bis 65535 eingeben (Standard 8085).",
     "lhm.hostInvalid": "Einen Hostnamen oder eine IP-Adresse eingeben, z. B. localhost oder 192.168.1.20.",
@@ -100,6 +104,8 @@ export const lhmTexts = defineTexts({
     "lhm.cardsPool": "Cartes disponibles",
     "lhm.cardsEmpty": "Déposez des cartes ici",
     "lhm.cardRemove": "Retirer {name} de l'écran",
+    "lhm.roundHint":
+      "Les écrans ronds ont une disposition fixe : CPU, GPU et RAM. Choisissez uniquement la carte CPU ou uniquement la carte GPU pour l’afficher seule.",
     "lhm.history": "Afficher les graphiques d'historique",
     "lhm.portInvalid": "Saisissez un port entre 1 et 65535 (par défaut 8085).",
     "lhm.hostInvalid": "Saisissez un nom d'hôte ou une adresse IP, p.\u00A0ex. localhost ou 192.168.1.20.",
@@ -136,6 +142,8 @@ export const lhmTexts = defineTexts({
     "lhm.cardsPool": "Tarjetas disponibles",
     "lhm.cardsEmpty": "Suelta tarjetas aquí",
     "lhm.cardRemove": "Quitar {name} de la pantalla",
+    "lhm.roundHint":
+      "Las pantallas redondas tienen una disposición fija: CPU, GPU y RAM. Elija solo la tarjeta CPU o solo la tarjeta GPU para verla sola.",
     "lhm.history": "Mostrar gráficos de historial",
     "lhm.portInvalid": "Escribe un puerto entre 1 y 65535 (predeterminado: 8085).",
     "lhm.hostInvalid": "Escribe un nombre de host o una dirección IP, p.\u00A0ej., localhost o 192.168.1.20.",

@@ -20,6 +20,7 @@ import type { UsbChannels } from "./usb/usbBulkLink";
 export interface SerialPanel {
   readonly protocol: SerialProtocol;
   readonly size?: DisplaySize;
+  readonly round?: true;
 }
 
 /**
@@ -46,7 +47,7 @@ function serialDriver(panel: SerialPanel, port: SerialWriter) {
   switch (panel.protocol) {
     case "revA": {
       const { width, height } = size ?? TURING_3_5_SIZE;
-      return new LcdCommRevA(port, width, height);
+      return new LcdCommRevA(port, width, height, undefined, panel.round);
     }
     case "revB":
       return new LcdCommRevB(port);

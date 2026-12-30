@@ -13,7 +13,14 @@ vi.mock("electron", () => ({
 }));
 
 import { TURING_3_5_SIZE } from "../shared/display/panelDriver";
-import { getLayoutSize, onLayoutSizeChange, registerViewLayoutIpc, setLayoutSize } from "./viewLayout";
+import {
+  getLayoutRound,
+  getLayoutSize,
+  onLayoutRoundChange,
+  onLayoutSizeChange,
+  registerViewLayoutIpc,
+  setLayoutSize,
+} from "./viewLayout";
 
 const event = { sender: {}, senderFrame: null };
 const changes = vi.fn();
@@ -62,13 +69,24 @@ function register(isMain: boolean): (event: unknown, ...args: unknown[]) => void
 }
 
 describe("registerViewLayoutIpc", () => {
+  it("tells when the display gets round or gets its corners back, also at the same size", () => {
+    const shape = vi.fn();
+    onLayoutRoundChange(shape);
+    const listener = register(true);
+    listener(event, 480, 480, true);
+    listener(event, 480, 480, true);
+    listener(event, 480, 480, false);
+    expect(shape.mock.calls).toEqual([[true], [false]]);
+    expect(getLayoutRound()).toBe(false);
+  });
+
   it("takes the size the main renderer announces", () => {
-    register(true)(event, 480, 800);
+    register(true)(event, 480, 800, false);
     expect(getLayoutSize()).toEqual({ width: 480, height: 800 });
   });
 
   it("ignores another sender", () => {
-    register(false)(event, 480, 800);
+    register(false)(event, 480, 800, false);
     expect(getLayoutSize()).toEqual(TURING_3_5_SIZE);
   });
 

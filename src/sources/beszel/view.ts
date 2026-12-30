@@ -23,6 +23,7 @@ import {
   subBar,
 } from "../../sourcekit/meterView";
 import type { GraphSpan, ListView, MeterView, RowView } from "../../sourcekit/meterView";
+import type { RoundOverview, RoundValue } from "../../sourcekit/roundMeter";
 import { BESZEL_HISTORY_POINTS } from "./intervals";
 import type {
   BeszelCardId,
@@ -426,6 +427,33 @@ function badgeOf(card: BeszelStatusCard): Pick<BeszelStatusView, "badge" | "badg
   if (state === "up") return { badge: "live", badgeText: "LIVE" };
   if (state === "down") return { badge: "down", badgeText: "DOWN" };
   return { badge: "paused", badgeText: state === "paused" ? "PAUSED" : "WAITING" };
+}
+
+/**
+ * Build the view of a round display: CPU, RAM, the drive that needs attention, and the container problems.
+ * @param card the card
+ * @returns the view
+ */
+export function buildBeszelRound(card: BeszelStatusCard): RoundOverview {
+  const { cpu, ram, drive, issues } = card.rings;
+  const rows: RoundValue[] = [];
+  if (cpu && (cpu.percent !== null || cpu.tempC !== null)) {
+    rows.push({ name: "CPU", percent: cpu.percent, note: headTemp(cpu.tempC) });
+  }
+  if (ram && (ram.percent !== null || ram.usedGb !== null)) {
+    rows.push({ name: "RAM", percent: ram.percent, note: size(ram.usedGb) ?? "" });
+  }
+  if (drive) {
+    const note = drive.failing ? "Failing" : headTemp(drive.tempC);
+    rows.push({ name: drive.name, percent: drive.percent, note, alert: drive.failing });
+  }
+  const { badge, badgeText } = badgeOf(card);
+  return {
+    kind: "overview",
+    rows,
+    issuesText: issues === 0 ? "" : formatQuantity(issues, "issue", "issues"),
+    stateText: badge === "live" ? "" : badgeText,
+  };
 }
 
 /**

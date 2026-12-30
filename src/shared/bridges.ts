@@ -65,8 +65,8 @@ export interface SettingsBridge {
 
 /** What the card views and the window need to know about the display. */
 export interface ViewLayoutBridge {
-  /** Tell the main process the size the cards are rendered at: the frame size of the display in the current orientation. */
-  setLayoutSize(width: number, height: number): void;
+  /** Tell the main process the size the cards are rendered at (the frame size in the current orientation) and whether the display is round. */
+  setLayoutSize(width: number, height: number, round: boolean): void;
   /** Ask the main process to give the window this content width (and the height of its content) for the preview. */
   fitWindow(contentWidth: number): void;
 }

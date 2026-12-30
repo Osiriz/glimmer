@@ -164,6 +164,7 @@ export function beszelForm(parts: FormParts): SourceForm {
       systems.root,
       parts.theme("beszelTheme"),
       ...parts.colors(BESZEL_COLORS),
+      parts.roundHint("beszel.roundHint"),
       cardBoxes(parts),
       parts.flag("beszelHistory", "beszel.history"),
     ],

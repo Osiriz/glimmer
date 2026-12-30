@@ -39,6 +39,8 @@ function setup(loadLogin: () => Promise<string | null> = async () => LOGIN) {
     status: "up",
     ids: ["s1", "s2"],
     containers: [] as unknown[],
+    /** Whether the display is round. */
+    round: false,
     /** How long a token lasts. */
     tokenMs: 5 * DAY_MS,
     /** An older hub answers a token that is over with an empty list. */
@@ -77,6 +79,7 @@ function setup(loadLogin: () => Promise<string | null> = async () => LOGIN) {
     return result;
   };
   const service = new BeszelService({
+    isRound: () => hub.round,
     loadLogin,
     fetchFn,
     onCard: (card) => cards.push(BeszelCardSchema.parse(card)),
@@ -160,6 +163,37 @@ describe("polling", () => {
     s.service.start({ ...TARGET, origin: "http://other.example" }, BESZEL_DEFAULT_STYLE, ["cpu"], false);
     await wait(0);
     expect(s.logins()).toBe(3);
+  });
+
+  it("asks for the containers and drives of the round view only while the display is round", async () => {
+    const extras = () => [s.count("/system_stats/"), s.count("/containers/"), s.count("/smart_devices/")];
+    s.start(["ram"]);
+    await wait(0);
+    expect(extras()).toEqual([1, 0, 0]);
+    s.hub.round = true;
+    await wait(POLL_INTERVAL_MS);
+    expect(extras()).toEqual([2, 1, 1]);
+  });
+
+  it("leaves out a part of the round view alone that fails, whatever the failure", async () => {
+    s.hub.round = true;
+    s.hub.fail = (path) => {
+      if (path.includes("containers")) return reply(401);
+      return path.includes("smart_devices") ? new Error("refused") : null;
+    };
+    s.start(["ram"]);
+    await wait(0);
+    await wait(POLL_INTERVAL_MS);
+    expect(s.status()).toMatchObject({ stale: false, ram: expect.anything() });
+    expect(s.log.warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps showing the chosen containers on a round display of a server without values", async () => {
+    s.hub.round = true;
+    s.hub.cpu = null;
+    s.start(["containers"]);
+    await wait(0);
+    expect(s.status().containers).toEqual([]);
   });
 
   it("asks only for the parts the cards need", async () => {

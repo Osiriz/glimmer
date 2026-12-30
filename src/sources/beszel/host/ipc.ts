@@ -51,6 +51,7 @@ export function registerBeszelIpc(
   const service = new BeszelService({
     loadLogin: () => loginStore.load(),
     fetchFn: env.fetchFn,
+    isRound: env.isRound,
     // The badge in the main window shows whether real, fresh data is on the card.
     onCard: (card) => shared.publishCard(card, card.body.kind === "status" && !card.body.stale),
     log: options.log,

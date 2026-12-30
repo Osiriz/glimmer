@@ -13,6 +13,7 @@ vi.mock("electron", () => ({
 interface TemplateBridge {
   onCard(callback: (card: unknown) => void): void;
   rendered(): void;
+  onRound(callback: (round: boolean) => void): void;
 }
 
 /**
@@ -42,6 +43,20 @@ describe("templatePreload", () => {
   it("exposes exactly one bridge to the page", async () => {
     await load();
     expect([...exposed.keys()]).toEqual(["templateBridge"]);
+  });
+
+  it("tells the page whether the display is round, at once and on every change", async () => {
+    const { bridge } = await load();
+    const told = ipcRenderer.on.mock.calls.find((call) => call[0] === "template:round")![1] as (
+      event: unknown,
+      value: unknown,
+    ) => void;
+    told({}, true);
+    const handler = vi.fn();
+    bridge.onRound(handler);
+    told({}, "yes");
+    told({}, true);
+    expect(handler.mock.calls).toEqual([[true], [false], [true]]);
   });
 
   it("passes every card to the registered handler", async () => {
@@ -79,7 +94,7 @@ describe("templatePreload", () => {
     deliver({ kind: "a" });
     bridge.rendered();
     expect(ipcRenderer.send).toHaveBeenCalledWith("template:rendered");
-    expect(Object.keys(bridge).toSorted()).toEqual(["onCard", "rendered"]);
+    expect(Object.keys(bridge).toSorted()).toEqual(["onCard", "onRound", "rendered"]);
   });
 
   it("does not report a page that has no card yet: an empty card would reach the display", async () => {

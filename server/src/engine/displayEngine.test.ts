@@ -207,6 +207,21 @@ describe("DisplayEngine", () => {
     await engine.stop();
   });
 
+  it("asks for new content when only the shape of the display is another", async () => {
+    const onSize = vi.fn();
+    const { engine, link } = setup({}, { onSize });
+    const createDriver = link.createDriver.bind(link);
+    link.createDriver = () => {
+      const driver = createDriver();
+      Object.defineProperty(driver, "capabilities", { value: { ...driver.capabilities, round: true } });
+      return driver;
+    };
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(onSize).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+
   it("tells whoever listens that the preview changed", async () => {
     const onFrame = vi.fn();
     const { engine } = setup({}, { onFrame });

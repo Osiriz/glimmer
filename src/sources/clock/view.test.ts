@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ROUND_TRACK } from "../../sourcekit/roundShapes";
 import { CLOCK_DEFAULT_STYLE } from "./model";
-import { buildClockView, isoWeek } from "./view";
+import { buildClockView, buildRoundClock, isoWeek } from "./view";
+import type { RoundClock } from "./view";
 
 const card = { style: CLOCK_DEFAULT_STYLE, minimal: false };
 
@@ -115,5 +117,33 @@ describe("isoWeek", () => {
     [2026, 3, 30, 14],
   ])("%i-%i-%i is week %i", (year, month, day, week) => {
     expect(isoWeek(new Date(year, month - 1, day, 12))).toBe(week);
+  });
+});
+
+/**
+ * The round view on Wednesday, 17 June 2026, 14:34.
+ * @param seconds the second
+ * @param minimal the minimal setting
+ * @returns the round view
+ */
+function roundAt(seconds: number, minimal = false): RoundClock {
+  return buildRoundClock(buildClockView({ ...card, minimal }, local(2026, 6, 17, 14, 34, seconds)));
+}
+
+describe("buildRoundClock", () => {
+  it("names the date without the year", () => {
+    expect(roundAt(50).dateText).toBe("Wed · 17 Jun");
+  });
+
+  it("lights one of its 60 ticks for every second that has passed, every fifth one longer", () => {
+    const { ticks } = roundAt(50);
+    expect(ticks).toHaveLength(60);
+    expect(ticks.filter((tick) => tick.color !== ROUND_TRACK)).toHaveLength(50);
+    expect(ticks.filter((tick) => tick.width === 6)).toHaveLength(12);
+    expect(roundAt(0).ticks.every((tick) => tick.color === ROUND_TRACK)).toBe(true);
+  });
+
+  it("is the same with the minimal setting", () => {
+    expect(roundAt(50, true)).toEqual(roundAt(50));
   });
 });

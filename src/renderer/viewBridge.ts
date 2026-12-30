@@ -29,9 +29,10 @@ export function viewBridgeFor(mode: ScreenModeSetting): ViewBridge {
  * Tell the main process the size the card pages are rendered at: the frame size of the display.
  * @param width the frame width in pixels
  * @param height the frame height in pixels
+ * @param round whether the display is round
  */
-export function announceLayoutSize(width: number, height: number): void {
-  viewLayout.setLayoutSize(width, height);
+export function announceLayoutSize(width: number, height: number, round: boolean): void {
+  viewLayout.setLayoutSize(width, height, round);
 }
 
 /**

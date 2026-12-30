@@ -39,7 +39,11 @@ export interface SourceOptions {
   /** The folder of the built card pages (`dist/templates`). */
   readonly templatesDir: string;
   /** Where the pictures go, and the size they must have. */
-  readonly display: { submit(image: RgbaImage): void; frameSize(): DisplaySize };
+  readonly display: {
+    submit(image: RgbaImage): void;
+    frameSize(): DisplaySize;
+    readonly capabilities?: { readonly round?: true };
+  };
   readonly log: SourceLog & { debug(message: string): void };
 }
 

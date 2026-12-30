@@ -92,6 +92,8 @@ export function mountPreview(onPicture: () => void): PreviewCard {
       const changed = size.width !== state.display.width || size.height !== state.display.height;
       size = { width: state.display.width, height: state.display.height };
       if (changed) layout();
+      viewport.toggleAttribute("data-round", state.display.round);
+      document.documentElement.toggleAttribute("data-round-display", state.display.round);
       const live = state.display.state === "connected";
       viewport.dataset["live"] = String(live);
       byId("live-badge").textContent = t(live ? "connection.live" : "connection.off");

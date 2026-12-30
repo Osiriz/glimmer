@@ -53,7 +53,7 @@ export interface CardPageEvents {
 
 /** Opens card pages: every page without network, in the time zone and language of the server. */
 export interface CardBrowser {
-  newPage(size: DisplaySize, events: CardPageEvents): Promise<CardPage>;
+  newPage(size: DisplaySize, events: CardPageEvents, round?: boolean): Promise<CardPage>;
 }
 
 /** What a {@link ChromiumCardHost} needs. */
@@ -65,6 +65,8 @@ export interface ChromiumCardHostOptions {
   readonly cardSchema: CardSchema;
   /** The display's frame size in its current orientation. */
   readonly size: () => DisplaySize;
+  /** Whether the display is round; asked when a page opens (another display opens a new one). */
+  readonly round?: () => boolean;
   /** The page painted a card: the engine captures it now. */
   readonly onRendered: () => void;
   readonly log: { warn(message: string): void; debug(message: string): void };
@@ -198,7 +200,7 @@ export class ChromiumCardHost implements SourceHost {
   private async load(): Promise<void> {
     const generation = ++this.generation;
     let errorReported = false;
-    const page = await this.options.browser.newPage(this.options.size(), {
+    const events: CardPageEvents = {
       onRendered: () => {
         if (generation === this.generation) this.options.onRendered();
       },
@@ -210,7 +212,9 @@ export class ChromiumCardHost implements SourceHost {
         errorReported = true;
         this.options.log.warn(`A script of the template page failed (${redactPaths(message)}).`);
       },
-    });
+    };
+    const round = this.options.round?.() === true;
+    const page = await this.options.browser.newPage(this.options.size(), events, round);
     if (generation !== this.generation) {
       // A close() came while the page opened.
       await page.close().catch(() => undefined);

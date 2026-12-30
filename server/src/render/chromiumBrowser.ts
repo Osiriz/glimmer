@@ -65,8 +65,9 @@ async function fastScreenshot(context: BrowserContext, page: Page): Promise<() =
   };
 }
 
-// Runs in the page before its own scripts. A string, not a function: it is page code, not Node code.
-const BRIDGE_SCRIPT = `(() => {
+// Runs in the page before its own scripts. A string, not a function: it is page code, not Node code. A page lives as
+// long as the display keeps its shape, so whether it is round is fixed in the script.
+const bridgeScript = (round: boolean): string => `(() => {
   let latest = null;
   let handler = null;
   Object.defineProperty(window, "glimmerCard", {
@@ -83,6 +84,9 @@ const BRIDGE_SCRIPT = `(() => {
       },
       rendered() {
         void window.glimmerRendered();
+      },
+      onRound(callback) {
+        callback(${round});
       },
     }),
   });
@@ -141,11 +145,11 @@ export async function launchCardBrowser(
       end.closing();
       return browser.close();
     },
-    newPage: async (size: DisplaySize, events: CardPageEvents): Promise<CardPage> => {
+    newPage: async (size: DisplaySize, events: CardPageEvents, round = false): Promise<CardPage> => {
       const page = await context.newPage();
       await page.setViewportSize(size);
       await page.exposeBinding("glimmerRendered", () => events.onRendered());
-      await page.addInitScript({ content: BRIDGE_SCRIPT });
+      await page.addInitScript({ content: bridgeScript(round) });
       page.on("crash", () => events.onCrash());
       page.on("pageerror", (error) => events.onError(error.message));
       const screenshot = await fastScreenshot(context, page);

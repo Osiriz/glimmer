@@ -53,6 +53,8 @@ export interface SourceEnvironment {
    * it, no on a server whose page others can open.
    */
   readonly allowLoopback: boolean;
+  /** Whether the connected display is round now: a round view may show more than the chosen cards. */
+  readonly isRound?: (() => boolean) | undefined;
   /**
    * Lets the user pick a file or a folder (a dialog on the main window in the exe); resolves to its path, or null
    * when the user cancelled or there is no window. Left out where no such dialog exists (the Docker variant).

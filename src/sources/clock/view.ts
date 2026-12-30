@@ -7,6 +7,8 @@
  * when the result changed. Dates and times are those of this PC (local time zone, 24 hour clock).
  */
 
+import { ROUND_TRACK, tickPath } from "../../sourcekit/roundShapes";
+import type { RoundStroke } from "../../sourcekit/roundShapes";
 import type { ClockCard, ClockStyle } from "./model";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -83,6 +85,39 @@ export function isoWeek(date: Date): number {
   day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
   const yearStart = Date.UTC(day.getUTCFullYear(), 0, 1);
   return Math.ceil(((day.getTime() - yearStart) / MS_PER_DAY + 1) / 7);
+}
+
+/** The parts of the round view that are not in the normal one. */
+export interface RoundClock {
+  /** "Thu · 10 Dec": the date without the year. */
+  readonly dateText: string;
+  /** The 60 ticks of the rim: the seconds that have passed are lit, every fifth is longer. */
+  readonly ticks: readonly RoundStroke[];
+}
+
+/**
+ * The round view of the clock (the same for the full and the minimal setting: week and lower tiles are left out on a
+ * round display anyway).
+ * @param view the view model
+ * @returns the date and the ticks
+ */
+export function buildRoundClock(view: ClockView): RoundClock {
+  const seconds = Number(view.seconds);
+  return {
+    dateText: view.dateText.replace(/ \d{4}$/, ""),
+    ticks: Array.from({ length: 60 }, (_, i) => {
+      const big = i % 5 === 0;
+      return {
+        d: tickPath(i * 6, big ? 206 : 214, 230),
+        width: big ? 6 : 4,
+        // The colours run from the primary accent to the second one of its gradient.
+        color:
+          i < seconds
+            ? `color-mix(in srgb, var(--primary-2) ${Math.round((i / 59) * 100)}%, var(--primary))`
+            : ROUND_TRACK,
+      };
+    }),
+  };
 }
 
 /**

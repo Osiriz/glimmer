@@ -10,6 +10,7 @@ import type {
   BeszelGpu,
   BeszelInterface,
   BeszelNetwork,
+  BeszelRings,
   BeszelRam,
   BeszelStatusCard,
   BeszelSystemRow,
@@ -374,6 +375,36 @@ function line(
   return points;
 }
 
+/** What counts as a problem of a container. */
+const ISSUE_STATES = new Set<BeszelContainer["state"]>(["crashed", "unhealthy", "missing"]);
+
+/**
+ * The values of the round view, whatever cards are chosen.
+ * @param data the answers of the hub
+ * @returns the values
+ */
+function ringsOf(data: BeszelData): BeszelRings {
+  const { system, detail } = data;
+  const { stats } = detail;
+  const cpu = stats === null ? null : cpuOf(stats, data);
+  const ram = stats === null ? null : ramOf(stats);
+  const [first, ...others] = stats === null ? [] : drivesOf(stats, data);
+  // drivesOf puts failing drives first; without one the fullest counts.
+  const drive =
+    first === undefined || first.failing
+      ? first
+      : others.reduce((full, each) => ((each.percent ?? -1) > (full.percent ?? -1) ? each : full), first);
+  const containers = detail.containers ? containersOf(detail.containers, system) : [];
+  return {
+    cpu: cpu && { percent: cpu.percent, tempC: cpu.tempC },
+    ram: ram && { percent: ram.percent, usedGb: ram.usedGb },
+    drive: drive
+      ? { name: drive.name, percent: drive.percent, tempC: drive.tempC, failing: drive.failing }
+      : null,
+    issues: containers.filter(({ state }) => ISSUE_STATES.has(state)).length,
+  };
+}
+
 /**
  * Build the numbers of the card.
  * @param data the answers of the hub
@@ -423,6 +454,7 @@ export function buildBeszelStatus(
     containers: shows("containers") && detail.containers ? containersOf(detail.containers, system) : null,
     temperatures: part("temperatures", (values) => temperaturesOf(values, history)),
     systems: shows("systems") ? systemsOf(systems) : null,
+    rings: ringsOf(data),
     history: {
       cpu: graph("cpu", () => ({
         load: line(history, ({ cpu }) => cpu),

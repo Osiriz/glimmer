@@ -27,6 +27,8 @@ import {
   subBar,
 } from "../../sourcekit/meterView";
 import type { GraphSpan, ListView, MeterView, RowView } from "../../sourcekit/meterView";
+import { graphFrame } from "../../sourcekit/meterView";
+import type { RoundMeter, RoundSingle, RoundValue } from "../../sourcekit/roundMeter";
 import type {
   LhmCardId,
   LhmCpu,
@@ -280,6 +282,64 @@ function driveView(drive: LhmDrive): RowView {
  */
 export function lhmGraphCard(layout: readonly LhmCardId[], card: LhmCardId): boolean {
   return card !== "drives" && layout.includes(card);
+}
+
+/**
+ * The one card a round display shows alone: the CPU or the GPU, when it is the only chosen card.
+ * @param layout the cards the user chose
+ * @returns the card, or null for the overview
+ */
+export function lhmSingleCard(layout: readonly LhmCardId[]): "cpu" | "gpu" | null {
+  const [only] = layout;
+  return layout.length === 1 && (only === "cpu" || only === "gpu") ? only : null;
+}
+
+/**
+ * The round view of one card.
+ * @param card the status card
+ * @param id the card shown alone
+ * @returns the view
+ */
+function roundSingle(card: LhmStatusCard, id: "cpu" | "gpu"): RoundSingle {
+  const values = card[id];
+  const graph = graphView(card.history[id], LHM_SPAN);
+  const tempC = values?.tempC ?? null;
+  const clock = values?.clockMhz ?? null;
+  return {
+    kind: "single",
+    name: id.toUpperCase(),
+    percent: values?.percent ?? null,
+    tempC,
+    tempText: tempC === null ? "" : formatTemp(tempC),
+    clockText: clock === null ? "" : formatHertz(clock),
+    graph:
+      graph === null
+        ? null
+        : {
+            viewBox: graphFrame(LHM_SPAN.points).viewBox,
+            load: graph.primaryPath,
+            temp: graph.secondaryPath,
+          },
+    stateText: card.stale ? "STALE" : "",
+  };
+}
+
+/**
+ * Build the view of a round display: CPU, GPU and RAM as far as the PC has them, or one of the first two alone.
+ * @param card the card
+ * @param layout the cards the user chose
+ * @returns the view
+ */
+export function buildLhmRound(card: LhmStatusCard, layout: readonly LhmCardId[]): RoundMeter {
+  const single = lhmSingleCard(layout);
+  if (single !== null) return roundSingle(card, single);
+  const rows = (["cpu", "gpu", "ram"] as const).flatMap((id): RoundValue[] => {
+    const ring = card.rings[id];
+    if (ring === null || (ring.percent === null && ring.tempC === null)) return [];
+    const note = ring.tempC === null ? "" : formatTemp(ring.tempC);
+    return [{ name: id.toUpperCase(), percent: ring.percent, note }];
+  });
+  return { kind: "overview", rows, issuesText: "", stateText: card.stale ? "STALE" : "" };
 }
 
 /**

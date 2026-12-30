@@ -514,3 +514,31 @@ body {
     justify-content: space-between;
   }
 }
+
+/* ---------- Round display ---------- */
+
+/* include: round.css */
+
+.round {
+  background: radial-gradient(circle at 50% 42%, var(--primary-ambient), transparent 62%), var(--bg);
+}
+.round-date {
+  top: 94px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.round-hm {
+  --inset: 0px;
+  top: 140px;
+  font-size: 126px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.round-sec {
+  top: 298px;
+  font-size: 62px;
+  font-weight: 700;
+  color: var(--primary);
+}

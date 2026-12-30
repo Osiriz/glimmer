@@ -31,6 +31,8 @@ export const beszelTexts = defineTexts({
     "beszel.cardsPool": "Available cards",
     "beszel.cardsEmpty": "Drop cards here",
     "beszel.cardRemove": "Remove {name} from the display",
+    "beszel.roundHint":
+      "Round displays have a fixed layout: CPU, RAM, the fullest drive and container problems.",
     "beszel.history": "Show graphs of the last hour",
     "beszel.card.cpu": "CPU",
     "beszel.card.ram": "RAM",
@@ -85,6 +87,8 @@ export const beszelTexts = defineTexts({
     "beszel.cardsPool": "Verfügbare Karten",
     "beszel.cardsEmpty": "Karten hierher ziehen",
     "beszel.cardRemove": "{name} vom Display entfernen",
+    "beszel.roundHint":
+      "Runde Displays haben eine feste Anordnung: CPU, RAM, das vollste Laufwerk und Probleme mit Containern.",
     "beszel.history": "Diagramme der letzten Stunde anzeigen",
     "beszel.card.cpu": "CPU",
     "beszel.card.ram": "RAM",
@@ -141,6 +145,8 @@ export const beszelTexts = defineTexts({
     "beszel.cardsPool": "Cartes disponibles",
     "beszel.cardsEmpty": "Déposez des cartes ici",
     "beszel.cardRemove": "Retirer {name} de l'écran",
+    "beszel.roundHint":
+      "Les écrans ronds ont une disposition fixe : CPU, RAM, le disque le plus plein et les problèmes de conteneurs.",
     "beszel.history": "Afficher les graphiques de la dernière heure",
     "beszel.card.cpu": "CPU",
     "beszel.card.ram": "RAM",
@@ -198,6 +204,8 @@ export const beszelTexts = defineTexts({
     "beszel.cardsPool": "Tarjetas disponibles",
     "beszel.cardsEmpty": "Suelta tarjetas aquí",
     "beszel.cardRemove": "Quitar {name} de la pantalla",
+    "beszel.roundHint":
+      "Las pantallas redondas tienen una disposición fija: CPU, RAM, la unidad más llena y los problemas de contenedores.",
     "beszel.history": "Mostrar gráficos de la última hora",
     "beszel.card.cpu": "CPU",
     "beszel.card.ram": "RAM",

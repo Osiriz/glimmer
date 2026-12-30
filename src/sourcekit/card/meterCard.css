@@ -1007,3 +1007,136 @@ body {
     display: contents;
   }
 }
+
+/* ---------- Round display (meterRound.html) ---------- */
+
+:root {
+  --round-track: #ffffff24;
+}
+:root[data-theme="light"] {
+  --round-track: #0000001f;
+}
+/* Waiting and error messages have no round view yet: the normal card shows them. */
+:root[data-round][data-message] .card {
+  display: flex;
+}
+.round {
+  color: var(--on-surface);
+  background:
+    radial-gradient(circle at 50% 8%, var(--ambient), transparent 60%),
+    radial-gradient(circle at 30% 96%, var(--ambient-2), transparent 55%), var(--page);
+  font-weight: 600;
+}
+.round-row {
+  position: absolute;
+  left: 126px;
+  width: 228px;
+  text-align: left;
+}
+.round[data-compact] .round-row {
+  left: 120px;
+  width: 240px;
+}
+.round-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 23px;
+  line-height: 26px;
+}
+.round-label i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ring);
+}
+.round-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.round-values {
+  display: flex;
+  align-items: baseline;
+  height: 48px;
+  line-height: 48px;
+}
+.round-figure {
+  font-size: 45px;
+}
+.round-figure small {
+  font-size: 28px;
+}
+.round-note {
+  margin-left: auto;
+  font-size: 30px;
+  color: var(--ring);
+}
+.round-row[data-alert] .round-note,
+.round-issues,
+.round-state {
+  color: var(--critical);
+}
+.round-issues {
+  --inset: 130px;
+  top: 337px;
+  font-size: 22px;
+}
+.round-state {
+  --inset: 140px;
+  top: 370px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.round[data-view="single"] .round-state {
+  top: 394px;
+}
+.round-title {
+  --inset: 120px;
+  top: 68px;
+  font-size: 27px;
+}
+.round-pct {
+  top: 94px;
+  font-size: 100px;
+  line-height: 120px;
+  font-weight: 700;
+}
+.round-pct small {
+  font-size: 48px;
+}
+.round-temp {
+  top: 208px;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--accent-2);
+}
+.round-clock {
+  top: 354px;
+  font-size: 28px;
+}
+.round svg.round-graph {
+  inset: auto;
+  left: 92px;
+  top: 250px;
+  width: 296px;
+  height: 86px;
+  overflow: visible;
+}
+.round-graph path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+#round-area {
+  fill: var(--accent);
+  fill-opacity: 0.15;
+  stroke: none;
+}
+#round-load {
+  stroke: var(--accent);
+}
+#round-heat {
+  stroke: var(--accent-2);
+}

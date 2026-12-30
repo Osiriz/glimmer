@@ -68,6 +68,12 @@ function setup(pages: FakePage[], overrides: Partial<ChromiumCardHostOptions> = 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("opening", () => {
+  it("opens the page with the shape of the display", async () => {
+    const { host, browser } = setup([new FakePage()], { round: () => true });
+    await host.open();
+    expect(vi.mocked(browser.newPage).mock.calls[0]![2]).toBe(true);
+  });
+
   it("loads the template as a file URL at the display's size, once, and replays the latest card", async () => {
     const page = new FakePage();
     const { host, browser } = setup([page]);

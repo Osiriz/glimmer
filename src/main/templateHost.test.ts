@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { capturerOptions, windows, electron, recovery, capturer, ses, loading, layout } = vi.hoisted(() => {
   const loadState = { fail: false, pending: null as Promise<void> | null };
@@ -49,6 +49,8 @@ const { capturerOptions, windows, electron, recovery, capturer, ses, loading, la
   const layoutState = {
     size: { width: 320, height: 480 },
     listeners: [] as Array<(size: { width: number; height: number }) => void>,
+    round: false,
+    roundListeners: [] as Array<(round: boolean) => void>,
   };
   return {
     windows: created,
@@ -72,6 +74,10 @@ vi.mock("./frameCapture", () => ({
 }));
 vi.mock("./viewLayout", () => ({
   getLayoutSize: () => layout.size,
+  getLayoutRound: () => layout.round,
+  onLayoutRoundChange: (listener: (round: boolean) => void) => {
+    layout.roundListeners.push(listener);
+  },
   onLayoutSizeChange: (listener: (size: { width: number; height: number }) => void) => {
     layout.listeners.push(listener);
   },
@@ -472,5 +478,21 @@ describe("problems of the page", () => {
     makeHost();
     (capturerOptions.value as (cause: string) => void)("TIMEOUT");
     expect(log).toHaveBeenCalledWith(expect.stringContaining("TIMEOUT"));
+  });
+});
+
+describe("a round display", () => {
+  afterEach(() => {
+    layout.round = false;
+  });
+
+  it("tells a page that loads that the display is round, and every change of it", async () => {
+    layout.round = true;
+    const host = makeHost();
+    await host.open();
+    (latest().events.get("did-finish-load") as () => void)();
+    expect(latest().webContents.send).toHaveBeenCalledWith("template:round", true);
+    for (const listener of layout.roundListeners) listener(false);
+    expect(latest().webContents.send).toHaveBeenLastCalledWith("template:round", false);
   });
 });

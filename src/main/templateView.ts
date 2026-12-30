@@ -23,7 +23,7 @@ import { createFrameCapturer } from "./frameCapture";
 import type { CaptureSource, FrameCapturer } from "./frameCapture";
 import { networkCause, shapeCause } from "../core/http";
 import { captureSourceOf, createOffscreenWindow } from "./offscreenWindow";
-import { onLayoutSizeChange } from "./viewLayout";
+import { getLayoutRound, onLayoutRoundChange, onLayoutSizeChange } from "./viewLayout";
 import type { WebsiteCaptureResult } from "../shared/ipc";
 import type { DisplaySize } from "../shared/display/panelDriver";
 
@@ -93,6 +93,7 @@ export class TemplateHost {
     );
     // Another display or a turn between portrait and landscape: the page follows at once.
     onLayoutSizeChange((size) => this.resize(size));
+    onLayoutRoundChange((round) => this.sendRound(round));
   }
 
   /**
@@ -141,6 +142,8 @@ export class TemplateHost {
     webContents.on("will-redirect", (event) => event.preventDefault());
     webContents.on("did-finish-load", () => {
       this.pageReady = true;
+      // A new page takes the display for one with corners until it is told.
+      if (getLayoutRound()) this.sendRound(true);
       this.flush();
     });
     // A script error keeps the page from reporting the card as painted, so the display would keep its old picture
@@ -202,6 +205,17 @@ export class TemplateHost {
    */
   private resize(size: DisplaySize): void {
     this.live()?.setContentSize(size.width, size.height);
+  }
+
+  /**
+   * Tell the page whether the display is round.
+   * @param round whether it is
+   */
+  private sendRound(round: boolean): void {
+    const window = this.live();
+    if (this.pageReady && window && !window.webContents.isDestroyed()) {
+      window.webContents.send("template:round", round);
+    }
   }
 
   /**

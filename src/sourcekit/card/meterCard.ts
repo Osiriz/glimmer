@@ -17,6 +17,7 @@ import { displayScale } from "../../shared/display/displayScale";
 import { cardPalette } from "../cardPalette";
 import type { MessageCard } from "../messageCard";
 import { cardsWithRoom, isSmallDisplay, planCards, planRows, plotLimitOf } from "../meterPlan";
+import type { RoundMeter } from "../roundMeter";
 import type { CardBox, CardPlan } from "../meterPlan";
 import { graphFrame } from "../meterView";
 import type {
@@ -29,6 +30,7 @@ import type {
   StatView,
   SubBarView,
 } from "../meterView";
+import { showRoundMeter } from "./roundMeter";
 import { childElements, createRenderNotifier, el, fitToDisplay, hideOverflow } from "./runtime";
 
 /** What the page shows. */
@@ -42,6 +44,8 @@ export interface MeterScreen {
   readonly meters: Readonly<Record<string, MeterView>>;
   /** The cards that are a list, by their id. */
   readonly lists: Readonly<Record<string, ListView>>;
+  /** What a round display shows instead of all of the above. */
+  readonly round: RoundMeter;
 }
 
 /** A card of the host: the look, and the values or a message. */
@@ -395,6 +399,15 @@ class MeterPage {
    * @param full the view model with every card of the layout
    */
   showStatus(full: MeterScreen): void {
+    const root = document.documentElement;
+    root.removeAttribute("data-message");
+    el("round").hidden = false;
+    // The round view is another page: the normal one is not on the screen and cannot be measured.
+    if (root.hasAttribute("data-round")) {
+      el("message").hidden = true;
+      showRoundMeter(full.round);
+      return;
+    }
     // A low upright page shows fewer cards: everything below works with those.
     const view = { ...full, layout: cardsWithRoom(full.layout, window.innerWidth, window.innerHeight) };
     el("message").hidden = true;
@@ -416,6 +429,8 @@ class MeterPage {
    * @param card the message card
    */
   showMessage(card: MessageCard): void {
+    document.documentElement.setAttribute("data-message", "");
+    el("round").hidden = true;
     el("message").dataset["reason"] = card.reason;
     el("message-title").textContent = card.title;
     el("message-detail").textContent = card.detail;

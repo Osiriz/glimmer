@@ -6,6 +6,7 @@
 import { app, dialog, ipcMain, net, safeStorage } from "electron";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { FetchInit, FetchResponse } from "../core/http";
+import { getLayoutRound } from "./viewLayout";
 import type { PathPickRequest, SourceEnvironment, SourceSettings } from "../sourcekit/host/sourceEnvironment";
 
 /**
@@ -86,6 +87,7 @@ export function electronSourceEnvironment(
     dataDir: app.getPath("userData"),
     settings,
     allowLoopback: true,
+    isRound: getLayoutRound,
     pickPath: async (request) => {
       const window = getMainWindow();
       if (!window || window.isDestroyed()) return null;

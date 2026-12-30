@@ -9,9 +9,10 @@
 
 import { CLOCK_TICK_MS } from "../intervals";
 import { accentPalette } from "../../../shared/appearance/accentPalette";
-import { buildClockView } from "../view";
+import { buildClockView, buildRoundClock } from "../view";
 import type { ClockView } from "../view";
 import type { ClockCard } from "../model";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
 import { createRenderNotifier, el, fitToDisplay, mountTickingCard } from "../../../sourcekit/card/runtime";
 
 /**
@@ -24,11 +25,24 @@ function applyStyle(view: ClockView): void {
 }
 
 /**
+ * Write the round view; the page shows it on a round display only.
+ * @param view the view model
+ */
+function showRound(view: ClockView): void {
+  const round = buildRoundClock(view);
+  drawStrokes(el("round-ticks"), round.ticks);
+  el("round-date").textContent = round.dateText;
+  el("round-hm").textContent = view.hoursMinutes;
+  el("round-sec").textContent = view.seconds;
+}
+
+/**
  * Write the whole clock.
  * @param view the view model
  */
 function showClock(view: ClockView): void {
   applyStyle(view);
+  showRound(view);
   el("card").classList.toggle("minimal", view.minimal);
   el("date").textContent = view.dateText;
   el("week").textContent = view.weekText;

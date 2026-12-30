@@ -82,7 +82,13 @@ export async function createSources(
   const sources = templateSources(
     {
       ipc,
-      env: nodeSourceEnvironment({ ipc, dataDir: layout.root, safeStorage, settings: options.settings }),
+      env: nodeSourceEnvironment({
+        ipc,
+        dataDir: layout.root,
+        safeStorage,
+        settings: options.settings,
+        display,
+      }),
       browser,
       templatesDir,
       display,

@@ -10,6 +10,7 @@ describe("parseDisplayTarget", () => {
       inches: "3.5",
       size: { width: 320, height: 480 },
     });
+    expect(parseDisplayTarget("simulated:2.1")).toMatchObject({ inches: "2.1", round: true });
     expect(parseDisplayTarget("simulated:7")).toMatchObject({ size: { width: 600, height: 1024 } });
   });
 

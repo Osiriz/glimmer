@@ -13,14 +13,18 @@ export interface SimulatedDisplay {
   readonly inches: string;
   /** The size in portrait. */
   readonly size: DisplaySize;
+  /** A round display: the preview shows it round. */
+  readonly round?: true;
 }
 
-/** The sizes the content has to fit: the usual ones, and the square, the longest and the biggest of the others. */
+/** The sizes the content has to fit: the usual ones, and the round, the square, the longest and the biggest of the others. */
 export const SIMULATED_DISPLAYS: readonly SimulatedDisplay[] = [
   { inches: "3.5", size: TURING_3_5_SIZE },
   { inches: "5", size: { width: 480, height: 800 } },
   { inches: "7", size: { width: 600, height: 1024 } },
-  { inches: "2.1", size: { width: 480, height: 480 } },
+  { inches: "2.1", size: { width: 480, height: 480 }, round: true },
+  { inches: "2.8", size: { width: 480, height: 480 }, round: true },
+  { inches: "3.4", size: { width: 480, height: 480 } },
   { inches: "4.6", size: { width: 320, height: 960 } },
   { inches: "8", size: { width: 800, height: 1280 } },
   { inches: "8.8", size: { width: 480, height: 1920 } },
@@ -52,8 +56,9 @@ export function simulatedDisplayOf(port: PortLike): SimulatedDisplay | null {
 /**
  * A simulated panel as text.
  * @param display the simulated panel
- * @returns for example `Simulated 5" display (480×800)`
+ * @returns for example `Simulated 5" display (480×800)` or `Simulated 2.1" round display (480×480)`
  */
 export function describeSimulatedDisplay(display: SimulatedDisplay): string {
-  return `Simulated ${display.inches}" display (${display.size.width}×${display.size.height})`;
+  const shape = display.round ? " round" : "";
+  return `Simulated ${display.inches}"${shape} display (${display.size.width}×${display.size.height})`;
 }

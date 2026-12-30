@@ -122,8 +122,11 @@ export class DisplayEngine {
       resetOnStartup: options.resetOnStartup,
       ...(options.watchReset ? { watchReset: options.watchReset } : {}),
       onConnected: (lcd, frame) => {
+        const wasRound = this.panel.round === true;
         this.panel = lcd.capabilities;
-        this.takeSize(lcd.getPortraitSize());
+        // A display of the same size but the other shape needs its cards drawn again, too.
+        const reshaped = wasRound !== (this.panel.round === true);
+        if (!this.takeSize(lcd.getPortraitSize()) && reshaped) this.options.onSize?.();
         this.connected(lcd, frame);
       },
       onDisconnected: () => this.disconnected(),
@@ -212,13 +215,15 @@ export class DisplayEngine {
   /**
    * Take over the size of the connected panel. A new one drops the old picture and has the content drawn again.
    * @param size the panel in portrait
+   * @returns whether the size was another one (onSize is told then)
    */
-  private takeSize(size: DisplaySize): void {
-    if (size.width === this.size.width && size.height === this.size.height) return;
+  private takeSize(size: DisplaySize): boolean {
+    if (size.width === this.size.width && size.height === this.size.height) return false;
     this.size = size;
     this.options.log.info(`Display: the panel has ${size.width}×${size.height} pixels.`);
     this.dropPictures();
     this.options.onSize?.();
+    return true;
   }
 
   /**

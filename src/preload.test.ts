@@ -157,7 +157,7 @@ describe("one-way messages", () => {
   const cases: Array<[string, string, unknown[], string, unknown[]]> = [
     ["cardSources", "send", ["rss:setPageSeconds", 100], "rss:setPageSeconds", [100]],
     ["websiteCapture", "clear", [], "website:clear", []],
-    ["viewLayout", "setLayoutSize", [600, 1024], "view:setLayoutSize", [600, 1024]],
+    ["viewLayout", "setLayoutSize", [600, 1024, true], "view:setLayoutSize", [600, 1024, true]],
     ["viewLayout", "fitWindow", [1470], "view:fitWindow", [1470]],
     ["startup", "reportReady", [], "app:settings-ready", []],
     ["system", "displayReleased", [], "app:displayReleased", []],

@@ -68,6 +68,7 @@ const card = (
           others: [],
         },
   history: { cpu: null, gpu: null, ram: null, network: null },
+  rings: { cpu: null, gpu: null, ram: null },
 });
 
 describe("LhmHistoryLog", () => {

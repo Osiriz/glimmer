@@ -44,6 +44,14 @@ describe("createSerialDriver", () => {
     expect(createSerialDriver({ protocol }, new FakePort()).capabilities).toMatchObject(abilities);
   });
 
+  it("knows a simulated display as round, and no other of that protocol", () => {
+    const size = { width: 480, height: 480 };
+    const round = createSerialDriver({ protocol: "revA", size, round: true }, new FakePort());
+    const plain = createSerialDriver({ protocol: "revA", size }, new FakePort());
+    expect(round.capabilities).toEqual({ ...plain.capabilities, round: true });
+    expect(plain.capabilities).not.toHaveProperty("round");
+  });
+
   it.each(["revA", "revB", "revC", "revD", "weAct"] satisfies SerialProtocol[])(
     "sends no brightness outside of 0 to 100 (%s)",
     async (protocol) => {
