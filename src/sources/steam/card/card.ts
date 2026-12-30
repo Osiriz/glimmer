@@ -8,6 +8,7 @@
 
 import { isLowUprightPage } from "../../../shared/display/displayScale";
 import { formatInteger } from "../../../sourcekit/format";
+import { drawStrokes } from "../../../sourcekit/card/roundDraw";
 import { formatHours, isOnline, personaStateLabel, FRIENDS_SINGLE_COLUMN_MAX } from "../format";
 import type { FriendEntry, ProfileCard, SteamCard } from "../model";
 import {
@@ -17,7 +18,10 @@ import {
   fitToDisplay,
   hideOverflow,
   ROW_SIZES,
+  setRoundMessage,
 } from "../../../sourcekit/card/runtime";
+import type { SteamRoundView } from "../view";
+import { buildSteamRoundView } from "../view";
 
 type Tone = "online" | "ingame" | "away" | "offline";
 
@@ -35,6 +39,34 @@ function toneOf(state: number, playing: boolean): Tone {
 
 /** Images whose source was set during the current render (decoded before the frame is captured). */
 let imagesToDecode: HTMLImageElement[] = [];
+
+/** The profile on the screen, null while a message is shown. */
+let current: ProfileCard | null = null;
+/** The round view last drawn, so the same card is not drawn again. */
+let lastRound: SteamRoundView | null = null;
+
+/**
+ * A copy of a template of the page.
+ * @param id the id of the template
+ * @returns the element
+ */
+function copyOf(id: string): HTMLElement {
+  const copy = el<HTMLTemplateElement>(id).content.firstElementChild?.cloneNode(true);
+  if (!(copy instanceof HTMLElement)) throw new Error(`Template #${id} is empty.`);
+  return copy;
+}
+
+/**
+ * A part of a template.
+ * @param parent the element made from it
+ * @param selector the class of the part
+ * @returns the part
+ */
+function part(parent: HTMLElement, selector: string): HTMLElement {
+  const found = parent.querySelector<HTMLElement>(selector);
+  if (!found) throw new Error(`Template part ${selector} is missing.`);
+  return found;
+}
 
 /**
  * Set or clear an image source (data URL).
@@ -126,6 +158,9 @@ function fitFriends(): void {
  * @param card the message card
  */
 function showMessage(card: Extract<SteamCard, { kind: "message" }>): void {
+  current = null;
+  lastRound = null;
+  setRoundMessage(true);
   el("message-title").textContent = card.title;
   el("message-detail").textContent = card.detail;
   el("message").hidden = false;
@@ -137,6 +172,9 @@ function showMessage(card: Extract<SteamCard, { kind: "message" }>): void {
  * @param card the profile card
  */
 function showProfile(card: ProfileCard): void {
+  current = card;
+  lastRound = null;
+  setRoundMessage(false);
   el("message").hidden = true;
   el("profile").hidden = false;
 
@@ -176,6 +214,48 @@ function showProfile(card: ProfileCard): void {
   fitFriends();
 }
 
+/**
+ * One friend row of the round list.
+ * @param friend the friend of the round view
+ * @returns the list item
+ */
+function roundFriend(friend: SteamRoundView["friends"][number]): HTMLElement {
+  const row = copyOf("round-friend");
+  row.dataset["tone"] = friend.playing ? "ingame" : "online";
+  const avatar = part(row, ".round-friend-avatar");
+  if (!(avatar instanceof HTMLImageElement)) throw new Error("Round friend avatar is not an image.");
+  setImage(avatar, friend.avatar);
+  part(row, ".round-friend-name").textContent = friend.name;
+  part(row, ".round-friend-sub").textContent = friend.text;
+  return row;
+}
+
+/**
+ * Write the compact round view without touching the normal card.
+ * @param view the round view of the profile
+ */
+function drawRound(view: SteamRoundView): void {
+  drawStrokes(el("round-ring"), view.strokes);
+  el("round-count").textContent = view.countText;
+  const bottom = el("round-more");
+  bottom.textContent = view.note !== "" ? view.note : view.moreText;
+  bottom.toggleAttribute("data-note", view.note !== "");
+  el("round-friends").replaceChildren(...view.friends.map(roundFriend));
+}
+
+/**
+ * Show the profile on the round display. The same view is not drawn again, so a repeated card costs nothing.
+ * @param card the profile card
+ */
+function showRound(card: ProfileCard): void {
+  current = card;
+  setRoundMessage(false);
+  const view = buildSteamRoundView(card);
+  if (JSON.stringify(view) === JSON.stringify(lastRound)) return;
+  lastRound = view;
+  drawRound(view);
+}
+
 fitToDisplay();
 
 /** Upper bound for the whole wait (decode + frames); covers a page without animation frames. */
@@ -186,12 +266,17 @@ window.templateBridge.onCard((raw) => {
   const card = raw as SteamCard;
   imagesToDecode = [];
   if (card.kind === "message") showMessage(card);
+  else if (document.documentElement.hasAttribute("data-round")) showRound(card);
   else showProfile(card);
   notifyRendered(imagesToDecode);
 });
 
-// A resize (orientation change) re-lays out the page: fit the friends again and capture.
+// A resize (orientation change) re-lays out the page: draw the profile again in the new shape, and capture.
 window.addEventListener("resize", () => {
-  if (!el("profile").hidden) fitFriends();
-  notifyRendered([]);
+  imagesToDecode = [];
+  if (current !== null) {
+    if (document.documentElement.hasAttribute("data-round")) drawRound(buildSteamRoundView(current));
+    else showProfile(current);
+  }
+  notifyRendered(imagesToDecode);
 });

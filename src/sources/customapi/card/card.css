@@ -115,58 +115,11 @@ body {
   flex-direction: column;
 }
 
-/* ---- waiting / error card ---- */
-.message {
-  margin: auto 0;
-  text-align: center;
-  padding: 0 16px;
+:root {
+  --message-accent: var(--icon-2);
 }
-.message-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 16px;
-  border-radius: 12px;
-  background: var(--panel);
-  border: var(--hair, 1px) solid var(--panel-line);
-  color: var(--icon-2);
-  box-shadow: 0 0 18px var(--glow-soft);
-}
-.message-title {
-  font-size: 20px;
-  line-height: 26px;
-  font-weight: 700;
-  margin-bottom: 8px;
-}
-.message-detail {
-  font-size: 13px;
-  line-height: 19px;
-  color: var(--subline-2);
-}
-.message-dots {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 16px;
-}
-.message-dots span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.message-dots span:nth-child(2) {
-  opacity: 0.6;
-}
-.message-dots span:nth-child(3) {
-  opacity: 0.3;
-}
-.message[data-reason="unauthorized"] .message-mark,
-.message[data-reason="internal"] .message-mark {
-  color: var(--critical);
-}
+
+/* include: message.css */
 
 /* ---- live card ---- */
 .data {

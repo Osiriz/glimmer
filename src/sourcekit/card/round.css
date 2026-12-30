@@ -29,35 +29,21 @@
   height: 480px;
 }
 :root[data-round][data-message] .message {
-  position: absolute;
-  inset: 0 60px;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 12px;
-  text-align: center;
+  padding: 0 60px;
 }
-:root[data-round][data-message] .message > * {
-  flex: none;
-  margin: 0;
+:root[data-round][data-message] .message-mark {
+  border-radius: 50%;
 }
 :root[data-round][data-message] .message-title {
   max-width: 350px;
   font-size: 32px;
   line-height: 38px;
-  font-weight: 700;
-  text-wrap: balance;
 }
 :root[data-round][data-message] .message-detail {
   max-width: 360px;
   font-size: 24px;
   line-height: 30px;
-  font-weight: 600;
-  color: inherit;
-  text-wrap: balance;
 }
 .round svg {
   position: absolute;

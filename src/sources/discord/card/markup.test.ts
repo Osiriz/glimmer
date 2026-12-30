@@ -18,13 +18,17 @@ describe("the Discord template page", () => {
     );
     const person = parts.filter((name) => name.startsWith("person-"));
     const voice = parts.filter((name) => name.startsWith("vc-"));
+    const roundPerson = parts.filter((name) => name.startsWith("round-person-"));
     expect(person.length).toBeGreaterThanOrEqual(4);
     expect(voice.length).toBeGreaterThanOrEqual(4);
-    expect(person.length + voice.length).toBe(parts.length);
+    expect(roundPerson.length).toBeGreaterThanOrEqual(3);
+    expect(person.length + voice.length + roundPerson.length).toBe(parts.length);
     for (const name of person)
       expect(template("person"), name).toMatch(new RegExp(`class="[^"]*\\b${name}\\b`));
     for (const name of voice)
       expect(template("voice-channel"), name).toMatch(new RegExp(`class="[^"]*\\b${name}\\b`));
+    for (const name of roundPerson)
+      expect(template("round-person"), name).toMatch(new RegExp(`class="[^"]*\\b${name}\\b`));
   });
 
   it("measures the online rows from their own list", () => {

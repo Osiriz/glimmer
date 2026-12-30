@@ -1,2 +1,8 @@
 /* include: round.css */
 /* include: meterCard.css */
+
+:root {
+  --message-accent: var(--icon-2);
+}
+
+/* include: message.css */

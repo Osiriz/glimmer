@@ -52,6 +52,13 @@ describe.each(PAGES)("the card page $name", ({ dir }) => {
     expect(wanted.filter((id) => !ids.has(id))).toEqual([]);
   });
 
+  it("shows its messages in the shared look: a mark in the colour of the source, title and detail", () => {
+    if (!ids.has("message")) return;
+    expect(styles).toMatch(/--message-accent: (?!var\(--critical\))[^;]+;/);
+    expect(styles.match(/^\.message-title \{/gm)).toHaveLength(1);
+    expect(markup).toMatch(/<span class="message-mark"[^>]*>\s*<(?:svg|span)/);
+  });
+
   it("uses every id once and refers only to ids it has", () => {
     expect(markup.match(/\bid="/g)).toHaveLength(ids.size);
     const references = [
