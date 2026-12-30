@@ -33,6 +33,8 @@ export interface WriteReportIds {
 export interface TextPanelConfig {
   readonly protocol: TextPanelProtocol;
   readonly ids: TextPanelIds;
+  /** The diagonal of the panel. */
+  readonly inches: string;
   /** The picture the panel takes, in portrait (the short side first). */
   readonly portrait: DisplaySize;
   /** The bytes of one report, without the report ID. */
@@ -91,6 +93,7 @@ export const FRAME_ESCAPE = 0x5b;
 const THERMALTAKE: TextPanelConfig = {
   protocol: "thermaltake",
   ids: { usbVendorId: 0x264a, usbProductId: 0x2347 },
+  inches: "6",
   portrait: { width: 540, height: 1110 },
   reportBytes: 1024,
   writeReportIds: {},
@@ -110,6 +113,7 @@ const THERMALTAKE: TextPanelConfig = {
 const COOLER_MASTER: TextPanelConfig = {
   protocol: "coolerMaster",
   ids: { usbVendorId: 0x2516, usbProductId: 0x023a },
+  inches: "6",
   portrait: { width: 480, height: 960 },
   reportBytes: 1023,
   writeReportIds: { command: 0x1e, picture: 0x1f },
@@ -130,6 +134,8 @@ const COOLER_MASTER: TextPanelConfig = {
 const AIGO: TextPanelConfig = {
   protocol: "aigo",
   ids: { usbVendorId: 0x1d6b, usbProductId: 0x0103 },
+  // Not named by a source: other displays with 1920x462 have 9.16" to 9.2".
+  inches: "9.2",
   portrait: { width: 462, height: 1920 },
   reportBytes: 1024,
   writeReportIds: {},

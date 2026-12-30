@@ -24,6 +24,8 @@ const REPLY_BYTES: Readonly<Record<PanelProtocol, number>> = {
   thermaltake: 0,
   coolerMaster: 0,
   aigo: 0,
+  // No answer is expected; the display only takes pictures.
+  corsair: 0,
 };
 
 /** The protocols whose answer is a framed text: only its status line may be shown. */

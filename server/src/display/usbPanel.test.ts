@@ -24,6 +24,19 @@ describe("scanUsbDevices", () => {
     expect(found[0]!.getInfo()).toEqual({ usbVendorId: 0x1cbe, usbProductId: 0x0088 });
   });
 
+  it("leaves every Corsair device that is no LCD cap alone", async () => {
+    const others = [
+      Object.assign(new FakeUsbDevice(), { vendorId: 0x1b1c, productId: 0x0c37 }),
+      Object.assign(new FakeUsbDevice(), { vendorId: 0x1b1c, productId: 0x0c40 }),
+      Object.assign(new FakeUsbDevice(), { vendorId: 0x1b1c, productId: 0x0c53 }),
+      Object.assign(new FakeUsbDevice(), { vendorId: 0x1b1c, productId: 0x0c5b }),
+      Object.assign(new FakeUsbDevice(), { vendorId: 0x1b1c, productId: 0x1b3e }),
+    ];
+    const found = await scanUsbDevices(async () => others);
+    expect(found).toEqual([]);
+    for (const device of others) expect(device.opened).toBe(false);
+  });
+
   it("leaves a display alone whose product name cannot be read", async () => {
     const panel = new FakeTextPanel("aigo");
     const device = panel.usb() as unknown as { productName: unknown } & UsbDeviceLike;

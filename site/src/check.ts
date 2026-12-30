@@ -123,6 +123,13 @@ const AIGO: Answer = {
   links: ["start", "report"],
 };
 
+const CORSAIR: Answer = {
+  state: "experimental",
+  title: "Supported, but experimental.",
+  text: "The LCD caps of Corsair's coolers and water blocks are built from the known protocol and never tried on the real thing. Close iCUE first.",
+  links: ["start", "report"],
+};
+
 /**
  * The answer for a display Glimmer cannot use.
  * @param text the reason
@@ -211,6 +218,8 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
       return COOLER_MASTER;
     case "aigo":
       return AIGO;
+    case "corsair":
+      return CORSAIR;
   }
 }
 
@@ -261,6 +270,7 @@ const MODELS: readonly (readonly [name: string, answer: Answer])[] = [
   ['Thermaltake 6" LCD Panel Kit (View 600 TG)', THERMALTAKE],
   ['Cooler Master Core LCD 6"', COOLER_MASTER],
   ["AIGO case screen", AIGO],
+  ["Corsair LCD cap (the coolers and water blocks)", CORSAIR],
   ['Turing/TURZX 1.6", 1.8" or 12.68"', unsupported(TOO_SMALL)],
   ['WeAct Studio 0.96"', unsupported(TOO_SMALL)],
   [

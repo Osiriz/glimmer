@@ -39,6 +39,8 @@ export const INFO_LINK_URLS = [
   "https://github.com/borferkic/corelcd-linux",
   "https://github.com/syntensa/libre-panel",
   "https://github.com/Savathun/LanScreen",
+  "https://github.com/jurkovic-nikola/OpenLinkHub",
+  "https://github.com/Dycool/corsair-elite-display",
 ] as const;
 
 export const InfoLinkUrlSchema = z.enum(INFO_LINK_URLS);

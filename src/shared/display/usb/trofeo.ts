@@ -14,6 +14,8 @@ export const TROFEO_HEADER_BYTES = 20;
 export const TROFEO_PANEL_CODE = 128;
 /** The picture the panel takes, before the extra turn of variant 2. */
 export const TROFEO_NATIVE: DisplaySize = { width: 1280, height: 480 };
+/** The diagonal of the panel. */
+export const TROFEO_INCHES = "6.86";
 /** What the handshake memory knows the display by: its USB IDs. */
 export const TROFEO_KEY = "0416:5302";
 

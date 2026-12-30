@@ -20,19 +20,45 @@ reasoning and [../AGENTS.md](../AGENTS.md) for the rules.
 
 This page describes the Rev A panel, the only one that was tested. The other displays run through the same pipeline with another driver (D101); none of the values above were measured on them:
 
-| Driver ([drivers/](../src/shared/display/drivers/)) | Displays                                                             | What differs                                                                                                                                                                                        |
-| --------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lcdRevA.ts`                                        | Turing 3.5", UsbPCMonitor 3.5", 5", 7"                               | the protocol of section 3; the UsbPCMonitor names its size (D100)                                                                                                                                   |
-| `lcdRevB.ts`                                        | XuanFang 3.5"                                                        | 10-byte commands, big-endian pixels, 50 ms pause per rectangle, no reset, reverse orientations turned by the host                                                                                   |
-| `lcdRevC.ts`                                        | Turing 2.1", 2.8", 5", 8.8" V1.0                                     | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                                                                                                       |
-| `lcdRevD.ts`                                        | Kipye 3.5"                                                           | its own commands, no reset                                                                                                                                                                          |
-| `lcdWeAct.ts`                                       | WeAct 3.5"                                                           | its own commands, no reset                                                                                                                                                                          |
-| `lcdTuringUsb.ts`                                   | the displays with USB vendor `1cbe` (Turing/TURZX and Lian Li, D137) | no serial port: a DES-encrypted header and the whole picture as PNG or JPEG over a bulk endpoint; the picture limit and the clock command of the Lian Li products stand in `usb/turingUsbModels.ts` |
-| `lcdBeadaPanel.ts`                                  | BeadaPanel (USB vendor `4e58`)                                       | no serial port: one endless stream of whole RGB565 pictures, size and backlight over a second pair of endpoints (D134)                                                                              |
-| `lcdTrofeo.ts`                                      | Trofeo Vision 6.86" (USB `0416:5302`, HID)                           | greets the panel carefully, whole pictures as JPEG in blocks of 512 bytes, darkened pixels, the last picture repeated (D136)                                                                        |
-| `lcdTextPanel.ts`                                   | Thermaltake 6", Cooler Master Core LCD 6", AIGO Xingcanchen (HID)    | one text protocol (`usb/textPanels.ts` holds the differences as data), JPEG in 1000-byte slices, the Thermaltake dims by command, the others darken the pixels; AIGO keeps a heartbeat (D139)       |
+| Driver ([drivers/](../src/shared/display/drivers/)) | Displays                                                             | What differs                                                                                                                                                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lcdRevA.ts`                                        | Turing 3.5", UsbPCMonitor 3.5", 5", 7"                               | the protocol of section 3; the UsbPCMonitor names its size (D100)                                                                                                                                              |
+| `lcdRevB.ts`                                        | XuanFang 3.5"                                                        | 10-byte commands, big-endian pixels, 50 ms pause per rectangle, no reset, reverse orientations turned by the host                                                                                              |
+| `lcdRevC.ts`                                        | Turing 2.1", 2.8", 5", 8.8" V1.0                                     | blocks of 250 bytes, BGRA pictures, sleeps and wakes up as another USB device                                                                                                                                  |
+| `lcdRevD.ts`                                        | Kipye 3.5"                                                           | its own commands, no reset                                                                                                                                                                                     |
+| `lcdWeAct.ts`                                       | WeAct 3.5"                                                           | its own commands, no reset                                                                                                                                                                                     |
+| `lcdTuringUsb.ts`                                   | the displays with USB vendor `1cbe` (Turing/TURZX and Lian Li, D137) | no serial port: a DES-encrypted header and the whole picture as PNG or JPEG over a bulk endpoint; the picture limit and the clock command of the Lian Li products stand in `usb/turingUsbModels.ts`            |
+| `lcdBeadaPanel.ts`                                  | BeadaPanel (USB vendor `4e58`)                                       | no serial port: one endless stream of whole RGB565 pictures, size and backlight over a second pair of endpoints (D134)                                                                                         |
+| `lcdTrofeo.ts`                                      | Trofeo Vision 6.86" (USB `0416:5302`, HID)                           | greets the panel carefully, whole pictures as JPEG in blocks of 512 bytes, darkened pixels, the last picture repeated (D136)                                                                                   |
+| `lcdTextPanel.ts`                                   | Thermaltake 6", Cooler Master Core LCD 6", AIGO Xingcanchen (HID)    | one text protocol (`usb/textPanels.ts` holds the differences as data), JPEG in 1000-byte slices, the Thermaltake dims by command, the others darken the pixels; AIGO keeps a heartbeat (D139)                  |
+| `lcdCorsair.ts`                                     | Corsair LCD caps, seven USB IDs (`1b1c`, D140)                       | no greeting and no answer: a JPEG in 1016-byte slices, one output report (`02`) each, darkened pixels, the last picture repeated every second, round; what it shares with the text panels is in `jpegPanel.ts` |
 
 A driver says in `capabilities` what its panel can do (dimming, reset, pixel format, partial pictures, the cost of a rectangle). `frameConverter.ts` makes the pixels in the format it asks for, `pixelDiff.ts` counts with its costs.
+
+### Diagonals and pixels per inch
+
+The app only works with pixels; the diagonal is known for the website and for calculations. It stands in the code as `inches`, beside the picture of the
+display: `TURING_USB_MODELS` (all `1cbe` displays), `BEADA_MODELS`, `TEXT_PANELS`, `TROFEO_INCHES` and `CORSAIR_INCHES`, all in `src/shared/display/usb/`.
+
+Pixels per inch = √(width² + height²) / inches. On a **round** display the diagonal is the diameter, so it is width / inches there.
+
+| Display                                                 | Inches | Picture  | Pixels per inch | Note                |
+| ------------------------------------------------------- | ------ | -------- | --------------- | ------------------- |
+| Turing Smart Screen 3.5" and the other 320x480 displays | 3.5    | 320x480  | 165             |                     |
+| BeadaPanel 3                                            | 3.5    | 480x320  | 165             |                     |
+| BeadaPanel 4                                            | 4.3    | 800x480  | 217             |                     |
+| BeadaPanel 5, 5C, 5P                                    | 5      | 800x480  | 187             |                     |
+| BeadaPanel 5S                                           | 5      | 854x480  | 196             |                     |
+| BeadaPanel 6, 6P                                        | 6.8    | 1280x480 | 201             |                     |
+| Thermalright Trofeo Vision                              | 6.86   | 1280x480 | 199             |                     |
+| Thermaltake 6" LCD Panel Kit                            | 6      | 1110x540 | 206             |                     |
+| Cooler Master Core LCD 6"                               | 6      | 960x480  | 179             |                     |
+| AIGO case screen                                        | 9.2    | 1920x462 | 215             | probable, see below |
+| Corsair LCD caps, all seven                             | 2.1    | 480x480  | 229             | round               |
+
+The diagonals are the ones the makers and shops name, rounded, so the density is only good to a few percent. For AIGO no source names one: other displays
+with 1920x462 have 9.16" to 9.2" (Jonsbo DS916, Ocypus Sigma ES916, the darkFlash V92 of AIGO), and whether ours is the V92 is not known; its USB ID says
+nothing, because it belongs to the Linux Foundation. BeadaPanel has more models than these, and a display does not say which one it is.
 
 ## 2. Pipeline overview
 

@@ -33,6 +33,9 @@ describe("deviceNoteFlags", () => {
     expect(deviceNoteFlags({ vendor: 0x1cbe, product: 0x0088 }, false, {}).makerSoftware).toBe(false);
     expect(deviceNoteFlags({ vendor: 0x1a86, product: 0xa021 }, false, {}).makerSoftware).toBe(false);
     expect(deviceNoteFlags(null, true, {}).makerSoftware).toBe(false);
+    // The caps of Corsair sit on coolers: iCUE must be closed.
+    expect(deviceNoteFlags({ vendor: 0x1b1c, product: 0x0c39 }, false, {}).makerSoftware).toBe(true);
+    expect(deviceNoteFlags({ vendor: 0x1b1c, product: 0x0c37 }, false, {}).makerSoftware).toBe(false);
   });
 
   it("takes the corner note from a connected panel only", () => {

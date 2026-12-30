@@ -30,7 +30,7 @@ describe("replyExcerpt", () => {
 
   it("shows nothing for a protocol without a rule", () => {
     const silent = PANEL_PROTOCOLS.filter((protocol) => replyExcerpt(protocol, long) === "");
-    expect(silent).toEqual(["revD", "weAct", "turingUsb"]);
+    expect(silent).toEqual(["revD", "weAct", "turingUsb", "corsair"]);
   });
 
   describe("the text protocols", () => {

@@ -111,4 +111,20 @@ describe("createHidDriver", () => {
       pixelFormat: "rgba",
     });
   });
+
+  it("builds the driver of the Corsair LCD caps, which repeat their picture", () => {
+    const driver = createHidDriver(
+      { protocol: "corsair", model: { usbProductId: 0x0c39, mode: 0x40 } },
+      { closed: false } as never,
+      new HandshakeGate(),
+    );
+    expect(driver.getPortraitSize()).toEqual({ width: 480, height: 480 });
+    expect(driver.capabilities).toMatchObject({
+      resendMs: 1000,
+      reset: false,
+      partial: false,
+      pixelFormat: "rgba",
+      round: true,
+    });
+  });
 });

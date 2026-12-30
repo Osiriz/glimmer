@@ -1,6 +1,7 @@
 /** Builds the driver of a recognised display. Together with `panelModels.ts` the only place that names the drivers. */
 
 import { LcdBeadaPanel } from "./drivers/lcdBeadaPanel";
+import { LcdCorsair } from "./drivers/lcdCorsair";
 import { LcdCommRevA } from "./drivers/lcdRevA";
 import { LcdCommRevB } from "./drivers/lcdRevB";
 import { LcdCommRevC } from "./drivers/lcdRevC";
@@ -82,5 +83,6 @@ export function createUsbDriver(panel: Exclude<UsbPanel, HidPanel>, link: UsbCha
  */
 export function createHidDriver(panel: HidPanel, link: HidLink, gate: HandshakeGate): PanelDriver {
   if (panel.protocol === "trofeo") return new LcdTrofeo(link, gate);
+  if (panel.protocol === "corsair") return new LcdCorsair(link, panel.model);
   return new LcdTextPanel(TEXT_PANELS[panel.protocol], link);
 }

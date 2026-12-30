@@ -179,6 +179,8 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "about.coolerMaster": "Notas sobre el protocolo del Core LCD de 6 pulgadas de Cooler Master.",
   "about.aigo":
     "Notas sobre el protocolo de las pantallas de caja de AIGO, junto con las notas de LanScreen.",
+  "about.corsair":
+    "Notas sobre el protocolo de las tapas LCD de los refrigeradores y bloques de agua de Corsair.",
   "about.servicesTitle": "Datos y servicios",
   "about.servicesIntro":
     "Los servicios en línea de los que las tarjetas de contenido obtienen sus datos. Los datos de otras tarjetas, por ejemplo «Unraid», «Pi-hole» o «Feeds RSS», proceden de servidores y direcciones que configuras tú.",

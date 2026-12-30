@@ -2,20 +2,19 @@
  * The driver of the three HID displays that share one text protocol (Thermaltake 6" `264a:2347`, Cooler Master Core LCD 6"
  * `2516:023a`, AIGO Xingcanchen `1d6b:0103`); what differs stands in `usb/textPanels.ts`. Not tried on the real panels.
  *
- * The pictures are a baseline JPEG in slices of 1000 bytes, one report each. A card that does not change is covered by
- * `resendMs`: Thermaltake and the Cooler Master get their last picture again (with a fresh counter), AIGO gets its
- * heartbeat — and a heartbeat also goes out before a picture when enough time has passed, pictures or not. The heartbeat
- * distance is measured with a monotonic clock. Only the Thermaltake takes a brightness command; the pixels are darkened
- * where the backlight cannot be set (like `lcdTrofeo.ts`).
+ * The pictures are a baseline JPEG in slices of 1000 bytes, one report each; what a card that does not change, a dimmed
+ * backlight and a black screen do is shared with `jpegPanel.ts`. AIGO keeps its link with a heartbeat — and a heartbeat
+ * also goes out before a picture when enough time has passed, pictures or not. The heartbeat distance is measured with a
+ * monotonic clock. Only the Thermaltake takes a brightness command; the pixels are darkened where the backlight cannot be
+ * set.
  *
  * A failed start is a normal connection error with the usual retries: unlike the Trofeo, these displays share their IDs
  * with no device that a greeting could restart, and the Cooler Master reboots at its own pace when it starts.
  */
 
 import { replyExcerpt } from "../../diagnostics/replyExcerpt";
-import type { DisplaySize, Orientation, PanelCapabilities } from "../panelDriver";
+import type { DisplaySize } from "../panelDriver";
 import { NoAnswerError, RefusedError } from "../serialErrors";
-import { jpegWithinLimit } from "../usb/jpeg";
 import {
   commandReport,
   commandText,
@@ -23,13 +22,13 @@ import {
   pictureReports,
   REPLY_TEXT_MAX,
   showsRealtimeDisplay,
+  SLICE_BYTES,
   unframeReport,
   type TextPanelConfig,
 } from "../usb/textPanels";
 import type { HidLink } from "./lcdTrofeo";
-import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
+import { JpegPanel, type JpegPanelOptions } from "./jpegPanel";
 import { pause } from "./panelTransactions";
-import { dimPixels, TURNS_LANDSCAPE_PANEL, turnPixels, type QuarterTurns } from "./pixels";
 
 /** How long a command waits for its answer, and how many reports are read in that time. */
 export const REPLY_WAIT_MS = 3000;
@@ -37,17 +36,6 @@ export const REPLIES_PER_COMMAND = 8;
 /** How long old answers are thrown away, one report at a time (AIGO, after waking it up). */
 export const DISCARD_PAUSE_MS = 10;
 export const DISCARD_REPORTS = 16;
-/** The pause after a picture. */
-const FRAME_PAUSE_MS = 1;
-/** The parts of a picture report that are not pixels, for the cost of the diff. */
-const REPORT_OVERHEAD_BYTES = 24;
-
-/** The last picture in the orientation it was drawn in. */
-interface Picture {
-  readonly pixels: Uint8Array;
-  readonly size: DisplaySize;
-  readonly turns: QuarterTurns;
-}
 
 /** How a command may be answered. */
 interface CommandOptions {
@@ -60,8 +48,7 @@ interface CommandOptions {
 }
 
 /** The driver of the three text panels. */
-export class LcdTextPanel extends PanelBase {
-  readonly capabilities: PanelCapabilities;
+export class LcdTextPanel extends JpegPanel {
   private readonly link: HidLink;
   private readonly config: TextPanelConfig;
   private readonly wallClock: () => number;
@@ -69,13 +56,6 @@ export class LcdTextPanel extends PanelBase {
   private readonly now: () => number;
   private seq: number;
   private counter = 0;
-  private brightness = 100;
-  private off = false;
-  private picture: Picture | null = null;
-  /** The JPEG that is on the panel; the repeat sends it again with a fresh counter. */
-  private jpeg: Uint8Array | null = null;
-  /** The reports of the picture that is on the panel. */
-  private slices: Uint8Array[] | null = null;
   private lastHeartbeat = 0;
   /** Whether the display already showed the pictures when it was met (AIGO, from the answer to `conn`). */
   private showing = false;
@@ -94,20 +74,19 @@ export class LcdTextPanel extends PanelBase {
     wallClock: () => number = Date.now,
     now: () => number = () => performance.now(),
   ) {
-    super(link, config.portrait);
+    super(link, config.portrait, {
+      ...(config.brightnessCommand ? { brightnessCommand: (level) => this.setBrightnessCommand(level) } : {}),
+      beforePicture: () => this.heartbeatIfDue(),
+      maxJpegBytes: config.maxJpegBytes,
+      reportBytes: config.reportBytes,
+      overheadBytes: config.reportBytes - SLICE_BYTES,
+      resendMs: config.resendMs,
+    } satisfies JpegPanelOptions);
     this.link = link;
     this.config = config;
     this.wallClock = wallClock;
     this.now = now;
     this.seq = config.seqStart;
-    this.capabilities = {
-      dimming: true,
-      reset: false,
-      pixelFormat: "rgba",
-      partial: false,
-      rectOverheadBytes: REPORT_OVERHEAD_BYTES,
-      resendMs: config.resendMs,
-    };
   }
 
   /**
@@ -143,39 +122,20 @@ export class LcdTextPanel extends PanelBase {
   }
 
   /**
-   * Remember the orientation: the pictures are turned here.
-   * @param orientation the target orientation
-   * @returns resolves once the pictures before it are sent
-   */
-  setOrientation(orientation: Orientation): Promise<void> {
-    return this.wire.run(async () => this.turnTo(orientation));
-  }
-
-  /**
-   * Set the brightness; a command where the display takes it, darker pixels everywhere else.
+   * Set the brightness as a command (Thermaltake); the base class darkens the pixels where not.
    * @param level the brightness in percent
-   * @returns resolves once the display is dimmed
+   * @throws RefusedError when the display refuses the command
    */
-  setBrightness(level: number): Promise<void> {
-    checkBrightness(level);
-    return this.wire.run(async () => {
-      if (level === this.brightness) return;
-      this.brightness = level;
-      if (this.config.brightnessCommand) {
-        await this.command("POST brightness 1", JSON.stringify({ value: level }), { requireAnswer: true });
-        return;
-      }
-      if (!this.picture || this.off) return;
-      this.slices = this.buildSlices();
-      await this.transmit();
-    });
+  private async setBrightnessCommand(level: number): Promise<void> {
+    await this.command("POST brightness 1", JSON.stringify({ value: level }), { requireAnswer: true });
   }
 
   /**
-   * Show black: the Cooler Master has no documented way to darken its backlight.
-   * @returns resolves once the black picture is sent
+   * Show black: the Thermaltake has no way to darken its backlight and falls back by itself, the AIGO is told to show its
+   * own screen again, the Cooler Master gets a black picture.
+   * @returns resolves once what the display takes is sent
    */
-  screenOff(): Promise<void> {
+  override screenOff(): Promise<void> {
     return this.wire.run(async () => {
       if (this.config.protocol === "thermaltake") return;
       if (this.config.protocol === "aigo") {
@@ -183,62 +143,31 @@ export class LcdTextPanel extends PanelBase {
         await this.command("POST realtimeDisplay 1", '{"enable":false}', { ignoreAnswer: true });
         return;
       }
-      this.off = true;
-      this.slices = this.buildSlices();
-      await this.transmit();
+      await this.showOff();
     });
   }
 
   /**
-   * End {@link screenOff}: the next picture shows itself; where the screen was darkened to black, it is sent again.
-   * @returns resolves once the picture of before is sent again
-   */
-  override screenOn(): Promise<void> {
-    return this.wire.run(async () => {
-      if (!this.off) return;
-      this.off = false;
-      if (this.picture) {
-        this.slices = this.buildSlices();
-        await this.transmit();
-      }
-    });
-  }
-
-  /**
-   * Send the last picture again, so that the panel does not fall back to its own screen, or the heartbeat that keeps
-   * AIGO's link.
+   * Send the last picture again, or the heartbeat that keeps AIGO's link.
    * @returns resolves once it is sent
    */
-  resend(): Promise<void> {
-    return this.wire.run(async () => {
-      const { heartbeat } = this.config;
-      if (heartbeat) {
-        await this.sendHeartbeat(heartbeat);
-        return;
-      }
-      if (this.slices) await this.showAgain();
-    });
+  protected override async resendNow(): Promise<void> {
+    const { heartbeat } = this.config;
+    if (heartbeat) {
+      await this.sendHeartbeat(heartbeat);
+      return;
+    }
+    await super.resendNow();
   }
 
   /**
-   * Send a picture.
-   * @param pixels the pixels, RGBA
-   * @param rect always the whole picture
-   * @returns the bytes sent
+   * Build the reports of the picture that is on the panel, with a fresh counter in the slice headers, and send them.
+   * @returns the reports, one per slice
    */
-  protected async sendRect(pixels: Uint8Array, rect: PictureRect): Promise<number> {
-    if (rect.width !== this.frame.width || rect.height !== this.frame.height) {
-      throw new Error("The display only takes whole pictures.");
-    }
-    const { config } = this;
-    const { heartbeat } = config;
-    if (heartbeat && this.now() - this.lastHeartbeat >= heartbeat.afterMs) {
-      await this.sendHeartbeat(heartbeat);
-    }
-    this.picture = { pixels, size: { width: rect.width, height: rect.height }, turns: this.turns() };
-    this.slices = this.buildSlices();
-    await this.transmit();
-    return this.slices.length * config.reportBytes;
+  protected async showAgain(): Promise<Uint8Array[]> {
+    const reports = pictureReports(this.config, this.jpeg!, this.nextCounter());
+    await this.sendReports(reports, this.config.writeReportIds.picture);
+    return reports;
   }
 
   /**
@@ -251,47 +180,14 @@ export class LcdTextPanel extends PanelBase {
     return counter;
   }
 
-  /** Send the picture that is on the panel again: the same JPEG, with a fresh counter in the slice headers. */
-  private async showAgain(): Promise<void> {
-    this.slices = pictureReports(this.config, this.jpeg!, this.nextCounter());
-    await this.transmit();
-  }
-
   /**
-   * The reports of what the panel is to show now: the last picture darkened and turned, black while the screen is off.
-   * @returns the reports, one per slice
+   * The heartbeat that keeps AIGO's link, when enough time has passed since the last one.
+   * @returns resolves once it is sent, at once when it is not due
    */
-  private buildSlices(): Uint8Array[] {
-    this.jpeg = jpegWithinLimit(this.encode(), this.turned(), this.config.maxJpegBytes);
-    return pictureReports(this.config, this.jpeg, this.nextCounter());
-  }
-
-  /**
-   * The picture the panel is to show now, as pixels.
-   * @returns RGBA of the size of the current orientation
-   */
-  private encode(): Uint8Array {
-    const { pixels, size, turns } = this.picture ?? { pixels: null, size: this.frame, turns: this.turns() };
-    if (this.off || !pixels) return new Uint8Array(size.width * size.height * 4);
-    // The Thermaltake dims its backlight itself; where not, the pixels are darkened (like `lcdTrofeo.ts`).
-    const dimmed = this.config.brightnessCommand ? pixels : dimPixels(pixels, this.brightness);
-    return turnPixels(dimmed, size, 4, turns);
-  }
-
-  /**
-   * The size the picture is encoded in.
-   * @returns turned for the landscape orientation, as it is for the portrait one
-   */
-  private turned(): DisplaySize {
-    const { size, turns } = this.picture ?? { size: this.frame, turns: this.turns() };
-    return turns % 2 === 0 ? size : { width: size.height, height: size.width };
-  }
-
-  /** Send the reports of a picture, each one report. */
-  private async transmit(): Promise<void> {
-    const reportId = this.config.writeReportIds.picture;
-    for (const report of this.slices!) await this.wire.write(report, reportId === undefined ? 0 : reportId);
-    await pause(FRAME_PAUSE_MS);
+  private async heartbeatIfDue(): Promise<void> {
+    const { heartbeat } = this.config;
+    if (heartbeat && this.now() - this.lastHeartbeat >= heartbeat.afterMs)
+      await this.sendHeartbeat(heartbeat);
   }
 
   /**
@@ -368,13 +264,5 @@ export class LcdTextPanel extends PanelBase {
     if (this.noted.has(note)) return;
     this.noted.add(note);
     this.notes.push(note);
-  }
-
-  /**
-   * The turns into the picture of the panel.
-   * @returns the clockwise quarter turns for the current orientation
-   */
-  private turns(): QuarterTurns {
-    return TURNS_LANDSCAPE_PANEL[this.orientation];
   }
 }
