@@ -120,6 +120,11 @@ function sensors(step: number): LhmStatusCard {
     drives: [],
     network: null,
     history: { cpu: null, gpu: null, ram: null, network: null },
+    rings: {
+      cpu: { percent: cpu, tempC: whole(42 + cpu * 0.36) },
+      gpu: { percent: gpu, tempC: whole(41 + gpu * 0.3) },
+      ram: { percent: whole((ram / 32) * 100), tempC: 41 },
+    },
   };
 }
 
@@ -184,6 +189,7 @@ const beszel = (look: Look): BeszelCard => {
       temperatures: null,
       systems: null,
       history: { cpu: null, ram: null, gpu: null, network: null },
+      rings: { cpu: null, ram: { percent: 61, usedGb: 38.3 }, drive: null, issues: 1 },
     },
   };
 };

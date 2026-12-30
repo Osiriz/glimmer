@@ -18,6 +18,8 @@ export interface NodeEnvironmentOptions {
   /** The encryption of the stored secrets (the file-based one, D67). */
   readonly safeStorage: SafeStorageLike;
   readonly settings: SourceSettings;
+  /** The display, for the sources that fetch more for a round one. */
+  readonly display?: { readonly capabilities?: { readonly round?: true } };
 }
 
 /**
@@ -34,5 +36,6 @@ export function nodeSourceEnvironment(options: NodeEnvironmentOptions): SourceEn
     dataDir: options.dataDir,
     settings: options.settings,
     allowLoopback: false,
+    isRound: () => options.display?.capabilities?.round === true,
   };
 }

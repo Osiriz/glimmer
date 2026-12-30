@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRenderNotifier, hideOverflow, mountTickingCard } from "./runtime";
+import { createRenderNotifier, fitToDisplay, hideOverflow, mountTickingCard } from "./runtime";
 
 type Card = { kind: "live"; at: number } | { kind: "message" };
 type Message = Extract<Card, { kind: "message" }>;
@@ -117,5 +117,37 @@ describe("hideOverflow", () => {
     const rows = [rowAt(0), rowAt(30)];
     expect(hideOverflow(list, rows as unknown as HTMLElement[])).toBe(true);
     expect(rows.map((row) => row.hidden)).toEqual([false, false]);
+  });
+});
+
+describe("fitToDisplay on a round display", () => {
+  it("marks the page, draws it for 480 pixels and lays it out again when the shape changes", () => {
+    const attributes = new Set<string>();
+    const root = {
+      style: { zoom: "", setProperty: vi.fn() },
+      hasAttribute: (name: string) => attributes.has(name),
+      toggleAttribute: (name: string, on: boolean) => (on ? attributes.add(name) : attributes.delete(name)),
+    };
+    let onRound!: (round: boolean) => void;
+    const listeners: Array<() => void> = [];
+    vi.stubGlobal("document", { documentElement: root });
+    vi.stubGlobal("window", {
+      innerWidth: 480,
+      innerHeight: 480,
+      addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+      dispatchEvent: () => listeners.forEach((listener) => listener()),
+      templateBridge: { onRound: (callback: (round: boolean) => void) => (onRound = callback) },
+    });
+    fitToDisplay();
+    const later = vi.fn();
+    listeners.push(later);
+    onRound(false);
+    expect(later).not.toHaveBeenCalled();
+    onRound(true);
+    expect(attributes.has("data-round")).toBe(true);
+    expect(root.style.zoom).toBe("1");
+    expect(later).toHaveBeenCalledTimes(1);
+    onRound(false);
+    expect(attributes.has("data-round")).toBe(false);
   });
 });

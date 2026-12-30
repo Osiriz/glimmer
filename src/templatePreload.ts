@@ -12,16 +12,25 @@ interface TemplateBridge {
   onCard(callback: (card: unknown) => void): void;
   /** Tell the main process that the page finished painting a card. */
   rendered(): void;
+  /** Register who is told whether the display is round; the latest answer is replayed once. */
+  onRound(callback: (round: boolean) => void): void;
 }
 
 let latest: unknown = null;
 let handler: ((card: unknown) => void) | null = null;
+let round = false;
+let roundHandler: ((round: boolean) => void) | null = null;
 
 // The card is produced and validated by the main process; the page only ever
 // renders it as text/data-URL images, and each template knows its own card type.
 ipcRenderer.on("template:card", (_event, card: unknown) => {
   latest = card;
   handler?.(card);
+});
+
+ipcRenderer.on("template:round", (_event, value: unknown) => {
+  round = value === true;
+  roundHandler?.(round);
 });
 
 const bridge: TemplateBridge = {
@@ -32,6 +41,10 @@ const bridge: TemplateBridge = {
   // A page without a card (resized before the first one arrived) has nothing worth a capture.
   rendered: () => {
     if (latest) ipcRenderer.send("template:rendered");
+  },
+  onRound: (callback) => {
+    roundHandler = callback;
+    callback(round);
   },
 };
 

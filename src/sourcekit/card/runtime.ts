@@ -8,6 +8,7 @@
  */
 
 import { displayScale } from "../../shared/display/displayScale";
+import { ROUND_SIZE } from "../roundShapes";
 
 /**
  * Look up a required element of the static template.
@@ -26,17 +27,29 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
  * enlarged by CSS `zoom` on a bigger one, so text, spacing and proportions stay the same. In portrait the extra
  * height of the page is offered to the CSS as the custom property `--extra` (layout pixels) and the width of a 1 px line as `--hair`, kept to whole device pixels. Re-applied on every
  * resize; call it before the first render and before the notifier is wired, so a resize is scaled before it is captured.
+ *
+ * It also marks a round display with `data-round` on the root element, which the round view of a card is styled by
+ * (round.css). That view is drawn for 480 pixels. A change of the shape is passed on as a resize, so the page lays
+ * itself out again and reports the new picture.
  */
 export function fitToDisplay(): void {
   const root = document.documentElement;
   const apply = (): void => {
     const scale = displayScale(window.innerWidth, window.innerHeight);
-    root.style.zoom = String(scale.zoom);
+    const round = root.hasAttribute("data-round");
+    root.style.zoom = String(
+      round ? Math.min(window.innerWidth, window.innerHeight) / ROUND_SIZE : scale.zoom,
+    );
     root.style.setProperty("--extra", `${scale.extraHeight}px`);
     root.style.setProperty("--hair", `${scale.hairline}px`);
   };
   apply();
   window.addEventListener("resize", apply);
+  window.templateBridge.onRound?.((round) => {
+    if (root.hasAttribute("data-round") === round) return;
+    root.toggleAttribute("data-round", round);
+    window.dispatchEvent(new Event("resize"));
+  });
 }
 
 /**

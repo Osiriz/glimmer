@@ -14,7 +14,12 @@ import { SIMULATED_DISPLAYS } from "../../../src/shared/display/simulatedDisplay
 export type DisplayTarget =
   | { readonly kind: "serial"; readonly path: string }
   | { readonly kind: "auto" }
-  | { readonly kind: "simulated"; readonly inches: string; readonly size: DisplaySize };
+  | {
+      readonly kind: "simulated";
+      readonly inches: string;
+      readonly size: DisplaySize;
+      readonly round?: true;
+    };
 
 /** The longest side the simulated panel of the server takes: the coordinates of the Rev A protocol have 10 bits. */
 const SIMULATED_MAX_SIDE = 1024;
@@ -37,7 +42,7 @@ export function parseDisplayTarget(value: string): DisplayTarget | null {
   if (value.startsWith(SIMULATED_PREFIX)) {
     const inches = value.slice(SIMULATED_PREFIX.length);
     const display = OFFERED.find((candidate) => candidate.inches === inches);
-    return display ? { kind: "simulated", inches: display.inches, size: display.size } : null;
+    return display ? { kind: "simulated", ...display } : null;
   }
   return value.startsWith("/") ? { kind: "serial", path: value } : null;
 }

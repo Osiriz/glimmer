@@ -142,6 +142,7 @@ describe("matchPanel", () => {
       expect(matchPanel(device(0, 0, simulatedSerialNumber(display)))).toEqual({
         protocol: "revA",
         size: display.size,
+        ...(display.round ? { round: true } : {}),
       });
     }
   });

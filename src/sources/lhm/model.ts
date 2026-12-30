@@ -403,6 +403,10 @@ export const LhmHistoriesSchema = z.object({
 });
 export type LhmHistories = z.infer<typeof LhmHistoriesSchema>;
 
+/** One ring of the round view. */
+const LhmRingSchema = z.object({ percent: z.number().nullable(), tempC: z.number().nullable() });
+export type LhmRing = z.infer<typeof LhmRingSchema>;
+
 /**
  * The live card. Values are rounded (whole percent/°C/W, 10 MHz, 0.1 GB) so the
  * card only changes when something visible changes (the display is slow).
@@ -418,6 +422,12 @@ export const LhmStatusCardSchema = z.object({
   network: LhmNetworkSchema.nullable(),
   /** The history of each card that can draw a graph (lhmGraphCard), else null. */
   history: LhmHistoriesSchema,
+  /** The values of the round view, whatever cards are chosen. */
+  rings: z.object({
+    cpu: LhmRingSchema.nullable(),
+    gpu: LhmRingSchema.nullable(),
+    ram: LhmRingSchema.nullable(),
+  }),
 });
 export type LhmStatusCard = z.infer<typeof LhmStatusCardSchema>;
 
@@ -702,6 +712,15 @@ function buildDrive(hw: LhmHardware): LhmDrive {
 }
 
 /**
+ * The two values of a ring.
+ * @param values a CPU, GPU or memory
+ * @returns its load and temperature, null without it
+ */
+function ringOf(values: LhmRing | null): LhmRing | null {
+  return values === null ? null : { percent: values.percent, tempC: values.tempC };
+}
+
+/**
  * Build the live card from the sensor tree. Cards that are not on the screen stay empty, so a
  * value that nobody sees cannot change the card (an unchanged card is not republished). What of a
  * card on the screen is visible depends on the display, which only the page knows. The history is
@@ -715,6 +734,13 @@ export function buildLhmStatus(tree: LhmTree, stale: boolean, layout: readonly L
   const cpu = layout.includes("cpu") ? tree.hardware.find((hw) => CPU_ID.test(hw.id)) : undefined;
   const ram = tree.hardware.find((hw) => hw.id.toLowerCase() === "/ram") ?? null;
   const virtual = tree.hardware.find((hw) => hw.id.toLowerCase() === "/vram") ?? null;
+  const anyCpu = tree.hardware.find((hw) => CPU_ID.test(hw.id));
+  const anyGpu = buildGpu(tree.hardware.filter((hw) => GPU_ID.test(hw.id)));
+  const anyRam = buildRam(
+    ram,
+    virtual,
+    tree.hardware.filter((hw) => DIMM_ID.test(hw.id)),
+  );
   return {
     kind: "status",
     stale,
@@ -737,5 +763,6 @@ export function buildLhmStatus(tree: LhmTree, stale: boolean, layout: readonly L
       ? buildNetwork(tree.hardware.filter((hw) => NIC_ID.test(hw.id)))
       : null,
     history: { cpu: null, gpu: null, ram: null, network: null },
+    rings: { cpu: ringOf(anyCpu ? buildCpu(anyCpu) : null), gpu: ringOf(anyGpu), ram: ringOf(anyRam) },
   };
 }

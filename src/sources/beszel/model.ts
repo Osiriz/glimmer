@@ -211,6 +211,24 @@ const points = z.array(value).length(BESZEL_HISTORY_POINTS);
 const LoadHistorySchema = z.object({ load: points, temp: points });
 const RateHistorySchema = z.object({ down: points, up: points });
 
+/** The values of the round view, whatever cards are chosen. */
+const RingsSchema = z.object({
+  cpu: z.object({ percent: z.number().nullable(), tempC: z.number().nullable() }).nullable(),
+  ram: z.object({ percent: z.number().nullable(), usedGb: z.number().nullable() }).nullable(),
+  /** A failing drive, else the fullest one. */
+  drive: z
+    .object({
+      name: z.string(),
+      percent: z.number().nullable(),
+      tempC: z.number().nullable(),
+      failing: z.boolean(),
+    })
+    .nullable(),
+  /** The containers with a problem. */
+  issues: z.number(),
+});
+export type BeszelRings = z.infer<typeof RingsSchema>;
+
 /** The numbers of the server. What the screen does not show, and what the hub did not tell, is null. */
 export const BeszelStatusCardSchema = z.object({
   kind: z.literal("status"),
@@ -234,6 +252,7 @@ export const BeszelStatusCardSchema = z.object({
     gpu: LoadHistorySchema.nullable(),
     network: RateHistorySchema.nullable(),
   }),
+  rings: RingsSchema,
 });
 export type BeszelStatusCard = z.infer<typeof BeszelStatusCardSchema>;
 

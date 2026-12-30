@@ -6,6 +6,10 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Changed
+
+- The preview of a connected round display is round, in the app and on the page of the Docker variant.
+
 ## [0.25.0] - 2026-12-30
 
 ### Added

@@ -7,6 +7,8 @@
 interface TemplateBridge {
   onCard(callback: (card: unknown) => void): void;
   rendered(): void;
+  /** Told whether the display is round, at once and on every change; absent on the website, which has none. */
+  onRound?(callback: (round: boolean) => void): void;
 }
 
 interface Window {

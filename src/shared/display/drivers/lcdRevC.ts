@@ -98,13 +98,6 @@ const allUpdates: UpdateCounter = { next: 0 };
 
 /** The driver of the revision C panels. */
 export class LcdCommRevC extends PanelBase {
-  readonly capabilities: PanelCapabilities = {
-    dimming: true,
-    reset: false,
-    pixelFormat: "rgba",
-    partial: true,
-    rectOverheadBytes: UPDATE_OVERHEAD_BYTES,
-  };
   private readonly fixedSize: boolean;
   private rom = ROM_DEFAULT;
   /** Counts the updates; the panel wants to see it rise. */
@@ -120,6 +113,22 @@ export class LcdCommRevC extends PanelBase {
     super(port, size ?? REV_C_SIZES.fiveInch);
     this.fixedSize = size !== undefined;
     this.updates = updates;
+  }
+
+  /**
+   * What the panel can do. The 480x480 panels of this protocol are round; the size is known from `initSize()` on.
+   * @returns the capabilities
+   */
+  get capabilities(): PanelCapabilities {
+    const { width, height } = this.getPortraitSize();
+    return {
+      dimming: true,
+      reset: false,
+      pixelFormat: "rgba",
+      partial: true,
+      rectOverheadBytes: UPDATE_OVERHEAD_BYTES,
+      ...(width === height ? { round: true } : {}),
+    };
   }
 
   /**

@@ -1,0 +1,35 @@
+/* The frame of the round view of a card (D141): drawn for 480x480 and shown instead of the normal view when the page
+   runtime marks the display as round (fitToDisplay). Text stays within a radius of 210, rings within 240; nothing
+   smaller than 22px, no grey text. Lines of text are centred and end with an ellipsis; --inset is their distance from
+   the left and right edge. */
+.round {
+  display: none;
+}
+:root[data-round] .card {
+  display: none;
+}
+:root[data-round] .round {
+  display: block;
+  position: relative;
+  width: 480px;
+  height: 480px;
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.round svg {
+  position: absolute;
+  inset: 0;
+  width: 480px;
+  height: 480px;
+  fill: none;
+  stroke-linecap: round;
+}
+.round-line {
+  position: absolute;
+  left: var(--inset, 50px);
+  right: var(--inset, 50px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -105,8 +105,8 @@ export const IpcArgsSchemas = {
   // The address and where to scroll the page to (x, y in CSS pixels; 0, 0 = top).
   "website:load": z.tuple([z.string().max(2048), ScrollOffsetSchema, ScrollOffsetSchema]),
   "website:setup": z.tuple([z.string().max(2048), ScrollOffsetSchema, ScrollOffsetSchema]),
-  // The frame size of the display: the cards and the website render offscreen at this size (D53, D54).
-  "view:setLayoutSize": z.tuple([DimensionSchema, DimensionSchema]),
+  // The frame size of the display and whether it is round: the cards and the website render offscreen at this size (D53, D54).
+  "view:setLayoutSize": z.tuple([DimensionSchema, DimensionSchema, z.boolean()]),
   // The content width the main window needs to show the preview without cutting it off (D52).
   "view:fitWindow": z.tuple([WindowWidthSchema]),
   // From the frame page of the website's setup window (D55): where it is scrolled to (x, y). The sender is checked

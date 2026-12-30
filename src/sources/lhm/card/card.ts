@@ -6,12 +6,19 @@
 import { runMeterPage } from "../../../sourcekit/card/meterCard";
 import { LHM_HISTORY_POINTS } from "../intervals";
 import type { LhmCard, LhmStatusCard } from "../model";
-import { buildLhmStatusView } from "../view";
+import { buildLhmRound, buildLhmStatusView } from "../view";
 
 runMeterPage<LhmCard>(LHM_HISTORY_POINTS, ({ body, layout }) => {
   const { badge, badgeText, cpu, gpu, ram, network, drives } = buildLhmStatusView(
     body as LhmStatusCard,
     layout,
   );
-  return { badge, badgeText, layout, meters: { cpu, gpu, ram, network }, lists: { drives } };
+  return {
+    badge,
+    badgeText,
+    layout,
+    meters: { cpu, gpu, ram, network },
+    lists: { drives },
+    round: buildLhmRound(body as LhmStatusCard, layout),
+  };
 });

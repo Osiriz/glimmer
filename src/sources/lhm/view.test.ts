@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LhmLayout, LhmStatusCard } from "./model";
-import { LHM_SPAN, buildLhmStatusView, lhmGraphCard } from "./view";
+import { LHM_SPAN, buildLhmRound, buildLhmStatusView, lhmGraphCard, lhmSingleCard } from "./view";
 import { formatGbPair, formatRate, graphView, rateGraphView } from "../../sourcekit/meterView";
 import type { MeterView } from "../../sourcekit/meterView";
 import { digitGroups } from "../../testUtils";
@@ -57,6 +57,7 @@ const FULL: LhmStatusCard = {
     others: [{ name: "Wi-Fi", percent: 3, downBps: 0, upBps: 1024 }],
   },
   history: { cpu: null, gpu: null, ram: null, network: null },
+  rings: { cpu: null, gpu: null, ram: null },
 };
 
 const ALL: LhmLayout = ["cpu", "gpu", "ram", "drives"];
@@ -70,6 +71,7 @@ const EMPTY: LhmStatusCard = {
   drives: [],
   network: null,
   history: { cpu: null, gpu: null, ram: null, network: null },
+  rings: { cpu: null, gpu: null, ram: null },
 };
 
 describe("buildLhmStatusView", () => {
@@ -164,6 +166,7 @@ describe("buildLhmStatusView", () => {
         drives: [{ name: "Disk", percent: null, usedGb: null, totalGb: 500, tempC: 30 }],
         network: null,
         history: { cpu: null, gpu: null, ram: null, network: null },
+        rings: { cpu: null, gpu: null, ram: null },
       },
       ALL,
     );
@@ -648,5 +651,60 @@ describe("a card with a graph", () => {
       "gpu",
     ]).gpu;
     expect(noFps.stats).toHaveLength(5);
+  });
+});
+
+describe("the round view", () => {
+  const RINGS = {
+    cpu: { percent: 42, tempC: 51 },
+    gpu: { percent: 67, tempC: null },
+    ram: { percent: null, tempC: null },
+  };
+
+  it("is the only card only when that is the CPU or the GPU", () => {
+    expect(lhmSingleCard(["cpu"])).toBe("cpu");
+    expect(lhmSingleCard(["gpu"])).toBe("gpu");
+    expect(lhmSingleCard(["ram"])).toBeNull();
+    expect(lhmSingleCard(["cpu", "gpu"])).toBeNull();
+  });
+
+  it("shows a ring per value the PC has, whatever cards are chosen", () => {
+    const view = buildLhmRound({ ...FULL, rings: RINGS }, ["drives"]);
+    expect(view.kind).toBe("overview");
+    if (view.kind !== "overview") return;
+    expect(view.rows.map((row) => [row.percent, digitGroups(row.note)])).toEqual([
+      [42, ["51"]],
+      [67, []],
+    ]);
+    expect(view.stateText).toBe("");
+  });
+
+  it("has no rows without data and marks stale values", () => {
+    const view = buildLhmRound(EMPTY, ["cpu", "gpu", "ram"]);
+    expect(view.kind === "overview" && view.rows).toEqual([]);
+    expect(view.stateText).not.toBe("");
+  });
+
+  it("shows one card with its temperature, clock and graph", () => {
+    const history = { ...FULL.history, cpu: { load: [10, 20], temp: [null, 50] } };
+    const view = buildLhmRound({ ...FULL, history }, ["cpu"]);
+    expect(view.kind).toBe("single");
+    if (view.kind !== "single") return;
+    expect(view.percent).toBe(FULL.cpu?.percent);
+    expect(view.tempC).toBe(FULL.cpu?.tempC);
+    expect(digitGroups(view.clockText).length).toBeGreaterThan(0);
+    expect(view.graph?.load).toMatch(/^M/);
+  });
+
+  it("leaves out what one card does not have", () => {
+    const view = buildLhmRound(EMPTY, ["gpu"]);
+    expect(view).toMatchObject({
+      kind: "single",
+      percent: null,
+      tempC: null,
+      tempText: "",
+      clockText: "",
+      graph: null,
+    });
   });
 });

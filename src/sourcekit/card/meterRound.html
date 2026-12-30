@@ -1,0 +1,36 @@
+<!-- The view of a round display (round.css): up to three rings, or one value with its graph -->
+<section id="round" class="round" hidden>
+  <svg id="round-rings" viewBox="0 0 480 480" aria-hidden="true"></svg>
+  <svg id="round-graph" class="round-graph" viewBox="0 0 1 100" preserveAspectRatio="none" aria-hidden="true">
+    <path id="round-area" />
+    <path id="round-load" />
+    <path id="round-heat" />
+  </svg>
+  <div id="round-row-0" class="round-row">
+    <div class="round-label"><i></i><span class="round-name"></span></div>
+    <div class="round-values">
+      <b class="round-figure"><span></span><small>%</small></b>
+      <b class="round-note"></b>
+    </div>
+  </div>
+  <div id="round-row-1" class="round-row">
+    <div class="round-label"><i></i><span class="round-name"></span></div>
+    <div class="round-values">
+      <b class="round-figure"><span></span><small>%</small></b>
+      <b class="round-note"></b>
+    </div>
+  </div>
+  <div id="round-row-2" class="round-row">
+    <div class="round-label"><i></i><span class="round-name"></span></div>
+    <div class="round-values">
+      <b class="round-figure"><span></span><small>%</small></b>
+      <b class="round-note"></b>
+    </div>
+  </div>
+  <div id="round-title" class="round-line round-title"></div>
+  <b id="round-pct" class="round-line round-pct"><span></span><small>%</small></b>
+  <div id="round-temp" class="round-line round-temp"></div>
+  <div id="round-clock" class="round-line round-clock"></div>
+  <div id="round-issues" class="round-line round-issues"></div>
+  <div id="round-state" class="round-line round-state"></div>
+</section>

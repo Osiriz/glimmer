@@ -71,6 +71,8 @@ export interface DetailRequest {
   readonly details: boolean;
   readonly containers: boolean;
   readonly smart: boolean;
+  /** Parts no chosen card needs (the round view alone): when one fails, it is left out without a word. */
+  readonly spare?: readonly ("containers" | "smart")[];
 }
 
 const TokenSchema = z.object({ token: z.string().min(1).max(8192) });
@@ -167,14 +169,14 @@ export class BeszelApi {
           })
         : null,
       request.containers
-        ? this.optional("containers", "containers", ContainerRecordSchema, {
+        ? this.part(request, "containers", "containers", ContainerRecordSchema, {
             filter: ofSystem,
             perPage: MAX_RECORDS,
             fields: "name,status,health,cpu,memory,updated",
           })
         : null,
       request.smart
-        ? this.optional("smart", "smart_devices", SmartRecordSchema, {
+        ? this.part(request, "smart", "smart_devices", SmartRecordSchema, {
             filter: ofSystem,
             perPage: MAX_RECORDS,
             fields: "name,state,temp",
@@ -312,6 +314,27 @@ export class BeszelApi {
     const parsed = recordsOf(schema).safeParse(await readJson(response));
     if (!parsed.success) throw new BeszelApiError("shape", response.status, shapeCause(parsed.error));
     return parsed.data;
+  }
+
+  /**
+   * The records of a part that a card or only the round view shows.
+   * @param request what is asked for
+   * @param name the part
+   * @param collection the collection
+   * @param schema what a record looks like
+   * @param query which records
+   * @returns the records, null when they could not be read
+   */
+  private async part<T>(
+    request: DetailRequest,
+    name: "containers" | "smart",
+    collection: string,
+    schema: z.ZodType<T>,
+    query: Query,
+  ): Promise<T[] | null> {
+    if (!request.spare?.includes(name)) return this.optional(name, collection, schema, query);
+    // Whatever goes wrong: a token that is over also fails the requests of the chosen cards, which sign in again.
+    return this.records(collection, schema, query).catch(() => null);
   }
 
   /**

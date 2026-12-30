@@ -456,6 +456,7 @@ describe("buildLhmStatus", () => {
       drives: [],
       network: null,
       history: { cpu: null, gpu: null, ram: null, network: null },
+      rings: { cpu: null, gpu: null, ram: null },
     });
   });
 
@@ -1204,6 +1205,7 @@ function bodyWithHistory(history: unknown): Record<string, unknown> {
     drives: [],
     network: null,
     history,
+    rings: { cpu: null, gpu: null, ram: null },
   };
 }
 
@@ -1308,5 +1310,25 @@ describe("LhmStatusCardSchema history", () => {
     expect(LhmStatusCardSchema.safeParse(bodyWithHistory(null)).success).toBe(false);
     expect(LhmStatusCardSchema.safeParse(bodyWithHistory({ cpu: null })).success).toBe(false);
     expect(LhmStatusCardSchema.safeParse(bodyWithHistory(undefined)).success).toBe(false);
+  });
+});
+
+describe("the values of the round view", () => {
+  it("are there whatever cards are chosen", () => {
+    const parsed = parseLhmTree(sample);
+    if (!parsed) throw new Error("fixture");
+    const all = buildLhmStatus(parsed, false, ["cpu", "gpu", "ram"]);
+    const none = buildLhmStatus(parsed, false, ["drives"]);
+    expect(none.cpu).toBeNull();
+    expect(none.rings).toEqual(all.rings);
+    expect(all.rings.cpu).toEqual({ percent: all.cpu?.percent, tempC: all.cpu?.tempC });
+    expect(all.rings.gpu).not.toBeNull();
+    expect(all.rings.ram).not.toBeNull();
+  });
+
+  it("are null without the hardware", () => {
+    const parsed = parseLhmTree({ Children: [] });
+    if (!parsed) throw new Error("tree");
+    expect(buildLhmStatus(parsed, false, ["cpu"]).rings).toEqual({ cpu: null, gpu: null, ram: null });
   });
 });

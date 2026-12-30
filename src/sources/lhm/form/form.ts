@@ -74,6 +74,7 @@ export function lhmForm(parts: FormParts): SourceForm {
       parts.plainHttpHint(host, password, origin, "plainHttp.login"),
       parts.theme("lhmTheme"),
       ...parts.colors(LHM_COLORS),
+      parts.roundHint("lhm.roundHint"),
       cardBoxes(parts),
       parts.flag("lhmHistory", "lhm.history"),
     ],

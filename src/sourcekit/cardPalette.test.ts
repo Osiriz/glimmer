@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HUE_STEPS } from "../shared/appearance/hue";
-import { cardPalette } from "./cardPalette";
+import { windowColorStyle } from "../shared/appearance/windowColors";
+import { cardPalette, thirdHue } from "./cardPalette";
 
 /**
  * Read the lightness of an hsl() colour.
@@ -115,5 +116,45 @@ describe("cardPalette: exact surfaces and gradient ends", () => {
     const light = cardPalette({ hue: 132, hue2: 40, theme: "light" });
     expect(light["--glow"]).toBe("transparent");
     expect(light["--glow-soft"]).toBe("transparent");
+  });
+});
+
+/**
+ * The distance of two hues on the colour wheel.
+ * @param first degrees
+ * @param second degrees
+ * @returns 0 to 180
+ */
+const distance = (first: number, second: number): number =>
+  Math.min(Math.abs(first - second), 360 - Math.abs(first - second));
+
+describe("the third colour", () => {
+  it("sits in the middle of the larger arc between the two", () => {
+    expect(thirdHue(0, 100)).toBe(230);
+    expect(thirdHue(100, 0)).toBe(230);
+    expect(thirdHue(0, 260)).toBe(130);
+    expect(thirdHue(350, 90)).toBe(220);
+    expect(thirdHue(40, 40)).toBe(220);
+    expect(thirdHue(0, 180)).toBe(270);
+  });
+
+  it("follows the hues of the card in both themes, with their lightness rules", () => {
+    for (const theme of ["dark", "light"] as const) {
+      const palette = cardPalette({ hue: 0, hue2: 128, theme });
+      expect(palette["--accent-3"]).toMatch(/^hsl\(270 100% \d+%\)$/);
+      expect(palette["--accent-3"]).not.toBe(cardPalette({ hue: 0, hue2: 64, theme })["--accent-3"]);
+    }
+  });
+
+  it("can be told apart from both with the colours used for a grey Windows accent", () => {
+    for (const accent of ["808080ff", null]) {
+      const { primary, secondary } = windowColorStyle(accent);
+      const first = (primary * 360) / HUE_STEPS;
+      const second = (secondary * 360) / HUE_STEPS;
+      const third = thirdHue(first, second);
+      expect(distance(first, second)).toBeGreaterThan(60);
+      expect(distance(first, third)).toBeGreaterThan(90);
+      expect(distance(second, third)).toBeGreaterThan(90);
+    }
   });
 });

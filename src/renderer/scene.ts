@@ -47,6 +47,10 @@ export function resizePreview(w: number, h: number): void {
     screenViewport.style.width !== `${viewportW}px` || screenViewport.style.height !== `${viewportH}px`;
   screenViewport.style.width = `${viewportW}px`;
   screenViewport.style.height = `${viewportH}px`;
+  // A round display is shown round: what it cuts off is cut off here, too.
+  screenViewport.toggleAttribute("data-round", state.capabilities.round === true);
+  // The forms of some sources say what a round display does differently.
+  document.documentElement.toggleAttribute("data-round-display", state.capabilities.round === true);
   const scale = 1 / divisor;
   previewWrapper.style.transformOrigin = "top left";
   previewWrapper.style.transform = scale === 1 ? "none" : `scale(${scale})`;
@@ -60,7 +64,7 @@ export function resizePreview(w: number, h: number): void {
 
   // The card views and the website render offscreen at the full display size, whatever the size of the box
   // above (D53, D54); the preview is this canvas with their captured frame.
-  announceLayoutSize(w, h);
+  announceLayoutSize(w, h, state.capabilities.round === true);
 }
 
 /** Show the scene in the preview; nothing while nobody can see the window (it catches up when it is shown again). */

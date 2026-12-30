@@ -5,7 +5,7 @@ import { buildBeszelStatus } from "./host/status";
 import { BESZEL_CARD_IDS } from "./model";
 import type { BeszelStatusCard } from "./model";
 import { BESZEL_FULL } from "./host/testData";
-import { beszelGraphCard, buildBeszelStatusView, uptimeText } from "./view";
+import { beszelGraphCard, buildBeszelRound, buildBeszelStatusView, uptimeText } from "./view";
 
 const FULL = buildBeszelStatus(BESZEL_FULL, false, BESZEL_CARD_IDS, true);
 const EMPTY = buildBeszelStatus(
@@ -202,4 +202,67 @@ it.each([
 
 it("knows the cards with a graph", () => {
   expect(BESZEL_CARD_IDS.filter((id) => beszelGraphCard(id))).toEqual(["cpu", "ram", "network", "gpu"]);
+});
+
+describe("the round view", () => {
+  const rings: BeszelStatusCard["rings"] = {
+    cpu: { percent: 34, tempC: 54 },
+    ram: { percent: 61, usedGb: 38.3 },
+    drive: { name: "sda1", percent: 91, tempC: 38, failing: false },
+    issues: 0,
+  };
+
+  it("shows CPU, RAM and the drive, and no line while the containers are fine", () => {
+    const round = buildBeszelRound({ ...FULL, rings });
+    expect(round.rows.map((row) => [row.percent, digitGroups(row.note)])).toEqual([
+      [34, ["54"]],
+      [61, ["38", "3"]],
+      [91, ["38"]],
+    ]);
+    expect(round.issuesText).toBe("");
+    expect(round.stateText).toBe("");
+  });
+
+  it("names container problems and a failing drive, and marks old values", () => {
+    const drive = { name: "sda", percent: null, tempC: null, failing: true };
+    const round = buildBeszelRound({ ...FULL, stale: true, rings: { ...rings, drive, issues: 2 } });
+    expect(digitGroups(round.issuesText)).toEqual(["2"]);
+    expect(round.rows[2]?.alert).toBe(true);
+    expect(round.stateText).not.toBe("");
+  });
+
+  it("leaves out what is unknown", () => {
+    const empty = { cpu: { percent: null, tempC: null }, ram: null, drive: null, issues: 0 };
+    expect(buildBeszelRound({ ...FULL, rings: empty }).rows).toEqual([]);
+  });
+
+  it("gets its values whatever cards are chosen, with the fullest drive", () => {
+    const some = buildBeszelStatus(BESZEL_FULL, false, ["systems"], false);
+    expect(some.cpu).toBeNull();
+    expect(some.rings).toEqual(FULL.rings);
+    const percents = (FULL.drives ?? []).map((drive) => drive.percent ?? -1);
+    expect(FULL.rings.drive?.percent).toBe(Math.max(...percents));
+  });
+});
+
+/**
+ * The round view rows of a server with RAM values only.
+ * @param percent the load
+ * @param usedGb the memory in use
+ * @returns the rows
+ */
+const ramRows = (percent: number | null, usedGb: number | null) =>
+  buildBeszelRound({ ...FULL, rings: { cpu: null, ram: { percent, usedGb }, drive: null, issues: 0 } }).rows;
+
+describe("the round view with half known values", () => {
+  it("keeps a RAM row that has only one of its two numbers", () => {
+    expect(ramRows(null, 1)[0]?.percent).toBeNull();
+    expect(ramRows(50, null)[0]?.note).toBe("");
+  });
+
+  it("picks a drive of known size over drives without one", () => {
+    const stats = StatsSchema.parse({ efs: { a: {}, b: { d: 10, du: 5 }, c: {} } });
+    const data = { ...BESZEL_FULL, detail: { ...BESZEL_FULL.detail, stats } };
+    expect(buildBeszelStatus(data, false, [], false).rings.drive?.name).toBe("b");
+  });
 });

@@ -766,6 +766,13 @@ body:has(#connection-badge[data-state="connected"]) #btn-connect:hover {
   overflow: hidden;
   background: #000;
 }
+/* A round display: the corners it does not have show the card behind the bezel. */
+#screen-viewport[data-round] {
+  border-radius: 50%;
+}
+.bezel:has(#screen-viewport[data-round]) {
+  background: var(--surface-container);
+}
 #preview-wrapper {
   position: absolute;
   top: 0;
@@ -1344,4 +1351,13 @@ dialog::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Hints that only concern round displays; the page marks itself while one is connected. */
+.round-hint.form-status {
+  display: none;
+}
+
+:root[data-round-display] .round-hint.form-status {
+  display: block;
 }

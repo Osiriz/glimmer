@@ -55,6 +55,8 @@ export type PanelMatch =
       readonly protocol: SerialProtocol;
       /** The size, when the identity or the choice of the user tells it. */
       readonly size?: DisplaySize;
+      /** A round display; only the simulated ones (D50) say it here, a real one says it in its capabilities. */
+      readonly round?: true;
       /** The panel sleeps: it has to be woken up and then comes back as another device (Rev C). */
       readonly asleep?: true;
       /** The identity is one that other devices use too: such a device comes after every sure match. */
@@ -205,7 +207,8 @@ export function isUnsupportedPanel(info: PortInfoLike): boolean {
  */
 function identify(port: PortLike): PanelMatch | null {
   const simulated = simulatedDisplayOf(port);
-  if (simulated) return { protocol: "revA", size: simulated.size };
+  if (simulated)
+    return { protocol: "revA", size: simulated.size, ...(simulated.round ? { round: true } : {}) };
   const info = port.getInfo();
   if (isUnsupportedPanel(info)) return null;
   const hid = HID_PANEL_IDS.find(

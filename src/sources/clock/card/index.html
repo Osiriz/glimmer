@@ -75,6 +75,14 @@
         </div>
       </footer>
     </main>
+
+    <!-- The view of a round display (round.css): ticks for the seconds, the date, the time -->
+    <section id="round" class="round" aria-label="Current time">
+      <svg id="round-ticks" viewBox="0 0 480 480" aria-hidden="true"></svg>
+      <div id="round-date" class="round-line round-date"></div>
+      <div id="round-hm" class="round-line round-hm mono"></div>
+      <div id="round-sec" class="round-line round-sec mono"></div>
+    </section>
     <script src="./card.js"></script>
   </body>
 </html>

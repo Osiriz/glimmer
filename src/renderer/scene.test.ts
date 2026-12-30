@@ -20,14 +20,14 @@ vi.mock("./elements", () => ({
   canvas: { width: 320, height: 480, style: { width: "", height: "", display: "" } },
   ctx: makeContext(),
   previewWrapper: { style: { width: "", height: "", transformOrigin: "", transform: "" } },
-  screenViewport: { style: { width: "", height: "" } },
+  screenViewport: { style: { width: "", height: "" }, toggleAttribute: vi.fn() },
 }));
 vi.mock("./viewBridge", () => ({
   announceLayoutSize: vi.fn(),
   announceWindowFit: vi.fn(),
 }));
 
-import { Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
+import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
 import { drawClock, ensureScene, prepareWebsiteScene, resizePreview } from "./scene";
 import { canvas, ctx as previewCtx, previewWrapper, screenViewport } from "./elements";
 import { sceneState } from "./sceneState";
@@ -38,7 +38,10 @@ import { contentWidthFor } from "../shared/display/previewLayout";
 /** The window the preview is shown in: a 1920 px wide screen and a window with a 16 px frame. */
 const windowStub = { outerWidth: 1196, innerWidth: 1180, screen: { availWidth: 1920 } };
 const setProperty = vi.fn();
-const documentStub = { createElement: vi.fn(), documentElement: { style: { setProperty } } };
+const documentStub = {
+  createElement: vi.fn(),
+  documentElement: { style: { setProperty }, toggleAttribute: vi.fn() },
+};
 
 /**
  * A canvas element whose context is a recording fake.
@@ -62,6 +65,7 @@ beforeEach(() => {
     screenMode: "test",
     currentOrientation: Orientation.PORTRAIT,
     displaySize: TURING_3_5_SIZE,
+    capabilities: DEFAULT_CAPABILITIES,
   });
   Object.assign(sceneState, {
     background: null,
@@ -78,7 +82,7 @@ afterEach(() => {
 describe("resizePreview", () => {
   it("announces the frame size the cards are rendered at, even when the preview is scaled down", () => {
     resizePreview(600, 1024);
-    expect(announceLayoutSize).toHaveBeenCalledWith(600, 1024);
+    expect(announceLayoutSize).toHaveBeenCalledWith(600, 1024, false);
   });
 
   it("shows the native size 1:1 up to the 5 inch panel", () => {
@@ -96,6 +100,15 @@ describe("resizePreview", () => {
     expect(canvas.width).toBe(480);
     expect(canvas.height).toBe(320);
     expect(canvas.style.width).toBe("480px");
+  });
+
+  it("shows a round display round, and the next one with corners again", () => {
+    state.capabilities = { ...DEFAULT_CAPABILITIES, round: true };
+    resizePreview(480, 480);
+    expect(screenViewport.toggleAttribute).toHaveBeenLastCalledWith("data-round", true);
+    state.capabilities = DEFAULT_CAPABILITIES;
+    resizePreview(480, 480);
+    expect(screenViewport.toggleAttribute).toHaveBeenLastCalledWith("data-round", false);
   });
 
   it("shows the 7 inch panel at half size", () => {

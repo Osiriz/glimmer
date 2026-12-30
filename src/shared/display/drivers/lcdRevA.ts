@@ -15,6 +15,7 @@ import {
   sizeIn,
   TURING_3_5_SIZE,
   type DisplaySize,
+  type PanelCapabilities,
   type SerialWriter,
 } from "../panelDriver";
 import { replyExcerpt } from "../../diagnostics/replyExcerpt";
@@ -68,7 +69,7 @@ const HEADER_BYTES = 6;
 
 /** The driver of the revision A panels. */
 export class LcdCommRevA extends PanelBase {
-  readonly capabilities = DEFAULT_CAPABILITIES;
+  readonly capabilities: PanelCapabilities;
   private readonly chunkBytes: number | undefined;
 
   /**
@@ -76,15 +77,18 @@ export class LcdCommRevA extends PanelBase {
    * @param width the width of the panel in portrait
    * @param height the height of the panel in portrait
    * @param chunkBytes the bytes of one pixel write (default: four rows of the picture, like the original)
+   * @param round whether the panel is round; no real Rev A panel is, only simulated displays (D50)
    */
   constructor(
     port: SerialWriter,
     width = TURING_3_5_SIZE.width,
     height = TURING_3_5_SIZE.height,
     chunkBytes?: number,
+    round?: true,
   ) {
     super(port, { width, height });
     this.chunkBytes = chunkBytes;
+    this.capabilities = round ? { ...DEFAULT_CAPABILITIES, round } : DEFAULT_CAPABILITIES;
   }
 
   /**

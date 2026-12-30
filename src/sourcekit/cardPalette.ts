@@ -29,6 +29,7 @@ export type CardPaletteVariable =
   | "--accent"
   | "--accent-end"
   | "--accent-2"
+  | "--accent-3"
   | "--icon-2"
   | "--subline-2"
   | "--ambient"
@@ -67,6 +68,19 @@ function bump(hue: number, centre: number, power: number): number {
 }
 
 /**
+ * The hue of a third colour where two are not enough (no setting): the middle of the larger arc between the two chosen
+ * ones, so it is as far from both as it can be. Equal hues give the opposite one.
+ * @param first the first hue in degrees, 0 to 360
+ * @param second the second hue in degrees, 0 to 360
+ * @returns the third hue in degrees, 0 ≤ hue < 360
+ */
+export function thirdHue(first: number, second: number): number {
+  const clockwise = (second - first + 360) % 360;
+  // Up to half a turn from the first to the second: the larger arc leads from the second back to the first.
+  return clockwise <= 180 ? (second + (360 - clockwise) / 2) % 360 : (first + clockwise / 2) % 360;
+}
+
+/**
  * Every colour of the card for a slider position and theme.
  *
  * Pure blue and violet look dim on a dark background and yellow-green looks pale on a
@@ -78,14 +92,17 @@ function bump(hue: number, centre: number, power: number): number {
 export function cardPalette(input: CardPaletteInput): CardPalette {
   const h = hueDegrees(input.hue);
   const h2 = hueDegrees(input.hue2);
+  const h3 = thirdHue(h, h2);
   const s = h + SURFACE_SHIFT;
   if (input.theme === "light") {
     const lightness = 40 - 8 * bump(h, 80, 2);
     const lightness2 = 40 - 8 * bump(h2, 80, 2);
+    const lightness3 = 40 - 8 * bump(h3, 80, 2);
     return {
       "--accent": hsl(h, 100, lightness),
       "--accent-end": hsl(h + GRADIENT_SHIFT, 100, lightness + GRADIENT_LIFT),
       "--accent-2": hsl(h2, 100, lightness2),
+      "--accent-3": hsl(h3, 100, lightness3),
       "--icon-2": hsl(h2, 90, lightness2),
       "--subline-2": hsl(h2, 35, 36),
       "--ambient": hsl(h, 100, lightness, 0.12),
@@ -105,10 +122,12 @@ export function cardPalette(input: CardPaletteInput): CardPalette {
   }
   const lightness = 50 + 14 * bump(h, 235, 4);
   const lightness2 = 50 + 14 * bump(h2, 235, 4);
+  const lightness3 = 50 + 14 * bump(h3, 235, 4);
   return {
     "--accent": hsl(h, 100, lightness),
     "--accent-end": hsl(h + GRADIENT_SHIFT, 100, lightness + GRADIENT_LIFT),
     "--accent-2": hsl(h2, 100, lightness2),
+    "--accent-3": hsl(h3, 100, lightness3),
     "--icon-2": hsl(h2, 85, lightness2),
     "--subline-2": hsl(h2, 55, 71),
     "--ambient": hsl(h, 100, lightness, 0.12),

@@ -150,7 +150,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
     const found: FoundDisplay = { ids: null, way: "simulated", protocol: "revA" };
     // The same panel for every connection: it keeps its picture over a reconnect, like a real one.
     const link: DisplayLink = {
-      createDriver: () => createSerialDriver({ protocol: "revA", size: target.size }, png),
+      createDriver: () => createSerialDriver({ ...target, protocol: "revA" }, png),
       close: async () => undefined,
     };
     return {
@@ -159,7 +159,7 @@ export function createDisplayLinks(options: DisplayLinksOptions): DisplayLinks {
         return link;
       },
       resetOnStartup: false,
-      description: `${describeSimulatedDisplay({ inches: target.inches, size: target.size })}, picture in ${options.simulatedFile}`,
+      description: `${describeSimulatedDisplay(target)}, picture in ${options.simulatedFile}`,
       start: () => png.start(),
       close: () => png.stop(),
     };

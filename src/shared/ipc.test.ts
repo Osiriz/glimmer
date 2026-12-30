@@ -50,9 +50,9 @@ describe("parseIpcArgs", () => {
 describe("tryParseIpcArgs", () => {
   it("returns the tuple for valid fire-and-forget messages", () => {
     expect(tryParseIpcArgs("log:append", ["warn", "hello"])).toEqual(["warn", "hello"]);
-    expect(tryParseIpcArgs("view:setLayoutSize", [600, 1024])).toEqual([600, 1024]);
+    expect(tryParseIpcArgs("view:setLayoutSize", [600, 1024, false])).toEqual([600, 1024, false]);
     for (const { native } of TURING_USB_MODELS.values()) {
-      const size = [native.width, native.height];
+      const size = [native.width, native.height, false];
       expect(tryParseIpcArgs("view:setLayoutSize", size)).toEqual(size);
     }
     expect(tryParseIpcArgs("app:settings-ready", [])).toEqual([]);

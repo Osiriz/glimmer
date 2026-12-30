@@ -49,6 +49,8 @@ export const RESUME_DELAY_MS = 3000;
 
 /** What the service needs from its environment. */
 export interface BeszelServiceDeps {
+  /** Whether the display is round now (its view shows more than the chosen cards). */
+  readonly isRound?: (() => boolean) | undefined;
   /** Reads the stored login (`email:password`, null when none). */
   readonly loadLogin: () => Promise<string | null>;
   readonly fetchFn: FetchLike;
@@ -293,17 +295,27 @@ export class BeszelService {
     run.loop.schedule(POLL_INTERVAL_MS);
   }
 
-  /** @returns the parts the cards on the screen need */
+  /** @returns whether a chosen card shows the newest values of the server */
+  private cardsShowStats(): boolean {
+    return this.layout.some((id) => id !== "containers" && id !== "systems");
+  }
+
+  /** @returns the parts the cards on the screen need, and on a round display those of its view */
   private request(): DetailRequest {
     const { layout } = this;
     const graphs = this.historyOn && layout.some((id) => beszelGraphCard(id));
+    const round = this.deps.isRound?.() === true;
+    const spare = (["containers", "smart"] as const).filter(
+      (part) => round && !layout.includes(part === "smart" ? "drives" : part),
+    );
     return {
-      stats: layout.some((id) => id !== "containers" && id !== "systems"),
+      stats: round || this.cardsShowStats(),
       // Besides the graphs: the highest speed of the network and the range of the temperatures.
       history: graphs || layout.includes("network") || layout.includes("temperatures"),
       details: layout.includes("cpu"),
-      containers: layout.includes("containers"),
-      smart: layout.includes("drives"),
+      containers: round || layout.includes("containers"),
+      smart: round || layout.includes("drives"),
+      ...(spare.length > 0 ? { spare } : {}),
     };
   }
 
@@ -328,7 +340,7 @@ export class BeszelService {
     const { data, asked } = answer;
     const status = buildBeszelStatus(data, stale, this.layout, this.historyOn);
     const empty =
-      this.request().stats &&
+      this.cardsShowStats() &&
       data.detail.stats === null &&
       status.systems === null &&
       (status.containers === null || status.containers.length === 0);

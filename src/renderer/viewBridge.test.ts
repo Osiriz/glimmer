@@ -45,8 +45,8 @@ describe("viewBridgeFor", () => {
 
 describe("announceLayoutSize", () => {
   it("hands the frame size to the main process", () => {
-    announceLayoutSize(600, 1024);
-    expect(viewLayout.setLayoutSize).toHaveBeenCalledWith(600, 1024);
+    announceLayoutSize(600, 1024, false);
+    expect(viewLayout.setLayoutSize).toHaveBeenCalledWith(600, 1024, false);
   });
 });
 

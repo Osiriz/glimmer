@@ -49,6 +49,13 @@ describe("SIMULATED_DISPLAYS", () => {
     }
   });
 
+  it("offers round displays, which are as wide as high, and a square one that is not round", () => {
+    const square = SIMULATED_DISPLAYS.filter(({ size }) => size.width === size.height);
+    expect(square.filter(({ round }) => round).length).toBeGreaterThan(1);
+    expect(square.some(({ round }) => !round)).toBe(true);
+    for (const { size, round } of SIMULATED_DISPLAYS) if (round) expect(size.width).toBe(size.height);
+  });
+
   it("has a unique serial number for every panel", () => {
     const serials = SIMULATED_DISPLAYS.map(simulatedSerialNumber);
     expect(new Set(serials).size).toBe(SIMULATED_DISPLAYS.length);
@@ -76,5 +83,11 @@ describe("describeSimulatedDisplay", () => {
     expect(text).toContain(display.inches);
     expect(text).toContain(String(display.size.width));
     expect(text).toContain(String(display.size.height));
+  });
+
+  it("tells a round display from a square one of the same size", () => {
+    const size = { width: 480, height: 480 };
+    const square = describeSimulatedDisplay({ inches: "3", size });
+    expect(describeSimulatedDisplay({ inches: "3", size, round: true })).not.toBe(square);
   });
 });

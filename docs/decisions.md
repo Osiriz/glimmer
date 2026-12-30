@@ -147,6 +147,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D138. The README and the website say how likely a display is to work (2026-12-29)](#d138-the-readme-and-the-website-say-how-likely-a-display-is-to-work-2026-12-29)
 - [D139. Three HID displays that share one text protocol: Thermaltake, Cooler Master, AIGO, experimental (2026-12-29)](#d139-three-hid-displays-that-share-one-text-protocol-thermaltake-cooler-master-aigo-experimental-2026-12-29)
 - [D140. The LCD caps of Corsair: HID without any greeting, darkened pixels, experimental (2026-12-30)](#d140-the-lcd-caps-of-corsair-hid-without-any-greeting-darkened-pixels-experimental-2026-12-30)
+- [D141. Round displays: simulated ones, and a round preview (2026-12-30)](#d141-round-displays-simulated-ones-and-a-round-preview-2026-12-30)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1819,3 +1820,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **WebHID:** the app takes only a device entry whose output reports hold report `02`, like the check of the Cooler Master's two reports. Over `usb` the report ID sits on the wire in front of the data; the server link puts it there. The server does not assume that the cap sends anything, and if its interface has no OUT endpoint the existing error stands; no control transfers are added.
 - **Checked:** the strict simulated cap of the tests (written from the tables of the task, with the byte examples as literals), both variants.
 - **Not checked:** any real cap, WebHID on Windows with one, the Docker variant with one, which value of byte 2 the firmware takes, how long it waits before it falls back to its own screen, whether its HID interface has an OUT endpoint (needed by the Docker variant), and whether it works while iCUE's service runs.
+
+## D141. Round displays: simulated ones, and a round preview (2026-12-30)
+
+- **Why:** views for round displays need a way to look at them without the hardware, and a preview with corners shows what a round display cuts off.
+- **Simulated displays (extends D50):** the 2.1" is round now (every real 2.1" is), a round 2.8" is new, and the 3.4" stands for the square ones with the same 480x480 pixels. Both variants: the Display dropdown of an unpackaged build and `DISPLAY_PATH=simulated:2.1`. `SimulatedDisplay.round` reaches the capabilities of the driver, so everything after it asks `capabilities.round`, like with a real display.
+- **Preview:** `#screen-viewport` gets `data-round` and a style rule rounds it, with the overlay of the last transfer; the frames that are sent and the PNG of the simulated display of the server keep their corners. This holds for every connected display that says it is round, not only for simulated ones.
+- **Rev. C:** its 480x480 displays are round, and their driver says so once the size is known.
+- **The card pages** learn it from the bridge (`onRound`), never from the size: the app sends it with the announced display size, the server opens a page with it and draws the content anew when only the shape changed. The shared runtime sets `data-round` on the root element.

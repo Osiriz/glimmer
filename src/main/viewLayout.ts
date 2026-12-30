@@ -13,6 +13,10 @@ import { tryParseIpcArgs } from "../shared/ipc";
 /** Until the renderer announces the real frame size, the cards are rendered for the default display. */
 let layoutSize: DisplaySize = TURING_3_5_SIZE;
 
+/** Whether that display is round: the cards then show their round view. */
+let layoutRound = false;
+const roundListeners: Array<(round: boolean) => void> = [];
+
 /** Who is told when the size changes (the card views). */
 const listeners: Array<(size: DisplaySize) => void> = [];
 
@@ -44,6 +48,33 @@ export function onLayoutSizeChange(listener: (size: DisplaySize) => void): void 
 }
 
 /**
+ * Remember whether the display is round and tell the listeners when that changed (another display of the same size
+ * can have another shape).
+ * @param round whether the display is round
+ */
+export function setLayoutRound(round: boolean): void {
+  if (round === layoutRound) return;
+  layoutRound = round;
+  for (const listener of roundListeners) listener(round);
+}
+
+/**
+ * Whether the display is round.
+ * @returns as last announced by the renderer
+ */
+export function getLayoutRound(): boolean {
+  return layoutRound;
+}
+
+/**
+ * Be told whenever the shape of the display changes.
+ * @param listener called with whether it is round now
+ */
+export function onLayoutRoundChange(listener: (round: boolean) => void): void {
+  roundListeners.push(listener);
+}
+
+/**
  * Take the display size from the main renderer.
  * @param isMainRenderer the sender check of the main window
  */
@@ -51,6 +82,8 @@ export function registerViewLayoutIpc(isMainRenderer: IsMainRenderer): void {
   ipcMain.on("view:setLayoutSize", (event, ...args: unknown[]) => {
     if (!isMainRenderer(event)) return;
     const parsed = tryParseIpcArgs("view:setLayoutSize", args);
-    if (parsed) setLayoutSize({ width: parsed[0], height: parsed[1] });
+    if (!parsed) return;
+    setLayoutRound(parsed[2]);
+    setLayoutSize({ width: parsed[0], height: parsed[1] });
   });
 }

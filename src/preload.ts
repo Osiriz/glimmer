@@ -34,8 +34,8 @@ const websiteCapture: WebsiteCaptureBridge = {
 contextBridge.exposeInMainWorld("websiteCapture", websiteCapture);
 
 const viewLayout: ViewLayoutBridge = {
-  setLayoutSize: (width: number, height: number) => {
-    ipcRenderer.send("view:setLayoutSize", width, height);
+  setLayoutSize: (width: number, height: number, round: boolean) => {
+    ipcRenderer.send("view:setLayoutSize", width, height, round);
   },
   fitWindow: (contentWidth: number) => {
     ipcRenderer.send("view:fitWindow", contentWidth);

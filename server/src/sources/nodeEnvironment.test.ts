@@ -25,6 +25,16 @@ describe("nodeSourceEnvironment", () => {
     expect(env.allowLoopback).toBe(false);
   });
 
+  it("says whether the connected display is round at the moment it is asked", () => {
+    const display: { capabilities: { round?: true } } = { capabilities: {} };
+    const options = { ipc: new InProcessIpc(), dataDir: "/data", safeStorage, settings };
+    const env = nodeSourceEnvironment({ ...options, display });
+    expect(env.isRound?.()).toBe(false);
+    display.capabilities = { round: true };
+    expect(env.isRound?.()).toBe(true);
+    expect(nodeSourceEnvironment(options).isRound?.()).toBe(false);
+  });
+
   it("uses Node's own fetch and WebSocket", async () => {
     const response = { ok: true };
     const fetchMock = vi.fn(async () => response);

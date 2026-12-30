@@ -186,6 +186,15 @@ export class FormParts {
   }
 
   /**
+   * A line that only shows while a round display is connected (the page marks itself, see the style sheet).
+   * @param text the line
+   * @returns the node
+   */
+  roundHint(text: MessageKey): HTMLElement {
+    return el("p", { class: "form-status round-hint", text: t(text) });
+  }
+
+  /**
    * A switch for a setting.
    * @param key the setting
    * @param label the label

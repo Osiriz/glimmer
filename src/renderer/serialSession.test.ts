@@ -218,6 +218,7 @@ describe("openSession", () => {
       await lcd.setOrientation(0);
       expect(lcd.getWidth()).toBe(display.size.width);
       expect(lcd.getHeight()).toBe(display.size.height);
+      expect(lcd.capabilities.round).toBe(display.round);
     },
   );
 

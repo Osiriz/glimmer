@@ -17,7 +17,11 @@ export interface CardViewOptions {
   readonly indexPath: string;
   readonly cardSchema: ChromiumCardHostOptions["cardSchema"];
   /** Where the pictures go, and the size they must have. */
-  readonly display: { submit(image: RgbaImage): void; frameSize(): DisplaySize };
+  readonly display: {
+    submit(image: RgbaImage): void;
+    frameSize(): DisplaySize;
+    readonly capabilities?: { readonly round?: true };
+  };
   readonly log: { warn(message: string): void; debug(message: string): void };
 }
 
@@ -46,6 +50,7 @@ export function createCardView(options: CardViewOptions): CardView {
     indexPath: options.indexPath,
     cardSchema: options.cardSchema,
     size: () => options.display.frameSize(),
+    round: () => options.display.capabilities?.round === true,
     // A page that is closed reports nothing any more (the host drops it).
     onRendered: () => feed.request(),
     log: options.log,
