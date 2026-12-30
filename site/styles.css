@@ -611,6 +611,24 @@ img {
 .device[data-orientation="landscape"] .glass {
   transform: translate(-50%, -50%) rotate(90deg);
 }
+.device[data-shape="round"] {
+  width: calc(540px * var(--u));
+  height: calc(540px * var(--u));
+}
+.device[data-shape="round"] :is(.shells i, .front, .glass) {
+  border-radius: 50%;
+}
+.device[data-shape="round"] .glass {
+  --w: 480;
+  --h: 480;
+}
+.device[data-shape="round"] .cable {
+  top: calc(100% - 6px * var(--u));
+}
+.switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .glass .picture {
   position: absolute;
   top: 0;
@@ -2024,6 +2042,10 @@ html:not(.js) .caption {
 }
 
 /* The page inside its own display. */
+/* A display shows no scroll bar. */
+.mini {
+  overflow: hidden;
+}
 .mini .stage-device .caption {
   display: none;
 }

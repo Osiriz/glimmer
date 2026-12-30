@@ -15,7 +15,7 @@ export type Orientation = "portrait" | "landscape";
 
 /** What a frame shows. */
 export type Content =
-  | { readonly page: string; readonly card: () => unknown }
+  | { readonly page: string; readonly card: () => unknown; readonly round?: boolean }
   | { readonly url: string }
   | { readonly image: string; readonly alt: string };
 
@@ -98,7 +98,7 @@ export class Screen {
         resolve();
       };
       window.addEventListener("message", listen);
-      frame.src = `cards/${content.page}/index.html`;
+      frame.src = `cards/${content.page}/index.html${content.round ? "?round" : ""}`;
     });
     this.root.prepend(frame);
     return { element: frame, ready };

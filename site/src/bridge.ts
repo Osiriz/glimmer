@@ -12,6 +12,10 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
   handler?.(latest);
 });
 const bridge: TemplateBridge = {
+  // A round display is named in the address of the frame; it does not change while the page is open.
+  onRound: (callback) => {
+    if (new URLSearchParams(location.search).has("round")) callback(true);
+  },
   onCard: (callback) => {
     handler = callback;
     if (latest) callback(latest);

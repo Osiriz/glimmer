@@ -48,6 +48,7 @@ root.classList.toggle("mini", mini);
 let look: Look = { hue: 78, hue2: 140, theme: "dark" };
 let source: Source | null = null;
 let orientation: Orientation = "portrait";
+let round = false;
 let step = 0;
 let paused = false;
 let picked = false;
@@ -183,7 +184,7 @@ function contentOf(of: Source): Content {
   const { view } = of;
   if ("url" in view) return view;
   if ("image" in view) return { image: view.image(), alt: "An invented picture of a sunset over water" };
-  return { page: view.card, card: () => CARDS[view.card](look, Date.now(), step) };
+  return { page: view.card, card: () => CARDS[view.card](look, Date.now(), step), round };
 }
 
 /**
@@ -209,8 +210,10 @@ function show(next: Source): void {
   if (mini) return;
   void screen.show(contentOf(next), `${next.name} card with invented data`, () => {
     // Here and not only for the click on "Turn it sideways": a source picked right after it takes the place of its picture.
-    if (device.dataset["orientation"] !== orientation) {
+    const shape = round ? "round" : "rect";
+    if (device.dataset["orientation"] !== orientation || device.dataset["shape"] !== shape) {
       device.dataset["orientation"] = orientation;
+      device.dataset["shape"] = shape;
       fit();
     }
     field.wave();
@@ -247,7 +250,8 @@ function fit(): void {
   const wide = WIDE.matches;
   const place = scene.getBoundingClientRect();
   const sideways = orientation === "landscape";
-  const [width, height] = sideways ? [548, 380] : [380, 548];
+  const [width, height] =
+    device.dataset["shape"] === "round" ? [540, 540] : sideways ? [548, 380] : [380, 548];
   const unit = Math.min(
     (place.width - (wide ? 40 : 24)) / width,
     (place.height - (wide ? 170 : 48)) / height,
@@ -347,6 +351,17 @@ el("turn").addEventListener("click", () => {
   picked = true;
   orientation = orientation === "portrait" ? "landscape" : "portrait";
   el("turn").setAttribute("aria-pressed", String(orientation === "landscape"));
+  if (source) show(source);
+});
+
+el("round").addEventListener("click", () => {
+  picked = true;
+  round = !round;
+  // A circle has no sideways.
+  if (round) orientation = "portrait";
+  el("round").setAttribute("aria-pressed", String(round));
+  el("turn").setAttribute("aria-pressed", String(orientation === "landscape"));
+  el<HTMLButtonElement>("turn").disabled = round;
   if (source) show(source);
 });
 
