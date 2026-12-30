@@ -1701,8 +1701,19 @@ figcaption {
   stroke-dasharray: none;
   filter: drop-shadow(0 0 9px var(--primary));
 }
+.lineup .round rect {
+  fill: color-mix(in oklab, var(--soft) 8%, var(--ground));
+  stroke: color-mix(in oklab, var(--soft) 60%, var(--ground));
+}
+/* While a display is picked, the sizes it does not have step back. */
+.lineup g {
+  transition: opacity 400ms;
+}
+.lineup svg:is(:has(.yours), .none) g:not(.yours) {
+  opacity: 0.3;
+}
 /* Also the 3.5" one, when the picked display is not the tested one of that size. */
-.lineup .yours rect {
+.lineup .other rect {
   fill: color-mix(in oklab, var(--secondary) 45%, var(--ground));
   stroke: var(--secondary);
   stroke-dasharray: 4 3;
@@ -1718,6 +1729,21 @@ figcaption {
 }
 .lineup .yours text {
   fill: var(--text);
+}
+/* A band of light that runs over the display; without motion it stays outside. */
+.lineup .yours .gleam {
+  fill: #fff;
+  fill-opacity: 0.6;
+  stroke: none;
+  filter: none;
+  clip-path: polygon(-60% 0, -30% 0, -60% 100%, -90% 100%);
+  animation: gleam 3.6s ease-in-out infinite backwards;
+}
+@keyframes gleam {
+  35%,
+  100% {
+    clip-path: polygon(160% 0, 190% 0, 160% 100%, 130% 100%);
+  }
 }
 .lineup figcaption {
   display: flex;
@@ -1736,6 +1762,11 @@ figcaption {
   border: 1px dashed var(--secondary);
   border-radius: 2px;
   vertical-align: -0.15rem;
+}
+.key.round::before {
+  width: 1rem;
+  border-color: var(--soft);
+  border-radius: 50%;
 }
 .key.tested::before {
   border: 0;
@@ -1899,7 +1930,7 @@ footer nav {
     display: block;
     max-width: 40rem;
   }
-  .lineup .narrow :is(g:not(.tested), .yours) rect {
+  .lineup .narrow :is(g:not(.tested), .other) rect {
     stroke-width: 2;
     stroke-dasharray: 6 4;
   }
