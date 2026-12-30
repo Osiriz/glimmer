@@ -189,7 +189,12 @@ const beszel = (look: Look): BeszelCard => {
       temperatures: null,
       systems: null,
       history: { cpu: null, ram: null, gpu: null, network: null },
-      rings: { cpu: null, ram: { percent: 61, usedGb: 38.3 }, drive: null, issues: 1 },
+      rings: {
+        cpu: { percent: 23, tempC: 47 },
+        ram: { percent: 61, usedGb: 38.3 },
+        drive: { name: "Storage", percent: 74, tempC: 34, failing: false },
+        issues: 1,
+      },
     },
   };
 };
@@ -538,11 +543,11 @@ const calendar = (look: Look, now: number): CalendarCard => {
       stale: false,
       events: [
         event("Paper bin", 1, { calendar: "Waste collection" }),
-        event("Dentist", 1, { startTime: "09:30", endTime: "10:15", location: "Example Street 1" }),
-        event("Team lunch", 2, { startTime: "12:00", endTime: "13:00", location: "Canteen" }),
-        event("Garden waste", 6, { calendar: "Waste collection" }),
-        event("Concert", 12, { startTime: "20:00", endTime: "22:30", location: "City hall" }),
-        event("Summer holidays", 19, { endDay: localDay(now + 30 * DAY) }),
+        event("Dentist", 3, { startTime: "09:30", endTime: "10:15", location: "Example Street 1" }),
+        event("Team lunch", 6, { startTime: "12:00", endTime: "13:00", location: "Canteen" }),
+        event("Garden waste", 9, { calendar: "Waste collection" }),
+        event("Concert", 14, { startTime: "20:00", endTime: "22:30", location: "City hall" }),
+        event("Holidays", 20, { endDay: localDay(now + 22 * DAY) }),
       ],
     },
   };
