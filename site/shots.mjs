@@ -41,10 +41,7 @@ for (let i = -2; i < FRAMES; i++) {
 }
 
 // Smaller files of the pictures the README shows as well.
-for (const [from, to] of [
-  ["display-photo.jpg", "display-photo.webp"],
-  ["app-window.png", "app-window.webp"],
-]) {
+for (const [from, to] of [["app-window.png", "app-window.webp"]]) {
   const type = from.endsWith("png") ? "png" : "jpeg";
   const url = `data:image/${type};base64,${readFileSync(path.join(root, "docs", "images", from)).toString("base64")}`;
   const webp = await card.evaluate(async (src) => {
