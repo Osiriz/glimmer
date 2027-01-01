@@ -12,6 +12,8 @@
     "!src/**/*.d.ts",
     "!src/testUtils.ts",
     "!src/testContracts/**",
+    "!src/**/testData.ts",
+    "!src/**/testSettings.ts",
     "!src/sourcekit/card/**",
     "!src/sources/*/card/**",
     "!src/sourcekit/form/{dom,info,controls,formParts,formFrame,saveFile}.ts",
@@ -40,5 +42,6 @@
   },
   "timeoutMS": 10000,
   "dryRunTimeoutMinutes": 30,
+  "ignorePatterns": ["reports", "coverage", "release"],
   "tempDirName": ".stryker-tmp"
 }

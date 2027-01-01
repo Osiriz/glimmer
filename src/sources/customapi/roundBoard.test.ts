@@ -484,4 +484,10 @@ describe("planRound: more of where a section stands", () => {
     );
     expect(placeOf(values(graphs, "x".repeat(20)))).toStrictEqual([1.4, 70.5, 47.3]);
   });
+
+  it("counts cut names although other blocks and sections have no cut text", () => {
+    const card = values([listField("Rooms", chartEntries(2, 14, 1)), ring("23"), graph()], "");
+    const board = planRound(card);
+    expect(cutNames(board.plan, card, board.width - PAD_X)).toBe(false);
+  });
 });

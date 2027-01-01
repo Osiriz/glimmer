@@ -159,6 +159,15 @@ describe("the order", () => {
     const table = entriesDisplay({ show: "table", of: pathOf("v"), number, sort: display.sort });
     expect(selected(entries, table, NOW)).toEqual([{ v: -1 }, { v: 0 }, { v: 5 }]);
   });
+
+  it("keeps the number for unknown when the attribute is also shown as a text", () => {
+    const columns: EntriesDisplay["columns"] = [
+      { label: "v", path: pathOf("v"), display: numberDisplay("figure", { unknown: -1 }) },
+      { label: "as text", path: pathOf("v"), display: { kind: "text" } },
+    ];
+    const display = entriesDisplay({ columns, filters: [{ path: pathOf("v"), op: "present", value: "" }] });
+    expect(selected([{ v: -1 }, { v: 5 }], display, NOW)).toEqual([{ v: 5 }]);
+  });
 });
 
 const above = (value: string): Filter[] => [{ path: pathOf("v"), op: "above", value }];

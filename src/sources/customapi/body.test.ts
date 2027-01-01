@@ -12,7 +12,15 @@ import type {
   Reading,
 } from "./model";
 import { entriesDisplay, NO_ALERT, numberDisplay, pathOf, valuesSetup } from "./testData";
-import { beyondEnds, buildBody, changesWithTime, hasPickedValues, recordGraphs, seedGraphs } from "./body";
+import {
+  beyondEnds,
+  buildBody,
+  changesWithTime,
+  hasPickedValues,
+  lineOf,
+  recordGraphs,
+  seedGraphs,
+} from "./body";
 import { CustomapiHistory } from "./history";
 import { chartScale } from "./numbers";
 
@@ -224,6 +232,10 @@ describe("buildBody: other values", () => {
     expect(cut).toBe("a".repeat(CUSTOMAPI_TEXT_MAX_LENGTH - 1));
     expect(textOf("😀 on")).toBe("😀 on");
   });
+
+  it("looks only at the start of a very long text", () => {
+    expect(lineOf(`${" ".repeat(CUSTOMAPI_TEXT_MAX_LENGTH * 4)}x`)).toBe(lineOf(undefined));
+  });
 });
 
 describe("buildBody: graphs", () => {
@@ -367,6 +379,7 @@ describe("buildBody: lists", () => {
   it("tells an empty list from a missing one", () => {
     expect(listOf({}, { rooms: [] }).total).toBe(0);
     expect(listOf({}, {}).total).toBeNull();
+    expect(listOf({}, {}).rows).toEqual([]);
   });
 });
 

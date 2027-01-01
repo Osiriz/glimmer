@@ -234,6 +234,17 @@ describe("setupContentSize", () => {
     });
   });
 
+  it("needs no scrollbar for a side that fits exactly", () => {
+    expect(setupContentSize({ width: 600, height: 1001 }, { width: 900, height: 1001 })).toEqual({
+      width: 600,
+      height: 1001,
+    });
+    expect(setupContentSize({ width: 900, height: 600 }, { width: 900, height: 1001 })).toEqual({
+      width: 900,
+      height: 600,
+    });
+  });
+
   it("takes the vertical scrollbar along when only the height has to scroll", () => {
     expect(setupContentSize({ width: 600, height: 1024 }, { width: 1904, height: 1001 })).toEqual({
       width: 600 + SB,
