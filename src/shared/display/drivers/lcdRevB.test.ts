@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePort } from "../../../testContracts/fakePort";
-import { FatalSerialError } from "../serialErrors";
+import { FatalSerialError, NoAnswerError } from "../serialErrors";
 import { LcdCommRevB, REV_B_COOLDOWN_MS } from "./lcdRevB";
 
 const HELLO = [0xca, 0x48, 0x45, 0x4c, 0x4c, 0x4f];
@@ -98,5 +98,32 @@ describe("LcdCommRevB, what the log is told", () => {
   it("names the start of an unexpected answer", async () => {
     const lcd = new LcdCommRevB(new FakePort(() => Uint8Array.of(7, 8)));
     await expect(finish(lcd.initSize())).rejects.toThrow("unexpected answer to HELLO (07 08 07 08");
+  });
+});
+
+describe("LcdCommRevB, answers that are none", () => {
+  it("shows no more of an unexpected answer than the driver reads", async () => {
+    const lcd = new LcdCommRevB(new FakePort(() => new Uint8Array(30).fill(7)));
+    const failure = await finish(lcd.initSize()).catch((error: unknown) => error);
+    expect((failure as NoAnswerError).reply.split(" ")).toHaveLength(10);
+  });
+
+  it("does not take an answer that is cut off", async () => {
+    let asked = 0;
+    const cut = new FakePort(() => (asked++ === 0 ? answer(0x11).subarray(0, 8) : null));
+    const lcd = new LcdCommRevB(cut);
+    await expect(finish(lcd.initSize())).rejects.toBeInstanceOf(NoAnswerError);
+  });
+
+  it("names no answer on a connection that cannot be listened to", async () => {
+    const lcd = new LcdCommRevB({ write: async () => undefined });
+    const failure = await finish(lcd.initSize()).catch((error: unknown) => error);
+    expect((failure as NoAnswerError).reply).toBe("");
+  });
+
+  it("writes a variant with two digits", async () => {
+    const lcd = new LcdCommRevB(panel(0x05));
+    await finish(lcd.initSize());
+    expect(lcd.notes).toEqual(["unknown panel variant 0x05"]);
   });
 });

@@ -67,6 +67,16 @@ describe("the attributes of a table", () => {
     expect(blockOf(listOf([], { labels: ["Used"] }), 300)).toMatchObject({ head: false, height: 18 });
   });
 
+  it("give a dot without a text less room than one beside a text", () => {
+    const dot: ValueView = { ...cell(0), dot: "good" };
+    expect(blockOf(listOf([[0, dot, cell(1)]]), 300)).toMatchObject({ widths: [9, 8] });
+  });
+
+  it("give only the attributes with a bar the width of one", () => {
+    const bars = listOf([[0, cell(1, 5), cell(1, 5), cell(1)]]);
+    expect(blockOf(bars, 300)).toMatchObject({ widths: [44, 44, 8] });
+  });
+
   it("leave the whole width to the names when there are none", () => {
     expect(blockOf(listOf([[3]]), 300)).toMatchObject({ widths: [], width: 300 });
   });
@@ -77,6 +87,16 @@ describe("a box that is too high for all of its attributes", () => {
     const boxes = listOf([[4, cell(4), cell(4, 50)]], { show: "tiles" });
     expect(blockOf(boxes, 300, "compact")).toMatchObject({ cells: 1, cut: 1, boxHeight: 38 });
     expect(blockOf(boxes, 300)).toMatchObject({ cells: 2, cut: 0, boxHeight: 63 });
+  });
+});
+
+describe("the least section of a list", () => {
+  it.each([1, 2])("has one row of boxes at its natural height, with %i entries", (count) => {
+    const boxes = listOf(
+      Array.from({ length: count }, (): Row => [4]),
+      { show: "tiles" },
+    );
+    expect(blockOf(boxes, 46, "compact")).toMatchObject({ height: 22, boxHeight: 22, shown: 1 });
   });
 });
 

@@ -47,11 +47,10 @@ export function withShownColors(settings: AppSettings, now: number): AppSettings
 export function startColorCycle(options: ColorCycleOptions): RunningColorCycle {
   const since = options.settings().appColorCycleSince;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let stopped = false;
 
   /** Arm the timer once, for the moment the next step begins. */
   const arm = (): void => {
-    if (!stopped && since !== null) timer = setTimeout(step, msToNextStep(since, options.now()));
+    if (since !== null) timer = setTimeout(step, msToNextStep(since, options.now()));
   };
 
   /** The next step has begun: arm the one after it first, so that a failing step cannot end the cycle. */
@@ -63,7 +62,6 @@ export function startColorCycle(options: ColorCycleOptions): RunningColorCycle {
   arm();
   return {
     stop: () => {
-      stopped = true;
       if (timer !== null) clearTimeout(timer);
     },
   };

@@ -442,3 +442,12 @@ describe("PiholeApi.missing", () => {
     await expect(api.status()).rejects.toThrow(TypeError);
   });
 });
+
+describe("a login answer with a real body stream", () => {
+  it("is read, not thrown away, when it succeeds", async () => {
+    const handler = server((url) =>
+      url.endsWith("/api/auth") ? new Response(JSON.stringify(LOGIN_OK), { status: 200 }) : undefined,
+    );
+    await expect(setup(handler).api.status()).resolves.toBeDefined();
+  });
+});

@@ -66,7 +66,10 @@ describe("fetchCalendar", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.url).toBe(ADDRESS);
     expect(requests[0]?.init.redirect).toBe("follow");
-    expect(Object.keys(requests[0]?.init.headers ?? {}).toSorted()).toEqual(["Accept", "User-Agent"]);
+    expect(requests[0]?.init.headers).toEqual({
+      "User-Agent": "Glimmer",
+      Accept: expect.stringContaining("text/calendar") as unknown,
+    });
   });
 
   it("gives up after 15 seconds", async () => {
@@ -88,6 +91,7 @@ describe("fetchCalendar", () => {
 
   it.each([
     [199, "http"],
+    [300, "http"],
     [304, "http"],
     [404, "http"],
     [429, "rate"],

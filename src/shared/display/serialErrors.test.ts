@@ -159,3 +159,29 @@ describe("RefusedError", () => {
     expect(new RefusedError().message).toContain("without saying why");
   });
 });
+
+describe("the names and causes of the display errors", () => {
+  it("are stable codes, and a USB error keeps its cause", () => {
+    const cause = new Error("busy");
+    const usb = new UsbOpenError(cause);
+    expect(usb.cause).toBe(cause);
+    expect(usb.name).toBe("UsbOpenError");
+    expect(usb.message).toContain("busy");
+    expect(new NoAnswerError().name).toBe("NoAnswerError");
+    expect(new UnrecognisedDisplayError().name).toBe("UnrecognisedDisplayError");
+    expect(new RefusedError().name).toBe("RefusedError");
+  });
+
+  it("tells a silent panel from one that answers with something else", () => {
+    expect(causeKey(new NoAnswerError())).not.toBe(causeKey(new NoAnswerError("ab")));
+    expect(causeKey(new NoAnswerError("cd"))).toBe(causeKey(new NoAnswerError("ab")));
+    expect(causeKey(new NoAnswerError())).toContain("no answer");
+    expect(causeKey(new NoAnswerError("ab"))).toContain("unexpected answer");
+  });
+
+  it("shows only a reply that there is", () => {
+    expect(new UnrecognisedDisplayError("abcd").message).toContain("abcd");
+    expect(new UnrecognisedDisplayError().message).not.toContain("Stryker");
+    expect(new UnrecognisedDisplayError().message).not.toContain("unexpected");
+  });
+});

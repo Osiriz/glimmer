@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { StatsRecordSchema, StatsSchema, SystemRecordSchema, recordsOf } from "./answers";
+import { SmartRecordSchema, StatsRecordSchema, StatsSchema, SystemRecordSchema, recordsOf } from "./answers";
 
 describe("the records of the hub", () => {
   it("leave out a record that does not match, not the whole page", () => {
@@ -21,7 +21,10 @@ describe("the records of the hub", () => {
     });
     expect(system).toMatchObject({ name: "", status: "pending", updated: "" });
     expect(system.info).toEqual({ u: null, cpu: null, mp: 3, dp: null, rdn: "", c: null });
-    expect(SystemRecordSchema.parse({ id: "a", info: "none" }).info.cpu).toBeNull();
+    const unread = SystemRecordSchema.parse({ id: "a", info: "none" }).info;
+    expect(unread).toEqual({ u: null, cpu: null, mp: null, dp: null, rdn: "", c: null });
+    const drive = { name: "/dev/sda", state: "PASSED", temp: 38 };
+    expect(SmartRecordSchema.parse(drive)).toEqual(drive);
     const stats = StatsSchema.parse({ cpu: "a lot", la: "x", t: [], g: { 0: { n: "GPU", u: true } } });
     expect(stats).toMatchObject({ cpu: null, la: [], t: {}, efs: {}, g: { 0: { n: "GPU", u: null } } });
   });

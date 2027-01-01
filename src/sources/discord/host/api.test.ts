@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { DISCORD_MAX_LIST } from "../model";
 import { digitGroups, unreadBody } from "../../../testUtils";
-import { DiscordApi, DiscordApiError, errorKind, listReason, readList } from "./api";
+import {
+  DISCORD_GATEWAY_URL_PATTERN,
+  DiscordApi,
+  DiscordApiError,
+  errorKind,
+  listReason,
+  readList,
+} from "./api";
 import type { FetchLike, FetchResponse } from "./api";
 
 const TOKEN = `${"M".repeat(26)}.${"G".repeat(6)}.${"x".repeat(38)}`;
@@ -274,5 +281,13 @@ describe("DiscordApiError", () => {
     expect(without.message).toContain("server");
     expect(digitGroups(without.message)).toEqual([]);
     expect(withStatus.message.length - without.message.length).toBe(" 502".length);
+  });
+});
+
+describe("DISCORD_GATEWAY_URL_PATTERN", () => {
+  it("accepts discord.gg itself and its subdomains, nothing that only ends like it", () => {
+    expect(DISCORD_GATEWAY_URL_PATTERN.test("wss://discord.gg")).toBe(true);
+    expect(DISCORD_GATEWAY_URL_PATTERN.test("wss://gateway.discord.gg/")).toBe(true);
+    expect(DISCORD_GATEWAY_URL_PATTERN.test("wss://evildiscord.gg")).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { digitGroups } from "../../testUtils";
-import { ROUND_TRACK } from "../../sourcekit/roundShapes";
+import { ROUND_TRACK, ringPieces } from "../../sourcekit/roundShapes";
+import { formatHours } from "./format";
 import type { FriendEntry, ProfileCard } from "./model";
 import { buildProfileCard } from "./model";
 import { buildSteamRoundView } from "./view";
@@ -195,5 +196,48 @@ describe("buildSteamRoundView", () => {
     expect(view.strokes[0]?.color).toBe("var(--online)");
     expect(view.strokes[0]?.d.split("A")).toHaveLength(3);
     expect(view.note).toBe("");
+  });
+});
+
+/**
+ * The names of the round view, in their order.
+ * @param friends the friends that are online
+ * @returns their names
+ */
+const names = (friends: FriendEntry[]): string[] =>
+  buildSteamRoundView(card({ friendsOnline: friends.length, friends })).friends.map((f) => f.name);
+
+describe("the order and the ring of the round friends", () => {
+  it("sorts by playing, online, busy, away, and by name inside a group, without the offline ones", () => {
+    expect(names([friend("Aaron", 2, null), friend("Zoe", 1, null), friend("Yuri", 3, "Game")])).toEqual([
+      "Yuri",
+      "Zoe",
+      "Aaron",
+    ]);
+    expect(names([friend("Aaron", 3, null), friend("Mia", 5, null), friend("Ben", 1, null)])).toEqual([
+      "Ben",
+      "Mia",
+      "Aaron",
+    ]);
+    expect(names([friend("Aaron", 0, null), friend("Ben", 1, null)])).toEqual(["Ben"]);
+  });
+
+  it("still draws one piece per friend at the largest number of pieces", () => {
+    const view = buildSteamRoundView(card({ friendsOnline: 24, friends: [] }));
+    expect(view.strokes).toHaveLength(24);
+    expect(view.kind).toBe("round");
+  });
+
+  it("sizes the two arcs of a large list by the playing friends and the others", () => {
+    const friends = Array.from({ length: 30 }, (_, i) => friend(`F${i}`, 1, i < 10 ? "Example Quest" : null));
+    const view = buildSteamRoundView(card({ friendsOnline: 40, friends }));
+    expect(view.strokes).toEqual(ringPieces(["var(--round-ingame)", "var(--online)"], 224, 16, [10, 30]));
+  });
+});
+
+describe("formatHours", () => {
+  it("drops the decimal from 100 hours on", () => {
+    expect(digitGroups(formatHours(5994))).toEqual(["99", "9"]);
+    expect(digitGroups(formatHours(6000))).toEqual(["100"]);
   });
 });

@@ -23,6 +23,7 @@ import { FakeBeadaPanel } from "../testContracts/fakeBeadaPanel";
 import { FakeUsbDevice } from "../testContracts/fakeUsbDevice";
 import { HidPort, UsbPort } from "./displayPorts";
 import { FakeTrofeo } from "../testContracts/fakeTrofeo";
+import { connectionFacts } from "./connectionFacts";
 import { attachDisconnectListener, closeSession, createSerialWriter, openSession } from "./serialSession";
 import { SERIAL_WRITE_TIMEOUT_MS } from "./displayPorts";
 import { updateMeta } from "./settings";
@@ -782,5 +783,37 @@ describe("openSession with other displays", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("what the session records for the problem report", () => {
+  it("records the step, the size and the retries", async () => {
+    vi.useFakeTimers();
+    try {
+      connectionFacts.found({ ids: null, way: "serial", protocol: "revA" });
+      connectionFacts.step("running");
+      await expect(openSession(fakePort({ failOpens: 2 }).port, vi.fn())).rejects.toThrow();
+      connectionFacts.failed("portUnavailable");
+      expect(connectionFacts.snapshot().connection.lastFailure).toMatchObject({ step: "open" });
+
+      const retried = connectionFacts.snapshot().pictures.retried;
+      vi.mocked(transferFrame).mockRejectedValueOnce(new Error("busy")).mockResolvedValue(true);
+      const opening = openSession(fakePort().port, vi.fn());
+      await vi.advanceTimersByTimeAsync(1000);
+      await opening;
+      expect(connectionFacts.snapshot().display).toMatchObject({ width: 320, height: 480 });
+      state.sendLoop?.submit(new Uint8Array(4));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(connectionFacts.snapshot().pictures.retried).toBe(retried + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([null, "refused"])("still tries without flow control when the refusal is %j", async (refusal) => {
+    const { port, mocks } = fakePort();
+    mocks.open.mockRejectedValueOnce(refusal);
+    await openSession(port, vi.fn());
+    expect(mocks.open).toHaveBeenCalledTimes(2);
   });
 });

@@ -222,6 +222,76 @@ describe("the handshake of the Trofeo Vision", () => {
     expect(link.write).toHaveBeenCalledTimes(3);
   });
 
+  it("knows variant 2 and notes nothing for it", async () => {
+    const { driver } = await setup({ variant: 2 });
+    await settle(driver.initSize());
+    expect(driver.notes).toEqual([]);
+  });
+
+  it("names no answer where the panel said nothing", async () => {
+    const { driver } = await setup({ deafFor: 99 });
+    const error = await settle(driver.initSize());
+    expect((error as Error).message).toBe(new UnrecognisedDisplayError().message);
+  });
+
+  it("keeps a panel blocked when it is closed after the user tried again while a greeting was out", async () => {
+    const { driver, link, gate } = await setup({ deafFor: 99 });
+    const size = driver.initSize();
+    await vi.advanceTimersByTimeAsync(TROFEO_LISTEN_MS + 100);
+    gate.allowAgain();
+    await link.close();
+    await settle(size);
+    expect(gate.isBlocked(TROFEO_KEY)).toBe(true);
+  });
+
+  it("ends soon when it is closed while listening", async () => {
+    const { driver, link } = await setup();
+    let ended = false;
+    const size = driver.initSize().catch(() => void (ended = true));
+    await vi.advanceTimersByTimeAsync(100);
+    await link.close();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ended).toBe(true);
+    await size;
+  });
+
+  it("sends nothing to a connection that is closed already", async () => {
+    const gate = new HandshakeGate();
+    gate.succeeded(TROFEO_KEY);
+    const link = { closed: true, write: vi.fn(async () => undefined), read: vi.fn(async () => null) };
+    const driver = new LcdTrofeo(link, gate);
+    expect(await settle(driver.initSize())).toBeInstanceOf(FatalSerialError);
+    expect(link.write).not.toHaveBeenCalled();
+  });
+
+  it("reads at most eight reports for a greeting", async () => {
+    const gate = new HandshakeGate();
+    gate.succeeded(TROFEO_KEY);
+    let reads = 0;
+    const link = {
+      closed: false,
+      write: vi.fn(async () => undefined),
+      read: vi.fn(async () => {
+        if (++reads > 100) throw new Error("It reads without end.");
+        return new Uint8Array(512);
+      }),
+    };
+    expect(await settle(new LcdTrofeo(link, gate).initSize())).toBeInstanceOf(NoAnswerError);
+    expect(reads).toBe(3 * 8);
+  });
+
+  it("reads again shortly after a read that failed", async () => {
+    const gate = new HandshakeGate();
+    gate.succeeded(TROFEO_KEY);
+    const replies = [null, trofeoReply()];
+    const link = { closed: false, write: async () => undefined, read: async () => replies.shift() ?? null };
+    let size: unknown;
+    const done = new LcdTrofeo(link, gate).initSize().then((named) => void (size = named));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(size).toEqual({ width: 480, height: 1280 });
+    await done;
+  });
+
   it("notes an unknown variant", async () => {
     const { driver } = await setup({ variant: 7 });
     await settle(driver.initSize());
@@ -297,6 +367,31 @@ describe("the pictures of the Trofeo Vision", { timeout: 60_000 }, () => {
       }
     },
   );
+
+  it("names what the panel can do", async () => {
+    const { driver } = await ready();
+    expect(driver.capabilities).toMatchObject({ dimming: true, reset: false, partial: false });
+  });
+
+  it("sends nothing for a screen that was never off, or a black one without a picture to return to", async () => {
+    const { driver, panel } = await ready();
+    expect(await settle(driver.resend())).toBeUndefined();
+    await settle(driver.screenOff());
+    expect(await settle(driver.screenOn())).toBeUndefined();
+    expect(panel.frames).toHaveLength(1);
+    await settle(driver.displayPilImage(grey(driver)));
+    await settle(driver.screenOn());
+    expect(panel.frames).toHaveLength(2);
+  });
+
+  it("refuses a picture of which only one side is whole", async () => {
+    const { driver, panel } = await ready();
+    const row = new Uint8Array(driver.getWidth() * 4);
+    const column = new Uint8Array(driver.getHeight() * 4);
+    expect(await settle(driver.displayPilImage(row, 0, 0, driver.getWidth(), 1))).toBeInstanceOf(Error);
+    expect(await settle(driver.displayPilImage(column, 0, 0, 1, driver.getHeight()))).toBeInstanceOf(Error);
+    expect(panel.frames).toHaveLength(0);
+  });
 
   it("refuses a part of a picture and a brightness that is none", async () => {
     const { driver } = await ready();

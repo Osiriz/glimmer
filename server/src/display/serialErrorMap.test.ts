@@ -103,8 +103,9 @@ describe("mapNodeSerialError", () => {
       mapNodeSerialError(nodeError("x", "ENOENT")).name,
       mapNodeSerialError(nodeError("x", "EAGAIN")).name,
       mapNodeSerialError(nodeError("x", "ENOTTY")).name,
+      mapNodeSerialError(nodeError("x", "EACCES")).name,
     ];
-    expect(new Set(names).size).toBe(3);
+    expect(new Set(names).size).toBe(4);
     expect(names).not.toContain("");
   });
 });

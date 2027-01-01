@@ -55,3 +55,14 @@ describe("other hosts", () => {
     expect(isLinkLocalHostname(hostOf(address))).toBe(false);
   });
 });
+
+describe("IPv4 addresses inside IPv6 addresses", () => {
+  it("reads all four numbers of a mapped address", () => {
+    expect(isLinkLocalHostname("[::ffff:a9fe:a9fe]")).toBe(true);
+  });
+
+  it("reads only a whole address", () => {
+    expect(isLoopbackHostname("[::ffff:0:7f00:1]")).toBe(false);
+    expect(isLoopbackHostname("host-127.0.0.1")).toBe(false);
+  });
+});

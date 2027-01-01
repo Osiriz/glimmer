@@ -323,3 +323,181 @@ it("knows a server that was never reached", () => {
   const system = SystemRecordSchema.parse({ id: "s9" });
   expect(buildBeszelStatus({ ...BESZEL_FULL, system }, false, ["systems"], true).state).toBe("pending");
 });
+
+/**
+ * A container as the hub knows it.
+ * @param name its name
+ * @param status its status
+ * @param health its health
+ * @param updated when it was last seen
+ * @returns the record
+ */
+const container = (name: string, status: string, health = 0, updated = BESZEL_NEWEST) => ({
+  name,
+  status,
+  health,
+  cpu: 0,
+  memory: 0,
+  updated,
+});
+
+/**
+ * Forty-one entries, more than a list shows.
+ * @param make builds one entry
+ * @returns the entries by name
+ */
+const many = <T>(make: () => T) =>
+  Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`n${i}`, make()]));
+
+describe("long lists", () => {
+  it("are cut at forty rows", () => {
+    const card = build({
+      ...stats({ ni: many(() => []), efs: many(() => ({})), t: many(() => 30), g: many(() => ({})) }),
+      smart: [],
+    });
+    expect(card.network!.interfaces).toHaveLength(40);
+    expect(card.drives).toHaveLength(40);
+    expect(card.temperatures).toHaveLength(40);
+    expect(card.gpus).toHaveLength(40);
+  });
+});
+
+describe("the order", () => {
+  it("of the interfaces is by traffic, whatever order the hub sends", () => {
+    const { network } = build(stats({ ni: { idle: [0, 0, 1, 1], busy: [0, 0, 5, 5] } }));
+    expect(network!.interfaces.map(({ name }) => name)).toEqual(["busy", "idle"]);
+  });
+
+  it.each([
+    [{ 0: { n: "Small", mt: 5 }, 1: { n: "Big", mt: 9 } }],
+    [{ 0: { n: "Big", mt: 9 }, 1: { n: "Small", mt: 5 } }],
+  ])("of the GPUs is by memory: %j", (g) => {
+    expect(gpusOf(StatsSchema.parse({ g })).map(({ name }) => name)).toEqual(["Big", "Small"]);
+  });
+
+  it.each([[["down", "up"]], [["up", "down"]]])(
+    "of the servers puts the one that is down first: %j",
+    (states) => {
+      const systems = states.map((status) => systemRecord(status === "down" ? "z" : "a", { status }));
+      const card = buildBeszelStatus({ ...BESZEL_FULL, systems }, false, ["systems"], true);
+      expect(card.systems!.map(({ name }) => name)).toEqual(["z", "a"]);
+    },
+  );
+
+  it("of the containers goes from what is broken to what is off", () => {
+    const { containers } = build({
+      containers: [
+        container("a", "Exited (0)"),
+        container("b", "Up (Paused)"),
+        container("c", "Up"),
+        container("d", "Up", 1),
+        container("e", "Up", 3),
+        container("f", "Up", 0, BESZEL_NEWEST - 600_000),
+        container("g", "Dead"),
+      ],
+    });
+    expect(containers!.map(({ state }) => state)).toEqual([
+      "crashed",
+      "missing",
+      "unhealthy",
+      "starting",
+      "running",
+      "paused",
+      "stopped",
+    ]);
+  });
+});
+
+describe("a drive", () => {
+  it.each([
+    ["without a used size", { d: 10 }],
+    ["of size zero", { d: 0, du: 0 }],
+  ])("%s has no share", (_name, fs) => {
+    const card = build({ ...stats({ efs: { data: fs } }), smart: [] });
+    expect(card.drives!.find(({ name }) => name === "data")!.percent).toBeNull();
+  });
+
+  it("has the speeds of its file system or pool", () => {
+    const card = build({
+      ...stats({ efs: { data: { rb: 11, wb: 12 } }, z: { tank: { rb: 21, wb: 22 } } }),
+      smart: [],
+    });
+    const speeds = new Map(card.drives!.map(({ name, readBps, writeBps }) => [name, [readBps, writeBps]]));
+    expect(speeds.get("data")).toEqual([11, 12]);
+    expect(speeds.get("tank")).toEqual([21, 22]);
+  });
+});
+
+describe("a container that was not reported for a while", () => {
+  it("is still there after exactly one and a half reports", () => {
+    // The server reported a second after the newest values.
+    const { containers } = build({ containers: [container("late", "Up", 0, BESZEL_NEWEST + 1000 - 90_000)] });
+    expect(containers![0]!.state).toBe("running");
+  });
+
+  it("is missing by the time of the others when the server is down", () => {
+    const system = systemRecord("s1", { status: "down" });
+    const detail = {
+      ...BESZEL_FULL.detail,
+      containers: [container("new", "Up"), container("old", "Up", 0, BESZEL_NEWEST - 240_000)],
+    };
+    const card = buildBeszelStatus({ ...BESZEL_FULL, system, detail }, false, ALL, true);
+    expect(card.containers!.map(({ name, state }) => [name, state])).toEqual([
+      ["old", "missing"],
+      ["new", "running"],
+    ]);
+  });
+});
+
+/**
+ * The drive that the ring names.
+ * @param values the statistics of the server
+ * @returns the name
+ */
+const drive = (values: Record<string, unknown>) => build({ ...stats(values), smart: [] }).rings.drive!.name;
+
+describe("the round view", () => {
+  it("has the CPU, the memory, the fullest drive and the containers with a problem", () => {
+    expect(build({}, ["systems"]).rings).toEqual({
+      cpu: { percent: 34, tempC: 54 },
+      ram: { percent: 61, usedGb: 38.3 },
+      drive: { name: "sda1", percent: 91, tempC: 38, failing: false },
+      issues: 2,
+    });
+    expect(build({ stats: null, containers: null }).rings).toEqual({
+      cpu: null,
+      ram: null,
+      drive: null,
+      issues: 0,
+    });
+  });
+
+  it("counts what is crashed, unhealthy or missing", () => {
+    const containers = [
+      container("a", "Dead"),
+      container("b", "Up", 3),
+      container("c", "Up", 0, BESZEL_NEWEST - 600_000),
+      container("d", "Up"),
+      container("e", "Exited (0)"),
+    ];
+    expect(build({ containers }).rings.issues).toBe(3);
+  });
+
+  it("shows a failing drive even when another is fuller", () => {
+    expect(drive({ d: 10, du: 9, z: { tank: { d: 10, du: 1, h: "FAULTED" } } })).toBe("tank");
+  });
+
+  it("keeps the root file system of drives that are as full", () => {
+    expect(drive({ d: 10, du: 5, efs: { other: { d: 10, du: 5 } } })).toBe("nvme0n1p2");
+  });
+
+  it("takes a drive of unknown size for emptier than an empty one", () => {
+    expect(drive({ d: 10, du: 0, efs: { other: {} } })).toBe("nvme0n1p2");
+    expect(drive({ efs: { other: { d: 10, du: 0 } } })).toBe("other");
+  });
+});
+
+it("draws the graph of the main GPU only with its own values", () => {
+  const values = { created: BESZEL_NEWEST, stats: StatsSchema.parse({ g: { 0: { n: "Other", u: 5 } } }) };
+  expect(build({ history: [values] }).history.gpu!.load.at(-1)).toBeNull();
+});

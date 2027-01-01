@@ -161,8 +161,8 @@ export function sumRecentMinutes(games: readonly Game[]): number {
  */
 function friendRank(player: PlayerSummary): number {
   if (player.gameextrainfo) return 0;
-  if (player.personastate === 1 || player.personastate >= 5) return 1;
-  return player.personastate; // 2 busy, 3 away, 4 snooze
+  if (player.personastate >= 5) return 1;
+  return player.personastate; // 1 online, 2 busy, 3 away, 4 snooze
 }
 
 /**

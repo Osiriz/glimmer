@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CORSAIR_INCHES,
   CORSAIR_MODELS,
   CORSAIR_REPORT_BYTES,
   CORSAIR_REPORT_ID,
@@ -93,5 +94,16 @@ describe("corsairSlices", () => {
         ...jpeg.subarray(index * CORSAIR_SLICE_BYTES, (index + 1) * CORSAIR_SLICE_BYTES),
       ]);
     }
+  });
+});
+
+describe("a long picture of the Corsair LCD caps", () => {
+  it("numbers the slices beyond one byte", () => {
+    const report = corsairSlices(new Uint8Array(257 * CORSAIR_SLICE_BYTES), CORSAIR_MODELS[0]!)[256]!;
+    expect([report[3], report[4]]).toEqual([0, 1]);
+  });
+
+  it("is for a cap of 2.1 inches", () => {
+    expect(CORSAIR_INCHES).toBe("2.1");
   });
 });

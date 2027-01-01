@@ -149,11 +149,12 @@ export class LcdCommRevC extends PanelBase {
     );
     if (id === null) throw new NoAnswerError(reply);
     const rom = Number(id.split(".")[2]);
-    if (!(rom >= ROM_RANGE[0] && rom <= ROM_RANGE[1])) this.notes.push(`unexpected firmware version (${id})`);
+    const expected = rom >= ROM_RANGE[0] && rom <= ROM_RANGE[1];
+    if (!expected) this.notes.push(`unexpected firmware version (${id})`);
     if (!this.fixedSize && !KNOWN_MODELS.some((model) => id.startsWith(`${ID_START}${model}`))) {
       this.notes.push(`unknown panel model (${id})`);
     }
-    this.rom = rom >= ROM_RANGE[0] && rom <= ROM_RANGE[1] ? rom : ROM_DEFAULT;
+    this.rom = expected ? rom : ROM_DEFAULT;
     if (!this.fixedSize) {
       if (id.startsWith(`${ID_START}88inch`)) this.takeSize(REV_C_SIZES.bar);
       if (id.startsWith(`${ID_START}21inch`)) this.takeSize(REV_C_SIZES.round);

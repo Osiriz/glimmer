@@ -121,6 +121,10 @@ describe("registerLanguageIpc", () => {
     expect(ipc(false).ask()).toBeNull();
   });
 
+  it("does not look at the arguments of a stranger", () => {
+    expect(ipc(false).ask(1)).toBeNull();
+  });
+
   it("refuses arguments on the question", () => {
     expect(() => ipc().ask(1)).toThrow();
   });

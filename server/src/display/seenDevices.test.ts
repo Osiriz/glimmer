@@ -92,3 +92,22 @@ describe("seenDevices", () => {
     expect(seen.map((device) => device.verdict)).toEqual(["available", "ignored"]);
   });
 });
+
+describe("seenDevices, the IDs and what is left out", () => {
+  it("leaves out a serial device with only one of its IDs, and names the IDs of the others", () => {
+    const seen = seenDevices(
+      [entry("ttyUSB0", 0x0403, null), entry("ttyUSB1", null, 0x6001), entry("ttyUSB2", 0x0403, 0x6001)],
+      [usb(0x046d, 0xc52b)],
+      undefined,
+    );
+    expect(seen.map((device) => device.ids)).toEqual([
+      { vendor: 0x0403, product: 0x6001 },
+      { vendor: 0x046d, product: 0xc52b },
+    ]);
+  });
+
+  it("takes only the root hubs of Linux for hubs, not every device with such a product ID", () => {
+    const seen = seenDevices([], [usb(0x046d, 0x0002)], undefined);
+    expect(seen.map((device) => device.ids)).toEqual([{ vendor: 0x046d, product: 0x0002 }]);
+  });
+});

@@ -572,8 +572,9 @@ export function shortGpuName(name: string): string {
     .replace(/\((TM|R)\)/gi, "")
     .replace(/\s+/g, " ")
     .trim();
-  const short = clean.replace(/^((NVIDIA|AMD|Intel|GeForce|Radeon)\s+)+/i, "").trim();
-  return short === "" || /^graphics$/i.test(short) ? clean : short;
+  // Each word needs a following space, so something is always left of a name.
+  const short = clean.replace(/^((NVIDIA|AMD|Intel|GeForce|Radeon)\s)+/i, "");
+  return /^graphics$/i.test(short) ? clean : short;
 }
 
 /**

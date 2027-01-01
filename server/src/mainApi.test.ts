@@ -12,6 +12,7 @@ import { Logger } from "../../src/shared/diagnostics/logger";
 import type { LogRecord } from "../../src/shared/diagnostics/logger";
 import { SimulatedPanel } from "./display/simulatedPanel";
 import type { NodePort } from "./display/nodeSerialLink";
+import { SetupCodeView } from "./auth/setupCodeView";
 import { startHttpServer } from "./http/httpServer";
 import { ContentController } from "./sources/contentController";
 import { ContentRuntime } from "./sources/contentRuntime";
@@ -270,6 +271,17 @@ describe("the language", () => {
     expect(getLanguage()).toBe("de");
     const state = await api(running, "GET", "/api/state");
     expect(state.json.language).toBe("de");
+  });
+});
+
+describe("the setup code", () => {
+  it("is drawn again when the panel names another size than expected", async () => {
+    const redraw = vi.spyOn(SetupCodeView.prototype, "redraw");
+    const { value } = setup(new MemoryFs(), { fiveInch: true });
+    running = await openServer(value);
+    // Once when Chromium has started, and once when the panel has named its size.
+    await eventually(() => expect(redraw).toHaveBeenCalledTimes(2));
+    redraw.mockRestore();
   });
 });
 

@@ -475,3 +475,18 @@ describe("PixelDiff for other panels", () => {
     expect(() => new PixelDiff(64, 64, options).update(new Uint8Array(64 * 64 * 2))).toThrow(/16384/);
   });
 });
+
+describe("PixelDiff tiles against bands", () => {
+  it("takes the tiles when both cost the same", () => {
+    // Rows 0 and 2 change in the same 8 columns: two bands of one row cost 2 x (16 + 16), one tile of three rows 48 + 16.
+    const d = new PixelDiff(W, H, { merge: "tiles", rectOverheadBytes: 16 });
+    d.update(frameFromGlyph(0));
+    const next = frameFromGlyph(0);
+    patchRect(next, 0, 0, 8, 1, 1);
+    patchRect(next, 0, 2, 8, 1, 1);
+    const [command] = d.update(next);
+    expect(command?.type === "region" && command.rects.map(({ x, y, w, h }) => [x, y, w, h])).toEqual([
+      [0, 0, 8, 3],
+    ]);
+  });
+});

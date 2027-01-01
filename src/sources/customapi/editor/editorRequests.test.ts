@@ -302,3 +302,9 @@ describe("loading a sample in the editor", () => {
     );
   });
 });
+
+it("tells why a sample could not be asked for", async () => {
+  const { requests, parts } = setup();
+  await requests.loadSample();
+  expect(parts.tell).toHaveBeenLastCalledWith("offline", true);
+});

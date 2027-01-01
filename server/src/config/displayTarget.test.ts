@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDisplayTarget } from "./displayTarget";
+import { parseDisplayTarget, SIMULATED_INCHES } from "./displayTarget";
 
 describe("parseDisplayTarget", () => {
   it("reads a device path, auto and the simulated displays", () => {
@@ -12,6 +12,11 @@ describe("parseDisplayTarget", () => {
     });
     expect(parseDisplayTarget("simulated:2.1")).toMatchObject({ inches: "2.1", round: true });
     expect(parseDisplayTarget("simulated:7")).toMatchObject({ size: { width: 600, height: 1024 } });
+  });
+
+  it("names the simulated displays it offers", () => {
+    expect(SIMULATED_INCHES).toContain("3.5");
+    for (const inches of SIMULATED_INCHES) expect(parseDisplayTarget(`simulated:${inches}`)).not.toBeNull();
   });
 
   it.each(["ttyACM0", "COM3", "simulated:", "simulated:10", "simulated:8.8", "Auto"])(

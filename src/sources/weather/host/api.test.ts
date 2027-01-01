@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WeatherLocation } from "../model";
 import type { FetchInit, FetchLike, FetchResponse } from "../../../core/http";
+import { unreadBody } from "../../../testUtils";
 import { findPlaces, searchPlaces, WeatherApi, WeatherApiError } from "./api";
 
 const LOCATION: WeatherLocation = {
@@ -405,5 +406,37 @@ describe("survivors of the mutation run", () => {
     await api.forecast();
     expect(requests.length).toBe(1);
     expect(requests[0]!.init.redirect).toBe("error");
+  });
+});
+
+describe("WeatherApi status limits", () => {
+  it.each([199, 300])("fails on HTTP %i as a server error and releases the body", async (status) => {
+    const answer = unreadBody(res(status, BODY));
+    const { api } = setup(() => answer.response);
+    expect((await failureOf(api.forecast())).kind).toBe("server");
+    expect(answer.released()).toBe(1);
+  });
+
+  it("does not throw away the body of a good answer", async () => {
+    let cancelled = 0;
+    const chunks = [new TextEncoder().encode(JSON.stringify(BODY))];
+    const response: FetchResponse = {
+      ...res(200),
+      body: {
+        getReader: () => ({
+          read: () => {
+            const value = chunks.shift();
+            return Promise.resolve(value ? { done: false, value } : { done: true });
+          },
+          cancel: () => {
+            cancelled++;
+            return Promise.resolve();
+          },
+        }),
+      },
+    };
+    const { api } = setup(() => response);
+    expect((await api.forecast()).current.temperature_2m).toBe(5.6);
+    expect(cancelled).toBe(0);
   });
 });

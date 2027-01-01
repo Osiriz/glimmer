@@ -109,16 +109,20 @@ describe("UsbHidLink", () => {
     for (const endpoints of [[], [ENDPOINTS[0]!], [ENDPOINTS[1]!]]) {
       const { device } = fakeDevice(endpoints);
       device.close.mockRejectedValueOnce(new Error("gone"));
-      await expect(UsbHidLink.open(device)).rejects.toThrow();
+      // A refusal of its own, not a crash on what is missing.
+      await expect(UsbHidLink.open(device)).rejects.not.toBeInstanceOf(TypeError);
       expect(device.close).toHaveBeenCalled();
     }
     const { device } = fakeDevice();
     device.configuration = { interfaces: [] };
-    await expect(UsbHidLink.open(device)).rejects.toThrow();
+    await expect(UsbHidLink.open(device)).rejects.not.toBeInstanceOf(TypeError);
     device.configuration = null;
     device.selectConfiguration.mockImplementationOnce(async () => undefined);
     device.opened = true;
-    await expect(UsbHidLink.open(device)).rejects.toThrow();
+    device.open.mockClear();
+    await expect(UsbHidLink.open(device)).rejects.not.toBeInstanceOf(TypeError);
+    // An open device is not opened again.
+    expect(device.open).not.toHaveBeenCalled();
   });
 
   it("writes to the OUT endpoint and fails like the bulk link", async () => {
@@ -195,6 +199,15 @@ describe("UsbHidLink", () => {
     expect(device.transferIn).toHaveBeenCalledTimes(2);
   });
 
+  it("hands on what came of a report when the next read fails", async () => {
+    const { device, reads, packet } = fakeDevice();
+    const link = await UsbHidLink.open(device);
+    const report = link.read(1000);
+    await packet(bytes(8));
+    reads.shift()?.reject();
+    expect(await report).toEqual(Uint8Array.from(bytes(8)));
+  });
+
   it("stops reading on close", async () => {
     const { device } = fakeDevice();
     const link = await UsbHidLink.open(device);
@@ -261,6 +274,13 @@ describe("UsbHidLink giving the display back", () => {
     expect(calls).toEqual(["claim 0", "release 0", "close"]);
   });
 
+  it("attaches no driver where the library cannot detach one", async () => {
+    const { device, calls } = givable();
+    Reflect.deleteProperty(device, "detachKernelDriver");
+    await (await UsbHidLink.open(device)).close();
+    expect(calls).toEqual(["claim 0", "release 0", "close"]);
+  });
+
   it("attaches the driver again when the claim fails", async () => {
     const { device, calls } = givable();
     device.claimInterface.mockRejectedValueOnce(new Error("busy"));
@@ -273,7 +293,10 @@ describe("UsbHidLink giving the display back", () => {
     device.releaseInterface.mockImplementationOnce(() => new Promise<void>(() => undefined));
     device.attachKernelDriver.mockRejectedValueOnce(new Error("gone"));
     const link = await UsbHidLink.open(device);
+    const waiting = link.read(10_000);
     const closing = link.close();
+    // Whoever waits for a report hears at once, although the read of the device has not ended.
+    expect(await Promise.race([waiting, Promise.resolve("pending")])).toBeNull();
     await vi.advanceTimersByTimeAsync(HID_RELEASE_MS);
     await closing;
     expect(device.close).toHaveBeenCalledTimes(1);

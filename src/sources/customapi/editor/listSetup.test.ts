@@ -375,3 +375,33 @@ describe("operandHint", () => {
     expect(operandHint(operand, typed)).toEqual(expected);
   });
 });
+
+describe("unusual entries", () => {
+  it("names them by their own name before that of an object inside", () => {
+    const display = listOf([
+      { info: { name: "x" }, name: "A" },
+      { info: { name: "y" }, name: "B" },
+    ]);
+    expect(display.name.path).toEqual(pathOf("name"));
+  });
+
+  it("gets no further column for columns when it is full", () => {
+    const columns = Array.from({ length: CUSTOMAPI_MAX_COLUMNS }, () => ({
+      label: "",
+      path: pathOf("to"),
+      display: { kind: "text" as const },
+    }));
+    const full = entriesDisplay({ show: "chart", columns });
+    expect(withNumber(full, TRAINS)).toBe(full);
+  });
+
+  it("reads XML with a text in only some elements as a list", () => {
+    const value = { a: { "#text": "x", v: 1 }, b: { v: 2 } };
+    expect(listOf(value, "xml").form).toBe("list");
+  });
+
+  it("picks nothing for a list the sample does not have", () => {
+    const { show, number } = entriesDisplay();
+    expect(withForm(entriesDisplay(), "list", undefined)).toEqual({ ...PLAIN_ENTRIES, show, number });
+  });
+});

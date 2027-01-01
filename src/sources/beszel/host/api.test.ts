@@ -83,7 +83,11 @@ describe("the login", () => {
     const [login, ...rest] = requests;
     expect(login!.init).toMatchObject({ method: "POST", redirect: "error" });
     expect(JSON.parse(login!.init.body!)).toEqual({ identity: "me@example.test", password: "pass:word" });
-    expect(login!.init.headers).not.toHaveProperty("Authorization");
+    expect(login!.init.headers).toEqual({
+      Accept: "application/json",
+      "User-Agent": "Glimmer",
+      "Content-Type": "application/json",
+    });
     expect(rest).toHaveLength(2);
     for (const { path, init } of rest) {
       expect(init).toMatchObject({ method: "GET", redirect: "error", headers: { Authorization: "new" } });
@@ -165,7 +169,9 @@ describe("the login", () => {
 describe("the records", () => {
   it.each([
     ["rate", code(429)],
+    ["server", code(300)],
     ["shape", ok({ items: "none" })],
+    ["network", () => ({ ...jsonResponse(200), arrayBuffer: () => Promise.reject(new Error("dropped")) })],
     [
       "shape",
       () => ({ ...jsonResponse(200), arrayBuffer: async () => new TextEncoder().encode("<p>").buffer }),
@@ -248,6 +254,111 @@ describe("the records", () => {
       throw bug;
     });
     await expect(api.detail("s1", { ...NOTHING, smart: true })).rejects.toBe(bug);
+  });
+});
+
+/**
+ * The query of the request for a collection.
+ * @param requests the requests
+ * @param collection the collection
+ * @param perPage tells two requests of one collection apart
+ * @returns the parameters
+ */
+function query(requests: readonly { path: string }[], collection: string, perPage: string) {
+  for (const { path } of requests) {
+    if (!path.startsWith(`/api/collections/${collection}/records?`)) continue;
+    const search = Object.fromEntries(
+      new URLSearchParams(path.slice(path.indexOf("?")).replace("&&", "%26%26")),
+    );
+    if (search["perPage"] === perPage) return search;
+  }
+  return null;
+}
+
+describe("a request", () => {
+  it("asks for the fields the card reads, the newest values first", async () => {
+    const { api, requests } = setup(
+      [
+        ["/systems/", ok(SYSTEMS)],
+        ["/records", ok({ items: [] })],
+      ],
+      "token",
+    );
+    await api.systems();
+    await api.detail("s1", EVERYTHING);
+    expect(query(requests, "systems", "500")).toEqual({
+      perPage: "500",
+      skipTotal: "1",
+      fields: "id,name,status,updated,info",
+      sort: "name",
+    });
+    const minutes = { skipTotal: "1", filter: 'system="s1"&&type="1m"', sort: "-created" };
+    expect(query(requests, "system_stats", "1")).toEqual({
+      ...minutes,
+      perPage: "1",
+      fields: "created,stats",
+    });
+    expect(query(requests, "system_stats", "60")).toEqual({
+      ...minutes,
+      perPage: "60",
+      fields: "created,stats.cpu,stats.mp,stats.b,stats.ns,stats.nr,stats.t,stats.g",
+    });
+    expect(query(requests, "system_details", "1")!["fields"]).toBe("cores");
+    expect(query(requests, "containers", "500")!["fields"]).toBe("name,status,health,cpu,memory,updated");
+    expect(query(requests, "smart_devices", "500")!["fields"]).toBe("name,state,temp");
+  });
+
+  it("is cancelled with the signal of the client", async () => {
+    const signals: AbortSignal[] = [];
+    const stop = new AbortController();
+    const fetchFn: FetchLike = async (_url, init) => {
+      signals.push(init.signal);
+      return jsonResponse(200, SYSTEMS);
+    };
+    await new BeszelApi(fetchFn, ORIGIN, LOGIN, stop.signal, { token: "token" }).systems();
+    stop.abort();
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
+  });
+
+  it("releases the body of a refusal, and reads that of an answer", async () => {
+    const refusal = new Response("no", { status: 403 });
+    const answers = [
+      new Response(JSON.stringify({ token: "t" })),
+      new Response(JSON.stringify(SYSTEMS)),
+      refusal,
+    ];
+    const fetchFn: FetchLike = async () => answers.shift()!;
+    const { signal } = new AbortController();
+    expect(await new BeszelApi(fetchFn, ORIGIN, LOGIN, signal, { token: null }).systems()).toHaveLength(1);
+    const refused = new BeszelApi(fetchFn, ORIGIN, LOGIN, signal, { token: null }).systems();
+    expect((await failure(refused)).kind).toBe("disabled");
+    expect(refusal.bodyUsed).toBe(true);
+  });
+});
+
+describe("the parts that fail", () => {
+  it("are none before the first question", () => {
+    expect(setup([]).api.missing).toEqual([]);
+  });
+
+  it("are named", async () => {
+    const { api } = setup(
+      [
+        ["perPage=60&", code(500)],
+        ["/system_details/", code(500)],
+      ],
+      "token",
+    );
+    const detail = await api.detail("s1", { ...NOTHING, history: true, details: true });
+    expect(detail).toMatchObject({ history: null, details: null });
+    expect(api.missing.map(({ name }) => name)).toEqual(["details", "history"]);
+  });
+
+  it("are null without a word when only the round view wanted them", async () => {
+    const { api } = setup([["/containers/", code(500)]], "token");
+    const detail = await api.detail("s1", { ...NOTHING, containers: true, spare: ["containers"] });
+    expect(detail.containers).toBeNull();
+    expect(api.missing).toEqual([]);
   });
 });
 

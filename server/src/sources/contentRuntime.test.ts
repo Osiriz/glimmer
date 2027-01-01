@@ -93,8 +93,9 @@ describe("before the sources exist", () => {
 
 describe("redraw", () => {
   it("waits for the sources and ends with them", async () => {
-    const { content, map, sources } = setup();
+    const { content, map, sources, log } = setup();
     await content.redraw();
+    expect(log.warn).not.toHaveBeenCalled();
     await content.start(map);
     sources.clock.show.mockClear();
     await content.redraw();

@@ -338,6 +338,14 @@ describe("the colour cycle", () => {
     expect(readAppStyle()).toEqual({ primary: 40, secondary: 40 + COLOR_CYCLE_COMPLEMENT });
   });
 
+  it("leaves the Windows colours on when the box of the cycle is cleared", async () => {
+    const { colorCycleToggled } = await loadAtStart();
+    controls.appColorCycleCheckbox.checked = false;
+    controls.appWindowColorsCheckbox.checked = true;
+    colorCycleToggled();
+    expect(controls.appWindowColorsCheckbox.checked).toBe(true);
+  });
+
   it("gives the own colours back, unlocks the sliders and stops the timer when the box is cleared", async () => {
     const { showAppTheme, colorCycleToggled, readAppStyle, readColorCycleSince, onAppStyleChange } =
       await loadAtStart();

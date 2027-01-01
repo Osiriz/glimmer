@@ -6,9 +6,11 @@ import {
   CUSTOMAPI_MAX_FIELDS,
   CUSTOMAPI_MAX_FILTERS,
   CUSTOMAPI_MAX_STEPS,
+  CUSTOMAPI_SETUP_MAX_BYTES,
+  NUMBER_LOOKS,
   PLAIN_ENTRIES,
 } from "./constants";
-import { CustomapiSetupSchema, DisplaySchema, fitsSettings, PathSchema } from "./model";
+import { CustomapiDataSchema, CustomapiSetupSchema, DisplaySchema, fitsSettings, PathSchema } from "./model";
 import { NEW_CARD_LOOK } from "./ownCards";
 import type {
   Column,
@@ -212,4 +214,48 @@ describe("a large setup", () => {
   it("that is too large for a request is refused", () => {
     expect(loads(fullCards(pathOf(...many("k".repeat(200), 10)), { kind: "text" }))).toBe(false);
   });
+});
+
+it("says of every look of a number what it is", () => {
+  const looks = Object.entries(NUMBER_LOOKS).map(([name, look]) => [
+    name,
+    ...Object.entries(look).flatMap(([trait, has]) => (has ? [trait] : [])),
+  ]);
+  expect(looks).toEqual([
+    ["figure", "inList", "hasSize"],
+    ["bar", "filled", "inList", "hasSize"],
+    ["segments", "filled", "inList", "hasSize"],
+    ["ring", "filled"],
+    ["graph", "overTime", "hasSize"],
+    ["area", "overTime", "hasSize"],
+    ["history", "overTime", "hasSize"],
+  ]);
+});
+
+it("keeps a time as it is in the column of an old list", () => {
+  const value = { path: pathOf("at"), display: { kind: "time", show: "clock" } };
+  const card = { type: "list", title: "", path: pathOf("rooms"), name: pathOf("name"), value };
+  const [field] = CustomapiSetupSchema.parse({ title: "Home", cards: [card] }).cards[0]!.fields;
+  expect(field?.display).toMatchObject({ columns: [{ display: value.display }] });
+});
+
+it("fits the settings up to the last byte", () => {
+  const setup = valuesSetup([]);
+  const room = CUSTOMAPI_SETUP_MAX_BYTES - JSON.stringify({ ...setup, title: "" }).length;
+  expect(fitsSettings({ ...setup, title: "x".repeat(room) })).toBe(true);
+  expect(fitsSettings({ ...setup, title: "x".repeat(room + 1) })).toBe(false);
+});
+
+it("sends at least one card and no more than fit", () => {
+  const card = { title: "", fields: [{ label: "", reading: { kind: "text", text: "x" } }] };
+  const data = (count: number) => ({
+    kind: "data",
+    title: "Home",
+    stale: false,
+    cards: Array.from({ length: count }, () => card),
+  });
+  const accepted = [0, 1, CUSTOMAPI_MAX_CARDS, CUSTOMAPI_MAX_CARDS + 1].map(
+    (count) => CustomapiDataSchema.safeParse(data(count)).success,
+  );
+  expect(accepted).toEqual([false, true, true, false]);
 });

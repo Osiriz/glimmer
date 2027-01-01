@@ -215,7 +215,7 @@ function clientNames(clients: ClientsResponse | null): Map<string, string> {
  * @returns for example "dns.example"
  */
 export function shortUpstream(address: string): string {
-  const host = address.replace(/^[a-z\d]+:\/\//i, "").replace(/\/.*$/, "");
+  const host = address.replace(/^[a-z\d]+:\/\//i, "").replace(/\/.*/, "");
   // A port follows a name, an IPv4 address or the bracket of an IPv6 address; a bare IPv6 address has none.
   const short = host.replace(/^([^:]+|\[[^\]]*\]):\d+$/, "$1");
   return (short === "" ? address : short).slice(0, LABEL_MAX_LENGTH);

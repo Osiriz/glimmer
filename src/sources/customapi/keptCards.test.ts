@@ -80,6 +80,14 @@ describe("putting them back", () => {
     });
   });
 
+  it("restores the rotation also when the list has another order", () => {
+    const order = ["clock", "customapi:0000000b", "rss", "customapi:0000000a", "steam"];
+    const customapiCards = [NEWER, NEWEST];
+    const { kept } = takenOut(customapiCards, order);
+    const used = { customapiCards: [], switcherOrder: ["clock", "rss", "steam"] };
+    expect(withKeptCards(used, kept)).toEqual({ customapiCards, switcherOrder: order });
+  });
+
   it("changes nothing without any", () => {
     const settings = { customapiCards: [SOLAR], switcherOrder: [] };
     expect(withKeptCards(settings, [])).toBe(settings);

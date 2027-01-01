@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ringPieces } from "../../sourcekit/roundShapes";
 import { MOST_CELLS } from "../../sourcekit/strip";
 import { UPTIMEKUMA_MAX_CHECKS } from "./model";
 import type { Check, Monitor, MonitorState, UptimekumaStatus } from "./model";
@@ -159,6 +160,63 @@ describe("buildRoundStatus", () => {
     expect(view.lines).toHaveLength(3);
     expect(view.lines.at(-1)).toMatchObject({ kind: "more", tone: "normal" });
     expect(view.uptime).toBe("STALE");
+  });
+
+  it("colours one piece per monitor by its state, the good ones first", () => {
+    const states = ["down", "pending", "unknown", "maintenance"] as const;
+    const view = buildRoundStatus(status([...states.map((state) => failed(state)), monitor()]));
+    expect(view.strokes.map(({ color }) => color)).toEqual([
+      "var(--accent)",
+      "var(--on-surface)",
+      "var(--on-surface)",
+      "var(--warn)",
+      "var(--critical)",
+    ]);
+  });
+
+  it("sizes the shares above 24 by their counts, unknown with maintenance", () => {
+    const counts = { up: 21, down: 15, pending: 10, maintenance: 8, unknown: 6 };
+    const colors = ["var(--accent)", "var(--on-surface)", "var(--warn)", "var(--critical)"];
+    const view = buildRoundStatus(status([failed("down")], { counts }));
+    expect(view.strokes).toEqual(ringPieces(colors, 222, 20, [21, 14, 10, 15]));
+  });
+
+  it("lists no monitor that is up among the problems", () => {
+    const view = buildRoundStatus(status([monitor(), failed("down", { name: "Mail" })]));
+    expect(view.lines.map(({ name }) => name)).toEqual(["Mail"]);
+    expect(view.captionTone).toBe("normal");
+  });
+
+  it("gives up a third problem line for the number of the others", () => {
+    const four = ["A", "B", "C", "D"].map((name) => failed("down", { name }));
+    const view = buildRoundStatus(status(four));
+    expect(view.overflow).toBe(true);
+    expect(view.lines.map(({ kind }) => kind)).toEqual(["monitor", "monitor", "more"]);
+    expect(view.lines[2]?.name).toBe("");
+    expect(digits(view.lines[2]?.state ?? "")).toEqual(["2"]);
+    const three = buildRoundStatus(status(four.slice(1)));
+    expect(three.overflow).toBe(false);
+    expect(three.lines.map(({ kind }) => kind)).toEqual(["monitor", "monitor", "monitor"]);
+    expect(buildRoundStatus(status(four.slice(1), { stale: true })).lines.map(({ kind }) => kind)).toEqual([
+      "monitor",
+      "monitor",
+      "more",
+    ]);
+  });
+
+  it("marks old data in the line that is left over", () => {
+    const view = buildRoundStatus(status([failed("down")], { stale: true }));
+    expect(view.lines.at(-1)).toMatchObject({ kind: "stale", name: "", tone: "warn" });
+    expect(view.lines.at(-1)?.state).toBe(view.uptime);
+    expect(view.uptime).not.toBe("");
+  });
+
+  it("colours a low uptime", () => {
+    expect(buildRoundStatus(status([monitor()], { uptime: 50 })).uptimeTone).toBe("critical");
+  });
+
+  it("does not call a page without any monitor all up", () => {
+    expect(buildRoundStatus(status([])).allUp).toBe(false);
   });
 });
 
@@ -322,6 +380,10 @@ describe("a monitor", () => {
     const never = only(status([failed("unknown", { sinceMinutes: null, checks: [] })]));
     expect(never.main).not.toBe(old.main);
     expect(never.tone).toBe("warn");
+    expect(never.main).not.toBe("");
+    // An old check is no missing one: the state keeps its name.
+    const named = buildRoundStatus(status([failed("unknown")])).lines[0]?.state;
+    expect(old.main).toBe(named);
     // A failure is one, also when nobody knows since when.
     const down = failed("down", { sinceMinutes: null });
     expect(only(status([down])).main).toBe(only(status([failed("down")])).main);
@@ -352,6 +414,10 @@ describe("moreText", () => {
     // The problem is behind a shown monitor that has none.
     const last = status([monitor(), failed("maintenance"), failed("down")]);
     expect(digits(moreText(last, 2))).toEqual(["1", "1"]);
+    // Without a problem the line ends where the other one goes on.
+    const planned = status([monitor(), failed("maintenance")]);
+    const broken = status([monitor(), failed("down")]);
+    expect(moreText(broken, 1).startsWith(moreText(planned, 1))).toBe(true);
   });
 });
 

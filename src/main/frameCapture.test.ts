@@ -327,3 +327,24 @@ describe("a page that gives no frame", () => {
     expect(onStuck).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the comparison with the frame before", () => {
+  it("sees a turned frame of as many bytes", async () => {
+    const bytes = Buffer.alloc(10 * 20 * 4);
+    const size = { width: 10, height: 20 };
+    const page = viewOf(
+      [image(bytes, false, { width: 10, height: 20 }), image(bytes, false, { width: 20, height: 10 })],
+      size,
+    );
+    const capturer = createFrameCapturer();
+    await capturer.capture(page.view);
+    Object.assign(size, { width: 20, height: 10 });
+    expect(await capturer.capture(page.view)).toMatchObject({ changed: true, width: 20, height: 10 });
+  });
+
+  it("scales a frame that is a pixel off in its height only", async () => {
+    const frame = image(frameB, false, { width: 2, height: 2 });
+    const page = viewOf([{ ...frame, resize: () => ({ toBitmap: () => frameA }) }]);
+    expect(await createFrameCapturer().capture(page.view)).toMatchObject({ data: frameA });
+  });
+});

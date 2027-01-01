@@ -5,6 +5,7 @@ import {
   connectionToSend,
   LOGIN_FIELDS,
   loginView,
+  NO_CONNECTION,
   sendsLoginOpenly,
 } from "./connectionForm";
 import type { TypedConnection } from "./connectionForm";
@@ -133,5 +134,13 @@ describe("loginView", () => {
       first: "none",
       fields: ["user", "password"],
     });
+  });
+});
+
+it("starts with nothing typed and no login", () => {
+  expect(NO_CONNECTION).toEqual({
+    typed: { address: "", login: "none", user: "", password: "", header: "", token: "" },
+    places: [],
+    isFromFile: false,
   });
 });

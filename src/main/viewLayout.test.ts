@@ -100,3 +100,8 @@ describe("registerViewLayoutIpc", () => {
     expect(changes).not.toHaveBeenCalled();
   });
 });
+
+it("counts a change of the width alone", () => {
+  setLayoutSize({ width: 480, height: 480 });
+  expect(changes).toHaveBeenCalledWith({ width: 480, height: 480 });
+});

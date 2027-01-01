@@ -71,7 +71,9 @@ export class PixelDiff {
   private readonly rectOverheadBytes: number;
   private readonly alignment: number;
   private readonly merge: MergeStrategy;
-  private firstUpdate = false;
+  // The real device may hold leftover content from a previous run, so we can't assume it is blank-black: the first
+  // update is a full frame.
+  private firstUpdate = true;
   // Reusable per-row changed-span buffers: allocated once and reset per call
   // to avoid per-tick garbage in the long-running render loop.
   private readonly rowMinX: Int16Array;
@@ -87,13 +89,10 @@ export class PixelDiff {
       this.bytesPerPixel === 2 ? new Uint16Array(width * height) : new Uint32Array(width * height);
     this.partial = options.partial ?? true;
     this.rectOverheadBytes = options.rectOverheadBytes ?? 6;
-    this.rowMinX = new Int16Array(height).fill(-1);
-    this.rowMaxX = new Int16Array(height).fill(-1);
+    this.rowMinX = new Int16Array(height);
+    this.rowMaxX = new Int16Array(height);
     this.alignment = options.alignment ?? 8;
     this.merge = options.merge ?? "bands";
-    // The real device may hold leftover content from a previous run, so we can't
-    // assume it is blank-black. Force the first update to be a full frame.
-    this.firstUpdate = true;
   }
 
   /**

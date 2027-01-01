@@ -97,6 +97,8 @@ describe("the start of the Corsair LCD caps", () => {
       pixelFormat: "rgba",
       resendMs: 1000,
       round: true,
+      // The bytes of a report that are not picture.
+      rectOverheadBytes: 7,
     });
     expect(driver.getPortraitSize()).toEqual({ width: 480, height: 480 });
   });
@@ -109,9 +111,28 @@ describe("the start of the Corsair LCD caps", () => {
 
   it("sends nothing on a resend before the first picture", async () => {
     const { driver, panel } = await ready();
-    await settle(driver.resend());
+    expect(await settle(driver.resend())).toBeUndefined();
     expect(panel.reports).toBe(0);
     await settle(driver.screenOn());
+    expect(panel.reports).toBe(0);
+  });
+
+  it("sends nothing when a screen that was never off is turned on, or one without a picture", async () => {
+    const { driver, panel } = await ready();
+    await settle(driver.screenOff());
+    const off = panel.frames.length;
+    expect(await settle(driver.screenOn())).toBeUndefined();
+    expect(panel.frames).toHaveLength(off);
+    await settle(driver.displayPilImage(grey(driver)));
+    await settle(driver.screenOn());
+    expect(panel.frames).toHaveLength(off + 1);
+  });
+
+  it("refuses a picture of which only one side is whole", async () => {
+    const { driver, panel } = await ready();
+    const line = new Uint8Array(480 * 4);
+    expect(await settle(driver.displayPilImage(line, 0, 0, 480, 1))).toBeInstanceOf(Error);
+    expect(await settle(driver.displayPilImage(line, 0, 0, 1, 480))).toBeInstanceOf(Error);
     expect(panel.reports).toBe(0);
   });
 });

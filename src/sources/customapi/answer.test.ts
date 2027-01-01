@@ -47,6 +47,13 @@ describe("readAnswer: XML", () => {
     });
   });
 
+  it("joins the text around an element, also after white space in front", () => {
+    expect(readAnswer(" \n <a>one<b>2</b> two</a>")).toEqual({
+      format: "xml",
+      data: { b: "2", "#text": "one two" },
+    });
+  });
+
   it("reads a document of one text", () => {
     expect(readAnswer("<temp>21</temp>").data).toBe("21");
   });
@@ -128,6 +135,11 @@ describe("isTooWide", () => {
     const others = Object.fromEntries(zeros(49).map((_, index) => [`k${index}`, []]));
     expect(isTooWide({ ...others, long: zeros(10_000) })).toBe(false);
     expect(isTooWide({ ...others, long: zeros(10_001) })).toBe(true);
+  });
+
+  it("counts only lists, whatever else stands beside them", () => {
+    const others = Object.fromEntries(zeros(49).map((_, index) => [`k${index}`, []]));
+    expect(isTooWide({ ...others, long: zeros(10_001), note: 1, none: null })).toBe(true);
   });
 
   it("lets a long list of entries pass", () => {

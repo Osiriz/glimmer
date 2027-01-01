@@ -456,9 +456,168 @@ describe("a stop", () => {
         };
         run.start();
         await wait(DAY_MS);
+        expect(run.details()).toBe(part === "/systems/" ? 0 : 1);
         expect(run.cards).toEqual([]);
         expect(run.log.warn).not.toHaveBeenCalled();
       }
     }
+  });
+});
+
+describe("the end of a run", () => {
+  it("asks for nothing more, not even the login", async () => {
+    const loadLogin = vi.fn(async () => LOGIN);
+    s = setup(loadLogin);
+    s.start();
+    await wait(0);
+    s.service.stop();
+    await wait(DAY_MS);
+    expect(loadLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["stop", "start"] as const)("cancels the request under way: %s", async (end) => {
+    const signals: AbortSignal[] = [];
+    const service = new BeszelService({
+      loadLogin: async () => LOGIN,
+      fetchFn: (_url, init) => {
+        signals.push(init.signal);
+        return new Promise<FetchResponse>(() => undefined);
+      },
+      onCard: () => undefined,
+      log: s.log,
+    });
+    const start = () => service.start(TARGET, BESZEL_DEFAULT_STYLE, ["cpu"], false);
+    start();
+    await wait(0);
+    expect(signals[0]!.aborted).toBe(false);
+    if (end === "stop") service.stop();
+    else start();
+    expect(signals[0]!.aborted).toBe(true);
+    service.stop();
+  });
+
+  it("is final after a refused login", async () => {
+    s.hub.fail = () => reply(400, { message: "Failed to authenticate.", data: {} });
+    s.start();
+    await wait(0);
+    s.service.refreshSoon();
+    s.service.setLayout(["ram"]);
+    await wait(DAY_MS);
+    expect(s.requests).toHaveLength(1);
+  });
+});
+
+describe("another hub", () => {
+  it("never gets the token of the one before, also when the form asks it", async () => {
+    s.start();
+    await wait(0);
+    await s.service.client("http://other.example", LOGIN, new AbortController().signal).systems();
+    const other = s.requests.find((url) => url.startsWith("http://other.example"));
+    expect(other).toContain("auth-with-password");
+  });
+});
+
+describe("a new login", () => {
+  it("has its failures and missing parts written again", async () => {
+    s.hub.fail = (path) => (path.includes("/smart_devices/") ? reply(500) : null);
+    s.start(["drives"]);
+    await wait(0);
+    s.service.secretChanged();
+    s.start(["drives"]);
+    await wait(0);
+    expect(s.log.warn).toHaveBeenCalledTimes(2);
+
+    s.hub.fail = () => reply(502);
+    s.start();
+    await wait(0);
+    s.service.secretChanged();
+    s.start();
+    await wait(0);
+    expect(s.log.warn).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("after an answer", () => {
+  it("counts the failures anew", async () => {
+    s.start();
+    await wait(0);
+    s.hub.fail = () => reply(502);
+    await wait(POLL_INTERVAL_MS);
+    await wait(RETRY_BASE_MS);
+    s.hub.fail = null;
+    await wait(RETRY_BASE_MS * 2);
+    s.hub.fail = () => reply(502);
+    await wait(POLL_INTERVAL_MS);
+    s.service.setLayout(["ram"]);
+    expect(s.status().stale).toBe(false);
+  });
+
+  it("shows values as fresh when other cards are picked", async () => {
+    s.start();
+    await wait(0);
+    s.service.setLayout(["ram"]);
+    expect(s.status().stale).toBe(false);
+  });
+
+  it("reads the values again of a server that was gone for a while", async () => {
+    s.start();
+    await wait(0);
+    s.hub.ids = ["s2"];
+    await wait(POLL_INTERVAL_MS);
+    s.hub.ids = ["s1"];
+    await wait(POLL_INTERVAL_MS);
+    expect(s.status().cpu!.percent).toBe(40);
+  });
+});
+
+describe("what is asked for", () => {
+  it.each([
+    [["cpu", "containers"], true],
+    [["temperatures"], false],
+  ] as const)("includes the last hour for %j (graphs: %s)", async (layout, history) => {
+    s.start([...layout], history);
+    await wait(0);
+    expect(s.count("/system_stats/")).toBe(2);
+  });
+
+  it.each([
+    ["containers", "/containers/"],
+    ["drives", "/smart_devices/"],
+  ] as const)("of a round display still names a chosen part that fails: %s", async (card, part) => {
+    s.hub.round = true;
+    s.hub.fail = (path) => (path.includes(part) ? reply(500) : null);
+    s.start([card]);
+    await wait(0);
+    expect(s.log.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("of a round display leaves out the containers of the view without a word beside the drives", async () => {
+    s.hub.round = true;
+    s.hub.fail = (path) => (path.includes("/containers/") ? reply(500) : null);
+    s.start(["drives"]);
+    await wait(0);
+    expect(s.log.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("the message", () => {
+  it("of an untrusted certificate is not that of an unreachable hub", async () => {
+    const bodies = [];
+    for (const cause of ["ECONNREFUSED", "DEPTH_ZERO_SELF_SIGNED_CERT"]) {
+      s.hub.fail = () => Object.assign(new Error("x"), { code: cause });
+      s.start();
+      await wait(0);
+      bodies.push(JSON.stringify(s.cards.at(-1)!.body));
+    }
+    expect(bodies[0]).not.toBe(bodies[1]);
+  });
+
+  it("of an error that is none of the hub says so", async () => {
+    s = setup(async () => {
+      throw new TypeError("bug");
+    });
+    s.start();
+    await wait(0);
+    expect(s.reason()).toBe("internal");
   });
 });

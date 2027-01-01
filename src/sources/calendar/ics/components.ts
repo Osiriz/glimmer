@@ -99,7 +99,7 @@ export function readComponents(text: string): CalendarComponents {
     const known = COMPONENTS.get(name);
     const wanted = known?.parent === (stack.at(-1)?.name ?? "") ? known.lines : null;
     if (wanted !== null && name === "VCALENDAR") isCalendar = true;
-    if (wanted !== null && name === "VTIMEZONE") observances = [];
+    if (name === "VTIMEZONE") observances = [];
     if (wanted !== null && name === "VEVENT") {
       begun += 1;
       if (begun > MAX_EVENTS) throw new CalendarParseError("too-many-events");

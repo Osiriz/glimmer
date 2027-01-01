@@ -188,10 +188,8 @@ export function parseXml(source: string, ignoreCase = false): XmlElement {
   };
   while (pos < source.length) {
     const lt = source.indexOf("<", pos);
-    if (lt === -1) {
-      addText(decodeEntities(source.slice(pos), XML_ENTITIES));
-      break;
-    }
+    // Text after the last tag belongs to no element: it follows the root, or the document is not closed.
+    if (lt === -1) break;
     if (lt > pos) addText(decodeEntities(source.slice(pos, lt), XML_ENTITIES));
     if (source.startsWith("<!--", lt)) {
       const end = source.indexOf("-->", lt + 4);

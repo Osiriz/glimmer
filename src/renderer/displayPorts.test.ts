@@ -379,3 +379,40 @@ describe("HID displays", () => {
     expect(await seenDevices()).toEqual([]);
   });
 });
+
+describe("HID displays, what is told apart", () => {
+  it("marks the displays whose IDs are not theirs alone", async () => {
+    stubHid(new FakeTrofeo().hid());
+    expect((await grantedPanels())[0]).toMatchObject({ panel: { protocol: "trofeo", unsure: true } });
+    stubHid(new FakeTextPanel("aigo").hid());
+    expect((await grantedPanels())[0]).toMatchObject({ panel: { protocol: "aigo", unsure: true } });
+    stubHid(new FakeCorsair(0x0c39).hid());
+    expect((await grantedPanels())[0]).toHaveProperty("panel.model");
+  });
+
+  it("looks at both IDs of a device", async () => {
+    stubHid({ ...new FakeTrofeo().hid(), vendorId: 1 });
+    expect(await seenDevices()).toEqual([]);
+  });
+
+  it("does not list a Linux gadget that is no AIGO display at all", async () => {
+    stubHid({ ...new FakeTextPanel("aigo").hid(), productName: "Linux Gadget" });
+    expect(await seenDevices()).toEqual([]);
+  });
+
+  it("takes a Corsair cap whose report 02 sits in one of several collections", async () => {
+    const other = { outputReports: [{ reportId: 0x07 }] };
+    stubHid(new FakeCorsair(0x0c39).hid([other, { outputReports: [{ reportId: 0x02 }] }]));
+    expect(await grantedPanels()).toHaveLength(1);
+  });
+
+  it("does not take another device that is unplugged for this one", async () => {
+    const hid = stubHid(new FakeTrofeo().hid());
+    const [port] = (await grantedPanels()) as [HidPort];
+    const lost = vi.fn();
+    port.addEventListener("disconnect", lost);
+    hid.unplug(new FakeTrofeo().hid());
+    expect(lost).not.toHaveBeenCalled();
+    port.removeEventListener("disconnect", lost);
+  });
+});

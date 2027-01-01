@@ -193,7 +193,7 @@ export class CustomapiService {
     const run = this.run;
     if (!run) return;
     this.run = null;
-    if (!run.memo.refused) run.memo.poll = run.loop.snapshot();
+    run.memo.poll = run.loop.snapshot();
     run.loop.stop();
     clearInterval(run.rebuild);
     run.abort.abort();

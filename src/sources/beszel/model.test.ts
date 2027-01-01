@@ -9,8 +9,10 @@ import {
   BeszelLayoutSchema,
   BeszelListSchema,
   BeszelStatusSchema,
+  BeszelSystemStateSchema,
   normalizeBeszelUrl,
 } from "./model";
+import { beszelSettings } from "./settings";
 
 it("reduces the address of the hub to its origin", () => {
   expect(normalizeBeszelUrl(" 192.168.1.10:8090/system/homelab ")).toBe("http://192.168.1.10:8090");
@@ -40,6 +42,17 @@ describe("the cards on the screen", () => {
     expect(keys.every((key) => isMessageKey(key))).toBe(true);
     expect(new Set(keys).size).toBe(keys.length);
   });
+});
+
+it("starts without an address and a server", () => {
+  expect(beszelSettings.beszelUrl.parse(undefined)).toBe("");
+  expect(beszelSettings.beszelSystem.parse(undefined)).toBe("");
+  expect(beszelSettings.beszelSystem.parse("")).toBe("");
+});
+
+it("knows every state of a server", () => {
+  for (const state of ["up", "down", "paused", "pending"])
+    expect(BeszelSystemStateSchema.parse(state)).toBe(state);
 });
 
 it("knows the answers to the form", () => {

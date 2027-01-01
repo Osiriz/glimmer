@@ -46,7 +46,7 @@ export interface PortableAppPaths {
  */
 function absolutePathVariable(env: Environment, name: string): string | null {
   const value = env[name];
-  return value !== undefined && value !== "" && path.isAbsolute(value) ? value : null;
+  return value !== undefined && path.isAbsolute(value) ? value : null;
 }
 
 /**

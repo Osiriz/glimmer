@@ -58,7 +58,6 @@ const NODE_CODE = /^src\/(?:core|sources\/[^/]+\/host|sourcekit\/host)\//;
  */
 export function forbiddenReason(file: string, options: BoundaryOptions): string | null {
   const relative = path.relative(options.electronRoot, file).split(path.sep).join("/");
-  if (relative.startsWith("../") || path.isAbsolute(relative)) return null;
   if (FORBIDDEN_FILES.has(relative)) return `${relative} belongs to the Electron app only.`;
   if (options.allowRendererFiles?.includes(relative) === true) return null;
   const folder = FORBIDDEN_FOLDERS.find((prefix) => relative.startsWith(prefix));

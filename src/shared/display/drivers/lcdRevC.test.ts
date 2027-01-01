@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePort } from "../../../testContracts/fakePort";
 import { Orientation, sizeIn, type DisplaySize } from "../panelDriver";
-import { FatalSerialError } from "../serialErrors";
+import { FatalSerialError, type NoAnswerError } from "../serialErrors";
 import { LcdCommRevC, REV_C_SIZES } from "./lcdRevC";
 
 const ascii = (text: string) => new TextEncoder().encode(text);
@@ -152,6 +152,10 @@ describe("LcdCommRevC", () => {
     ["chs_7inch.dev1_rom1.90", undefined, 1],
     ["chs_7inch.dev1_rom1.90", REV_C_SIZES.bar, 0],
     ["chs_5inch.dev1_rom1.10", undefined, 1],
+    ["chs_5inch.dev1_rom1.79", undefined, 1],
+    ["chs_5inch.dev1_rom1.80", undefined, 0],
+    ["chs_5inch.dev1_rom1.100", undefined, 0],
+    ["chs_5inch.dev1_rom1.101", undefined, 1],
   ])("notes for the log what it did not expect in %s", async (id, size, notes) => {
     const lcd = new LcdCommRevC(new FakePort(() => ascii(id)), size);
     await finish(lcd.initSize());
@@ -285,6 +289,45 @@ describe("LcdCommRevC over several connections", () => {
     const size = lcd.initSize();
     await vi.advanceTimersByTimeAsync(10);
     port.say(ascii("chs_88inch.dev1_rom1.90"));
+    expect(await finish(size)).toEqual(REV_C_SIZES.bar);
+  });
+});
+
+describe("LcdCommRevC, what it knows of the panel", () => {
+  it("says that only the 480x480 panels are round", () => {
+    const port = new FakePort();
+    expect(new LcdCommRevC(port, REV_C_SIZES.round).capabilities.round).toBe(true);
+    expect(new LcdCommRevC(port, REV_C_SIZES.fiveInch).capabilities).not.toHaveProperty("round");
+  });
+
+  it("shows only the start of an answer that is none", async () => {
+    const lcd = new LcdCommRevC(new FakePort(() => ascii("login: ")));
+    const failure = await finish(lcd.initSize()).catch((error: unknown) => error);
+    expect((failure as NoAnswerError).reply.startsWith("6c 6f 67 69")).toBe(true);
+    expect((failure as NoAnswerError).reply.split(" ")).toHaveLength(4);
+  });
+
+  it("names no answer on a connection that cannot be listened to", async () => {
+    const lcd = new LcdCommRevC({ write: async () => undefined });
+    const failure = await finish(lcd.initSize()).catch((error: unknown) => error);
+    expect((failure as NoAnswerError).reply).toBe("");
+  });
+
+  it("does not wait for more once the name has its full length", async () => {
+    const lcd = new LcdCommRevC(new FakePort(() => ascii("chs_5inch.dev1_rom1.88\0")));
+    let size: unknown;
+    void lcd.initSize().then((named) => void (size = named));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(size).toEqual(REV_C_SIZES.fiveInch);
+  });
+
+  it("waits for the rest of a name behind many other bytes", async () => {
+    const port = new FakePort();
+    const size = new LcdCommRevC(port).initSize();
+    await vi.advanceTimersByTimeAsync(10);
+    port.say(ascii("\0".repeat(20) + "chs_"));
+    await vi.advanceTimersByTimeAsync(10);
+    port.say(ascii("88inch.dev1_rom1.90"));
     expect(await finish(size)).toEqual(REV_C_SIZES.bar);
   });
 });

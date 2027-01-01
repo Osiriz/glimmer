@@ -228,7 +228,6 @@ export function unframeReport(
   maxTextBytes: number,
 ): { text: string; lengthWrong: boolean; sumWrong: boolean } | null {
   const start = report.indexOf(FRAME_START);
-  if (start === -1) return null;
   const end = report.indexOf(FRAME_START, start + 1);
   if (end === -1) return null;
   const inner: number[] = [];
@@ -255,7 +254,7 @@ export function unframeReport(
   const body = inner.slice(2, Math.max(inner.length - 1, 2));
   const sumWrong = inner.length > 3 && inner[inner.length - 1] !== sumOf(inner.slice(0, inner.length - 1));
   return {
-    text: new TextDecoder("utf-8", { fatal: false }).decode(Uint8Array.from(body.slice(0, maxTextBytes))),
+    text: new TextDecoder().decode(Uint8Array.from(body.slice(0, maxTextBytes))),
     lengthWrong,
     sumWrong,
   };
@@ -293,10 +292,7 @@ export function commandText(
   if (config.date === "seconds") lines.push(`Date=${Math.floor(now / 1000)}`);
   if (config.date === "milliseconds") lines.push(`Date=${Math.floor(now)}`);
   if (body !== undefined || config.emptyBodyHeaders) {
-    lines.push(
-      "ContentType=json",
-      `ContentLength=${body === undefined ? 0 : new TextEncoder().encode(body).length}`,
-    );
+    lines.push("ContentType=json", `ContentLength=${new TextEncoder().encode(body).length}`);
   }
   return `${lines.join("\r\n")}\r\n\r\n${body ?? ""}`;
 }

@@ -216,13 +216,13 @@ export function agendaView(agenda: CalendarAgenda): AgendaView | null {
  * @returns the next event, two following rows and one stroke per day
  */
 export function buildRoundCalendar(agenda: CalendarAgenda): RoundCalendarView {
-  const [first, ...others] = agenda.events;
+  const [, ...others] = agenda.events;
   const year = Number(agenda.today.slice(0, 4));
   const month = Number(agenda.today.slice(5, 7));
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const monthLength = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 30;
   const monthStart = `${agenda.today.slice(0, 7)}-01`;
-  const monthEnd = `${agenda.today.slice(0, 7)}-${String(monthLength).padStart(2, "0")}`;
+  const monthEnd = `${agenda.today.slice(0, 7)}-${monthLength}`;
   const eventDays = new Set<string>();
   for (const event of agenda.events) {
     const from = event.startDay < monthStart ? monthStart : event.startDay;
@@ -270,7 +270,7 @@ export function buildRoundCalendar(agenda: CalendarAgenda): RoundCalendarView {
       when: whenText(event, agenda.today, false),
     };
   };
-  const hero = first === undefined ? null : agendaView({ ...agenda, events: [first] })?.hero;
+  const hero = agendaView({ ...agenda, events: agenda.events.slice(0, 1) })?.hero;
   return {
     date: badgeDate(agenda.today),
     label: hero?.label ?? "NO UPCOMING EVENTS",

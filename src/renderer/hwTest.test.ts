@@ -67,6 +67,13 @@ beforeEach(() => {
   lcd.getDrainWrites.mockReturnValue(true);
 });
 
+// First, before any test began one.
+it("runs no step before the first begin()", async () => {
+  const [step] = listHwTestSteps();
+  await expect(runHwTestStep(step!.id)).rejects.toThrow();
+  expect(lcd.getDrainWrites).not.toHaveBeenCalled();
+});
+
 describe("hwTestInfo and listHwTestSteps", () => {
   it("report the frame size of the current orientation", () => {
     expect(hwTestInfo()).toEqual({ w: 320, h: 480 });

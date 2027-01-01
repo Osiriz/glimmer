@@ -113,6 +113,25 @@ describe("ReportContextSchema", () => {
     expect(ReportContextSchema.safeParse({ mode: null, facts: connectedFacts() }).success).toBe(true);
   });
 
+  it("accepts every way, verdict and pixel format, counts and a failure", () => {
+    const facts = lostFacts();
+    const display = {
+      ...facts.display,
+      capabilities: { ...facts.display?.capabilities, pixelFormat: "rgba" },
+    };
+    const connection = { ...facts.connection, losses: 3, reconnects: 2 };
+    for (const way of ["serial", "usb", "hid", "simulated"]) {
+      const seen = ["used", "available", "unsupported", "ignored", "noAccess"].map((verdict) => ({
+        ids: null,
+        way,
+        verdict,
+      }));
+      const context = { mode: "clock", facts: { ...facts, display: { ...display, way }, connection, seen } };
+      expect(ReportContextSchema.safeParse(context).success).toBe(true);
+    }
+    expect(facts.connection.lastFailure).not.toBeNull();
+  });
+
   it("refuses anything else", () => {
     const facts = connectedFacts();
     for (const context of [
@@ -285,9 +304,8 @@ describe("collapseRepeats", () => {
     expect(collapseRepeats("a\nb\na\nc")).toBe("a\nb\na\nc");
     const same = collapseRepeats("a\na");
     expect(same.split("\n")).toHaveLength(1);
-    expect(same).toContain("2");
     // The part with the last time is only there when the line has one.
-    expect(same).not.toContain(",");
+    expect(same).toBe("a (2 times)");
     expect(collapseRepeats("[t1] a\n[t2] a")).toContain(", ");
   });
 });
@@ -304,5 +322,80 @@ describe("a log that could not be read", () => {
     const lines = buildReport(input({ log: "[t] [WARN] old", logError: "EBUSY" })).split("\n");
     expect(lines.at(-3)).toContain("EBUSY");
     expect(lines.at(-2)).toBe("[t] [WARN] old");
+  });
+});
+
+/**
+ * The lines of a report between its head and its log.
+ * @param overrides what differs from the usual input
+ * @returns the lines about content, display, settings and connection
+ */
+function factBlock(overrides: Partial<ReportInput>): string[] {
+  const lines = buildReport(input(overrides)).split("\n");
+  return lines.slice(5, lines.indexOf(""));
+}
+
+describe("buildReport every fact", () => {
+  const settingsLine =
+    "Settings: display model auto, orientation portrait, brightness 40 %, dark mode yes, switcher no";
+  const fixed = {
+    displayModel: "auto",
+    orientation: "portrait",
+    brightness: 40,
+    darkMode: true,
+    switcher: false,
+  } as const;
+
+  it("writes a connected display without pictures or seen devices", () => {
+    expect(factBlock({ settings: fixed })).toEqual([
+      "Active content: clock",
+      expect.stringMatching(/^Display: .+, 320x480, USB 1a86:5722$/),
+      "  Way: serial, protocol: revA, experimental: no",
+      "  Capabilities: dimming yes, reset yes, partial yes, pixel format rgb565",
+      settingsLine,
+      "Connection: connected since 2026-12-11T09:00:00.000Z, losses 0, reconnects 0",
+      "Pictures: sent 0, failed 0, retried 0",
+      "Seen devices: none",
+    ]);
+  });
+
+  it("writes a lost display with its failure, pictures and seen devices", () => {
+    const facts = lostFacts();
+    expect(
+      factBlock({ context: { mode: "clock", facts }, settings: { ...fixed, displayPath: "path" } }),
+    ).toEqual([
+      "Active content: clock",
+      expect.stringMatching(/^Display: .+, 480x1280, USB 4e58:1001$/),
+      "  Way: usb, protocol: beadaPanel, experimental: yes",
+      expect.stringMatching(/^ {2}Capabilities: /),
+      `${settingsLine}, display path path`,
+      "Connection: lost, losses 1, reconnects 0",
+      "  Last failure: notResponding at step running, 2026-12-11T09:00:00.000Z",
+      "Pictures: sent 1, failed 0, retried 0, last 4321 B in 12 ms",
+      "Seen devices:",
+      "  USB 4e58:1001, usb, used",
+      "  no USB IDs, serial, noAccess",
+    ]);
+  });
+
+  it("writes only what is known without a display, and of an unsupported one", () => {
+    expect(factBlock({ context: { mode: null, facts: noFacts() }, settings: fixed })).toEqual([
+      "Active content: unknown",
+      "Display: no display found",
+      settingsLine,
+      "Connection: idle, losses 0, reconnects 0",
+      "Pictures: sent 0, failed 0, retried 0",
+      "Seen devices: none",
+    ]);
+    const facts = recorder();
+    facts.found({ ids: null, way: "serial", protocol: null });
+    expect(factBlock({ context: { mode: null, facts: facts.snapshot() } }).slice(2, 4)).toEqual([
+      "  Way: serial",
+      expect.stringMatching(/^Settings: /),
+    ]);
+  });
+
+  it("starts with its title", () => {
+    expect(buildReport(input()).split("\n")[0]).toBe("Glimmer problem report");
   });
 });

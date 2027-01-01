@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildRoundRss,
+  RSS_PAGE_SIZE,
+  SMALL_PAGE,
   nextPage,
   pageColumns,
   pageCount,
@@ -242,5 +244,35 @@ describe("PageRotation", () => {
     expect(rotation.show(entries(3), 30)).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
     expect(rotation.show(entries(3), 30)).toBe(false);
+  });
+});
+
+describe("the round headline ring", () => {
+  const items = [roundEntry("One", null), roundEntry("Two", null), roundEntry("Three", null)];
+
+  it("shows the last headline for a page beyond the end", () => {
+    expect(buildRoundRss(roundBody(items), 99, "")?.title).toBe("Three");
+  });
+
+  it("lights the piece of the shown headline", () => {
+    expect(buildRoundRss(roundBody(items), 1, "")?.strokes.map((stroke) => stroke.color)).toEqual([
+      "var(--round-track)",
+      "var(--accent)",
+      "var(--round-track)",
+    ]);
+  });
+});
+
+describe("the small page and the entries a rotation looks at", () => {
+  it("is one column with a full page of rows", () => {
+    expect(SMALL_PAGE).toEqual({ columns: 1, rows: RSS_PAGE_SIZE, perPage: RSS_PAGE_SIZE });
+  });
+
+  it("redraws when an entry of a later page changes", () => {
+    const rotation = new PageRotation(() => undefined);
+    const list = ["a", "b", "c", "d"];
+    rotation.show(list, RSS_DEFAULT_PAGE_SECONDS);
+    expect(rotation.show(["a", "b", "c", "x"], RSS_DEFAULT_PAGE_SECONDS)).toBe(true);
+    rotation.stop();
   });
 });

@@ -174,12 +174,9 @@ export class KeyStore {
   /** Delete the file (queued after earlier saves). */
   private async remove(): Promise<void> {
     this.generation++;
+    // A load from here on gets this answer, so only one that began before has a file read to throw away.
     this.cached = null;
-    try {
-      await this.fs.rm(this.file, { force: true });
-    } finally {
-      this.generation++;
-    }
+    await this.fs.rm(this.file, { force: true });
   }
 
   /**

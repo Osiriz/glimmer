@@ -93,6 +93,15 @@ describe("forbiddenReason", () => {
     expect(forbiddenReason(path.resolve(ELECTRON_ROOT, "..", "library", "x.py"), OPTIONS)).toBeNull();
   });
 
+  it("judges a path by its start, not by a folder further down", () => {
+    const strict = { ...OPTIONS, forbidCore: true };
+    for (const relative of [
+      "node_modules/pkg/src/core/index.js",
+      "node_modules/pkg/src/sourcekit/options/index.js",
+    ])
+      expect(forbiddenReason(inside(relative), strict)).toBeNull();
+  });
+
   it("lets the web bundle load the renderer files it names, and only those", () => {
     const allow = { ...OPTIONS, allowRendererFiles: ["src/renderer/i18n.ts"] };
     expect(forbiddenReason(inside("src/renderer/i18n.ts"), allow)).toBeNull();

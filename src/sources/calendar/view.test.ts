@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { arcPath } from "../../sourcekit/roundShapes";
 import type { CalendarAgenda, CalendarEvent } from "./model";
 import {
   agendaView,
@@ -93,6 +94,18 @@ describe("whenText", () => {
     }
   });
 
+  it("writes the start alone when there is no end", () => {
+    expect(whenText({ ...sameDay, endTime: null }, TODAY, true)).toBe("09:30");
+    const running = event(TODAY, { startTime: "09:00", running: true });
+    expect(whenText(running, TODAY, false)).toBe(
+      whenText(event("2026-12-23", { endDay: TODAY, running: true }), TODAY, false),
+    );
+  });
+
+  it("gives an event of several days its last day although it ends earlier in the day", () => {
+    expect(digits({ ...trip, endTime: "06:00" }, true)).toEqual(["08", "00", "3"]);
+  });
+
   it("gives whole days their last day when there are several", () => {
     expect(digits(event("2026-12-28"), true)).toEqual([]);
     expect(digits(event("2026-12-28", { endDay: "2027-01-02" }), true)).toEqual(["2"]);
@@ -127,6 +140,7 @@ describe("buildRoundCalendar", () => {
       buildRoundCalendar({ kind: "agenda", today, calendars: 1, events: [event(today)], stale: false }).days;
     expect(february("2100-02-10")).toHaveLength(28);
     expect(february("2000-02-10")).toHaveLength(29);
+    expect(february("2026-02-10")).toHaveLength(28);
     expect(
       buildRoundCalendar({
         kind: "agenda",
@@ -327,5 +341,55 @@ describe("listHeight", () => {
   it("grows with a long display, but not without limit", () => {
     expect(listHeight(layout, 500, 400, 6)).toBe(300);
     expect(listHeight(layout, 1200, 900, 6)).toBe(4 * ROW_HEIGHT * 1.9 + 18);
+  });
+});
+
+const round = (events: CalendarEvent[], today = "2026-06-17") =>
+  buildRoundCalendar({ kind: "agenda", today, calendars: 1, events, stale: false });
+const marked = (events: CalendarEvent[]) =>
+  round(events)
+    .days.filter(({ hasEvent }) => hasEvent)
+    .map(({ day }) => day);
+
+describe("the round month ring", () => {
+  it("marks the days of an event and no others", () => {
+    expect(marked([event("2026-06-20")])).toEqual([20]);
+    expect(marked([event("2026-06-18", { endDay: "2026-06-19" })])).toEqual([18, 19]);
+    // The same day of the next month is not today.
+    expect(marked([event("2026-07-17")])).toEqual([]);
+  });
+
+  it("draws every day in the middle of its slice, coloured by what it is", () => {
+    const { days } = round([event("2026-06-20")]);
+    expect(days[0]?.stroke.d).toBe(arcPath(222, 3.5, 8.5));
+    expect(days[29]?.stroke.d).toBe(arcPath(222, 351.5, 356.5));
+    expect([days[0], days[16], days[19], days[24]].map((day) => [day?.past, day?.stroke.color])).toEqual([
+      [true, "var(--round-day-past)"],
+      [false, "var(--on-surface)"],
+      [false, "var(--accent)"],
+      [false, "var(--round-day-future)"],
+    ]);
+  });
+
+  it("shows two further events with their start, and never an empty title", () => {
+    const timed = event("2026-06-19", { title: "  ", startTime: "12:30", endTime: "13:00" });
+    const { rows } = round([event("2026-06-18"), timed, event("2026-06-20"), event("2026-06-21")]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ title: "(No title)", when: "12:30" });
+  });
+});
+
+describe("the limits of listLayout", () => {
+  it("counts the gap beside the last column", () => {
+    expect(listLayout(478, 277, 6, 29).columns).toBe(2);
+  });
+
+  it("opens no column a narrow list does not need", () => {
+    expect(listLayout(600, 130, 6, 2)).toEqual({ columns: 1, rows: 2, shown: 2, span: 1, scale: 1.2 });
+  });
+
+  it("takes a text size that fits exactly", () => {
+    expect(listLayout(472, 277, 6, 1).scale).toBe(2);
+    expect(listLayout(500, 90, 6, 1).scale).toBe(2);
   });
 });

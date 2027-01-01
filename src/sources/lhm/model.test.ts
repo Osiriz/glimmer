@@ -22,6 +22,7 @@ import {
   parseLhmTree,
   parseSensorValue,
   shortGpuName,
+  LhmStatusSchema,
 } from "./model";
 import type { LhmLayout, LhmStatusCard, LhmTree } from "./model";
 import { LHM_HISTORY_POINTS } from "./intervals";
@@ -1330,5 +1331,35 @@ describe("the values of the round view", () => {
     const parsed = parseLhmTree({ Children: [] });
     if (!parsed) throw new Error("tree");
     expect(buildLhmStatus(parsed, false, ["cpu"]).rings).toEqual({ cpu: null, gpu: null, ram: null });
+  });
+});
+
+describe("values without their sensors", () => {
+  it("has no used drive space without the total", () => {
+    expect(driveOf(sensor("Data", "Free Space", 0))?.usedGb).toBeNull();
+  });
+
+  it("takes the temperature of the memory ring from the modules only", () => {
+    const parsed = tree(
+      hardware("/amdcpu/0", "CPU", [sensor("Temperature", "CPU Package", 90)]),
+      hardware("/memory/dimm/0", "DIMM", [sensor("Temperature", "DIMM #0", 40)]),
+    );
+    expect(buildLhmStatus(parsed, false, ["drives"]).rings.ram?.tempC).toBe(40);
+  });
+});
+
+describe("what crosses to the page", () => {
+  it("keeps the values of the rings", () => {
+    const card = buildLhmStatus(tree(hardware("/amdcpu/0", "CPU", [])), false, ALL);
+    const rings = { cpu: { percent: 1, tempC: 2 }, gpu: null, ram: { percent: null, tempC: 3 } };
+    expect(LhmStatusCardSchema.parse({ ...card, rings }).rings).toEqual(rings);
+  });
+
+  it("refuses a login state without its two answers", () => {
+    expect(LhmStatusSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("has a badge label for every card", () => {
+    expect(Object.keys(LHM_CARD_TITLE_KEYS)).toEqual([...LHM_CARD_IDS]);
   });
 });

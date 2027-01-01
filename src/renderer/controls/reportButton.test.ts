@@ -40,6 +40,7 @@ vi.mock("../elements", () => ({
 
 vi.mock("../displayPorts", () => ({ seenDevices: h.seenDevices }));
 
+import { t } from "../../shared/i18n/translate";
 import { connectionFacts } from "../connectionFacts";
 import { wireReportButton } from "./reportButton";
 
@@ -146,9 +147,13 @@ describe("report button, issue button", () => {
 describe("report button, outcome texts", () => {
   it("tells success and failure apart, each with a text", async () => {
     await click();
+    // Only a report that is in the clipboard can be pasted.
+    expect(h.reportPaste.hidden).toBe(false);
     const copied = h.reportStatus.textContent;
+    expect(copied).toBe(t("report.copied"));
     h.copyReport.mockImplementation(() => Promise.reject(new Error("no clipboard")));
     await click();
+    expect(h.reportPaste.hidden).toBe(true);
     const failed = h.reportStatus.textContent;
     expect(copied).not.toBe("");
     expect(failed).not.toBe("");

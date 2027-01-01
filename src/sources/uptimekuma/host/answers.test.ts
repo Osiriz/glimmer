@@ -376,6 +376,9 @@ describe("a monitor that went silent", () => {
     expect(monitor([beat(UP, ago), beat(UP, ago)]).state).toBe("unknown");
     // Only the last gap counts, and it is a long one.
     expect(monitor(odd).state).toBe("up");
+    // The same check listed twice is no gap: the rhythm stays the one of ten minutes.
+    const twice = [beat(UP, ago + 10 * MINUTE), beat(UP, ago), beat(UP, ago), beat(UP, ago)];
+    expect(monitor(twice).state).toBe("up");
   });
 
   it("may stay in maintenance", () => {

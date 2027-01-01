@@ -147,6 +147,7 @@ describe("buildStatusView", () => {
     expect(digitGroups(round.percentText)).toEqual(["24", "8"]);
     expect(digitGroups(round.countText)).toEqual(["10", "619", "42", "819"]);
     expect(round.rings).toHaveLength(2);
+    expect(round).toMatchObject({ blockedColor: "var(--round-blocked)", totalColor: "var(--round-total)" });
     expect(round.totalLine).not.toBe("");
     expect(round.blockedLine).not.toBe("");
     expect(round.state).toBe("ok");
@@ -165,6 +166,7 @@ describe("buildStatusView", () => {
     expect(round.state).toBe("off");
     expect(round.stale).toBe(true);
     expect(round.rings).toHaveLength(2);
+    expect(round).toMatchObject({ blockedColor: "var(--round-blocked)", totalColor: "var(--round-total)" });
     expect(round.totalLine).toBe("");
     expect(round.blockedLine).toBe("");
   });

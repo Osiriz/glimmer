@@ -315,7 +315,7 @@ class Rescue {
       this.dropRest("value", fields, CUSTOMAPI_MAX_FIELDS, [card]);
       return;
     }
-    if (part !== "fields" || index === undefined) {
+    if (index === undefined) {
       if (!this.dropUnknown(issue, [card])) this.drop("section", cards, Number(at), []);
       return;
     }
@@ -407,7 +407,8 @@ export function readSourceFile(text: string): SourceFile | SourceFileProblem {
   while (!result.success) {
     const before = leftOut.length;
     rescue.round(result.error.issues);
-    if (listOf(setup["cards"]).length === 0 || leftOut.length === before) return "empty";
+    // Also the end when no card is left: then nothing more can be cut.
+    if (leftOut.length === before) return "empty";
     result = StrictSetupSchema.safeParse(setup);
   }
   if (!fitsSettings(result.data)) return "tooLarge";

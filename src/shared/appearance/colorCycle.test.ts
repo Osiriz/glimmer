@@ -82,3 +82,9 @@ describe("shownAppStyle", () => {
     });
   });
 });
+
+describe("msToNextStep after a part of a step", () => {
+  it("counts from the start of the cycle, not from 1970", () => {
+    expect(msToNextStep(1000, 1500)).toBe(COLOR_CYCLE_STEP_MS - 500 + 1);
+  });
+});

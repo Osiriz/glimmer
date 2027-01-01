@@ -92,6 +92,18 @@ describe("valueView", () => {
       line: "M0 1000L500 0M1000 750h0",
       area: "M0 1020L0 1000L500 0V1020Z",
     });
+    // Each run has an area of its own.
+    const two = [graph.runs[0]!, graph.runs[0]!];
+    expect(valueView({ ...graph, runs: two, filled: true }, NOW).visual).toMatchObject({
+      area: "M0 1020L0 1000L500 0V1020ZM0 1020L0 1000L500 0V1020Z",
+    });
+  });
+
+  it("draws nothing beside a text with a dot", () => {
+    expect(valueView({ kind: "dot", text: "on", tone: "good" }, NOW)).toMatchObject({
+      dot: "good",
+      visual: null,
+    });
   });
 });
 
@@ -168,6 +180,12 @@ describe("pageView", () => {
     expect(empty?.note).not.toBe("");
     expect(none?.note).not.toBe("");
     expect(none?.note).not.toBe(empty?.note);
+    // Columns without entries say the same as a table without entries, not that a number is missing.
+    const columns = [list({ total: 0, rows: [] }), list({ total: null, rows: [] })].map((reading) => {
+      const field = { label: "", reading: { ...reading, show: "chart" as const, chart: null } };
+      return pageView(data([{ title: "", fields: [field] }]), NOW).cards[0]?.fields[0]?.entries?.note;
+    });
+    expect(columns).toEqual([empty?.note, none?.note]);
     const { format } = PLAIN_FIGURE;
     const chart = { cell: 0, numbers: [7], format, min: null, max: null } satisfies EntriesReading["chart"];
     const [drawn, nothing] = [chart, null].map((each) => {

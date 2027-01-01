@@ -41,7 +41,9 @@ function withComment(png: Uint8Array): Uint8Array {
  * @param options.closeFails whether closing a page fails
  * @returns the browser and what happened to it
  */
-function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeFails?: boolean } = {}) {
+function fakeBrowser(
+  options: { loadFails?: boolean; loadError?: string; loadHangs?: boolean; closeFails?: boolean } = {},
+) {
   const pages: {
     url: string;
     scrolls: [number, number][];
@@ -76,6 +78,7 @@ function fakeBrowser(options: { loadFails?: boolean; loadHangs?: boolean; closeF
         goto: async (url) => {
           page.url = url;
           if (options.loadHangs) await new Promise<never>(() => undefined);
+          if (options.loadError !== undefined) throw new Error(options.loadError);
           if (options.loadFails)
             throw new Error("net::ERR_NAME_NOT_RESOLVED at https://secret.example/?token=1");
         },
@@ -564,6 +567,11 @@ describe("createWebsiteSource", () => {
     expect((error.cause as Error).message).toContain("ERR_NAME_NOT_RESOLVED");
     expect(error.message).toContain("net::ERR_NAME_NOT_RESOLVED");
     expect(error.message).toMatch(/\S/);
+  });
+
+  it("adds nothing to the message when the browser names no error code", async () => {
+    const { source } = setup({ loadError: "Timeout at https://secret.example/?token=1" });
+    await expect(source.show(SETTINGS, "website")).rejects.toThrow(/loaded\.$/);
   });
 
   it("scrolls to a position that is only to the side, too", async () => {

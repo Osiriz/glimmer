@@ -118,5 +118,6 @@ describe("SampleAnswerSchema", () => {
     expect(SampleAnswerSchema.safeParse({ ...sample, data: null }).success).toBe(true);
     expect(SampleAnswerSchema.safeParse({ ...sample, format: "xml", data: 1 }).success).toBe(true);
     expect(SampleAnswerSchema.safeParse(sample).success).toBe(false);
+    expect(SampleAnswerSchema.safeParse({ ...sample, data: undefined }).success).toBe(false);
   });
 });

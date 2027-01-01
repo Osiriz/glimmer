@@ -69,7 +69,7 @@ const CYAN: Palette = { line: 0x07ff, grid: 0x0208, background: 0x1802 };
  */
 function latticePixel(x: number, y: number, w: number, h: number, palette: Palette): number {
   if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return palette.line;
-  if ((x + y) % DIAGONAL === 0 || (((x - y) % DIAGONAL) + DIAGONAL) % DIAGONAL === 0) return palette.line;
+  if ((x + y) % DIAGONAL === 0 || (x - y) % DIAGONAL === 0) return palette.line;
   if (x % GRID === 0 || y % GRID === 0) return palette.grid;
   return palette.background;
 }

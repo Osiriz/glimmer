@@ -72,3 +72,11 @@ describe("RetentionRun", () => {
     expect(onFinished).not.toHaveBeenCalled();
   });
 });
+
+describe("RetentionRun without a tick listener", () => {
+  it("fills the panel all the same", () => {
+    const { busy, fill, onFinished } = setup();
+    new RetentionRun({ busy, fill, onFinished }).start();
+    expect(fill).toHaveBeenCalledWith(true);
+  });
+});

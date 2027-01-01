@@ -77,7 +77,7 @@ describe("the editor of a source", () => {
   it("holds nothing for a malformed request or while the server stops", () => {
     const { routes, holdForEditor } = setup();
     for (const body of [{}, { open: "yes" }, { open: true, more: 1 }, null])
-      expect(routes.setEditor(body).status).toBe(400);
+      expect(routes.setEditor(body)).toEqual({ status: 400, body: { ok: false, error: "invalidArguments" } });
     const stopping = setup({ stopping: () => true });
     expect(stopping.routes.setEditor({ open: true }).status).toBe(503);
     expect(holdForEditor).not.toHaveBeenCalled();

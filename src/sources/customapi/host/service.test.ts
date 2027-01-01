@@ -329,6 +329,21 @@ describe("two cards", () => {
   });
 });
 
+describe("a sample of a card that is not on the display", () => {
+  it("leaves the card on the display running", async () => {
+    s.world.answer = () => down();
+    start();
+    await pass(0);
+    s.world.answer = null;
+    s.service.start("00000001", CONNECTION, SETUP, STYLE, 0);
+    await pass(0);
+    const asked = s.requests.length;
+    s.service.sampleAnswered("main");
+    await pass(INTERVAL);
+    expect(s.requests).toHaveLength(asked + 1);
+  });
+});
+
 describe("failures", () => {
   it("stops asking after a refused login until it is saved again", async () => {
     s.world.answer = () => answerOf(401);
@@ -602,6 +617,20 @@ describe("an answer without the picked values", () => {
     await pass(0);
     expect(s.requests).toHaveLength(2);
     expect(data(s.cards.at(-1)).stale).toBe(false);
+  });
+
+  it("keeps counting its failures when other values are picked", async () => {
+    start();
+    await pass(0);
+    s.world.answer = () => answerOf(200, "{}");
+    await pass(INTERVAL * 2);
+    expect(data(s.cards.at(-1)).stale).toBe(false);
+    s.service.stop();
+    const other = valuesSetup([{ label: "x", path: pathOf("load"), display: numberDisplay("figure") }]);
+    start({}, other);
+    await pass(0);
+    // The third failure in a row: the old values are not those of this card any more.
+    expect(reasonOf(s.cards.at(-1))).toBe("unsupported");
   });
 
   it("is not an empty XML list", async () => {

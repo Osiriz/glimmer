@@ -1,5 +1,5 @@
 import { DEFAULT_CAPABILITIES } from "../../../src/shared/display/panelDriver";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FatalSerialError } from "../../../src/shared/display/serialErrors";
 import { TransferHistory } from "../../../src/shared/display/transferHistory";
 import { FramePipeline } from "./framePipeline";
@@ -261,5 +261,50 @@ describe("FramePipeline for a panel that needs its picture again", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("FramePipeline, its timing", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("waits as long before a retry as it was told to", async () => {
+    vi.useFakeTimers();
+    const lcd = {
+      capabilities: DEFAULT_CAPABILITIES,
+      displayPilImage: vi
+        .fn<FrameLcd["displayPilImage"]>()
+        .mockRejectedValueOnce(new Error("busy"))
+        .mockResolvedValue(6),
+    };
+    const pipeline = new FramePipeline({
+      lcd,
+      width: W,
+      height: H,
+      history: new TransferHistory(),
+      onFatalError: vi.fn(),
+      retryBaseDelayMs: 5000,
+    });
+    pipeline.submit(frame(10));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(lcd.displayPilImage).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(lcd.displayPilImage).toHaveBeenCalledTimes(2);
+    pipeline.stop();
+  });
+
+  it("does not put off the repeat of a panel for a frame that changes nothing", async () => {
+    vi.useFakeTimers();
+    const resend = vi.fn(async () => undefined);
+    const { pipeline } = setup({
+      capabilities: { ...DEFAULT_CAPABILITIES, resendMs: 500 },
+      displayPilImage: vi.fn(async () => 1),
+      resend,
+    } as FrameLcd);
+    pipeline.submit(frame(0));
+    await vi.advanceTimersByTimeAsync(300);
+    pipeline.submit(frame(0));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(resend).toHaveBeenCalledTimes(1);
+    pipeline.stop();
   });
 });

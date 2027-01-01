@@ -266,3 +266,17 @@ describe("buildDiscordRoundView", () => {
     expect(view.voiceCount).toBe(0);
   });
 });
+
+describe("views at the edges", () => {
+  it("marks the square view", () => {
+    expect(buildDiscordView(card(), 0).kind).toBe("square");
+  });
+
+  it("lights only the track when the member count is unknown", () => {
+    expect(buildDiscordRoundView(card({ total: 0 })).strokes).toHaveLength(1);
+  });
+
+  it("still says something about the online members when nobody is there", () => {
+    expect(buildDiscordRoundView(card({ online: 0 })).onlineText).not.toBe("");
+  });
+});

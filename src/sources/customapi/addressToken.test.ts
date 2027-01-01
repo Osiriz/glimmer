@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodedToken, findToken } from "./addressToken";
+import { decodedToken, findToken, looksLikeKey } from "./addressToken";
 
 const BOT_KEY = `123456:${"Ab-3_".repeat(7)}`;
 const HEX = "0123456789abcdef".repeat(2);
@@ -16,6 +16,33 @@ describe("decodedToken", () => {
     ["%FF", "%FF"],
   ])("%s is %s", (token, expected) => {
     expect(decodedToken(token)).toBe(expected);
+  });
+});
+
+describe("looksLikeKey", () => {
+  it.each([HEX, `abc1def2ghij3${"k".repeat(11)}`, "aB3-".repeat(6), "aB3_".repeat(6)])(
+    "takes %s for a key",
+    (part) => {
+      expect(looksLikeKey(part)).toBe(true);
+    },
+  );
+
+  it.each([
+    // Something that is no key in front of or behind one.
+    `zz-${HEX}`,
+    `${HEX}-zz`,
+    `my-abc1def2ghij3${"k".repeat(11)}`,
+    `abc1def2ghij3${"k".repeat(11)}-my`,
+    `!${"aB3-".repeat(6)}`,
+    `${"aB3-".repeat(6)}!`,
+    // Only digits, too few digits, and no mix of letters and digits.
+    "1".repeat(24),
+    `abc1def2${"g".repeat(20)}`,
+    "AB3-".repeat(6),
+    "aB-c".repeat(6),
+    "aB3",
+  ])("does not take %s for one", (part) => {
+    expect(looksLikeKey(part)).toBe(false);
   });
 });
 
@@ -41,6 +68,11 @@ describe("findToken", () => {
       "https://api.example.com/{token}/x",
       "k7f3q".repeat(5),
     ],
+    ["https://api.example.com/?secret=abc", "https://api.example.com/?secret={token}", "abc"],
+    ["https://api.example.com/?passwd=abc", "https://api.example.com/?passwd={token}", "abc"],
+    ["https://api.example.com/?sig=abc", "https://api.example.com/?sig={token}", "abc"],
+    // This computer may be the one that is asked.
+    ["http://localhost/?key=abc", "http://localhost/?key={token}", "abc"],
     [`https://api.example.com/hook/${HEX}`, "https://api.example.com/hook/{token}", HEX],
     [
       `https://api.example.com/${"aB3".repeat(8)}/x?q=1`,
@@ -62,6 +94,11 @@ describe("findToken", () => {
     "https://api.example.com/livingroomtemperaturesensor12/x",
     `https://${"a1".repeat(20)}.example.com/`,
     `https://api.example.com/bot123:short/`,
+    "https://api.example.com/?monkey=abc",
+    `https://api.example.com/robot${BOT_KEY}`,
+    `https://api.example.com/bot${BOT_KEY}.json`,
+    // The host is no part of the path.
+    `https://${"k7f3q".repeat(5)}/x`,
   ])("finds none in %j", (typed) => {
     expect(findToken(typed)).toBeNull();
   });

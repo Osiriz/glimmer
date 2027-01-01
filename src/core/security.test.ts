@@ -371,6 +371,24 @@ describe("redactPaths with the home folder", () => {
     expect(redactPaths("open C:\\Users\\Max Muster\\x failed", home)).toMatch(/^open .* failed$/);
   });
 
+  it("replaces a home folder outside the usual places, in every spelling", () => {
+    const elsewhere = "D:\\Profiles\\Max Muster";
+    for (const text of [
+      "open D:\\Profiles\\Max Muster\\x.bin failed",
+      "at D:/Profiles/Max Muster/x.bin",
+      "at file:///D:/Profiles/Max%20Muster/x.bin",
+    ]) {
+      const masked = redactPaths(text, elsewhere);
+      // A `file://` address is masked as a whole.
+      if (!text.includes("file:")) expect(masked).toContain("<home>");
+      expect(masked).not.toContain("Muster");
+    }
+  });
+
+  it("does not take the root folder for a home folder", () => {
+    expect(redactPaths("a/b failed", "/")).toBe("a/b failed");
+  });
+
   it("still masks other paths, and leaves the text alone when the home folder is a root or unknown", () => {
     expect(redactPaths("at D:\\other\\x.js now", home)).toBe("at <path> now");
     expect(redactPaths("a/b failed", path.parse(process.cwd()).root)).toBe("a/b failed");
@@ -380,4 +398,8 @@ describe("redactPaths with the home folder", () => {
   it("uses the home folder of the user by default", () => {
     expect(redactPaths(`open ${path.join(os.homedir(), "x")} failed`)).not.toContain(os.homedir());
   });
+});
+
+it("accepts an address with any white space around it", () => {
+  expect(validateWebsiteUrl("\u00a0https://example.com/\u3000")).toBe("https://example.com/");
 });

@@ -46,9 +46,9 @@ const GuildDeleteSchema = z.object({ id: Id, unavailable: z.boolean().optional()
 const GuildUpdateSchema = WireGuildSchema.pick({ id: true, name: true, icon: true });
 const MemberEventSchema = WireMemberSchema.extend({ user: WireUserSchema });
 const MemberRemoveSchema = z.object({ user: WireUserSchema });
-const MembersChunkSchema = z.object({ members: lenientArray(WireMemberSchema) }).catch({ members: [] });
+const MembersChunkSchema = z.object({ members: lenientArray(WireMemberSchema) });
 const MessageDeleteSchema = z.object({ id: Id, channel_id: Id });
-const MessageDeleteBulkSchema = z.object({ ids: z.array(z.string()).catch([]), channel_id: Id });
+const MessageDeleteBulkSchema = z.object({ ids: z.array(z.string()), channel_id: Id });
 
 /** Message types shown on the card: a normal message and a reply (no joins, pins, boosts…). */
 const SHOWN_MESSAGE_TYPES: ReadonlySet<number> = new Set([0, 19]);
@@ -116,15 +116,13 @@ export function pickActivity(activities: readonly WireActivity[]): DiscordActivi
   for (const activity of activities) {
     const kind = ACTIVITY_KINDS[activity.type];
     if (!kind) continue;
-    let candidate: DiscordActivity | null;
+    let candidate: DiscordActivity | null = null;
     if (kind === "custom") {
       // A custom status is "{emoji} {state}"; only a standard emoji has a character to show.
       const emoji = activity.emoji && activity.emoji.id === null ? (activity.emoji.name ?? "") : "";
       const text = [emoji, activity.state ?? ""].filter((part) => part !== "").join(" ");
       candidate = text === "" ? null : { kind, name: text, detail: null, since: null };
-    } else if (activity.name === "") {
-      candidate = null;
-    } else {
+    } else if (activity.name !== "") {
       const detail = kind === "streaming" || kind === "listening" ? activity.details : null;
       // The running time of a song says nothing; a game's or a stream's does.
       const since = kind === "listening" ? null : (activity.timestamps?.start ?? activity.created_at ?? null);
@@ -538,7 +536,7 @@ export class GuildState {
   private messageDelete(type: string, data: unknown): boolean {
     const shown = this.message;
     if (!shown) return false;
-    let deleted = false;
+    let deleted: boolean;
     if (type === "MESSAGE_DELETE") {
       const parsed = MessageDeleteSchema.safeParse(data);
       deleted = parsed.success && parsed.data.channel_id === this.channelId && parsed.data.id === shown.id;

@@ -73,6 +73,12 @@ describe("ianaZone", () => {
     const once = asked.mock.calls.length;
     tokyo.offsetAt(1000);
     expect(asked).toHaveBeenCalledTimes(once);
+    // A block without a change needs its two ends only, and stays known beside the next one.
+    expect(once).toBe(2);
+    tokyo.offsetAt(6 * DAY_MS);
+    const both = asked.mock.calls.length;
+    tokyo.offsetAt(0);
+    expect(asked).toHaveBeenCalledTimes(both);
     for (let block = 1; block <= 16_384; block += 1) tokyo.offsetAt(block * 6 * DAY_MS);
     const full = asked.mock.calls.length;
     tokyo.offsetAt(0);

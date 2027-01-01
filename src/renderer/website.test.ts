@@ -156,6 +156,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// First, before any test loaded a page.
+it("has no load running at the start", () => {
+  expect(isWebsiteLoading()).toBe(false);
+});
+
 describe("captureWebsiteFrame", () => {
   it.each([
     ["not in a view mode", state, { screenMode: "test" }],

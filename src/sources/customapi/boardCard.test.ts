@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { firstHeight, isRoomy, placeCard, worthOf } from "./boardCard";
-import type { CardBox } from "./boardCard";
+import {
+  areWishesMet,
+  canBeLarge,
+  firstHeight,
+  growthWish,
+  hasWantedSize,
+  isRoomy,
+  isShownLarge,
+  keepsColumns,
+  placeCard,
+  stretchWish,
+  worthOf,
+} from "./boardCard";
+import type { CardBox, CardPlan } from "./boardCard";
 import type { BlockPlan } from "./boardPlan";
+import { PLAIN_FIGURE } from "./constants";
 import type { FieldView } from "./view";
 
 const field = (changes: Partial<FieldView> = {}): FieldView => ({
@@ -109,6 +122,7 @@ describe("the rings of a card", () => {
     const used = blocks.reduce((total, { height }) => total + height, 0);
     expect(blocks[0]?.height).toBe(118);
     expect(used).toBeGreaterThan(380);
+    expect(used).toBeLessThanOrEqual(400);
   });
 });
 
@@ -148,5 +162,158 @@ describe("the height and the worth of a card", () => {
     const bar = field({ visual: { form: "bar", fill: 5, segmented: false } });
     const { columns } = placeCard(boxOf(500, [list(12), bar, bar, bar]), 400);
     expect(columns.map((sections) => sections.length)).toEqual([1, 3]);
+  });
+});
+
+const chart = (total: number): FieldView =>
+  field({
+    text: "",
+    entries: {
+      show: "chart",
+      chart: { cell: 0, numbers: [], format: PLAIN_FIGURE.format, min: null, max: null },
+      labels: [""],
+      total,
+      rows: Array.from({ length: total }, () => ({ name: "Mon", cells: [field({ text: "1" })] })),
+      note: "",
+    },
+  });
+const bar = field({ visual: { form: "bar", fill: 5, segmented: false } });
+
+const sizeOf = (dot: FieldView["dot"]): number => {
+  const [block] = blocksOf(boxOf(636, [field({ text: text(9), dot, size: "large" })]), 600);
+  return block?.type === "figure" ? block.size : 0;
+};
+
+describe("the size of a value", () => {
+  it("needs room for its dot as well", () => {
+    const view = field({ text: text(5), dot: "good" });
+    expect(isRoomy(view, 93)).toBe(true);
+    expect(isRoomy(view, 92)).toBe(false);
+  });
+
+  it("cannot be large for a ring, which holds its number", () => {
+    expect([ring, field()].map(canBeLarge)).toEqual([false, true]);
+  });
+
+  it("is not shown large when there was only room for the small one", () => {
+    const wide = field({ text: text(10), size: "large" });
+    expect(isShownLarge(placeCard(boxOf(100, [wide, field()]), 400), 0)).toBe(false);
+    expect(isShownLarge(placeCard(boxOf(300, [wide, field()]), 400), 0)).toBe(true);
+  });
+
+  it("is small as wished only when the value has its own place", () => {
+    const small = field({ size: "small" });
+    const withBar: FieldView = { ...bar, size: "small" };
+    expect(hasWantedSize(withBar, 0, placeCard(boxOf(300, [withBar]), 400))).toBe(true);
+    const others: Pick<CardPlan, "columns"> = {
+      columns: [[{ blocks: [{ type: "tiles", height: 34, columns: 1, tiles: [{ field: 1, span: 1 }] }] }]],
+    };
+    expect(hasWantedSize(small, 0, others)).toBe(false);
+  });
+
+  it("alone is smaller beside a dot", () => {
+    expect(sizeOf("good")).toBeLessThan(sizeOf(null));
+  });
+
+  it("is a tile of the usual height without a text and a dot", () => {
+    expect(blocksOf(boxOf(300, [field(), field({ text: "" })]))[1]).toMatchObject({ height: 52 });
+  });
+
+  it("stays beside a long name when a longer text is just narrow enough", () => {
+    const label = text(20);
+    expect(firstOf(220, field({ label, text: text(13), prose: true }))).toMatchObject({ type: "figure" });
+    expect(blocksOf(boxOf(93, [field(), field({ text: text(10), prose: true })]))[1]?.type).toBe("tiles");
+  });
+});
+
+const table = (
+  shown: number,
+  cut = 0,
+): Pick<CardPlan, "columns" | "gap" | "hidden" | "more" | "dropped"> => ({
+  columns: [
+    [
+      {
+        blocks: [
+          {
+            type: "table",
+            field: 0,
+            height: 18,
+            columns: 1,
+            perColumn: shown,
+            rowHeight: 18,
+            head: false,
+            widths: [],
+            width: 100,
+            cut,
+            hasNote: false,
+            shown,
+          },
+        ],
+      },
+    ],
+  ],
+  gap: 6,
+  hidden: 0,
+  more: 0,
+  dropped: 0,
+});
+
+const both = (first: number, second: number) => {
+  const [one] = table(first).columns[0]?.[0]?.blocks ?? [];
+  const [other] = table(second).columns[0]?.[0]?.blocks ?? [];
+  const blocks = [one as BlockPlan, { ...(other as BlockPlan), field: 1 } as BlockPlan];
+  return { ...table(first), columns: [[{ blocks }]] };
+};
+
+describe("the wishes of a card", () => {
+  const card = { title: "", fields: [list(4)] };
+
+  it("are met while half of the entries of each list stay", () => {
+    expect(areWishesMet(card, table(2), table(4))).toBe(true);
+    expect(areWishesMet(card, table(1), table(4))).toBe(false);
+  });
+
+  it("look at each list on its own", () => {
+    expect(areWishesMet({ title: "", fields: [list(10), list(10)] }, both(10, 1), both(10, 10))).toBe(false);
+  });
+
+  it("are not met when an attribute is lost", () => {
+    expect(areWishesMet(card, table(4, 1), table(4))).toBe(false);
+  });
+});
+
+describe("what a card can use", () => {
+  it("is any height for a list drawn as columns", () => {
+    expect(growthWish(boxOf(300, [chart(5)]))).toBe(Infinity);
+    expect(growthWish(boxOf(300, [list(5)]))).toBe(0);
+  });
+
+  it("does not depend on how large it is drawn, for rings that stretch", () => {
+    const box = boxOf(153, [ring]);
+    expect(stretchWish(box, "least")).toBe(stretchWish(box, "all"));
+  });
+
+  it("keeps the columns of its lists in a larger text only when as many are shown", () => {
+    const plot = field({ visual: { form: "plot", line: "", area: "", axis: ["2", "1", "0"] } });
+    const card = { title: "", fields: [chart(30), plot] };
+    expect(keepsColumns(card, 100, 400)).toBe(false);
+    expect(keepsColumns(card, 400, 420)).toBe(true);
+    // Wide enough for two columns of sections in both sizes.
+    expect(keepsColumns(card, 600, 601)).toBe(true);
+  });
+
+  it("counts the title line of a first list that cannot show all entries only once", () => {
+    const tiles = field({
+      text: "",
+      entries: {
+        show: "tiles",
+        chart: null,
+        labels: [""],
+        total: 6,
+        rows: Array.from({ length: 6 }, () => ({ name: "Load", cells: [field()] })),
+        note: "",
+      },
+    });
+    expect(firstHeight(boxOf(249, [tiles, field()]))).toBe(82);
   });
 });

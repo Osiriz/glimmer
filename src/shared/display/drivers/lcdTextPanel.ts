@@ -221,7 +221,7 @@ export class LcdTextPanel extends JpegPanel {
     if (config.seqSteps) this.seq++;
     await this.wire.write(
       commandReport(config, commandText(config, name, body, seq, this.wallClock())),
-      config.writeReportIds.command === undefined ? 0 : config.writeReportIds.command,
+      config.writeReportIds.command ?? 0,
     );
     if (options.ignoreAnswer) return "";
     let excerpt = "";

@@ -1,3 +1,4 @@
+import { connectionFacts } from "./connectionFacts";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { digitGroups } from "../testUtils";
 import { DEFAULT_CAPABILITIES, Orientation, TURING_3_5_SIZE } from "../shared/display/panelDriver";
@@ -295,6 +296,14 @@ describe("captureFrame with the dark mode", () => {
 });
 
 describe("transferFrame", () => {
+  it("counts a picture that was sent for the problem report", async () => {
+    state.lcd = fakeLcd() as unknown as LcdCommRevA;
+    sceneState.pixelDiff = new PixelDiff(W, H);
+    const before = connectionFacts.snapshot().pictures.sent;
+    await transferFrame(frameFromGlyph(0x0000));
+    expect(connectionFacts.snapshot().pictures.sent).toBe(before + 1);
+  });
+
   it("does nothing when no lcd session or pixel diff exists", async () => {
     state.lcd = null;
     sceneState.pixelDiff = new PixelDiff(W, H);
@@ -344,10 +353,11 @@ describe("transferFrame", () => {
     state.lcd = lcd as unknown as LcdCommRevA;
     sceneState.pixelDiff = new PixelDiff(W, H);
 
-    await transferFrame(frameFromGlyph(0x0000)); // baseline -> sends full frame
+    // baseline -> sends full frame
+    await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBe(true);
     lcd.displayPilImage.mockClear();
 
-    await transferFrame(frameFromGlyph(0x0000)); // unchanged -> no commands
+    await expect(transferFrame(frameFromGlyph(0x0000))).resolves.toBe(false); // unchanged -> no commands
     expect(lcd.displayPilImage).not.toHaveBeenCalled();
   });
 

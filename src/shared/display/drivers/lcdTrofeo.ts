@@ -241,7 +241,8 @@ export class LcdTrofeo extends PanelBase {
     if (!known) {
       // Magic bytes without a full reply count too: nothing may be sent to a panel that is not this one.
       const own = await this.listen(TROFEO_LISTEN_MS, Infinity, heard, hasTrofeoMagic);
-      if (own) return parseReply(own) ?? { code: -1, variant: 0 };
+      // Anything with the magic bytes ends it: without a full reply it is another panel, and nothing is sent.
+      if (own) return parseReply(own);
     }
     for (let attempt = 0; attempt < TROFEO_ATTEMPTS; attempt++) {
       this.checkOpen();
@@ -256,7 +257,7 @@ export class LcdTrofeo extends PanelBase {
         heard,
         (report) => Boolean(parseReply(report)) || (!known && hasTrofeoMagic(report)),
       );
-      if (answer) return parseReply(answer) ?? { code: -1, variant: 0 };
+      if (answer) return parseReply(answer);
     }
     return null;
   }
@@ -290,7 +291,6 @@ export class LcdTrofeo extends PanelBase {
       heard.reply = replyExcerpt("trofeo", report);
       if (wanted(report)) return report;
     }
-    this.checkOpen();
     return null;
   }
 
@@ -326,5 +326,6 @@ function closedError(): FatalSerialError {
  * @returns whether they hold the same bytes
  */
 function samePacket(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index]);
+  // Packets of different lengths already differ in the header, which names the length of the JPEG.
+  return a.every((byte, index) => byte === b[index]);
 }

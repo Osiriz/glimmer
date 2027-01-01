@@ -178,6 +178,30 @@ describe("seedSecrets", () => {
     expect(log.warn).toHaveBeenCalledTimes(1);
   });
 
+  it("names the variable and no path when the store cannot be written", async () => {
+    const memory = memoryFs();
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const fs = {
+      ...memory.fs,
+      writeFile: async () => {
+        throw new Error("EROFS: read-only file system, open '/data/steam-key.bin.tmp'");
+      },
+    } as SeedFs;
+    const applied = await seedSecrets({
+      env: { STEAM_API_KEY: STEAM_KEY },
+      dataDir: DATA,
+      safeStorage: safeStorage(),
+      fs,
+      log,
+    });
+    expect(applied).toEqual([]);
+    const warning = String(log.warn.mock.calls[0]?.[0]);
+    expect(warning).toContain("STEAM_API_KEY");
+    expect(warning).toContain("EROFS");
+    expect(warning).not.toContain("/data");
+    expect(warning).not.toContain(STEAM_KEY);
+  });
+
   it.each([
     ["STEAM_API_KEY", "steam-key.bin", STEAM_KEY],
     ["OPENROUTER_API_KEY", "openrouter-key.bin", `sk-or-${"a".repeat(20)}`],

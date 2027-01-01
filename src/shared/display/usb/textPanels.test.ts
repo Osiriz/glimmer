@@ -241,3 +241,80 @@ describe("pictureReports", () => {
     expect(reports[0]![3]).toBe(7);
   });
 });
+
+describe("the details of the three displays", () => {
+  it("keeps what differs between them", () => {
+    expect(TEXT_PANELS.thermaltake).toMatchObject({ inches: "6", seqSteps: false, emptyBodyHeaders: true });
+    expect(TEXT_PANELS.coolerMaster).toMatchObject({
+      inches: "6",
+      seqSteps: true,
+      emptyBodyHeaders: false,
+      makerSoftware: true,
+    });
+    expect(TEXT_PANELS.aigo).toMatchObject({
+      inches: "9.2",
+      discardStaleAnswers: true,
+      toleratesAlreadyShowing: true,
+    });
+  });
+});
+
+describe("the limits of a frame", () => {
+  it("names the length in two bytes, the highest first", () => {
+    expect([...frameText("x".repeat(300)).subarray(1, 3)]).toEqual([0x01, 0x31]);
+  });
+
+  it("takes the longest text the length can name", () => {
+    expect(() => frameText("x".repeat(0xffff - 5))).not.toThrow();
+    expect(() => frameText("x".repeat(0xffff - 4))).toThrow();
+  });
+
+  it("takes a command that fills the report exactly", () => {
+    const text = "x".repeat(TEXT_PANELS.coolerMaster.reportBytes - 5);
+    expect(frameText(text)).toHaveLength(TEXT_PANELS.coolerMaster.reportBytes);
+    expect(() => commandReport(TEXT_PANELS.coolerMaster, text)).not.toThrow();
+  });
+
+  it("does not note a text of exactly the limit", () => {
+    const report = frameText("x".repeat(REPLY_TEXT_MAX));
+    expect(unframeReport(report, REPLY_TEXT_MAX)).toMatchObject({ lengthWrong: false });
+  });
+
+  it.each(["a\x01b", "a\x02b"])("keeps the bytes 1 and 2 that no escape precedes (%j)", (text) => {
+    expect(unframeReport(frameText(text), REPLY_TEXT_MAX)!.text).toBe(text);
+  });
+
+  it("keeps an escape byte that nothing it escapes follows", () => {
+    const report = reportOf(0x5a, 0x00, 0x07, 0x5b, 0x41, 0x00, 0x5a);
+    expect(unframeReport(report, REPLY_TEXT_MAX)!.text).toBe("[A");
+  });
+});
+
+describe("parseReply with untidy answers", () => {
+  it.each(["1\r\nx 200\r\n", "1\n200"])("takes the status from the first line only (%j)", (text) => {
+    expect(parseReply(text, 1)).toBe(false);
+  });
+
+  it.each(["1 200\nAckNumber=1\n", "1 200\r\n  AckNumber=1"])(
+    "finds the ack of another command in %j",
+    (text) => {
+      expect(parseReply(text, 1)).toBeNull();
+    },
+  );
+
+  it.each([" 1 200", "1  200"])("is not put off by spaces (%j)", (text) => {
+    expect(parseReply(text, 1)).toBe(true);
+  });
+
+  it("reads the flag behind a tab", () => {
+    expect(showsRealtimeDisplay('{"realtimeDisplay":\t1}')).toBe(true);
+  });
+});
+
+describe("a long picture of a text panel", () => {
+  it("counts the slices beyond one byte", () => {
+    const jpeg = new Uint8Array(256 * SLICE_BYTES + 1);
+    const report = pictureReports(TEXT_PANELS.aigo, jpeg, 0)[256]!;
+    expect([...report.subarray(4, 8)]).toEqual([1, 1, 1, 0]);
+  });
+});

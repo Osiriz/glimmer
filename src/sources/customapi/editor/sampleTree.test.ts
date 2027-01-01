@@ -275,3 +275,16 @@ describe("rowKey", () => {
     expect(rowKey(humidityOf(at(1)), null)).toBe(JSON.stringify(humidityOf(at(1))));
   });
 });
+
+describe("unusual lists", () => {
+  it("offers only the place when some entry is no object", () => {
+    expect(stepsTo([5, { name: "a" }], 1)).toEqual([at(1)]);
+    expect(stepsTo([{ name: "a" }, null], 0)).toEqual([at(0)]);
+  });
+
+  it("leaves a path through a list by a name alone", () => {
+    // In XML, what was one element when it was picked can be a list now.
+    const path = pathOf("rooms", "humidity");
+    expect(rowKey(path, DATA)).toBe(JSON.stringify(path));
+  });
+});

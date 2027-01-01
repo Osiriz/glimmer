@@ -515,3 +515,37 @@ describe("SendLoop with a repeat of the picture", () => {
     expect(resend).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("SendLoop and the repeat that is not due", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("repeats nothing after a first frame that sent nothing", async () => {
+    const send = vi.fn(() => Promise.resolve());
+    const loop = new SendLoop(() => Promise.resolve(false), { idle: { afterMs: 500, send } });
+    loop.submit(Uint8Array.of(1));
+    await sleep(100);
+    expect(send).not.toHaveBeenCalled();
+    loop.stop();
+  });
+
+  it("does not repeat beside a transfer that still runs", async () => {
+    const send = vi.fn(() => Promise.resolve());
+    const slow = deferredRelease();
+    let calls = 0;
+    const loop = new SendLoop(
+      async () => {
+        calls++;
+        if (calls > 1) await slow.promise;
+      },
+      { idle: { afterMs: 500, send } },
+    );
+    loop.submit(Uint8Array.of(1));
+    await sleep(100);
+    loop.submit(Uint8Array.of(2));
+    await sleep(600);
+    expect(send).not.toHaveBeenCalled();
+    loop.stop();
+    slow.release();
+  });
+});

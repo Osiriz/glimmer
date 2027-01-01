@@ -38,3 +38,9 @@ describe("fitImage and shouldAdvanceGallery, edges", () => {
     expect(shouldAdvanceGallery(3, 0, 30_000, 0, 30_000)).toBe(true);
   });
 });
+
+describe("shouldAdvanceGallery and the time since the last picture", () => {
+  it("measures the time since the last switch", () => {
+    expect(shouldAdvanceGallery(3, 0, 10_500, 10_000, 1000)).toBe(false);
+  });
+});

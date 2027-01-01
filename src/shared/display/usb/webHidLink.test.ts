@@ -36,7 +36,9 @@ describe("WebHidLink", () => {
 
   it("opens a closed device only, writes with report ID 0 and reads the reports", async () => {
     const device = new FakeHid();
+    const listened = vi.spyOn(device, "addEventListener");
     const link = await WebHidLink.open(device);
+    expect(listened).toHaveBeenCalledWith("inputreport", expect.any(Function));
     await WebHidLink.open(device);
     expect(device.open).toHaveBeenCalledTimes(1);
     expect(link.channel()).toBeNull();
@@ -48,15 +50,29 @@ describe("WebHidLink", () => {
 
   it("stops listening when the open fails and on close", async () => {
     const device = new FakeHid();
+    const removed = vi.spyOn(device, "removeEventListener");
     device.open.mockRejectedValueOnce(new Error("in use"));
     await expect(WebHidLink.open(device)).rejects.toThrow();
     expect(device.listeners.size).toBe(0);
     const link = await WebHidLink.open(device);
     const waiting = link.read(1000);
     await link.close();
-    expect(await waiting).toBeNull();
+    // At once, not only when its time is up.
+    expect(await Promise.race([waiting, Promise.resolve("pending")])).toBeNull();
+    expect(removed.mock.calls.map(([type]) => type)).toEqual(["inputreport", "inputreport"]);
+    await expect(link.write(Uint8Array.of(1))).rejects.toBeInstanceOf(FatalSerialError);
+    expect(device.sendReport).not.toHaveBeenCalled();
     expect(device.listeners.size).toBe(0);
     expect(device.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a report although its buffer is used again", async () => {
+    const device = new FakeHid();
+    const link = await WebHidLink.open(device);
+    const data = new DataView(Uint8Array.of(3, 4).buffer);
+    for (const listener of device.listeners) listener({ data });
+    data.setUint8(0, 9);
+    expect(await link.read(10)).toEqual(Uint8Array.of(3, 4));
   });
 
   it("fails fatally when a report cannot be sent or takes too long", async () => {

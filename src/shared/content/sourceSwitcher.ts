@@ -56,9 +56,7 @@ export function nextSource(
   if (order.filter((source) => usable.includes(source)).length < 2) return undefined;
   // The list as seen from the current mode: everything after it first, then wrapping around.
   const after = order.findIndex((source) => source === current) + 1;
-  return [...order.slice(after), ...order.slice(0, after)].find(
-    (source) => source !== current && usable.includes(source),
-  );
+  return [...order.slice(after), ...order].find((source) => source !== current && usable.includes(source));
 }
 
 /** What the rotation timer does when it fires. */

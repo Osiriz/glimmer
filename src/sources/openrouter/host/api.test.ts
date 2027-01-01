@@ -344,3 +344,12 @@ describe("OpenrouterApi.missing", () => {
     await expect(api.usage(NOW)).rejects.toThrow(TypeError);
   });
 });
+
+describe("why the balance is missing", () => {
+  it("notes credits of the wrong shape as a shape problem", async () => {
+    const credits = res(200, { data: { total_credits: "many" } });
+    const { api } = setup(standard({ credits }));
+    await api.usage(NOW);
+    expect(api.missing).toMatchObject([{ name: "balance", kind: "shape" }]);
+  });
+});

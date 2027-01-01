@@ -58,6 +58,10 @@ describe("the form of Beszel", () => {
       ok: false,
       errors: { secret: "beszel.passwordInvalid" },
     });
+    expect(checkBeszel(draft, { url: URL, email: "me@example.test", password: "" }, false)).toEqual({
+      ok: false,
+      errors: { secret: "beszel.passwordInvalid" },
+    });
     expect(checkBeszel(draft, { url: URL, email: "", password: "pw" }, false)).toEqual({
       ok: false,
       errors: { user: "beszel.emailInvalid" },

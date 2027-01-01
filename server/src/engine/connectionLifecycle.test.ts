@@ -352,12 +352,16 @@ describe("another display model", () => {
     expect(deps.openLink).toHaveBeenCalledTimes(2);
   });
 
-  it("goes on connecting when it was picked during the wait after a reset, also after a failed try", async () => {
+  it.each([
+    ["at the first try", false],
+    ["after a failed try", true],
+  ])("goes on connecting when it was picked during the wait after a reset, %s", async (_name, failsFirst) => {
     // Bug this catches: only a stop may break off that wait. Broken off by the new model, the server would give up.
     let obeyed!: (value: boolean) => void;
     const check = new Promise<boolean>((resolve) => (obeyed = resolve));
     const missing = new DeviceMissingError(new Error("gone"));
-    const { lifecycle, deps, opened } = setup([missing, new FakeLink(), new FakeLink()], {
+    const links = [new FakeLink(), new FakeLink()] as const;
+    const { lifecycle, deps, opened } = setup(failsFirst ? [missing, ...links] : [...links], {
       watchReset: vi.fn(() => check),
     });
     lifecycle.start();
@@ -857,6 +861,131 @@ describe("what the problem report records", () => {
     await until(() => logged(deps.log.notice).length === 1);
     // The next connection says it again.
     expect(logged(deps.log.warn).filter((line) => line.includes("variant"))).toHaveLength(2);
+    await lifecycle.stop();
+  });
+});
+
+/**
+ * Pick another model while the first open runs, then let that open fail.
+ * @param error what it fails with
+ * @param overrides deps that differ
+ * @returns the lifecycle and what it did
+ */
+async function pickThenFail(error: Error, overrides: Overrides = {}) {
+  let fail!: () => void;
+  const link = new FakeLink();
+  let first = true;
+  const openLink = vi.fn(async () => {
+    if (!first) return link;
+    first = false;
+    await new Promise<void>((resolve) => (fail = resolve));
+    throw error;
+  });
+  const made = setup([], { openLink, resetOnStartup: false, ...overrides });
+  made.lifecycle.start();
+  await until(() => openLink.mock.calls.length === 1);
+  made.lifecycle.changeModel();
+  fail();
+  await until(() => made.lifecycle.current === "connected");
+  return made;
+}
+
+describe("a model picked while a connect is failing", () => {
+  it("asks at once for a display that did not identify itself, with nothing that has to allow it", async () => {
+    const { lifecycle, states } = await pickThenFail(new UnrecognisedDisplayError());
+    expect(states).toEqual(["connected"]);
+    await lifecycle.stop();
+  });
+
+  it("names every other failure and allows nothing", async () => {
+    const allowAgain = vi.fn();
+    const { lifecycle, states } = await pickThenFail(new DeviceMissingError("x"), { allowAgain });
+    expect(states).toEqual(["missing", "connected"]);
+    expect(allowAgain).not.toHaveBeenCalled();
+    await lifecycle.stop();
+  });
+});
+
+describe("a stop while the display greets", () => {
+  it("waits for a greeting that cannot be cancelled", async () => {
+    const link = new FakeLink();
+    const create = link.createDriver.bind(link);
+    let answer: (() => void) | undefined;
+    link.createDriver = () => {
+      const driver = create();
+      const initSize = driver.initSize.bind(driver);
+      return Object.assign(driver, {
+        initSize: async () => {
+          await new Promise<void>((resolve) => (answer = resolve));
+          return initSize();
+        },
+      });
+    };
+    const { lifecycle, deps } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => answer !== undefined);
+    const stopping = lifecycle.stop();
+    answer?.();
+    await expect(stopping).resolves.toBeUndefined();
+    expect(lifecycle.current).toBe("stopped");
+    expect(deps.onConnected).not.toHaveBeenCalled();
+  });
+});
+
+describe("a stop just as a wait ends", () => {
+  it("does not go on with the init", async () => {
+    let stopping: Promise<void> | undefined;
+    const { lifecycle, deps } = setup([new FakeLink(), new FakeLink()], {
+      sleep: (ms) => {
+        if (ms !== 5000) return new Promise((resolve) => setTimeout(resolve, 0));
+        const waited = Promise.resolve();
+        // Two steps later: the wait has its value, and nobody has continued with it yet.
+        void waited.then(() => undefined).then(() => (stopping = lifecycle.stop()));
+        return waited;
+      },
+    });
+    lifecycle.start();
+    await until(() => stopping !== undefined);
+    await stopping;
+    expect(deps.openLink).toHaveBeenCalledTimes(1);
+    expect(deps.onConnected).not.toHaveBeenCalled();
+  });
+});
+
+describe("the step of a failed connect", () => {
+  it("is the greeting when the display does not answer it", async () => {
+    const link = new FakeLink();
+    const create = link.createDriver.bind(link);
+    link.createDriver = () =>
+      Object.assign(create(), { initSize: async () => Promise.reject(new NoAnswerError()) });
+    const facts = new ConnectionFacts(() => 1);
+    const { lifecycle } = setup([link], { facts, resetOnStartup: false, sleep: forever });
+    lifecycle.start();
+    await until(() => lifecycle.current === "notResponding");
+    expect(facts.snapshot().connection.lastFailure?.step).toBe("greeting");
+    await lifecycle.stop();
+  });
+
+  it("is the init when a command of it cannot be sent", async () => {
+    const link = new FakeLink();
+    link.failWrites = true;
+    const facts = new ConnectionFacts(() => 1);
+    const { lifecycle } = setup([link], { facts, resetOnStartup: false, sleep: forever });
+    lifecycle.start();
+    await until(() => lifecycle.current === "error");
+    expect(facts.snapshot().connection.lastFailure?.step).toBe("init");
+    await lifecycle.stop();
+  });
+});
+
+describe("a panel that stays silent and then ignores the reset", () => {
+  it("is not logged again for the same state", async () => {
+    const { lifecycle, deps } = setup([new NoAnswerError(), new FakeLink(), new FakeLink()], {
+      watchReset: async () => false,
+    });
+    lifecycle.start();
+    await until(() => vi.mocked(deps.onConnected).mock.calls.length === 1);
+    expect(deps.log.warn).toHaveBeenCalledTimes(1);
     await lifecycle.stop();
   });
 });

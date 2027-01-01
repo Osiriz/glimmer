@@ -72,3 +72,13 @@ describe("dimPixels", () => {
     expect(picture[0]).toBe(255);
   });
 });
+
+describe("dimPixels, every channel", () => {
+  it("scales each from its own value", () => {
+    const factor = 0.5 ** (1 / 2.2);
+    const out = dimPixels(Uint8Array.of(10, 20, 30, 40, 50, 60, 70, 80), 50);
+    expect([...out]).toEqual(
+      [10, 20, 30, 40, 50, 60, 70, 80].map((value, i) => (i % 4 === 3 ? value : Math.round(value * factor))),
+    );
+  });
+});

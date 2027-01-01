@@ -318,7 +318,7 @@ function periodOf(recurrence: Recurrence, day: number): number {
  */
 function periodStart(frequency: Frequency, period: number): number {
   if (frequency === "YEARLY") return dayNumber(period, 1, 1);
-  if (frequency === "MONTHLY") return dayNumber(Math.floor(period / 12), (((period % 12) + 12) % 12) + 1, 1);
+  if (frequency === "MONTHLY") return dayNumber(Math.floor(period / 12), (period % 12) + 1, 1);
   return period;
 }
 
@@ -426,7 +426,7 @@ function daysOfPeriod(recurrence: Recurrence, period: number): number[] {
     case "WEEKLY":
       return [...recurrence.weekdays].map((weekday) => weekStartOf(period + 6, weekday));
     case "MONTHLY":
-      return daysOfMonth(recurrence, Math.floor(period / 12), (((period % 12) + 12) % 12) + 1);
+      return daysOfMonth(recurrence, Math.floor(period / 12), (period % 12) + 1);
     case "YEARLY":
       return daysOfYear(recurrence, period);
   }
@@ -517,7 +517,7 @@ function datesOfPeriod(recurrence: Recurrence, period: number, budget: Budget): 
   for (const day of days) {
     for (const time of times) dates.push(day * DAY_MS + time);
   }
-  return positions.size === 0 ? dates : dates.filter((_, index) => names(positions, index + 1, dates.length));
+  return dates.filter((_, index) => names(positions, index + 1, dates.length));
 }
 
 /**
@@ -578,7 +578,8 @@ function datesPerPeriod(recurrence: Recurrence): number {
   const { frequency, months, monthDays, yearDays, weeks, weekdays, positions, times } = recurrence;
   if (months.size + monthDays.size + yearDays.size + weeks.size + positions.size > 0) return 0;
   if (frequency === "WEEKLY") return weekdays.size * times.length;
-  return frequency === "DAILY" && weekdays.size === 0 ? times.length : 0;
+  // Of the other frequencies only a daily rule gets here without a part that names days.
+  return weekdays.size === 0 ? times.length : 0;
 }
 
 /**

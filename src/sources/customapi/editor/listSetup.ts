@@ -111,7 +111,7 @@ export function withNumber(display: EntriesDisplay, entries: readonly DataValue[
   const { show, columns } = display;
   if (show !== "chart" || columns.some((column) => column.display.kind === "number")) return display;
   const number = numericAttributes(unusedAttributes(attributesOf(entries), display))[0];
-  if (number === undefined || columns.length >= CUSTOMAPI_MAX_COLUMNS) return display;
+  if (number === undefined) return display;
   return { ...display, columns: [...columns, columnOf(number)] };
 }
 

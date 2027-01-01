@@ -58,6 +58,6 @@ export function stepPriority(state: PriorityState, input: PriorityInput): Priori
     return { state: { handled: true, resume: input.mode }, switchTo: "mediaplayer" };
   }
   // Not playing (or the option is off): give the display back, unless the user picked something else meanwhile.
-  const back = state.resume !== null && input.mode === "mediaplayer" ? state.resume : null;
+  const back = input.mode === "mediaplayer" ? state.resume : null;
   return { state: PRIORITY_IDLE, switchTo: back };
 }

@@ -139,8 +139,7 @@ export function collapseRepeats(text: string): string {
  */
 export function tailLog(text: string, maxLines: number, maxChars: number): string {
   const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-  const tail = lines.slice(-maxLines).join("\n");
-  return tail.length > maxChars ? tail.slice(-maxChars) : tail;
+  return lines.slice(-maxLines).join("\n").slice(-maxChars);
 }
 
 /**

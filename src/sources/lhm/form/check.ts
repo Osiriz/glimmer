@@ -1,7 +1,7 @@
 /** What the form of LibreHardwareMonitor may send and when it is valid. */
 
 import type { AppSettings } from "../../../shared/settings";
-import { LHM_ADDRESS_MAX_LENGTH, LHM_DEFAULT_PORT, LhmPortSchema, normalizeLhmEndpoint } from "../model";
+import { LHM_DEFAULT_PORT, LhmPortSchema, normalizeLhmEndpoint } from "../model";
 import { checkLogin, formCheck, type FormCheck, pick, saveLogin } from "../../../sourcekit/form/check";
 
 /** What the user typed. */
@@ -35,8 +35,7 @@ export function checkLhm(draft: AppSettings, typed: LhmTyped): FormCheck {
   const lhmHost = typed.host.trim();
   const user = typed.user.trim();
   const port = parsePort(typed.port);
-  const hostFits =
-    lhmHost.length <= LHM_ADDRESS_MAX_LENGTH && normalizeLhmEndpoint(lhmHost, LHM_DEFAULT_PORT) !== null;
+  const hostFits = normalizeLhmEndpoint(lhmHost, LHM_DEFAULT_PORT) !== null;
   return formCheck(
     {
       lhmHost: hostFits ? null : "lhm.hostInvalid",

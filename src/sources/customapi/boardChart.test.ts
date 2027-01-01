@@ -54,6 +54,19 @@ describe("a list as columns", () => {
     expect(chartOf(listOf(10, 1, 3), 217)).toMatchObject({ hasValues: false, shown: 10 });
   });
 
+  it("has its numbers above the columns also when they fit exactly", () => {
+    // Five characters and the space of 2 are 35.
+    expect(chartOf(listOf(10, 1, 5), 350)).toMatchObject({ hasValues: true });
+  });
+
+  it("measures only the numbers it draws", () => {
+    const rows = Array.from({ length: 10 }, () => ({
+      name: "n",
+      cells: [column("1"), column("1".repeat(20))],
+    }));
+    expect(chartOf(listOf(10, 1, 1, { labels: ["", ""], rows }), 218)).toMatchObject({ hasValues: true });
+  });
+
   it("shows as many entries as there is room for, at least one", () => {
     // 40 for the axis, 9 for each column.
     expect(chartOf(listOf(40, 1, 9), 220)).toMatchObject({ shown: 20 });

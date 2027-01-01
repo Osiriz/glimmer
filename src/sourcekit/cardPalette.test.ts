@@ -158,3 +158,22 @@ describe("the third colour", () => {
     }
   });
 });
+
+/**
+ * The lightness of the third colour for two equal hues.
+ * @param hue the slider step of both
+ * @param theme the theme
+ * @returns the lightness in percent
+ */
+function thirdLightness(hue: number, theme: "light" | "dark"): number {
+  return Number(/ ([\d.]+)%\)$/.exec(cardPalette({ hue, hue2: hue, theme })["--accent-3"])?.[1]);
+}
+
+describe("the third colour where its hue looks dim or pale", () => {
+  it("is darkened around yellow-green on a light background and lifted around blue on a dark one", () => {
+    // With equal hues the third colour is the opposite one: 80° for slider step 185, 235° for step 39.
+    expect(thirdLightness(185, "light")).toBeLessThan(34);
+    expect(thirdLightness(39, "dark")).toBeGreaterThan(62);
+    expect(thirdLightness(128, "dark")).toBe(50);
+  });
+});

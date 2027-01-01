@@ -80,8 +80,8 @@ const GRAPH_BASE = GRAPH_Y + ROUND_GRAPH_HEIGHT;
  */
 function graphPath(points: string): string {
   const mapped: string[] = [];
-  for (const point of points.trim().split(/\s+/)) {
-    if (point === "") continue;
+  for (const point of points.split(/\s/)) {
+    // An empty piece has no second number, so the check below leaves it out.
     const [rawX, rawY] = point.split(",");
     const x = Number(rawX);
     const y = Number(rawY);

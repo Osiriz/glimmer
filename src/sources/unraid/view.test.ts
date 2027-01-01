@@ -3,6 +3,7 @@ import type { StatusCard, UnraidHealth } from "./model";
 import { PLACEHOLDER } from "../../sourcekit/format";
 import { buildStatusView, buildUnraidRoundView, diskColumns } from "./view";
 import { digitGroups } from "../../testUtils";
+import { arcPath } from "../../sourcekit/roundShapes";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -114,6 +115,9 @@ describe("buildStatusView: health states", () => {
     const stopped = buildStatusView(card({ health: "stopped" }), NOW).storage.arrayStateText;
     expect(started).not.toBe(stopped);
     expect(buildStatusView(card({ health: "attention" }), NOW).storage.arrayStateText).toBe(started);
+    // The footer of a stopped array says what the header of the card says.
+    const halted = buildStatusView(card({ health: "stopped" }), NOW).storage;
+    expect(halted.arrayStateText).toBe(halted.parityText);
   });
 });
 
@@ -286,6 +290,7 @@ describe("buildStatusView: every state has a text of its own", () => {
       for (const parityProgress of [null, 42]) {
         const view = buildStatusView(card({ health, parityProgress }), NOW);
         expect(view.badge.text).not.toBe("");
+        expect(view.storage.parityText).toEqual(expect.any(String));
         expect(view.storage.parityText).not.toBe("");
       }
     }
@@ -375,6 +380,8 @@ describe("buildUnraidRoundView", () => {
     expect(view.strokes[0]?.color).toBe("#ffffff24");
     expect(view.strokes[0]?.d).toContain("A227");
     expect(view.strokes[1]?.d).toContain("A227");
+    // The ring is as long as the share: 3.6 degrees per percent.
+    expect(view.strokes[1]?.d).toBe(arcPath(227, 0, 57.6));
     expect(view.statusState).toBe("ok");
     expect(digitGroups(view.statusText)).toEqual(["14", "16"]);
   });
@@ -448,6 +455,18 @@ describe("buildUnraidRoundView", () => {
     const unavailableDocker = buildUnraidRoundView(buildStatusView(card({ docker: null }), NOW));
     expect(unknownArray.statusState).toBe("unavailable");
     expect(unavailableDocker.statusState).toBe("docker-unavailable");
+    expect(unknownArray.statusText).not.toBe("");
+    expect(unavailableDocker.statusText).not.toBe("");
+  });
+
+  it("names the state of an outdated card only when it is not fine", () => {
+    for (const [health, named] of [
+      ["ok", false],
+      ["attention", true],
+    ] as const) {
+      const view = buildStatusView(card({ health, stale: true }), NOW);
+      expect(buildUnraidRoundView(view).statusText.includes(view.badge.text)).toBe(named);
+    }
   });
 });
 
@@ -459,6 +478,8 @@ describe("diskColumns", () => {
     [9, 4, 3], // 3+3+3 instead of 4+4+1
     [7, 4, 4], // 4+3 instead of 3+3+1
     [2, 1, 1],
+    [8, 4, 4], // two full rows stay
+    [11, 4, 4], // a tie goes to the wider grid
   ])("puts %i disks with room for %i columns into %i", (count, most, columns) => {
     expect(diskColumns(count, most)).toBe(columns);
   });

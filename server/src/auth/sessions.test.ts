@@ -95,3 +95,10 @@ it("ends one session or all of them", () => {
   expect(vi.getTimerCount()).toBe(1);
   sessions.endAll();
 });
+
+it("ends a session at exactly the limit, not one check later", () => {
+  const { sessions, ended } = setup();
+  const session = sessions.begin();
+  vi.advanceTimersByTime(SESSION_IDLE_MS);
+  expect(ended).toEqual([session]);
+});

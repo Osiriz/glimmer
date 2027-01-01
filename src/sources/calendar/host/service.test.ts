@@ -202,6 +202,27 @@ describe("stop and start", () => {
     s.service.stop();
   });
 
+  it("waits for a new answer once the interval is over, and reads a file never again", async () => {
+    const s = setup(
+      { [A]: ics({ a1: START + DAY }) },
+      { [file.id]: { kind: "file", content: ics({ f1: START + 2 * DAY }) } },
+    );
+    s.service.start([a, file], STYLE);
+    await settle();
+    s.service.stop();
+    vi.setSystemTime(START + CALENDAR_POLL_INTERVAL_MS);
+    s.service.start([a, file], STYLE);
+    // The remembered events are not shown before the address answered.
+    expect(s.cards).toHaveLength(1);
+    await settle();
+    expect(s.requested).toHaveLength(2);
+    s.service.stop();
+    s.service.start([a, file], STYLE);
+    await settle();
+    expect(s.load.mock.calls.filter(([id]) => id === file.id)).toHaveLength(1);
+    s.service.stop();
+  });
+
   it("asks again after the interval, and keeps the old events when that fails", async () => {
     const s = setup({ [A]: ics({ a1: START + DAY }) });
     s.service.start([a], STYLE);
@@ -353,6 +374,7 @@ describe("failures", () => {
     [429, "rate-limited"],
     [500, "unresponsive"],
     ["<html></html>", "internal"],
+    ["x".repeat(8 * 1024 * 1024 + 1), "internal"],
   ])("explains a calendar that was never read (%#)", async (answer, code) => {
     const s = setup({ [A]: answer });
     s.service.start([a], STYLE);
@@ -374,6 +396,16 @@ describe("failures", () => {
     await settle();
     expect(reason(s.cards.at(-1))).toBe("internal");
     expect(s.log.warn.mock.calls.join()).not.toContain("KEY");
+    s.service.stop();
+  });
+
+  it("logs a bug by its name only: its message may quote what is secret", async () => {
+    const s = setup({});
+    s.load.mockRejectedValue(new TypeError("private words"));
+    s.service.start([a], STYLE);
+    await settle();
+    expect(s.log.warn.mock.calls.join()).toContain("TypeError");
+    expect(s.log.warn.mock.calls.join()).not.toContain("private words");
     s.service.stop();
   });
 

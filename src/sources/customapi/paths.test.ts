@@ -92,3 +92,8 @@ describe("a list in XML", () => {
     expect(valueAt({ jobs: [] }, [key("jobs"), key("name")])).toBeUndefined();
   });
 });
+
+it("passes over an entry that is no object when it looks for one by a value", () => {
+  const path: Path = [{ step: "match", key: "name", value: "a" }];
+  expect(valueAt([null, { name: "a" }], path)).toEqual({ name: "a" });
+});

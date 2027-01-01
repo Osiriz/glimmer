@@ -5,12 +5,12 @@ import { formCheck, type FormCheck } from "../../../../src/sourcekit/form/check"
 /**
  * Whether a text is a complete http(s) address.
  * @param text the trimmed text
- * @returns true for `http://` or `https://` with a host
+ * @returns true for `http://` or `https://` (a URL of these protocols has a host, else it does not parse)
  */
 function isWebAddress(text: string): boolean {
   try {
     const url = new URL(text);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";
+    return url.protocol === "http:" || url.protocol === "https:";
   } catch {
     return false;
   }

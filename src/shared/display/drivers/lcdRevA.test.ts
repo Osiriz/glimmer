@@ -447,3 +447,25 @@ describe("LcdCommRevA, what the log is told", () => {
     }
   });
 });
+
+describe("LcdCommRevA, an unexpected answer in the log", () => {
+  it("shows no more of it than the driver reads", async () => {
+    vi.useFakeTimers();
+    try {
+      let say: (data: Uint8Array) => void = ignore;
+      const lcd = new LcdCommRevA({
+        write: async () => say(new Uint8Array(30).fill(9)),
+        listen: (onData) => {
+          say = onData;
+          return () => undefined;
+        },
+      });
+      const size = lcd.initSize();
+      await vi.runAllTimersAsync();
+      await size;
+      expect(lcd.notes.join().match(/09/g)).toHaveLength(6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

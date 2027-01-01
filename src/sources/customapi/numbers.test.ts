@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Alert, NumberFormat } from "./model";
-import { axisOf, durationText, figureOf, levelOf, scaled } from "./numbers";
+import {
+  axisOf,
+  chartScale,
+  durationText,
+  figureOf,
+  filledFrom,
+  isPercent,
+  levelOf,
+  scaled,
+} from "./numbers";
 
 const plain = (unit = "", factor = 1, decimals: number | null = null): NumberFormat => ({
   type: "plain",
@@ -285,5 +294,46 @@ describe("axisOf with one typed end", () => {
     if (min !== null) expect(bottom).toBe(min);
     if (max !== null) expect(top).toBe(max);
     expect(labels.join(" ")).not.toMatch(/NaN|∞/);
+  });
+});
+
+describe("the axis of bars", () => {
+  const open = { min: null, max: null };
+
+  it("starts at 0 unless a number or the top is not above it", () => {
+    expect(filledFrom([0, 5], open)).toBe(0);
+    expect(filledFrom([1], { min: null, max: 100 })).toBe(0);
+    expect(filledFrom([-1], open)).toBeNull();
+    expect(filledFrom([1], { min: null, max: 0 })).toBeNull();
+    expect(filledFrom([-1], { min: 3, max: null })).toBe(3);
+  });
+
+  it("knows that only a plain number has the unit %", () => {
+    expect(isPercent({ type: "bytes", unit: "B", perSecond: false })).toBe(false);
+    expect(isPercent({ type: "plain", unit: " % ", factor: 1, decimals: null })).toBe(true);
+  });
+});
+
+const unitOnly = (unit: string): NumberFormat => ({ type: "plain", unit, factor: 1, decimals: null });
+
+/**
+ * The columns of a list.
+ * @param numbers their numbers
+ * @param unit the unit
+ * @param min the lower end the user set
+ * @returns the axis and the heights
+ */
+const chart = (numbers: (number | null)[], unit = "", min: number | null = null) =>
+  chartScale({ numbers, format: unitOnly(unit), min, max: null }, numbers.length);
+
+describe("the columns of a list", () => {
+  it("leaves unknown numbers out of the axis", () => {
+    expect(chart([null, -500, -510]).axis).toEqual(chart([-500, -510]).axis);
+  });
+
+  it("ends at 100 only when all percentages are within it", () => {
+    // From far below 0 the round top would be above 100.
+    expect(chart([100], "%", -200).axis[0]).toBe("100");
+    expect(chart([50, 250], "%").axis[0]).not.toBe("100");
   });
 });

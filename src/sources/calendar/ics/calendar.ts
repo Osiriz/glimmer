@@ -209,7 +209,7 @@ class Expansion {
     const zone = event.start.zone ?? this.host;
     if ("after" in end) {
       const { days, ms } = end.after;
-      return (days === 0 ? start : toEpoch(zone, wall + days * DAY_MS)) + ms;
+      return toEpoch(zone, wall + days * DAY_MS) + ms;
     }
     const at = toEpoch(end.at.zone ?? zone, end.at.wall);
     // The end of a period is the end of that date; the end of the event tells how long every date takes.

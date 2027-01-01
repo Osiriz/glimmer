@@ -47,3 +47,11 @@ describe("copyText", () => {
     expect(await copyText(field())).toBe(false);
   });
 });
+
+describe("copyText after a refusing clipboard", () => {
+  it("copies with the old command", async () => {
+    const execCommand = browser({ writeText: () => Promise.reject(new Error("denied")) });
+    expect(await copyText(field())).toBe(true);
+    expect(execCommand).toHaveBeenCalledWith("copy");
+  });
+});

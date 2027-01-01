@@ -144,13 +144,7 @@ export function createFrameCapturer(onStuck?: (cause: string) => void): FrameCap
               if (bitmap.length !== width * height * 4) return noFrame("bitmap");
               failedWindows = 0;
 
-              if (
-                last &&
-                last.width === width &&
-                last.height === height &&
-                last.buffer.length === bitmap.length &&
-                last.buffer.equals(bitmap)
-              ) {
+              if (last && last.width === width && last.height === height && last.buffer.equals(bitmap)) {
                 return { changed: false };
               }
               // The bitmap is handed on as it is and never written to again: no copy is needed to compare with it.

@@ -52,7 +52,6 @@ export interface RoundRssView {
  */
 export function buildRoundRss(body: RssListBody, page: number, time: string): RoundRssView | null {
   const entries = body.entries.slice(0, RSS_ROUND_HEADLINES);
-  if (entries.length === 0) return null;
   const requestedPage = Number.isFinite(page) ? Math.trunc(page) : 0;
   const index = Math.min(Math.max(0, requestedPage), entries.length - 1);
   const entry = entries[index];

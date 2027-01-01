@@ -43,6 +43,8 @@ interface Options {
   /** Without it the card needs its secret. */
   readonly secret?: "optional" | "none";
   readonly result?: FormCheck;
+  /** The card also needs something picked, beside its secret. */
+  readonly picks?: boolean;
 }
 
 const APP = { primary: 150, secondary: 60 };
@@ -105,6 +107,7 @@ function setup(options: Options = {}) {
         }
       : {
           ...spec,
+          ...(options.picks ? { content: { keys: ["piholeUrl"], empty: "rss.noFeeds" } } : {}),
           secret: {
             store: bridge,
             status: z.object({ hasKey: z.boolean() }),
@@ -453,5 +456,24 @@ describe("a question of the form", () => {
     });
     expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain("rss:check");
     expect(vi.mocked(logger.warn).mock.calls.flat().join()).not.toContain("token");
+  });
+});
+
+describe("a source without a secret and the log", () => {
+  it("does not try to read one when the form is sent", async () => {
+    const { submit } = setup({ secret: "none", url: "pi.hole" });
+    await submit();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("autoLoad without the required secret", () => {
+  it("does not wait for a first pick", async () => {
+    const { form, actions } = setup({ url: "pi.hole", picks: true });
+    state.screenMode = "pihole";
+    await actions.autoLoad();
+    form.onChange({ piholeUrl: "new.hole" });
+    await settle();
+    expect(startTemplateCard).not.toHaveBeenCalled();
   });
 });

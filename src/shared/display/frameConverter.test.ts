@@ -24,3 +24,11 @@ describe("createFrameConverter", () => {
     expect([...frame]).toEqual([...colours]);
   });
 });
+
+describe("a frame that already starts on a 32-bit boundary", () => {
+  it("is taken as it is, without a copy", () => {
+    const data = new Uint8ClampedArray(new ArrayBuffer(20), 4, 16);
+    const converter = createFrameConverter("rgba", 2);
+    expect(converter.convert({ data, width: 2, height: 2 }).buffer).toBe(data.buffer);
+  });
+});

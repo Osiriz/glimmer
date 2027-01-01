@@ -8,6 +8,7 @@ vi.mock("./bridge", () => ({ beszel: bridge }));
 vi.mock("./elements", () => ({ beszelSection: { hidden: false } }));
 vi.mock("../../../sourcekit/options/cardFormActions", () => ({ cardFormActions: vi.fn(() => "actions") }));
 
+import { isMessageKey } from "../../../shared/i18n/messages";
 import { DEFAULT_SETTINGS } from "../../../shared/settings";
 import { cardFormActions } from "../../../sourcekit/options/cardFormActions";
 import type { BeszelSettings } from "../settings";
@@ -35,6 +36,7 @@ it("belongs to the form and the bridge of Beszel, with a login it needs", () => 
   expect(spec.form).toBe(beszelCardForm);
   expect(spec.secret!.status.safeParse({ hasKey: true, encryptionAvailable: true }).success).toBe(true);
   expect(spec.content!.keys).toEqual(["beszelSystem"]);
+  expect([spec.secret!.removed, spec.content!.empty].every((key) => isMessageKey(key!))).toBe(true);
 });
 
 it("starts and recolours the card with the colours it shows and the saved settings", async () => {

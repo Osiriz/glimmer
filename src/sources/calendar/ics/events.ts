@@ -62,7 +62,7 @@ interface Version {
 const NO_EXTRAS: readonly ExtraDate[] = [];
 const NO_EXCEPTIONS: readonly Exceptions[] = [];
 /** Exceptions outside these years are not kept: they can take out nothing that is ever shown. */
-const EXCEPTIONS_FROM = dayNumber(1970, 1, 1) * DAY_MS;
+const EXCEPTIONS_FROM = 0;
 const EXCEPTIONS_TO = dayNumber(2200, 1, 1) * DAY_MS;
 
 /**
@@ -159,7 +159,7 @@ function readVersion(properties: Properties, zones: ZoneBook, budget: Budget): V
   const usable = rule !== null && (rule.until === null || until !== null) ? rule : null;
   const exceptions = properties.has("EXDATE")
     ? [readExceptions(momentsOf(properties.get("EXDATE"), zoneOf))]
-    : [];
+    : NO_EXCEPTIONS;
   return {
     sequence: Number.parseInt(firstValueOf(properties, "SEQUENCE"), 10) || 0,
     cancelled: firstValueOf(properties, "STATUS").trim().toUpperCase() === "CANCELLED",
@@ -172,7 +172,7 @@ function readVersion(properties: Properties, zones: ZoneBook, budget: Budget): V
       recurrence: usable && bindRule(usable, start.wall, start.day, budget),
       until,
       extras: replaces === null ? readExtras(properties.get("RDATE"), zoneOf) : NO_EXTRAS,
-      exceptions: exceptions.length === 0 ? NO_EXCEPTIONS : exceptions,
+      exceptions,
     },
   };
 }

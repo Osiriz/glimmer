@@ -531,3 +531,90 @@ describe("decodeCalendarBytes", () => {
     expect(parseCalendar(decodeCalendarBytes(new TextEncoder().encode(calendar()))).name).toBeNull();
   });
 });
+
+const atHour = (hour: string, title: string): string[] =>
+  event(`DTSTART:20260105T${hour}0000Z`, `SUMMARY:${title}`);
+
+describe("details of a series", () => {
+  it("reads an added date without a zone on the clock of its series", () => {
+    const lines = event("DTSTART;TZID=Europe/Berlin:20260105T100000", "RDATE:20260106T150000");
+    expect(starts(lines)).toEqual(["2026-01-05T09:00", "2026-01-06T14:00"]);
+  });
+
+  it("finds a date between the kept ones after it has thrown later ones away", () => {
+    const lines = [
+      ...atHour("01", "a"),
+      ...atHour("02", "b"),
+      ...atHour("04", "d"),
+      // Enough to make the expansion throw away what cannot be among the first.
+      ...Array.from({ length: 1100 }, () => atHour("09", "later")).flat(),
+      ...atHour("03", "c"),
+    ];
+    expect(titles(lines, { limit: 3 })).toEqual(["a", "b", "c"]);
+  });
+
+  it("walks an old series with an end from the span on, not from its beginning", () => {
+    const never = event(
+      "DTSTART:20200101T000000",
+      "DTEND:20200101T010000",
+      "RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+    );
+    const last = event("DTSTART:20260101", "RRULE:FREQ=DAILY", "SUMMARY:last");
+    expect(lastDates([...Array.from({ length: 1000 }, () => never).flat(), ...last])).toBe(365);
+  });
+
+  it("changes a described zone at the time of day its description gives", () => {
+    const zone = [
+      "BEGIN:VTIMEZONE",
+      "TZID:Own",
+      "BEGIN:STANDARD",
+      "DTSTART:19701025T030000",
+      "TZOFFSETFROM:+0300",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:19700329T020000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0300",
+      "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+    ];
+    expect(starts([...zone, ...event("DTSTART;TZID=Own:20260329T010000")])).toEqual(["2026-03-28T23:00"]);
+  });
+
+  it("passes over a part of a described zone without its new offset", () => {
+    const zone = [
+      "BEGIN:VTIMEZONE",
+      "TZID:Own",
+      "BEGIN:STANDARD",
+      "DTSTART:19700101T000000",
+      "TZOFFSETTO:+0200",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:20260101T000000",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+    ];
+    expect(starts([...zone, ...event("DTSTART;TZID=Own:20260601T120000")])).toEqual(["2026-06-01T10:00"]);
+  });
+
+  it("takes an identity of blanks for none and one with blanks around it for the same", () => {
+    const blank = event("UID: ", "DTSTART:20260105", "SUMMARY:x");
+    expect(expand([...blank, ...blank])).toHaveLength(2);
+    const padded = [
+      ...event("UID:p", "DTSTART:20260105", "SUMMARY:x"),
+      ...event("UID: p ", "DTSTART:20260105", "SUMMARY:x"),
+    ];
+    expect(expand(padded)).toHaveLength(1);
+  });
+
+  it("tells a whole day from a time at midnight with the same identity and title", () => {
+    const lines = [
+      ...event("UID:d", "DTSTART:20260105", "SUMMARY:x"),
+      ...event("UID:d", "DTSTART:20260105T000000", "SUMMARY:x"),
+    ];
+    expect(expand(lines)).toHaveLength(2);
+  });
+});

@@ -264,3 +264,76 @@ describe("isListAnswer", () => {
     expect(isListAnswer(answer, display)).toBe(expected);
   });
 });
+
+describe("unusual values of a list", () => {
+  it("has no entries in a value that is no object", () => {
+    expect(entriesIn(null, "map")).toEqual([]);
+    expect(entriesIn("ab", "columns")).toEqual([]);
+    expect(calculate(undefined, entriesDisplay(), NOW)).toStrictEqual({
+      number: null,
+      ends: { from: 0, to: 0 },
+    });
+  });
+});
+
+/**
+ * The entries that meet a condition on the attribute `v`.
+ * @param entries the entries
+ * @param filter the condition
+ * @returns those that meet it
+ */
+const kept = (entries: DataValue[], filter: Omit<Filter, "path">): readonly DataValue[] =>
+  selected(entries, entriesDisplay({ filters: [{ path: pathOf("v"), ...filter }] }), NOW);
+
+describe("what meets a condition", () => {
+  it("tells a value from a missing one", () => {
+    expect(kept([{ v: 1 }, {}], { op: "present", value: "" })).toEqual([{ v: 1 }]);
+    expect(kept([{ v: 1 }, {}], { op: "missing", value: "" })).toEqual([{}]);
+  });
+
+  it("compares texts without the spaces around them and takes a missing one for empty", () => {
+    expect(kept([{ v: " X " }], { op: "is", value: "x" })).toEqual([{ v: " X " }]);
+    expect(kept([{}], { op: "contains", value: "a" })).toEqual([]);
+  });
+
+  it("never counts an entry without a time as a recent one", () => {
+    expect(kept([{}], { op: "last", value: "999999999" })).toEqual([]);
+  });
+});
+
+/**
+ * Sort values as a list would.
+ * @param values the values of the attribute `v`
+ * @param descending whether the largest comes first
+ * @returns the values in that order
+ */
+const order = (values: DataValue[], descending = false): DataValue[] =>
+  selected(
+    values.map((v, n) => ({ v, n })),
+    entriesDisplay({ sort: { path: pathOf("v"), descending } }),
+    NOW,
+  ).map((entry) => (entry as { v: DataValue }).v);
+
+describe("the order of unusual values", () => {
+  it("goes by the number of plain numbers, not by the time they could be", () => {
+    // Milliseconds of 2020 and seconds of 2023.
+    expect(order([1_600_000_000_000, 1_700_000_000])).toEqual([1_700_000_000, 1_600_000_000_000]);
+    expect(order(["1600000000000", "1700000000"])).toEqual(["1700000000", "1600000000000"]);
+  });
+
+  it("puts negative numbers and decimals in their order", () => {
+    expect(order([-5, -10, 3])).toEqual([-10, -5, 3]);
+    expect(order([1.5, 1.25])).toEqual([1.25, 1.5]);
+  });
+
+  it("keeps equal values in the order of the answer, either way", () => {
+    for (const descending of [false, true]) {
+      const entries = [
+        { v: 1, n: "a" },
+        { v: 1, n: "b" },
+      ];
+      const display = entriesDisplay({ sort: { path: pathOf("v"), descending } });
+      expect(selected(entries, display, NOW)).toEqual(entries);
+    }
+  });
+});

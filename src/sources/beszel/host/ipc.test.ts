@@ -223,7 +223,7 @@ describe("the servers for the form", () => {
   });
 
   it("need an address", async () => {
-    await expect(call("beszel:systems", "ftp://x")).rejects.toThrow();
+    await expect(call("beszel:systems", "ftp://x")).rejects.toThrow(t("error.invalidServerUrl"));
   });
 });
 
@@ -241,12 +241,16 @@ describe("the card", () => {
   });
 
   it.each([
-    ["without a login", () => keyStore.load.mockResolvedValue(null)],
-    ["for an address the login does not belong to", () => binding.allows.mockResolvedValue(false)],
-  ])("does not start %s", async (_name, prepare) => {
+    ["without a login", "beszel.loginMissing", () => keyStore.load.mockResolvedValue(null)],
+    [
+      "for an address the login does not belong to",
+      "error.otherAddress",
+      () => binding.allows.mockResolvedValue(false),
+    ],
+  ] as const)("does not start %s", async (_name, reason, prepare) => {
     prepare();
     await call("beszel:start", ...START);
-    await expect(runStart()).rejects.toThrow();
+    await expect(runStart()).rejects.toThrow(t(reason));
     expect(service.start).not.toHaveBeenCalled();
   });
 

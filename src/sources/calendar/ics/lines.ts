@@ -36,7 +36,7 @@ export function* unfoldedLines(text: string): Generator<string, void, undefined>
     const newline = text.indexOf("\n", position);
     const next = newline === -1 ? text.length : newline + 1;
     let end = newline === -1 ? text.length : newline;
-    if (end > position && text.charCodeAt(end - 1) === CARRIAGE_RETURN) end -= 1;
+    if (text.charCodeAt(end - 1) === CARRIAGE_RETURN) end -= 1;
     const first = text.charCodeAt(position);
     if (first === SPACE || first === TAB) {
       line += text.slice(position + 1, end);
@@ -185,7 +185,7 @@ function unfoldedBytes(bytes: Uint8Array): Uint8Array {
   let length = 0;
   let index = 0;
   while (index < bytes.length) {
-    const breakLength = bytes[index] === CARRIAGE_RETURN && bytes[index + 1] === LINE_FEED ? 2 : 1;
+    const breakLength = bytes[index] === CARRIAGE_RETURN ? 2 : 1;
     const next = bytes[index + breakLength];
     if (bytes[index + breakLength - 1] === LINE_FEED && (next === SPACE || next === TAB)) {
       index += breakLength + 1;

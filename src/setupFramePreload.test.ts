@@ -77,6 +77,12 @@ describe("setupFramePreload", () => {
     },
   );
 
+  it("takes the smallest and the largest side there is", async () => {
+    const size = await load();
+    size(1, 16384);
+    expect(fake.element!.style).toEqual({ width: "1px", height: "16384px" });
+  });
+
   it("does nothing on a page without its frame element", async () => {
     const size = await load(false);
     size(600, 1024);

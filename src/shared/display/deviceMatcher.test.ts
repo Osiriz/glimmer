@@ -96,3 +96,12 @@ describe("deviceMatcher with small ids and one matching half", () => {
     expect(describePort(withSerial)).toContain("0x0001:0x0002");
   });
 });
+
+describe("describePort and a display of several makers", () => {
+  it("starts with the kind of the display and shows the IDs as hex numbers", () => {
+    const desc = describePort(port({ usbVendorId: 0x1cbe, usbProductId: 0x0088 }));
+    expect(desc.startsWith("USB ")).toBe(true);
+    expect(desc).toContain("0x1cbe:0x0088");
+    expect(describePort(port({ usbVendorId: 0x4e58, usbProductId: 0x1001 }))).toContain("0x4e58:0x1001");
+  });
+});

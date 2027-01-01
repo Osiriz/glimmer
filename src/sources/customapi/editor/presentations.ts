@@ -125,7 +125,7 @@ export function textsWithoutColor(
   pattern: string | undefined,
   match: MatchRunner,
 ): readonly string[] {
-  const known = new Set(["", PLACEHOLDER, ...colors.map(({ text }) => lineOf(text).toLowerCase())]);
+  const known = new Set([PLACEHOLDER, ...colors.map(({ text }) => lineOf(text).toLowerCase())]);
   return values
     .map((value) => lineOf(value, pattern, match))
     .filter((text) => {
