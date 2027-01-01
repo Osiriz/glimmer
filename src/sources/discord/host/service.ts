@@ -212,7 +212,8 @@ export class DiscordService {
    */
   private async connect(run: Run): Promise<void> {
     const token = await this.deps.loadToken();
-    if (this.run !== run) return;
+    // Another read that started meanwhile (start() during a retry) may have opened the gateway already.
+    if (this.run !== run || run.gateway) return;
     if (!token) {
       run.noToken = true;
       run.timers.retry = setTimeout(() => {

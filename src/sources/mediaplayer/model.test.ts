@@ -3,6 +3,7 @@ import {
   COVER_DATA_URL_MAX,
   MediaplayerCardSchema,
   PLAYER_APP_MAX,
+  PlayerCardSchema,
   PLAYER_TEXT_MAX,
   POSITION_TOLERANCE_MS,
   buildPlayerCard,
@@ -290,5 +291,15 @@ describe("survivors of the mutation run: app names, session choice, album and im
       }
     }
     expect(sniffImageType(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42]))).toBeNull();
+  });
+});
+
+describe("the status of a card and app names like object members", () => {
+  it.each(["playing", "paused", "stopped"] as const)("accepts a %s card", (status) => {
+    expect(PlayerCardSchema.safeParse({ ...card(), status }).success).toBe(true);
+  });
+
+  it("names a program called like something every object has", () => {
+    expect(friendlyAppName("constructor.exe")).toBe("Constructor");
   });
 });

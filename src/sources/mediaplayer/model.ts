@@ -103,12 +103,13 @@ const APP_NAMES: Readonly<Record<string, string>> = {
  */
 export function friendlyAppName(appId: string): string {
   // A package id ends with "!<application>"; the file name of a program has no "!".
-  let name = appId.includes("!") ? appId.slice(appId.lastIndexOf("!") + 1) : appId;
+  let name = appId.slice(appId.lastIndexOf("!") + 1);
   name = name.replace(/\.exe$/i, "");
   // "Microsoft.ZuneMusic" -> "ZuneMusic".
   name = name.slice(name.lastIndexOf(".") + 1).trim();
-  if (name === "") return "";
-  const known = APP_NAMES[name.toLowerCase()];
+  const key = name.toLowerCase();
+  // Own keys only: a program called "constructor" must not find what every object inherits.
+  const known = Object.hasOwn(APP_NAMES, key) ? APP_NAMES[key] : undefined;
   const result = known ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
   return result.slice(0, PLAYER_APP_MAX);
 }
