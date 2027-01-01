@@ -268,7 +268,7 @@ function query(requests: readonly { path: string }[], collection: string, perPag
   for (const { path } of requests) {
     if (!path.startsWith(`/api/collections/${collection}/records?`)) continue;
     const search = Object.fromEntries(
-      new URLSearchParams(path.slice(path.indexOf("?")).replace("&&", "%26%26")),
+      new URLSearchParams(path.slice(path.indexOf("?")).replaceAll("&&", "%26%26")),
     );
     if (search["perPage"] === perPage) return search;
   }
