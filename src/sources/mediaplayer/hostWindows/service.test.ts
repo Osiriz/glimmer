@@ -748,3 +748,16 @@ describe("survivors of the mutation run", () => {
     expect(cards.length).toBe(1);
   });
 });
+
+describe("a late event of a replaced worker", () => {
+  it("does not count against the worker that took over", () => {
+    make().start();
+    workers[0]!.emit("error", new Error("x"));
+    vi.advanceTimersByTime(RETRY_BASE_MS);
+    workers[0]!.emit("exit");
+    report(workers[1]!, [wire()]);
+    vi.advanceTimersByTime(RETRY_MAX_MS);
+    expect(createWorker).toHaveBeenCalledTimes(2);
+    expect(last()).toMatchObject({ kind: "player" });
+  });
+});

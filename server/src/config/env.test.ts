@@ -168,7 +168,7 @@ describe("parseServerEnv", () => {
     });
   });
 
-  it.each(["debug", "info", "warn", "error"])("accepts LOG_LEVEL=%s", (value) => {
+  it.each(["debug", "info", "notice", "warn", "error"])("accepts LOG_LEVEL=%s", (value) => {
     expect(config({ LOG_LEVEL: value }).LOG_LEVEL).toBe(value);
   });
 
@@ -188,6 +188,9 @@ describe("parseServerEnv", () => {
     );
     expect(invalid({ PUBLIC_URL: "httpx://glimmer.example.org" })).toEqual(["PUBLIC_URL"]);
     expect(invalid({ PUBLIC_URL: "xhttps://glimmer.example.org" })).toEqual(["PUBLIC_URL"]);
+    // A slash at the end gives these a path like a web address has.
+    expect(invalid({ PUBLIC_URL: "httpx://glimmer.example.org/" })).toEqual(["PUBLIC_URL"]);
+    expect(invalid({ PUBLIC_URL: "xhttps://glimmer.example.org/" })).toEqual(["PUBLIC_URL"]);
   });
 
   it("refuses a public URL with only a user name or only a password", () => {

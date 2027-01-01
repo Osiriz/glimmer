@@ -225,6 +225,11 @@ describe("the setup of the webpage", () => {
     expect(await createApi(none.send).lookAtSetup("s1")).toEqual({ ok: true, value: null });
   });
 
+  it("takes no id from a failed status, whatever the body says", async () => {
+    const { send } = answer(500, { ok: true, id: "s1" });
+    expect(await createApi(send).openSetup()).toEqual({ ok: false, problem: { kind: "other" } });
+  });
+
   it("does not take anything else for a picture", async () => {
     const { send } = answer(200, { ok: true, picture: "https://example.com/" });
     expect(await createApi(send).lookAtSetup("s1")).toEqual({ ok: false, problem: { kind: "other" } });

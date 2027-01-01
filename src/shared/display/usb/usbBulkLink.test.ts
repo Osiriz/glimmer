@@ -78,6 +78,7 @@ describe("UsbBulkLink", () => {
         { endpointNumber: 2, direction: "out" },
         { endpointNumber: 2, direction: "in" },
         { endpointNumber: 3, direction: "out" },
+        { endpointNumber: 4, direction: "in" },
       ],
       answer: () => Uint8Array.of(7),
     });
@@ -88,7 +89,7 @@ describe("UsbBulkLink", () => {
     expect(device.sent.map(({ endpoint }) => endpoint)).toEqual([2]);
     expect(device.readEndpoints).toEqual([2]);
     expect(link.channel(2)).toBe(second);
-    // The connection itself is no further one, and 3 cannot answer.
+    // The connection itself is no further one, 3 cannot answer and 4 takes nothing.
     for (const number of [1, 3, 4]) expect(link.channel(number)).toBeNull();
   });
 
@@ -116,6 +117,7 @@ describe("UsbBulkLink", () => {
     const device = new FakeUsbDevice({ configured: false });
     device.selectConfiguration = async () => undefined;
     await expect(UsbBulkLink.open(device)).rejects.toThrow(/endpoints/);
+    await expect(UsbBulkLink.open(device)).rejects.not.toBeInstanceOf(TypeError);
   });
 
   it("does not open a device that is open already", async () => {

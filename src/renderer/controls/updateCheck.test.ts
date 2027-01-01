@@ -75,6 +75,16 @@ describe("a newer version", () => {
     }
   });
 
+  it("hides the buttons again when there is no newer version any more", async () => {
+    for (const button of [h.openBtn, h.openDialogBtn]) button.hidden = false;
+    available();
+    await settle();
+    for (const button of [h.openBtn, h.openDialogBtn]) {
+      expect(button.hidden).toBe(true);
+      expect(button.textContent).toBe("");
+    }
+  });
+
   it("opens the release page from either button", async () => {
     h.openBtn.dispatchEvent(new Event("click"));
     h.openDialogBtn.dispatchEvent(new Event("click"));

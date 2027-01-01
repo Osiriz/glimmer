@@ -340,6 +340,8 @@ describe("rendered and capture", () => {
     page.events!.onError("again");
     expect(options.log.warn).toHaveBeenCalledTimes(1);
     expect(options.log.warn).not.toHaveBeenCalledWith(expect.stringContaining("/app"));
+    // The log keeps what the script said.
+    expect(options.log.warn).toHaveBeenCalledWith(expect.stringContaining("cannot read"));
   });
 });
 
@@ -432,6 +434,49 @@ describe("a page that is still loading", () => {
     expect(page.delivered).toEqual([{ text: "early" }]);
     expect(await host.capture()).toMatchObject({ changed: true });
     expect(shot).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** @returns a page whose load ends when asked to */
+function slowPage() {
+  const page = new FakePage();
+  let loaded!: () => void;
+  page.goto.mockImplementationOnce(() => new Promise((resolve) => (loaded = () => resolve(undefined))));
+  return { page, load: () => loaded() };
+}
+
+describe("a page that replaces another one", () => {
+  it("gets no card before it has loaded, after a crash", async () => {
+    const first = new FakePage();
+    const next = slowPage();
+    const { host } = setup([first, next.page]);
+    await host.open();
+    first.events!.onCrash();
+    await settle();
+    host.sendCard({ text: "meanwhile" });
+    expect(next.page.delivered).toEqual([]);
+    next.load();
+    await settle();
+    expect(next.page.delivered).toEqual([{ text: "meanwhile" }]);
+  });
+
+  it("is not taken for loaded when the closed one finishes loading", async () => {
+    const closed = slowPage();
+    const next = slowPage();
+    const { host } = setup([closed.page, next.page]);
+    const first = host.open();
+    await settle();
+    host.close();
+    const second = host.open();
+    await settle();
+    closed.load();
+    await first;
+    host.sendCard({ text: "card" });
+    expect(next.page.delivered).toEqual([]);
+    next.load();
+    await second;
+    await settle();
+    expect(next.page.delivered).toEqual([{ text: "card" }]);
   });
 });
 

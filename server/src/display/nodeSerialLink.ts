@@ -72,14 +72,11 @@ function withTimeout(
   operation: (done: (error: Error | null | undefined) => void) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    let settled = false;
+    // An answer after the time limit finds the promise settled and changes nothing.
     const timer = setTimeout(() => {
-      settled = true;
       reject(new FatalSerialError(new Error(`${what} timed out after ${timeoutMs} ms`)));
     }, timeoutMs);
     operation((error) => {
-      if (settled) return;
-      settled = true;
       clearTimeout(timer);
       if (error) reject(mapNodeSerialError(error));
       else resolve();
@@ -107,9 +104,7 @@ export class NodeSerialLink implements SerialWriter {
     // Always read, so that the input buffer cannot fill up; without a listener the bytes are dropped.
     port.on("data", (data) => this.listener?.(data));
     port.on("error", (error) => this.reportLoss(error));
-    port.on("close", (error) => {
-      if (!this.closedByUs) this.reportLoss(error ?? new Error("The port closed."));
-    });
+    port.on("close", (error) => this.reportLoss(error ?? new Error("The port closed.")));
   }
 
   /**

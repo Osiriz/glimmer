@@ -59,6 +59,13 @@ describe("templatePreload", () => {
     expect(handler.mock.calls).toEqual([[true], [false], [true]]);
   });
 
+  it("takes the display for one with corners until it is told", async () => {
+    const { bridge } = await load();
+    const handler = vi.fn();
+    bridge.onRound(handler);
+    expect(handler).toHaveBeenCalledWith(false);
+  });
+
   it("passes every card to the registered handler", async () => {
     const { bridge, deliver } = await load();
     const handler = vi.fn();

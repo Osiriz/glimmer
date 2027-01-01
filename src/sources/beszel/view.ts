@@ -308,8 +308,7 @@ function drivesView(drives: readonly BeszelDrive[] | null): ListView {
 }
 
 /** What stands beside the name of a container that does not simply run. */
-const CONTAINER_STATE: Readonly<Record<BeszelContainer["state"], string>> = {
-  running: "",
+const CONTAINER_STATE: Readonly<Record<Exclude<BeszelContainer["state"], "running">, string>> = {
   starting: "Starting",
   unhealthy: "Unhealthy",
   paused: "Paused",

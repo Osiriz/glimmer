@@ -82,6 +82,7 @@ it.each([
   ["Müllabfuhr London", "0.22.0", "Muellabfuhr-London_Glimmer-0-22-0.json"],
   ["  Café / Straße: \u00C4 ", "1.0.0", "Cafe-Strasse-Ae_Glimmer-1-0-0.json"],
   ["mu\u0308de", "dev", "muede_Glimmer-dev.json"],
+  ["Köln Bär Öl Über", "dev", "Koeln-Baer-Oel-Ueber_Glimmer-dev.json"],
   ["天気", "0.22.0", "content-source_Glimmer-0-22-0.json"],
 ])("the name of a file: %s", (title, version, name) => {
   expect(sourceFileName(title, version)).toBe(name);
@@ -93,6 +94,9 @@ describe("a file that cannot be used", () => {
     ["null", "other"],
     ["[]", "other"],
     ['{"format":"other"}', "other"],
+    ['{"format":"other","formatVersion":1}', "other"],
+    // As large as a file may be: it is read.
+    [" ".repeat(SOURCE_FILE_MAX_BYTES), "noJson"],
     ['{"format":"glimmer-content-source","setup":{}}', "other"],
     ['{"format":"glimmer-content-source","formatVersion":2,"setup":{}}', "newer"],
     ['{"format":"glimmer-content-source","formatVersion":1}', "empty"],
@@ -294,6 +298,60 @@ it("takes out what cannot be seen, and a note that is empty then", () => {
   });
   expect([setup.title, setup.note]).toEqual(["AB C", "one\ntwo\tthree"]);
   expect(good((_file, own) => (own.note = "\u0007 ")).setup.note).toBeUndefined();
+});
+
+it("keeps a line break of an old kind", () => {
+  expect(good((_file, own) => (own.note = "one\rtwo")).setup.note).toBe("one\ntwo");
+});
+
+it("keeps a note that is as long as it may be", () => {
+  const { setup, leftOut } = good((_file, own) => (own.note = "n".repeat(1000)));
+  expect([setup.note?.length, leftOut]).toEqual([1000, []]);
+});
+
+it("says where a note was, which is in no part", () => {
+  const { leftOut } = good((_file, own) => (own.note = "n".repeat(1001)));
+  expect(leftOut).toEqual([{ what: "text", name: "note", place: [] }]);
+});
+
+it.each([
+  ["  Solar  ", "Solar"],
+  ["   ", "1"],
+  [`  ${"s".repeat(50)}`, "s".repeat(40)],
+])("calls the section %j in the report %j", (title, called) => {
+  const { leftOut } = good((_file, own) => {
+    own.cards[0].title = title;
+    own.cards[0].new = 1;
+  });
+  expect(leftOut).toContainEqual({ what: "detail", name: "new", place: [called] });
+});
+
+it("cuts the names of unknown details to the length of a name", () => {
+  const long = "x".repeat(60);
+  const { leftOut } = good((file, own) => {
+    file[long] = 1;
+    own[`${long}y`] = 1;
+  });
+  expect(leftOut.map(({ name }) => name)).toEqual(["x".repeat(40), "x".repeat(40)]);
+});
+
+it("names a value that is too much once, also when its section has another issue", () => {
+  const { leftOut } = good((_file, own) => {
+    own.cards[0].new = 1;
+    own.cards[0].fields = Array.from({ length: 9 }, () => POWER);
+  });
+  expect(leftOut.filter(({ what }) => what === "value")).toHaveLength(1);
+});
+
+it("says in which list a column was that there is no room for", () => {
+  const { leftOut } = good((_file, own) => {
+    own.cards[0].fields[2].display.columns = Array.from({ length: 7 }, () => COLUMN);
+  });
+  expect(leftOut).toEqual([{ what: "column", name: "Level", place: ["Solar", "Rooms"] }]);
+});
+
+it.each(["<1.0", "1.0<", "1".repeat(31)])("does not take %j for a version", (savedWith) => {
+  expect(good((file) => (file.savedWith = savedWith)).savedWith).toBeNull();
 });
 
 it("does not take over a version or placeholders that are none", () => {

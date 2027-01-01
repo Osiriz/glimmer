@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROUND_TRACK } from "../../sourcekit/roundShapes";
+import { ROUND_TRACK, tickPath } from "../../sourcekit/roundShapes";
 import { CLOCK_DEFAULT_STYLE } from "./model";
 import { buildClockView, buildRoundClock, isoWeek } from "./view";
 import type { RoundClock } from "./view";
@@ -145,5 +145,18 @@ describe("buildRoundClock", () => {
 
   it("is the same with the minimal setting", () => {
     expect(roundAt(50, true)).toEqual(roundAt(50));
+  });
+});
+
+describe("the ticks of the round clock", () => {
+  it("places one tick every six degrees", () => {
+    expect(roundAt(50).ticks[15]?.d).toBe(tickPath(90, 206, 230));
+    expect(roundAt(50).ticks[16]?.d).toBe(tickPath(96, 214, 230));
+  });
+
+  it("runs the lit ticks from the primary accent to the second one", () => {
+    const { ticks } = roundAt(59);
+    expect(ticks[0]?.color).toBe("color-mix(in srgb, var(--primary-2) 0%, var(--primary))");
+    expect(ticks[30]?.color).toBe("color-mix(in srgb, var(--primary-2) 51%, var(--primary))");
   });
 });

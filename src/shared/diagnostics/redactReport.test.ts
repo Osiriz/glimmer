@@ -96,3 +96,31 @@ describe("redactReport", () => {
     }
   });
 });
+
+describe("redactReport exact output", () => {
+  it.each([
+    ["got fe80:: here", "got <ip> here"],
+    ["from ::1: refused", "from <ip>: refused"],
+    ["on fe80::1%eth0 now", "on <ip> now"],
+    ["to 255.255.255.255, 249.249.249.249 and 200.250.210.254", "to <ip>, <ip> and <ip>"],
+    ["GET https://user:pw@box/x failed", "GET <url> failed"],
+    ["mail jane@mail.example.org now", "mail <email> now"],
+    ["serial:SN99887766 lost", "serial:<serial> lost"],
+    ["found SN99887766 (USB 0x1a86:0x5722)", "found <serial> (USB 0x1a86:0x5722)"],
+    ["Display: found My Own 12 (USB 0x1a86:0x5722).", "Display: found <serial> (USB 0x1a86:0x5722)."],
+    ["getaddrinfo ENOTFOUND pihole", "getaddrinfo ENOTFOUND <host>"],
+    ["see my.server.lan today", "see <host> today"],
+    ["Host: nas is not in the cert", "Host: <host> is not in the cert"],
+    ["altnames: DNS:other.example.com", "altnames: DNS:<host>"],
+    ["connect ECONNREFUSED my.server.example:80", "connect ECONNREFUSED <host>:80"],
+    ["connect ETIMEDOUT nas:8080", "connect ETIMEDOUT <host>:8080"],
+    // The line break at the very end of the log stays one.
+    ["open /data/x\\n", "open <path>\\n"],
+  ])("masks %s", (text, masked) => {
+    expect(redactReport(text)).toBe(masked);
+  });
+
+  it.each(["a :: b", "build 1.2.3.4567"])("keeps %s, which is no address", (text) => {
+    expect(redactReport(text)).toBe(text);
+  });
+});

@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsbDeviceLike } from "../../../src/shared/display/usb/usbBulkLink";
 import { FakeTextPanel } from "../../../src/testContracts/fakeTextPanel";
 import { FakeUsbDevice } from "../../../src/testContracts/fakeUsbDevice";
+import type { HidPanel } from "../../../src/shared/display/panelModels";
+import { CORSAIR_REPORT_BYTES } from "../../../src/shared/display/usb/corsairLcd";
+import { UsbHidLink } from "../../../src/shared/display/usb/usbHidLink";
 import { DeviceMissingError, NoPermissionError } from "./serialErrorMap";
 import { openUsbPanel, scanUsbDevices, USB_PRESENCE_INTERVAL_MS } from "./usbPanel";
 
@@ -160,5 +163,29 @@ describe("openUsbPanel", () => {
       onLost: () => undefined,
     });
     await expect(opening).rejects.toBeInstanceOf(NoPermissionError);
+  });
+});
+
+describe("the report layout of a HID display", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["trofeo", {}],
+    ["corsair", { maxReportBytes: CORSAIR_REPORT_BYTES + 1 }],
+    ["thermaltake", { maxReportBytes: 1024 }],
+    // Its answers carry a report ID, which comes on top of the report's bytes.
+    ["coolerMaster", { answerReportId: 0x20, maxReportBytes: 1024 }],
+  ] as const)("is what the link is opened with: %s", async (protocol, layout) => {
+    const open = vi.spyOn(UsbHidLink, "open").mockRejectedValue(new Error("stop here"));
+    const device = new FakeUsbDevice();
+    const opening = openUsbPanel({
+      gate: new HandshakeGate(),
+      device,
+      panel: { protocol } as HidPanel,
+      list: async () => [device],
+      onLost: () => undefined,
+    });
+    await expect(opening).rejects.toThrow();
+    expect(open.mock.calls).toEqual([[device, layout]]);
   });
 });

@@ -446,3 +446,24 @@ describe("a stored secret that cannot be used", () => {
     expect(await new KeyStore("key.bin", safe, fs, PATTERN).load()).toBeNull();
   });
 });
+
+describe("a load while the key is being deleted", () => {
+  it("does not bring the deleted key back", async () => {
+    const removing = latch();
+    const { store, fs, files } = setup();
+    files.set("key.bin", Buffer.from(`enc:${KEY}`));
+    const remove = fs.rm;
+    fs.rm = async (file, options) => {
+      await removing.promise;
+      await remove(file, options);
+    };
+    const clearing = store.clear();
+    await new Promise((resolve) => setTimeout(resolve));
+    // Reads the file before it is gone.
+    const loading = store.load();
+    await loading;
+    removing.open();
+    await clearing;
+    expect(await store.load()).toBeNull();
+  });
+});

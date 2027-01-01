@@ -120,7 +120,13 @@ describe("the field", () => {
   it("sends what was typed or pasted by itself, not what the browser filled in", () => {
     for (const type of ["insertText", "insertFromPaste", "insertFromDrop", "insertCompositionText"])
       expect(isTyped(type)).toBe(true);
-    for (const type of ["insertReplacementText", "deleteContentBackward", "", undefined])
+    for (const type of [
+      "insertReplacementText",
+      "insertFromPasteAsQuotation",
+      "deleteContentBackward",
+      "",
+      undefined,
+    ])
       expect(isTyped(type)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BRIGHTNESS_MAX, DEFAULT_SETTINGS } from "../shared/settings";
-import { loadSettings, settingsFiles } from "./settingsFile";
+import { loadSettings, readSettingsFile, settingsFiles } from "./settingsFile";
 import type { SettingsFs } from "./settingsFile";
 
 const PATHS = { settingsFile: "/data/settings.json", settingsBackupFile: "/data/settings.json.bak" };
@@ -201,3 +201,11 @@ describe("loadSettings", () => {
     ).toEqual(NEW);
   });
 });
+
+it.each(["{ broken", "null", "5", "[1, 2]"])(
+  "calls a file with %s broken, with a reason",
+  async (content) => {
+    const result = await readSettingsFile(PATHS.settingsFile, filesystem({ [PATHS.settingsFile]: content }));
+    expect(result).toEqual({ kind: "broken", reason: expect.stringMatching(/JSON/) });
+  },
+);

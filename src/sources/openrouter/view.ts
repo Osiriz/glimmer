@@ -163,7 +163,7 @@ export function buildUsageView(card: UsageCard): UsageView {
     requestsText: formatInteger(card.requests),
     costText: formatUsd(card.cost),
     percentText: spent === null ? "" : `${Math.min(MAX_PERCENT_TEXT, Math.round(spent))}%`,
-    barPercent: spent === null ? 0 : Math.min(100, oneDecimal(spent)),
+    barPercent: Math.min(100, oneDecimal(spent ?? 0)),
     hasBudget: card.budget !== null,
     overBudget: card.budget !== null && card.cost > card.budget,
     todayText: `Today ${formatUsd(card.today)}`,
@@ -191,7 +191,6 @@ export function buildUsageView(card: UsageCard): UsageView {
  * @returns the round view with SVG strokes and text
  */
 export function buildRoundUsageView(view: UsageView): RoundUsageView {
-  const alertColor = view.stale ? "var(--amber)" : "var(--round-over)";
   const mainColor = view.stale ? "var(--amber)" : view.overBudget ? "var(--round-over)" : "var(--lime)";
   const strokes: RoundStroke[] = [];
   if (view.hasBudget) {
@@ -210,7 +209,7 @@ export function buildRoundUsageView(view: UsageView): RoundUsageView {
       x: 122 + index * 35,
       y: 338 - height,
       height,
-      color: view.stale ? alertColor : bar.kind === "today" ? "var(--violet-light)" : "var(--lime)",
+      color: view.stale ? "var(--amber)" : bar.kind === "today" ? "var(--violet-light)" : "var(--lime)",
     };
   });
   const balanceAmount = view.balanceText.replace(/^Balance /, "");

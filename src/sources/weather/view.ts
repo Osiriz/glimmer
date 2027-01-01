@@ -212,7 +212,6 @@ function hourlyView(card: ForecastCard, nowLocal: number): HourView[] {
   const thisHour = Math.floor(nowLocal / HOUR_MS) * HOUR_MS;
   const first = card.hourly.findIndex((entry) => entry.wallMs > thisHour);
   const slots: HourView[] = [];
-  if (first < 0) return slots;
   for (let slot = 0; slot < HOURLY_SLOTS; slot++) {
     const entry = card.hourly[first + slot * HOURLY_STEP];
     if (entry === undefined) break;
@@ -326,11 +325,8 @@ export function buildRoundWeatherView(
   const validSunTimes =
     sunrise !== null &&
     sunset !== null &&
-    Number.isFinite(sunrise) &&
-    Number.isFinite(sunset) &&
     sunset > sunrise &&
-    Math.floor(sunrise / DAY_MS) === Math.floor(sunset / DAY_MS) &&
-    sunset - sunrise <= DAY_MS;
+    Math.floor(sunrise / DAY_MS) === Math.floor(sunset / DAY_MS);
   const sunStrokes: RoundStroke[] = [
     {
       d: arcPath(ROUND_SUN_RADIUS, ROUND_SUN_START, ROUND_SUN_START + ROUND_SUN_SWEEP),

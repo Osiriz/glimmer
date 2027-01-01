@@ -199,6 +199,13 @@ describe("a card this version cannot read", () => {
     expect(world.kept).toEqual([]);
   });
 
+  it("stays when another card is deleted", async () => {
+    const { change, world } = withKept();
+    await change({ action: "remove", id: "main" });
+    expect(world.settings.customapiCards).toEqual([]);
+    expect(world.kept).toBe(kept);
+  });
+
   it("stays when it could not be deleted", async () => {
     const { change, world, deleteAddress } = withKept();
     world.failWrite = true;
@@ -208,6 +215,13 @@ describe("a card this version cannot read", () => {
     expect(world.kept).toBe(kept);
   });
 });
+
+it.each(["ownCardExists", "ownCardGone", "ownCardsFull", "ownCardName", "writeFailed"] as const)(
+  "a page can read the refusal %s",
+  (error) => {
+    expect(OwnCardOutcomeSchema.safeParse(refused(error)).success).toBe(true);
+  },
+);
 
 it("makes one change after the other, also after one that failed unexpectedly", async () => {
   const { change, world, settings } = setup([]);

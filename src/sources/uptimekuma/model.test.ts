@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import {
   parseStatusPageUrl,
   UPTIMEKUMA_DEFAULT_STYLE,
@@ -8,6 +9,7 @@ import {
   UPTIMEKUMA_URL_MAX_LENGTH,
   UptimekumaCardSchema,
 } from "./model";
+import { uptimekumaSettings } from "./settings";
 
 describe("parseStatusPageUrl", () => {
   it.each([
@@ -149,4 +151,8 @@ describe("UptimekumaCardSchema", () => {
   ])("refuses a monitor with %j", (patch) => {
     expect(withMonitor(patch)).toBe(false);
   });
+});
+
+it("starts without an address", () => {
+  expect(z.object(uptimekumaSettings).parse({}).uptimekumaUrl).toBe("");
 });

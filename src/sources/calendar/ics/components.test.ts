@@ -126,6 +126,16 @@ describe("readComponents", () => {
     expect(failureOf('BEGIN;X="VCALENDAR:')).toBe("not-calendar");
   });
 
+  it("finds no calendar in one that stands inside something else, also with an event", () => {
+    const text = "BEGIN:VCARD\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR\nEND:VCARD";
+    expect(failureOf(text)).toBe("not-calendar");
+  });
+
+  it("counts only the events of the calendar against the limit", () => {
+    const passedOver = calendar("BEGIN:VTODO", ...Array<string>(MAX_EVENTS + 1).fill("BEGIN:VEVENT"));
+    expect(readComponents(passedOver).events).toEqual([]);
+  });
+
   it("refuses more events than any calendar has", () => {
     expect(readComponents(calendar(...Array<string>(MAX_EVENTS).fill("BEGIN:VEVENT"))).events).toEqual([]);
     expect(failureOf(calendar(...Array<string>(MAX_EVENTS + 1).fill("BEGIN:VEVENT")))).toBe(

@@ -483,6 +483,7 @@ describe("what the log says about the files", () => {
     const failing = setup("copy");
     expect((await failing.store.update({ brightness: 20 })).ok).toBe(true);
     expect((await failing.store.update({ brightness: 21 })).ok).toBe(true);
+    expect((await failing.store.update({ brightness: 22 })).ok).toBe(true);
     expect(failing.log.warn).toHaveBeenCalledTimes(1);
     expect(failing.log.warn).toHaveBeenCalledWith(expect.stringContaining("ENOSPC"));
   });
@@ -498,5 +499,40 @@ describe("what the log says about the files", () => {
     copy.mockRejectedValueOnce(full);
     await store.update({ brightness: 22 });
     expect(log.warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the state of the store between changes", () => {
+  it("does not read a file it has not been told about", async () => {
+    const memory = memoryFs();
+    memory.files.set(PATHS.settingsFile, JSON.stringify({ clockMinimal: true }));
+    const initial = { settings: DEFAULT_SETTINGS, kept: [] };
+    const log = { warn: vi.fn() };
+    const store = new SettingsStore({ initial, files: PATHS, fs: memory.fs, log, now: Date.now });
+    await store.update({ brightness: 20 });
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, brightness: 20 });
+  });
+
+  it("tells that the backup of the very first change could not be written", async () => {
+    const { store, files, log } = setup("copy");
+    files.set(PATHS.settingsFile, "{}");
+    await store.update({ brightness: 20 });
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("ENOSPC"));
+  });
+
+  it("drops only the card it is told to", async () => {
+    const kept = ["0000000a", "0000000b"].map((id) => ({ id, name: "", value: {}, place: 0, turn: null }));
+    const { fs } = memoryFs();
+    const initial = { settings: DEFAULT_SETTINGS, kept };
+    const log = { warn: vi.fn() };
+    const store = new SettingsStore({ initial, files: PATHS, fs, log, now: Date.now });
+    expect(await store.dropKept("0000000a")).toBe(true);
+    expect(store.kept().map(({ id }) => id)).toEqual(["0000000b"]);
+  });
+
+  it("does not try to write while the file still cannot be read", async () => {
+    const { store, log } = setup("read", true);
+    expect(await store.update({ brightness: 20 })).toEqual({ ok: false, reason: "writeFailed" });
+    expect(log.warn).toHaveBeenCalledTimes(1);
   });
 });

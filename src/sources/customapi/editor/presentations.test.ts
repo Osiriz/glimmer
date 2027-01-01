@@ -327,3 +327,14 @@ describe("a text as a coloured dot", () => {
     expect(withColor(all, "x").at(-1)).toEqual({ text: "x", color: "gray" });
   });
 });
+
+describe("texts for colours from one value", () => {
+  it("starts with the value when no other values are given", () => {
+    const display = withPresentation({ kind: "text" }, "colors", "eco", plainMatch);
+    expect(display).toMatchObject({ colors: [{ text: "eco" }] });
+  });
+
+  it("offers nothing for a value the expression finds nothing in", () => {
+    expect(textsWithoutColor([], ["abc"], "\\d+", plainMatch)).toEqual([]);
+  });
+});

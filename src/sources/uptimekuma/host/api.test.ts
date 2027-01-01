@@ -76,6 +76,7 @@ describe("UptimekumaApi", () => {
     [403, "server"],
     [503, "server"],
     [302, "server"],
+    [300, "server"],
     [199, "server"],
   ])("HTTP %s is %s", async (status, kind) => {
     const { response, released } = unreadBody(res(status, {}));

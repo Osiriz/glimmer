@@ -298,8 +298,10 @@ describe("TemplateSourceIpc.start", () => {
     const started = t.shared.start(null, vi.fn());
     await Promise.resolve();
     t.shared.halt(t.service);
-    fail(new Error("ERR_ABORTED (-3) loading 'file:///C:/Users/someone/index.html'"));
+    const cut = new Error("ERR_ABORTED (-3) loading 'file:///C:/Users/someone/index.html'");
+    fail(cut);
     await expect(started).rejects.toThrow(START_ABORTED);
+    await expect(started).rejects.toHaveProperty("cause", cut);
   });
 
   it("names the code of a load error when no stop came, without the path in its message", async () => {
@@ -310,6 +312,7 @@ describe("TemplateSourceIpc.start", () => {
     t.host.open.mockImplementationOnce(() => Promise.reject(error));
     const started = t.shared.start(null, vi.fn());
     await expect(started).rejects.toThrow("ERR_FILE_NOT_FOUND");
+    await expect(started).rejects.toHaveProperty("cause", error);
     await expect(started).rejects.not.toThrow("someone");
   });
 
@@ -458,6 +461,7 @@ describe("handleSecret", () => {
     ];
     for (const failure of failures) {
       await expect(failure).rejects.toThrow("EPERM");
+      await expect(failure).rejects.toHaveProperty("cause", denied);
       await expect(failure).rejects.not.toThrow("someone");
     }
     const lines = vi.mocked(t.log.warn).mock.calls.map(([line]) => line);

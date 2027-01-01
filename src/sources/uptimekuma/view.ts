@@ -290,7 +290,7 @@ export function buildRoundStatus(status: UptimekumaStatus): RoundStatusView {
     caption: allUp ? "All monitors up" : "monitors up",
     captionTone: "normal",
     uptime: stale ? "STALE" : uptime,
-    uptimeTone: stale ? "warn" : status.uptime === null ? "normal" : uptimeTone(status.uptime),
+    uptimeTone: stale ? "warn" : uptimeTone(status.uptime),
     stale,
     lines: allUp ? [] : lines,
     more,

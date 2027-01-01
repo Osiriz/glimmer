@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LhmLayout, LhmStatusCard } from "./model";
 import { LHM_SPAN, buildLhmRound, buildLhmStatusView, lhmGraphCard, lhmSingleCard } from "./view";
+import { LHM_HISTORY_POINTS } from "./intervals";
 import { formatGbPair, formatRate, graphView, rateGraphView } from "../../sourcekit/meterView";
 import type { MeterView } from "../../sourcekit/meterView";
 import { digitGroups } from "../../testUtils";
@@ -553,6 +554,13 @@ describe("the structure of the texts", () => {
   });
 });
 
+describe("the span of the graphs", () => {
+  it("has one point per poll and names two and a half minutes", () => {
+    expect(LHM_SPAN.points).toBe(LHM_HISTORY_POINTS);
+    expect(digitGroups(LHM_SPAN.text)).toEqual(["2", "5"]);
+  });
+});
+
 describe("lhmGraphCard", () => {
   it("lets the CPU, GPU, RAM and network card draw a graph in every layout", () => {
     for (const card of ["cpu", "gpu", "ram", "network"] as const) {
@@ -647,6 +655,9 @@ describe("a card with a graph", () => {
     ]);
     // The second row of tiles is marked: the page shows it only where there is room.
     expect(gpu.stats.map((stat) => stat.extra === true)).toEqual([false, false, false, true, true, true]);
+    const labels = gpu.stats.map((stat) => stat.labelText);
+    expect(labels.every((label) => label !== "")).toBe(true);
+    expect(new Set(labels).size).toBe(6);
     const noFps = buildLhmStatusView({ ...FULL, gpu: { ...FULL.gpu!, hotSpotC: 68, memTempC: 80 } }, [
       "gpu",
     ]).gpu;
@@ -676,7 +687,18 @@ describe("the round view", () => {
       [42, ["51"]],
       [67, []],
     ]);
+    expect(view.rows.map((row) => [row.name, row.note === ""])).toEqual([
+      ["CPU", false],
+      ["GPU", true],
+    ]);
+    expect(view.issuesText).toBe("");
     expect(view.stateText).toBe("");
+  });
+
+  it("keeps a ring that only has a temperature", () => {
+    const rings = { ...RINGS, ram: { percent: null, tempC: 40 } };
+    const view = buildLhmRound({ ...FULL, rings }, ALL);
+    expect(view.kind === "overview" && view.rows.map((row) => row.name)).toEqual(["CPU", "GPU", "RAM"]);
   });
 
   it("has no rows without data and marks stale values", () => {
@@ -690,6 +712,11 @@ describe("the round view", () => {
     const view = buildLhmRound({ ...FULL, history }, ["cpu"]);
     expect(view.kind).toBe("single");
     if (view.kind !== "single") return;
+    expect(view.name).toBe("CPU");
+    expect(digitGroups(view.tempText)).toEqual(["62"]);
+    expect(view.stateText).toBe("");
+    const old = buildLhmRound({ ...FULL, stale: true }, ["cpu"]);
+    expect(old.stateText).not.toBe("");
     expect(view.percent).toBe(FULL.cpu?.percent);
     expect(view.tempC).toBe(FULL.cpu?.tempC);
     expect(digitGroups(view.clockText).length).toBeGreaterThan(0);

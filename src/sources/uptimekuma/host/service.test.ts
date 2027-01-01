@@ -218,6 +218,14 @@ describe("a monitor taken off the page", () => {
     expect(status(s.cards[1]).counts).toMatchObject({ up: 1, unknown: 0 });
   });
 
+  it("does not have the names asked for again when it is back", async () => {
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    expect(s.pages()).toBe(2);
+    s.world.checked = [1, 2];
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    expect(s.pages()).toBe(2);
+  });
+
   it("is asked about once per interval while the page still lists it", async () => {
     await pass(UPTIMEKUMA_POLL_INTERVAL_MS * 3);
     expect(s.pages()).toBe(2);
@@ -249,6 +257,22 @@ describe("a monitor without a name", () => {
     await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
     expect(s.pages()).toBe(3);
     expect(status(s.cards[1]).counts.up).toBe(4);
+    // Names and checks match again: nothing to ask about.
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    expect(s.pages()).toBe(3);
+  });
+
+  it("does not ask for the names after the stop", async () => {
+    s.service.start(ADDRESS, STYLE);
+    await pass(0);
+    const { promise, release } = gate();
+    s.world.hold = promise;
+    s.world.checked = [1, 2, 3];
+    await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
+    s.service.stop();
+    release();
+    await pass(0);
+    expect(s.pages()).toBe(1);
   });
 
   it("does not ask twice in the same refresh", async () => {
@@ -341,6 +365,19 @@ describe("a failure before the first card", () => {
     s.service.start(ADDRESS, STYLE);
     await pass(0);
     expect(s.cards[0]?.body).toMatchObject({ reason: "unresponsive" });
+    expect(s.lines.warn[0]).toContain("server");
+  });
+
+  it("calls a fault of its own an internal one", async () => {
+    s.world.page = () =>
+      Object.defineProperty(json(200), "status", {
+        get: () => {
+          throw new TypeError("private");
+        },
+      });
+    s.service.start(ADDRESS, STYLE);
+    await pass(0);
+    expect(s.cards[0]?.body).toMatchObject({ reason: "internal" });
   });
 
   it("says that the server is off when only the page was answered", async () => {
@@ -406,6 +443,9 @@ describe("a failure of a running card", () => {
     expect(s.pages()).toBe(3);
     expect(s.cards).toHaveLength(1);
     expect(s.lines.warn).toHaveLength(1);
+    // Which part is missing and why.
+    expect(s.lines.warn[0]).toContain("monitors");
+    expect(s.lines.warn[0]).toContain("503");
     s.world.page = null;
     await pass(UPTIMEKUMA_POLL_INTERVAL_MS);
     expect(s.lines.notice).toHaveLength(1);

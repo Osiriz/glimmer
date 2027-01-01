@@ -254,6 +254,12 @@ describe("collectDiagnostics", () => {
     expect(statfs).toHaveBeenLastCalledWith("/hostfs/mount255");
   });
 
+  it("lists at most 256 CPU lines of /proc/stat", async () => {
+    const lines = Array.from({ length: 300 }, (_, index) => `cpu${index} 1 2 3 4`).join("\n");
+    const report = await collect({ sys: fakeSysfs({ "/proc/stat": lines }) as DiagnosticsDeps["sys"] });
+    expect(report.proc.stat).toHaveLength(256);
+  });
+
   it("reads the cpuinfo keys of a real kernel (tab before the colon) and only the first value of a key", async () => {
     const report = await collect({
       sys: fakeSysfs({

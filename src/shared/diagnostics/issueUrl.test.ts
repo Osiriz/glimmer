@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isIssueUrl, issueUrl } from "./issueUrl";
+import { ISSUE_URL_HEADER, isIssueUrl, issueUrl } from "./issueUrl";
 
 describe("issueUrl", () => {
   it("points at the issue form and encodes the values", () => {
@@ -30,5 +30,11 @@ describe("isIssueUrl", () => {
     ])
       expect(isIssueUrl(value)).toBe(false);
     expect(isIssueUrl("https://example.org/?https://github.com/Osiriz/glimmer/issues/new?")).toBe(false);
+  });
+});
+
+describe("ISSUE_URL_HEADER", () => {
+  it("is a name that a response can carry", () => {
+    expect(new Headers([[ISSUE_URL_HEADER, "x"]]).get(ISSUE_URL_HEADER)).toBe("x");
   });
 });

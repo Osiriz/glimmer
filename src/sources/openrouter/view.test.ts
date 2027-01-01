@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { DAY_MS } from "./model";
 import type { UsageCard } from "./model";
 import { buildRoundUsageView, buildUsageView } from "./view";
+import { modelDisplayName } from "./format";
 import { digitGroups } from "../../testUtils";
+import { arcPath } from "../../sourcekit/roundShapes";
 
 const TODAY = Date.UTC(2026, 11, 11);
 
@@ -209,5 +211,36 @@ describe("the balance line", () => {
     expect(negative.replace("-", "")).toBe(positive);
     expect(negative).not.toBe(positive);
     expect(buildUsageView(card({ balance: 0 })).balanceText).not.toContain("-");
+  });
+});
+
+describe("the colours and geometry of the round view", () => {
+  it("is over budget only when more than a set budget is spent", () => {
+    expect(buildUsageView(card()).overBudget).toBe(false);
+    expect(buildUsageView(card({ cost: 25 })).overBudget).toBe(false);
+    expect(buildUsageView(card({ budget: null })).overBudget).toBe(false);
+    expect(buildUsageView(card({ budget: null }))).toMatchObject({ percentText: "", barPercent: 0 });
+  });
+
+  it("ends the arc at the spent share and places the bars on a common base", () => {
+    const view = buildUsageView(card());
+    const round = buildRoundUsageView(view);
+    expect(round.strokes[1]).toMatchObject({
+      d: arcPath(224, 225, 225 + (270 * view.barPercent) / 100),
+      color: "var(--lime)",
+    });
+    expect(round.bars.map((bar) => bar.y + bar.height)).toEqual(Array.from({ length: 7 }, () => 338));
+  });
+
+  it("colours today's bar apart, and everything amber when outdated", () => {
+    expect(buildRoundUsageView(buildUsageView(card())).bars[6]?.color).toBe("var(--violet-light)");
+    const stale = buildRoundUsageView(buildUsageView(card({ stale: true })));
+    expect(stale.bars.every((bar) => bar.color === "var(--amber)")).toBe(true);
+  });
+});
+
+describe("the spelling of a GLM model", () => {
+  it("keeps the abbreviation in capitals", () => {
+    expect(modelDisplayName("z-ai/glm-4.5")).toBe("GLM 4.5");
   });
 });

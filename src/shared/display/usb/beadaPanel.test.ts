@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { FakeBeadaPanel } from "../../../testContracts/fakeBeadaPanel";
-import { parsePanelInfo, statusMessage, streamFormat, streamTag, TAG_BYTES, TagType } from "./beadaPanel";
+import {
+  BEADA_MODELS,
+  parsePanelInfo,
+  statusMessage,
+  streamFormat,
+  streamTag,
+  TAG_BYTES,
+  TagType,
+} from "./beadaPanel";
 
 // The checksum at the end of a tag, in the order the specification prints it (high byte, low byte).
 const checksum = (tag: Uint8Array) => [tag[269], tag[268]];
@@ -20,6 +28,13 @@ describe("streamTag", () => {
     expect([...tag.subarray(10, 12)]).toEqual([1, type]);
     expect(new TextDecoder().decode(tag.subarray(12, 268)).replace(/\0+$/, "")).toBe(format);
     expect(checksum(tag)).toEqual(sum);
+  });
+});
+
+describe("the checksum of a tag", () => {
+  it("adds the carry that the first fold leaves", () => {
+    // Folding the sum of the words of this tag once gives more than 16 bits.
+    expect(checksum(streamTag(TagType.START, "~~~3~"))).toEqual([0xff, 0xfe]);
   });
 });
 
@@ -90,5 +105,19 @@ describe("parsePanelInfo", () => {
     [0, 0, false],
   ])("believes a size of %i×%i: %s", (width, height, believed) => {
     expect(parsePanelInfo(new FakeBeadaPanel({ width, height }).info()) !== null).toBe(believed);
+  });
+});
+
+describe("BEADA_MODELS", () => {
+  it("holds the sizes of the models whose diagonal is known", () => {
+    expect(
+      BEADA_MODELS.map(({ names, inches, native }) => [names.join(" "), inches, native.width, native.height]),
+    ).toEqual([
+      ["3", "3.5", 480, 320],
+      ["4", "4.3", 800, 480],
+      ["5 5C 5P", "5", 800, 480],
+      ["5S", "5", 854, 480],
+      ["6 6P", "6.8", 1280, 480],
+    ]);
   });
 });

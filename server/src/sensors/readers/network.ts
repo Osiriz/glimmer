@@ -59,7 +59,7 @@ export function parseNetDev(text: string): ReadonlyMap<string, Counters> {
     const match = DEV_LINE.exec(line);
     if (!match) continue;
     const [, name = "", rest = ""] = match;
-    const fields = rest.trim().split(/\s+/);
+    const fields = rest.split(/\s+/);
     const rx = fields[RX_BYTES];
     const tx = fields[TX_BYTES];
     if (rx === undefined || tx === undefined || !COUNTER.test(rx) || !COUNTER.test(tx)) continue;

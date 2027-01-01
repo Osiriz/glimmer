@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildQueryGraph } from "./queryGraph";
+import { buildQueryGraph, GRAPH_HEIGHT, GRAPH_WIDTH } from "./queryGraph";
+import { arcPath } from "./roundShapes";
 import { buildRoundDnsView } from "./roundDns";
 
 const base = {
@@ -70,5 +71,39 @@ describe("buildRoundDnsView", () => {
     expect(view.blockedLine).toBe("");
     expect(view.blockedArea).toBe("");
     expect(view.percentText).toBe("20.5%");
+  });
+});
+
+/**
+ * Where a point of the graph lies on the round card.
+ * @param x the point across
+ * @param y the point down
+ * @returns the pair of the path
+ */
+function onCard(x: number, y: number): string {
+  const px = Math.round((104 + (x / GRAPH_WIDTH) * 272) * 10) / 10;
+  return `${px} ${Math.round((294 + (y / GRAPH_HEIGHT) * 88) * 10) / 10}`;
+}
+
+describe("the geometry of the round DNS card", () => {
+  it("draws the track and the share arc over three quarters of the circle", () => {
+    const { rings } = buildRoundDnsView({ ...base, percent: 50 });
+    expect(rings[0]?.d).toBe(arcPath(224, 225, 495));
+    expect(rings[1]?.d).toBe(arcPath(224, 225, 360));
+  });
+
+  it("maps the points of the graph into its box", () => {
+    const view = buildRoundDnsView({ ...base, graph: { totalLine: " 0,0  50,13 ", blockedLine: "0,0" } });
+    expect(view.totalLine).toBe(`M${onCard(0, 0)}L${onCard(50, 13)}`);
+    expect(view.blockedArea).toBe(`${view.blockedLine}L376 382L104 382Z`);
+  });
+
+  it("names the blocked share instead of the state while the protection works", () => {
+    for (const stale of [false, true]) {
+      const text = buildRoundDnsView({ ...base, stale }).stateText;
+      expect(text).not.toBe(base.stateText);
+      expect(text).not.toBe("");
+    }
+    expect(buildRoundDnsView(base).stateText).not.toBe(buildRoundDnsView({ ...base, stale: true }).stateText);
   });
 });

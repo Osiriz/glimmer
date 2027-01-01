@@ -93,7 +93,6 @@ export function previewOf(
   match: MatchRunner,
 ): readonly CardPreview[] {
   const cards = filledCards(draft);
-  if (cards.length === 0) return draft.cards.map(() => NOTHING);
   const setup = { ...draft, cards };
   const history = new CustomapiHistory(draft.intervalS * 1000);
   recordGraphs(history, setup, data, now, match);

@@ -620,6 +620,78 @@ describe("the graph after a pause", () => {
   });
 });
 
+describe("the edges of the time a graph covers", () => {
+  const span = new CustomapiHistory(INTERVAL).spanMs;
+
+  it("still shows a point at its left edge, in a line and in cells", () => {
+    for (const show of ["graph", "history"] as const) {
+      const setup = valuesSetup([{ label: "x", path: pathOf("x"), display: numberDisplay(show) }]);
+      const history = new CustomapiHistory(INTERVAL);
+      recordGraphs(history, setup, { x: 1 }, NOW - span);
+      recordGraphs(history, setup, { x: 2 }, NOW);
+      const reading = bodyOf(setup, { x: 2 }, history).cards[0]?.fields[0]?.reading;
+      if (reading?.kind === "graph") expect(reading.runs.map(([point]) => point?.[0])).toEqual([0, 1000]);
+      else expect(marksOf(reading)).toHaveLength(2);
+    }
+  });
+});
+
+const cellAxisOf = (answers: DataValue[]): readonly string[] | null => {
+  const reading = drawn(historySetup(), answers);
+  return reading?.kind === "history" ? reading.axis : null;
+};
+
+describe("the cells of a number", () => {
+  it("take no part of the axis from a value that is missing", () => {
+    expect(cellAxisOf([-50, null, -40])).toEqual(cellAxisOf([-50, -40]));
+  });
+
+  it("are as high as their place between the typed ends", () => {
+    expect(marksOf(drawn(historySetup({ min: 100, max: 200 }), [150]))).toEqual([[500, "normal"]]);
+  });
+});
+
+describe("a state without a history", () => {
+  const plain: Display = { kind: "boolean", meaning: "good" };
+
+  it("is not recorded, so that a history starts empty", () => {
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, stateSetup(plain), { x: true }, NOW);
+    const [card] = bodyOf(stateSetup({ ...plain, history: true }), { x: true }, history).cards;
+    expect(marksOf(card?.fields[0]?.reading)).toEqual([]);
+  });
+});
+
+describe("a list with a graph for its number", () => {
+  it("records nothing while it shows its entries", () => {
+    const number = numberDisplay("graph");
+    const history = new CustomapiHistory(INTERVAL);
+    recordGraphs(history, listSetup({ number }), { rooms: [{ mb: 1 }] }, NOW);
+    const single = listSetup({ show: "single", number });
+    const [card] = bodyOf(single, { rooms: [{ mb: 1 }] }, history).cards;
+    expect(card?.fields[0]?.reading).toMatchObject({ kind: "graph", runs: [] });
+  });
+});
+
+describe("a state without its text", () => {
+  it("keeps the placeholder only where the text is shown", () => {
+    const colors = { kind: "colors" as const, colors: [], other: "gray" as const };
+    expect(readingOf({ kind: "status", good: "ok" })).toEqual({ kind: "dot", tone: "unknown", text: "—" });
+    expect(readingOf(colors)).toEqual({ kind: "dot", tone: "unknown", text: "" });
+    expect(readingOf({ ...colors, withText: true })).toEqual({ kind: "dot", tone: "unknown", text: "—" });
+  });
+});
+
+describe("columns with a bar as their number", () => {
+  it("write the number as a figure, since the column shows how much it is", () => {
+    const reading = listOf(
+      { show: "chart", columns: [column("v", numberDisplay("bar"))] },
+      { rooms: [{ v: 5 }] },
+    );
+    expect(reading.rows[0]?.cells[0]).toEqual({ kind: "figure", text: "5", unit: "", level: "normal" });
+  });
+});
+
 describe("the dot of a status", () => {
   it("is green when both texts differ in white space only", () => {
     const reading = readingOf({ kind: "status", good: "All  good " }, "All \n good");

@@ -8,6 +8,7 @@ import {
   matchLanguage,
   parseLanguageState,
   resolveLanguage,
+  LanguageStateSchema,
 } from "./languages";
 import { buildLanguageChoices } from "./languageChoices";
 import { setLanguage } from "./translate";
@@ -90,5 +91,11 @@ describe("buildLanguageChoices", () => {
     expect(choices.map((choice) => choice.value)).toEqual(["system", ...LANGUAGES]);
     expect(choices[0]?.label).toContain(LANGUAGE_NAMES.de);
     expect(choices.slice(1).map((choice) => choice.label)).toEqual(LANGUAGES.map((l) => LANGUAGE_NAMES[l]));
+  });
+});
+
+describe("DEFAULT_LANGUAGE_STATE", () => {
+  it("is a valid state of the fallback language", () => {
+    expect(LanguageStateSchema.parse(DEFAULT_LANGUAGE_STATE)).toEqual(DEFAULT_LANGUAGE_STATE);
   });
 });

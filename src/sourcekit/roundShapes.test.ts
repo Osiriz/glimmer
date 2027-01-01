@@ -77,3 +77,30 @@ describe("the geometry of the round views", () => {
     expect(ringPieces(["a", "b"], 222, 20, [0, 0])).toEqual([]);
   });
 });
+
+describe("ringPieces with weights", () => {
+  it("takes more than 24 states when each has a weight", () => {
+    const colors = Array.from({ length: 25 }, () => "x");
+    expect(
+      ringPieces(
+        colors,
+        222,
+        20,
+        colors.map(() => 1),
+      ),
+    ).toHaveLength(25);
+  });
+
+  it("refuses one negative share among good ones", () => {
+    expect(() => ringPieces(["a", "b"], 222, 20, [1, -1])).toThrow();
+  });
+
+  it("keeps a tiny share visible", () => {
+    const [, small] = ringPieces(["a", "b"], 100, 10, [1000, 1]);
+    const points = [...(small?.d ?? "").matchAll(/(?:M|A100 100 0 0 1 )([\d.-]+) ([\d.-]+)/g)].map(
+      (match) => [Number(match[1]), Number(match[2])],
+    );
+    const sweep = (angleForPoint(points.at(-1)) - angleForPoint(points[0]) + 360) % 360;
+    expect(sweep).toBeGreaterThanOrEqual(5.9);
+  });
+});

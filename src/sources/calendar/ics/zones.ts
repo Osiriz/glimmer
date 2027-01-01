@@ -40,7 +40,7 @@ const BLOCK_MS = 6 * DAY_MS;
 /** Blocks remembered per zone (more than 250 years: a file with dates all over the time must not empty them). */
 const MAX_BLOCKS = 16_384;
 /** The span in which the changes of a VTIMEZONE are worked out. */
-const CHANGES_FROM = dayNumber(1970, 1, 1) * DAY_MS;
+const CHANGES_FROM = 0;
 const CHANGES_TO = dayNumber(2100, 1, 1) * DAY_MS;
 /** Different zones one file may name; what goes beyond is read as local time. */
 export const MAX_ZONES = 200;

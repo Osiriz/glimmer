@@ -188,3 +188,11 @@ describe("numbers that are not what they look like", () => {
     expect(detectDisplay("serial", "9007199254740991")?.kind).toBe("number");
   });
 });
+
+it("takes only a whole text for a date", () => {
+  expect(timeOf("#2026-12-25")).toBeNull();
+  expect(timeOf("1 Jan 2026 10:5")).toBeNull();
+  expect(timeOf("2026-12-25(x)")).toBeNull();
+  // Nine digits at the end are a fraction of a second here, not a Unix time.
+  expect(timeOf("2026-12-25T10:00:00.123456789")).not.toBeNull();
+});

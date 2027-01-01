@@ -160,3 +160,32 @@ describe("survivors of the mutation run", () => {
     expect(() => badgeText("bogus" as never)).toThrow(/bogus/);
   });
 });
+
+const numbers = (text: string) => text.match(/-?[\d.]+/g)?.map(Number) ?? [];
+// A stroke path is "M x y A r r 0 0 1 x y A r r 0 0 1 x y".
+const chord = (d: string) => {
+  const values = numbers(d);
+  return Math.hypot(values.at(-2)! - values[0]!, values.at(-1)! - values[1]!);
+};
+
+describe("the player ring geometry", () => {
+  it("marks the square view and passes the title on", () => {
+    expect(buildPlayerView(card(), NOW).kind).toBe("square");
+    expect(buildPlayerRoundView(card(), NOW).title).toBe("Midnight Horizon");
+    expect(UNKNOWN_TITLE).not.toBe("");
+  });
+
+  it("puts the knob at the bottom halfway through, and builds the lit part from short pieces up to it", () => {
+    const view = buildPlayerRoundView(card({ status: "paused", positionMs: 112_500 }), NOW);
+    const [x, y] = numbers(view.knob);
+    expect(x).toBe(240);
+    expect(y).toBeGreaterThan(450);
+    const lit = view.strokes.slice(2);
+    expect(Math.max(...lit.map((stroke) => chord(stroke.d)))).toBeLessThan(15);
+    expect(numbers(lit.at(-1)!.d).slice(-2)).toEqual([x, y]);
+    // The pieces follow each other clockwise down the right half.
+    const starts = lit.map((stroke) => numbers(stroke.d)[1]!);
+    expect(starts).toEqual(starts.toSorted((a, b) => a - b));
+    expect(starts.at(-1)).toBeGreaterThan(450);
+  });
+});

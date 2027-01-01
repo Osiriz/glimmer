@@ -101,6 +101,8 @@ describe("logging in", () => {
     expect(ended).toEqual([session]);
     expect(login.sessionOf(cookie)).toBeNull();
     expect((await ask({ action: "logout" })).status).toBe(200);
+    // Without a session nothing ends: the live updates of nobody are closed.
+    expect(ended).toEqual([session]);
   });
 
   it("keeps a session open that is used, and ends all of them when the server stops", async () => {

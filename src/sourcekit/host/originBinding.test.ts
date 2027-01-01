@@ -67,3 +67,12 @@ describe("OriginBinding", () => {
     await expect(failure).rejects.not.toThrow(FILE);
   });
 });
+
+describe("OriginBinding and a file that cannot be read", () => {
+  it("keeps the file error as the cause", async () => {
+    const { binding, fs } = setup();
+    const error = Object.assign(new Error("busy"), { code: "EBUSY" });
+    fs.readFile.mockRejectedValue(error);
+    await expect(binding.allows(HOME)).rejects.toMatchObject({ cause: error });
+  });
+});

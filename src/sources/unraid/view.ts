@@ -223,11 +223,10 @@ function arrayState(health: UnraidHealth, known: boolean): string {
  * @returns the used value with its unit, or an empty string when absent
  */
 function usedCapacityText(sizeText: string): string {
-  if (sizeText === PLACEHOLDER) return "";
-  const pair = sizeText.replace(/ \(.*$/, "");
+  const pair = sizeText.replace(/ \(.*/, "");
   const [used = "", total = ""] = pair.split(" / ");
-  const unit = total.match(/[A-Z]+$/)?.[0] ?? "";
-  return /[A-Z]+$/.test(used) || unit === "" ? used : `${used} ${unit}`;
+  const unit = total.match(/[A-Z]+/)?.[0] ?? "";
+  return /[A-Z]/.test(used) || unit === "" ? used : `${used} ${unit}`;
 }
 
 /**
@@ -247,7 +246,7 @@ export function buildUnraidRoundView(view: StatusView): UnraidRoundView {
     {
       name: "RAM",
       percent: view.ram.percentText === PLACEHOLDER ? null : view.ram.percent,
-      note: view.ram.usedText === PLACEHOLDER ? "" : view.ram.usedText,
+      note: view.ram.usedText,
       color: "#38bdf8",
       radius: 208,
     },

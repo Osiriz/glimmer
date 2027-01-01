@@ -47,7 +47,7 @@ export interface GallerySourceOptions {
  */
 function isWithin(target: string, root: string): boolean {
   const relative = path.relative(root, target);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 /**

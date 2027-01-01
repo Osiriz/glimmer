@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "../../../shared/i18n/translate";
 import { connectionText } from "../connection";
 import type { Connection } from "../connection";
 import type { CustomapiCard } from "../model";
@@ -136,6 +137,13 @@ describe("the stored connection", () => {
     expect(log.warn).toHaveBeenCalledTimes(1);
   });
 
+  it("says so when it cannot be saved, without the path", async () => {
+    mkdirSync(join(dataDir, "customapi-connection.bin", "x"), { recursive: true });
+    const outcome = await save("main", TEXT);
+    expect(outcome).toMatchObject({ ok: false, error: "address", message: expect.stringMatching(/\S/) });
+    expect((outcome as { message: string }).message).not.toContain(dataDir);
+  });
+
   it("is not saved for an address that may not be asked", async () => {
     expect(await save("main", OWN)).toMatchObject({ ok: false, error: "address" });
     expect(await call("customapi:status")).toMatchObject({ hasKey: false });
@@ -204,8 +212,8 @@ describe("a sample", () => {
       status: 0,
     });
     const [first, second] = [await save("main", damaged), await save("main", OWN)] as { message: string }[];
-    expect(first!.message).toMatch(/\S/);
-    expect(first!.message).not.toBe(second!.message);
+    expect(first!.message).toBe(t("customapi.problem.damaged"));
+    expect(second!.message).toBe(t("customapi.addressRefused"));
   });
 
   it("is warned about in the log without the address or a value", async () => {
@@ -286,7 +294,7 @@ describe("the card", () => {
   });
 
   it("does not start without a stored connection", async () => {
-    await expect(call("customapi:start", ...START)).rejects.toThrow();
+    await expect(call("customapi:start", ...START)).rejects.toThrow(t("customapi.problem.missing"));
     expect(fetchFn).not.toHaveBeenCalled();
   });
 

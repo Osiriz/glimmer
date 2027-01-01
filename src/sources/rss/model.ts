@@ -51,14 +51,15 @@ export const RSS_DEFAULT_STYLE: CardStyle = {
  */
 export function normalizeFeedUrl(text: string): string | null {
   const trimmed = text.trim();
-  if (trimmed === "" || trimmed.length > RSS_URL_MAX_LENGTH || /\s/.test(trimmed)) return null;
+  if (trimmed.length > RSS_URL_MAX_LENGTH || /\s/.test(trimmed)) return null;
   let url: URL;
   try {
     url = new URL(trimmed);
   } catch {
     return null;
   }
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.hostname === "") return null;
+  // An http(s) address without a host does not parse at all.
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.username !== "" || url.password !== "") return null;
   // The fragment never reaches the server.
   url.hash = "";

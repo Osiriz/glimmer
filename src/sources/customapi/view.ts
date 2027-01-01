@@ -155,8 +155,8 @@ function linePath(runs: GraphReading["runs"]): string {
 function areaPath(runs: GraphReading["runs"]): string {
   return runs
     .flatMap((run) => {
-      const [first, last] = [run[0], run.at(-1)];
-      if (run.length < 2 || !first || !last) return [];
+      const [first] = run;
+      if (run.length < 2 || !first) return [];
       const top = run.map(([x, y]) => `L${x} ${1000 - y}`).join("");
       return [`M${first[0]} 1020${top}V1020Z`];
     })

@@ -256,6 +256,11 @@ describe("setupContentSize", () => {
   });
 });
 
+it("needs no scrollbar for a page that fits the screen exactly", () => {
+  const page = { width: 600, height: 1000 };
+  expect(setupContentSize(page, page)).toEqual(page);
+});
+
 describe("setupViewport", () => {
   it("is the whole page when the window holds it", () => {
     expect(setupViewport({ width: 600, height: 1024 }, { width: 600, height: 1024 })).toEqual({
@@ -316,6 +321,8 @@ describe("openSetupWindow", () => {
       maximizable: false,
       minimizable: false,
       fullscreenable: false,
+      // No menu bar over the website.
+      autoHideMenuBar: true,
       title: "Set up page",
       backgroundColor: "#000000",
     });
@@ -588,5 +595,23 @@ describe("closing", () => {
     setup.destroy();
     await setup.closed;
     expect(pageView().webContents.close).not.toHaveBeenCalled();
+  });
+});
+
+describe("a screen that is narrower than the page", () => {
+  beforeEach(() => {
+    state.workArea = { x: 0, y: 0, width: 500, height: 1400 };
+  });
+
+  it("takes the window frame off the width, too", () => {
+    openSetupWindow(setupOptions());
+    // 500 - 16 = 484 content pixels wide.
+    expect(latest().setContentSize).toHaveBeenLastCalledWith(484, 1024 + SB);
+  });
+
+  it("moves the page to the left as far as the frame page is scrolled across", () => {
+    const setup = openSetupWindow(setupOptions());
+    setup.scrolled(frameEvent(), 30, 0);
+    expect(pageView().setBounds).toHaveBeenLastCalledWith({ x: -30, y: 0, width: 600, height: 1024 });
   });
 });

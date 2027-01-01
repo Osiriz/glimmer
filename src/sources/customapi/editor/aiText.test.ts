@@ -197,3 +197,39 @@ describe("the text for an AI", () => {
     expect(aiText(sampleOf(1))).not.toContain("XML; ");
   });
 });
+
+it("hides a secret word behind a number or written in capitals", () => {
+  const text = aiText(sampleOf({ wifi2Pin: "q1", PIN: "q2" }));
+  expect(dataIn(text)).toEqual({ wifi2Pin: "{hidden}", PIN: "{hidden}" });
+});
+
+/**
+ * An object with many texts.
+ * @param count how many
+ * @param length the length of each
+ * @returns the object
+ */
+const filled = (count: number, length: number): DataValue =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [`n${index}`, "ab ".repeat(27).slice(0, length)]),
+  );
+
+/**
+ * A sample of texts that are all short enough to be kept as they are.
+ * @param last the length of the last text, which makes up the exact length
+ * @returns the sample
+ */
+const sample = (last: number): DataValue => ({
+  list: [1, 2, 3],
+  ...Object.fromEntries(Array.from({ length: 6 }, (_, group) => [`g${group}`, filled(40, 68)])),
+  more: filled(6, 68),
+  last: "x ".repeat(40).slice(0, last),
+});
+
+it("keeps three entries up to the longest sample, and no longer one", () => {
+  const rest = 20_000 - JSON.stringify(sample(0), null, 1).length;
+  expect(rest).toBeGreaterThan(0);
+  expect(rest).toBeLessThan(80);
+  expect(dataIn(aiText(sampleOf(sample(rest))))).toHaveProperty("list.length", 3);
+  expect(dataIn(aiText(sampleOf(sample(rest + 1))))).toHaveProperty("list.length", 1);
+});

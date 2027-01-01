@@ -47,6 +47,8 @@ describe("parseApiAddress", () => {
     "http://user@api.example.com",
     "http://:secret@api.example.com",
     "xhttp://api.example.com",
+    // Too long as typed, although what is behind the # is not sent.
+    `http://api.example.com/#${"a".repeat(CUSTOMAPI_ADDRESS_MAX_LENGTH)}`,
     "http://api.example.com:99999",
     `http://api.example.com/${"a".repeat(CUSTOMAPI_ADDRESS_MAX_LENGTH)}`,
     // Within the limit as typed, beyond it once encoded.

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { PLACEHOLDER } from "../../sourcekit/format";
 import { digitGroups } from "../../testUtils";
 import { StatsSchema } from "./host/answers";
 import { buildBeszelStatus } from "./host/status";
 import { BESZEL_CARD_IDS } from "./model";
-import type { BeszelStatusCard } from "./model";
+import type { BeszelContainer, BeszelStatusCard, BeszelSystemRow } from "./model";
 import { BESZEL_FULL } from "./host/testData";
 import { beszelGraphCard, buildBeszelRound, buildBeszelStatusView, uptimeText } from "./view";
 
@@ -264,5 +265,268 @@ describe("the round view with half known values", () => {
     const stats = StatsSchema.parse({ efs: { a: {}, b: { d: 10, du: 5 }, c: {} } });
     const data = { ...BESZEL_FULL, detail: { ...BESZEL_FULL.detail, stats } };
     expect(buildBeszelStatus(data, false, [], false).rings.drive?.name).toBe("b");
+  });
+});
+
+const DRIVE = { ...FULL.drives![0]!, failing: false };
+const GPU = FULL.gpus[0]!;
+const CONTAINER: BeszelContainer = { name: "a", state: "running", status: "", cpu: 50, memMb: 100 };
+const SERVER: BeszelSystemRow = { name: "a", state: "up", uptimeS: 90_000, cpu: 95, ram: 20, disk: 30 };
+const containerList = (...containers: readonly BeszelContainer[]) =>
+  view({ containers: [...containers] }).lists.containers;
+const systemRows = (...systems: readonly BeszelSystemRow[]) =>
+  view({ systems: [...systems] }).lists.systems.rows;
+
+describe("the captions", () => {
+  it("name every figure, bar and graph line of the cards", () => {
+    const { meters } = view({ ram: { ...FULL.ram!, arcGb: 4 } });
+    for (const { titleText, stats, sub, graph } of Object.values(meters)) {
+      const captions = stats.map(({ labelText }) => labelText);
+      expect(new Set(captions).size).toBe(captions.length);
+      expect([titleText, ...captions, sub?.labelText ?? "-"]).not.toContain("");
+      expect([graph?.primaryLabel, graph?.spanText]).not.toContain("");
+    }
+    for (const { titleText } of Object.values(view({}, EMPTY).meters)) expect(titleText).not.toBe("");
+    const { network } = view({
+      network: { ...FULL.network!, interfaces: [FULL.network!.interfaces[0]!] },
+    }).meters;
+    expect(network.titleText).toMatch(/^\S+ · eth0$/);
+  });
+
+  it("count with a word", () => {
+    expect(view({ cpu: { ...FULL.cpu!, cores: 1 } }).meters.cpu.titleText).toMatch(/ · 1 \S+$/);
+    expect(view().meters.cpu.titleText).toMatch(/ · 8 \S+$/);
+    expect(view({ cpu: { ...FULL.cpu!, cores: null } }).meters.cpu.titleText).toMatch(/^[^\s·]+$/);
+    expect(view({ drives: [DRIVE] }).lists.drives.countText).toMatch(/^1 \S+$/);
+    expect(view({ drives: [DRIVE, DRIVE] }).lists.drives.countText).toMatch(/^2 \S+$/);
+    const crashed = { ...CONTAINER, state: "crashed" } as const;
+    expect(containerList(crashed).countText).toMatch(/ · 1 \S+$/);
+    expect(containerList(crashed, crashed).countText).toMatch(/ · 2 \S+$/);
+    const sensor = FULL.temperatures![0]!;
+    const count = (length: number) =>
+      view({ temperatures: Array.from({ length }, () => sensor) }).lists.temperatures.countText;
+    expect(count(1)).toMatch(/^1 \S+$/);
+    expect(count(2)).toMatch(/^2 \S+$/);
+    expect(count(0)).not.toBe("");
+    expect(containerList().countText).not.toBe("");
+  });
+
+  it("tell the badges apart", () => {
+    const texts = (["up", "down", "paused", "pending"] as const).map(
+      (state) => view({ stale: false, state }).badgeText,
+    );
+    expect(texts).not.toContain("");
+    expect(new Set(texts).size).toBe(4);
+  });
+});
+
+describe("the figures of the cards", () => {
+  it("writes the load, the shares and the memory", () => {
+    const cpu = { ...FULL.cpu!, load1: 2.5, load15: 1.25, ioWait: 1.26, user: 21.4, system: 8, tempC: null };
+    const shown = view({ cpu }).meters.cpu;
+    expect(shown.stats.map(({ valueText }) => valueText).filter((text) => !/[dhm]$/.test(text))).toEqual([
+      "2.50",
+      "1.3%",
+      "21.4%",
+      "8%",
+      "1.25",
+    ]);
+    expect(digitGroups(shown.detailText)).toEqual(["2", "50"]);
+    expect(view({ cpu: { ...cpu, load1: null } }).meters.cpu.detailText).toBe(PLACEHOLDER);
+
+    const ram = { ...FULL.ram!, usedGb: 10, totalGb: 32, cacheGb: 5, arcGb: null };
+    expect(view({ ram }).meters.ram.stats.map(({ valueText }) => digitGroups(valueText))).toEqual([
+      ["22"],
+      ["5"],
+    ]);
+    expect(view().meters.ram).toMatchObject({ tempText: "", threads: [], others: [] });
+    expect(view().meters.cpu.others).toEqual([]);
+    expect(view().meters.gpu.threads).toEqual([]);
+    expect(view().meters.network.threads).toEqual([]);
+    expect(view().meters.network.tempText).toBe("");
+    expect(view({}, EMPTY).meters.cpu.tempText).toBe("");
+  });
+
+  it.each([
+    [10, null],
+    [null, 32],
+  ])("needs both sizes of the RAM (%s of %s)", (usedGb, totalGb) => {
+    const { ram } = view({ ram: { ...FULL.ram!, usedGb, totalGb, cacheGb: null, arcGb: null } }).meters;
+    expect(ram).toMatchObject({ detailText: PLACEHOLDER, stats: [] });
+  });
+
+  it("writes the video memory in GB", () => {
+    const { gpu } = view({ gpus: [{ ...GPU, memUsedMb: 4096, memTotalMb: 16_384 }] }).meters;
+    expect(digitGroups(gpu.detailText)).toEqual(["4", "16"]);
+    expect(gpu.sub?.bar.percent).toBe(25);
+    expect(gpu.stats.map(({ valueText }) => digitGroups(valueText))).toEqual([["131"], ["4"], ["12"]]);
+  });
+
+  it.each([
+    [4096, null, 2],
+    [null, 16_384, 1],
+  ])(
+    "shows the power when the video memory is only half known (%s of %s)",
+    (memUsedMb, memTotalMb, count) => {
+      const { gpu } = view({ gpus: [{ ...GPU, memUsedMb, memTotalMb }] }).meters;
+      expect(digitGroups(gpu.detailText)).toEqual(["131"]);
+      expect(gpu.sub).toBeNull();
+      expect(gpu.stats).toHaveLength(count);
+    },
+  );
+
+  it("writes the load of a further GPU", () => {
+    const rows = view({ gpus: [GPU, { ...GPU, percent: 33 }, { ...GPU, percent: null }] }).meters.gpu.others;
+    expect(rows.map(({ detailText }) => detailText)).toEqual(["33%", PLACEHOLDER]);
+  });
+
+  it("draws the speeds against the peak of the last hour", () => {
+    const mb = 1024 ** 2;
+    const eth = { name: "eth0", downBps: 20 * mb, upBps: 50 * mb };
+    const wg = { name: "wg0", downBps: 100 * mb, upBps: 0 };
+    const network = {
+      downBps: 25 * mb,
+      upBps: 7 * mb,
+      peakBps: 100 * mb,
+      trafficGb: 3,
+      interfaces: [eth, wg],
+    };
+    const shown = view({ network }).meters.network;
+    expect(shown.bar.percent).toBe(25);
+    expect(digitGroups(shown.detailText)).toEqual(["7"]);
+    expect(shown.stats.map(({ valueText }) => digitGroups(valueText))).toEqual([["25"], ["7"], ["3"]]);
+    expect(shown.others.map(({ bar }) => [bar.percent, bar.level])).toEqual([
+      [50, "normal"],
+      [100, "normal"],
+    ]);
+    expect(shown.others[0]).toMatchObject({ tempText: "" });
+    expect(digitGroups(shown.others[0]!.detailText)).toEqual(["20", "50"]);
+    expect(view({ network: { ...network, trafficGb: null } }).meters.network.stats).toHaveLength(2);
+    expect(view({ network: { ...network, downBps: 100 * mb } }).meters.network.bar.level).toBe("normal");
+  });
+
+  it("warns about full memory but not about full load", () => {
+    const { cpu, ram, gpu } = view({
+      cpu: { ...FULL.cpu!, percent: 99 },
+      ram: { ...FULL.ram!, percent: 99 },
+      gpus: [
+        { ...GPU, percent: 99 },
+        { ...GPU, percent: 99 },
+      ],
+    }).meters;
+    expect([cpu.bar.level, gpu.bar.level, gpu.others[0]?.bar.level]).toEqual(["normal", "normal", "normal"]);
+    expect(ram.bar.level).not.toBe("normal");
+  });
+
+  it("spreads a graph over the full hour", () => {
+    const { graph } = view().meters.cpu;
+    expect(graph?.primaryPath).toMatch(/^M\d/);
+    expect(graph?.primaryPath).not.toMatch(/NaN|undefined/);
+  });
+});
+
+describe("the rows of the lists", () => {
+  it("writes the sizes and the speeds of a drive only when both numbers are known", () => {
+    const full = { ...DRIVE, percent: 95, usedGb: 50, totalGb: 400, readBps: 2048, writeBps: 4096 };
+    const rows = view({
+      drives: [
+        full,
+        { ...full, percent: null, totalGb: null, readBps: null },
+        { ...full, percent: null, usedGb: null, writeBps: null },
+      ],
+    }).lists.drives.rows;
+    expect(digitGroups(rows[0]!.detailText)).toEqual(["95", "50", "400"]);
+    expect(digitGroups(rows[0]!.moreText!)).toEqual(["2", "4"]);
+    expect(rows[0]!.bar.level).not.toBe("normal");
+    for (const row of rows.slice(1)) {
+      expect(row.detailText).toBe(PLACEHOLDER);
+      expect(row.moreText).toBeUndefined();
+    }
+  });
+
+  it("names the failure of a drive without a temperature", () => {
+    const [row] = view({ drives: [{ ...DRIVE, failing: true, tempC: null }] }).lists.drives.rows;
+    expect(row!.tempText).toMatch(/^\S+$/);
+    expect(row!.tempText).not.toContain(PLACEHOLDER);
+  });
+
+  it("tells every state of a container that does not simply run", () => {
+    const states = ["starting", "unhealthy", "paused", "stopped", "crashed", "missing"] as const;
+    const { rows } = containerList(...states.map((state) => ({ ...CONTAINER, state, status: "since" })));
+    const texts = rows.map(({ tempText }) => tempText);
+    expect(texts).not.toContain("");
+    expect(new Set(texts).size).toBe(states.length);
+    const [starting, unhealthy, paused] = rows;
+    expect(digitGroups(starting!.detailText)).toEqual(["50", "100"]);
+    expect(digitGroups(unhealthy!.detailText)).toEqual(["50", "100"]);
+    expect(paused).toMatchObject({ detailText: "since", bar: { percent: 0 } });
+    expect(paused!.moreText).toBeUndefined();
+  });
+
+  it("writes the memory of a container in GB from 1000 MB on", () => {
+    const { rows } = containerList({ ...CONTAINER, memMb: 999 }, { ...CONTAINER, memMb: 1000 });
+    expect(rows.map(({ detailText }) => detailText)).toEqual(["999 MB", "1 GB"]);
+  });
+
+  it("draws the containers against the busiest one", () => {
+    const { rows } = containerList(CONTAINER, { ...CONTAINER, cpu: 100 });
+    expect(rows.map(({ bar }) => [bar.percent, bar.level])).toEqual([
+      [50, "normal"],
+      [100, "normal"],
+    ]);
+  });
+
+  it("warns about a hot sensor and says something about a steady one", () => {
+    const [row] = view({ temperatures: [{ name: "a", tempC: 97, minC: 97, maxC: 97 }] }).lists.temperatures
+      .rows;
+    expect(row!.bar.level).not.toBe("normal");
+    expect(row!.detailText).not.toBe("");
+  });
+
+  it("shows load and uptime of a server only while it is up", () => {
+    const [up, down, paused] = systemRows(
+      SERVER,
+      { ...SERVER, state: "down" },
+      { ...SERVER, state: "paused" },
+    );
+    expect(up).toMatchObject({ alert: false, bar: { percent: 95 } });
+    expect(up!.bar.level).not.toBe("normal");
+    expect(up!.tempText).toMatch(/^\S+ 95%$/);
+    expect(up!.detailText).toMatch(/^\S+ 20% · \S+ 30%$/);
+    expect(up!.moreText).toContain("1d 1h");
+    for (const row of [down!, paused!]) {
+      expect(row).toMatchObject({ detailText: "", bar: { percent: 0 } });
+      expect(row.tempText).not.toBe("");
+      expect(row.moreText).toBeUndefined();
+    }
+    expect(down!.tempText).not.toBe(paused!.tempText);
+  });
+});
+
+const roundOf = (rings: Partial<BeszelStatusCard["rings"]>) =>
+  buildBeszelRound({ ...FULL, rings: { cpu: null, ram: null, drive: null, issues: 0, ...rings } });
+
+describe("the rows of the round view", () => {
+  it("keeps a CPU row that has only one of its two numbers", () => {
+    expect(roundOf({ cpu: { percent: 50, tempC: null } }).rows).toHaveLength(1);
+    expect(roundOf({ cpu: { percent: null, tempC: 50 } }).rows).toHaveLength(1);
+  });
+
+  it("drops a RAM row without any number", () => {
+    expect(roundOf({ ram: { percent: null, usedGb: null } }).rows).toEqual([]);
+  });
+
+  it("is an overview that names its rows, a failing drive and the number of problems", () => {
+    const round = roundOf({
+      cpu: { percent: 1, tempC: null },
+      ram: { percent: 2, usedGb: null },
+      drive: { name: "sda", percent: 3, tempC: null, failing: true },
+      issues: 1,
+    });
+    expect(round.kind).toBe("overview");
+    for (const { name } of round.rows) expect(name).not.toBe("");
+    expect(round.rows[2]!.note).not.toBe("");
+    expect(round.issuesText).toMatch(/^1 \S+$/);
+    expect(roundOf({ issues: 2 }).issuesText).toMatch(/^2 \S+$/);
   });
 });

@@ -49,9 +49,9 @@ export function removeItem<T extends string>(order: readonly T[], item: T, min =
  */
 export function shiftItem<T extends string>(order: readonly T[], item: T, delta: -1 | 1): T[] {
   const from = order.indexOf(item);
-  const to = from + delta;
-  if (from === -1 || to < 0 || to >= order.length) return [...order];
-  return placeItem(order, item, to);
+  if (from === -1) return [...order];
+  // A step beyond an edge is cut off there by placeItem, so the item stays where it is.
+  return placeItem(order, item, from + delta);
 }
 
 /** Bounding box of a badge in the list box (client coordinates). */

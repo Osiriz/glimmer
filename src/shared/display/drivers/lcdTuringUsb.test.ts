@@ -196,6 +196,9 @@ describe("LcdTuringUsb", () => {
     const clock = display.received.find(({ command }) => command === TuringUsbCmd.SET_CLOCK); // Year 2026 big-endian, then month, day, hour, minute, second and the mode that only sets the time.
     expect([...clock!.header.subarray(8, 16)]).toEqual([7, 234, 5, 10, 12, 0, 0, 2]);
     expect(clock!.header.subarray(16)).toEqual(Buffer.alloc(488));
+    // Only the clock command has the time as its arguments.
+    const stop = display.received.find(({ command }) => command === TuringUsbCmd.STOP_CLOCK);
+    expect(stop!.header.subarray(8)).toEqual(Buffer.alloc(496));
   });
 
   it("puts the time since the midnight before last into the header", async () => {
@@ -393,13 +396,23 @@ describe("LcdTuringUsb", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it("reads the answer to the clearing PNG before it sends the JPEG", async () => {
+    const display = new FakeDisplay();
+    const write = vi.spyOn(display, "write");
+    const read = vi.spyOn(display, "read");
+    const native = { width: 32, height: 16 };
+    const lcd = new LcdTuringUsb(display, { inches: "test", native, prefersJpeg: true });
+    await finish(lcd.displayPilImage(new Uint8Array(32 * 16 * 4)));
+    expect(read.mock.invocationCallOrder[0]!).toBeLessThan(write.mock.invocationCallOrder[1]!);
+  });
+
   it("does not wait forever for its answer behind others", async () => {
     const read = vi.fn(async () => {
       if (read.mock.calls.length > 100) throw new Error("It reads without end.");
       return Uint8Array.of(0xee);
     });
     await new LcdTuringUsb({ write: async () => undefined, read }, small).setBrightness(10);
-    expect(read.mock.calls.length).toBeLessThan(10);
+    expect(read).toHaveBeenCalledTimes(4);
   });
 
   it("skips empty packets and answers to older commands", async () => {

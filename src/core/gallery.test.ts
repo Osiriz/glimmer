@@ -36,7 +36,7 @@ function setup(entries: Record<string, FakeEntry>, options: { failWrite?: boolea
   const texts = new Map<string, string>();
   if (options.state !== undefined) texts.set(STATE, options.state);
   const warnings: string[] = [];
-  const handles = { opened: 0, closed: 0 };
+  const handles = { opened: 0, closed: 0, flags: [] as string[] };
   const fs: GalleryFileSystem = {
     readdir: (folder) => {
       const prefix = `${folder}${path.sep}`;
@@ -73,7 +73,8 @@ function setup(entries: Record<string, FakeEntry>, options: { failWrite?: boolea
       texts.set(target, data);
       return Promise.resolve();
     },
-    open: (target) => {
+    open: (target, flags) => {
+      handles.flags.push(flags);
       const entry = files.get(target);
       if (!entry) return Promise.reject(missing("ENOENT"));
       handles.opened++;
@@ -251,6 +252,8 @@ describe("GalleryAccess.readImage", () => {
     const url = await gallery.readImage(growing);
     expect(Buffer.from(url.split(",")[1]!, "base64").toString()).toBe("abc");
     expect(handles.closed).toBe(handles.opened);
+    // Images are only ever read.
+    expect(new Set(handles.flags)).toEqual(new Set(["r"]));
   });
 
   it("closes the file when it is refused or cannot be read", async () => {

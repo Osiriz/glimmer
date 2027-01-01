@@ -41,11 +41,13 @@ const electron = vi.hoisted(() => {
 });
 
 vi.mock("electron", () => ({
+  ipcMain: { on: vi.fn() },
   BrowserWindow: electron.FakeWindow,
   session: { fromPartition: () => electron.session },
 }));
 
 import { TemplateHost } from "./templateView";
+import { setLayoutRound } from "./viewLayout";
 
 // Accepts only { kind: "ok", n: number } and strips everything else (like a Zod object schema).
 const fakeSchema = {
@@ -185,5 +187,40 @@ describe("TemplateHost details", () => {
 
   it("does not fail to repaint without a view", () => {
     expect(() => makeHost().invalidate()).not.toThrow();
+  });
+});
+
+describe("TemplateHost and a round display", () => {
+  beforeEach(() => {
+    electron.state.loadURL = vi.fn().mockResolvedValue(undefined);
+    electron.state.send = vi.fn();
+    electron.state.handlers.clear();
+    setLayoutRound(false);
+  });
+
+  it("tells the page about the shape only once it is loaded and while it is open", async () => {
+    const host = makeHost();
+    setLayoutRound(true);
+    setLayoutRound(false);
+    await host.open();
+    // The hosts of the tests before listen too: only this window's page is watched.
+    const send = vi.fn();
+    electron.views.at(-1)!.webContents.send = send;
+    setLayoutRound(true);
+    expect(send).not.toHaveBeenCalled();
+    electron.state.handlers.get("did-finish-load")?.();
+    expect(send).toHaveBeenLastCalledWith("template:round", true);
+    setLayoutRound(false);
+    expect(send).toHaveBeenLastCalledWith("template:round", false);
+    host.close();
+    send.mockClear();
+    setLayoutRound(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("survives an error of the page without a log sink", async () => {
+    await openedHost();
+    const report = electron.state.handlers.get("console-message") as unknown as (details: object) => void;
+    expect(() => report({ level: "error", lineNumber: 1, sourceId: "card.js" })).not.toThrow();
   });
 });

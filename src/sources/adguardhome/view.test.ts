@@ -179,3 +179,13 @@ describe("buildStatusView", () => {
     expect(buildStatusView(card({ graph: null }), NOW).graph).toBeNull();
   });
 });
+
+describe("the round view colours", () => {
+  it("draws the blocked share and its graph line in one colour, all queries in another", () => {
+    const round = buildStatusView(card(), NOW).round;
+    expect(round.blockedColor).toMatch(/^var\(--[a-z-]+\)$/);
+    expect(round.totalColor).toMatch(/^var\(--[a-z-]+\)$/);
+    expect(round.totalColor).not.toBe(round.blockedColor);
+    expect(round.rings[1]?.color).toBe(round.blockedColor);
+  });
+});

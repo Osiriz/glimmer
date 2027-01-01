@@ -83,13 +83,13 @@ export function ringPieces(
     const weight = weights?.[index];
     return weight === undefined || weight > 0 ? [{ color, weight: weight ?? 1 }] : [];
   });
-  if (active.length === 0) return [];
   if (active.length === 1) {
     return active.flatMap(({ color }) => [{ d: arcPath(radius, 0, 360), color, width }]);
   }
   const gap = (width / radius) * (180 / Math.PI) + 2;
   const available = 360 - active.length * gap;
-  const minimum = weights === undefined ? 0 : 6;
+  // Equal pieces come out the same with or without it; it keeps the smallest share of weighted ones visible.
+  const minimum = 6;
   const weightedSpace = available - active.length * minimum;
   const total = active.reduce((sum, piece) => sum + piece.weight, 0);
   let angle = gap / 2;

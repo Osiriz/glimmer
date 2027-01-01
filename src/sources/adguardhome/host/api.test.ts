@@ -258,3 +258,18 @@ describe("failures of the statistics", () => {
     await expect(api.status(LOGIN)).rejects.toMatchObject({ kind: "network" });
   });
 });
+
+describe("AdguardhomeApi status codes", () => {
+  it.each([199, 300])("fails on HTTP %i and releases the unread body", async (status) => {
+    const answer = unreadBody(res(status, STATS));
+    expect(await failureOf(() => answer.response)).toMatchObject({ kind: "server", status });
+    expect(answer.released()).toBe(1);
+  });
+
+  it("asks for JSON and lacks no section before the first answer", async () => {
+    const { api, requests } = setup();
+    expect(api.missing).toEqual([]);
+    await api.status(null);
+    for (const { init } of requests) expect(init.headers?.["Accept"]).toBe("application/json");
+  });
+});

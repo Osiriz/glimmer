@@ -38,3 +38,31 @@ describe("formatUsbIds", () => {
     expect(formatUsbIds({ vendor: 1, product: 0xabc })).toBe("0001:0abc");
   });
 });
+
+/**
+ * The name of a display without size and IDs.
+ * @param overrides what differs from the usual display
+ * @returns the name
+ */
+const bare = (overrides: Partial<DisplayFacts> = {}) =>
+  displayName({ ...display, ids: null, width: null, ...overrides });
+
+describe("displayName parts", () => {
+  it("has a name for every kind of display", () => {
+    const names = [
+      ...PANEL_PROTOCOLS.map((protocol) => bare({ protocol })),
+      bare({ protocol: null }),
+      bare({ way: "simulated" }),
+      displayName(null),
+    ];
+    expect(names).not.toContain("");
+  });
+
+  it("puts name, size and IDs apart", () => {
+    expect(displayName(display)).toBe([bare(), "320x480", "USB 1a86:5722"].join(", "));
+  });
+
+  it("names no size while one side is unknown", () => {
+    expect(displayName({ ...display, height: null })).toBe([bare(), "USB 1a86:5722"].join(", "));
+  });
+});

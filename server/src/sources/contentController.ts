@@ -138,7 +138,7 @@ export class ContentController {
     return this.enqueue(async () => {
       const settings = this.options.settings();
       const current = this.options.sources.current;
-      const wanted = settings.screenMode === mode && current !== mode && !settings.switcherEnabled;
+      const wanted = settings.screenMode === mode && !settings.switcherEnabled;
       return this.show(current === mode || wanted ? mode : null);
     });
   }

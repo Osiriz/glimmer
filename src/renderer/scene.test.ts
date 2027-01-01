@@ -106,9 +106,21 @@ describe("resizePreview", () => {
     state.capabilities = { ...DEFAULT_CAPABILITIES, round: true };
     resizePreview(480, 480);
     expect(screenViewport.toggleAttribute).toHaveBeenLastCalledWith("data-round", true);
+    // The forms and the card views are told, too.
+    const page = documentStub.documentElement.toggleAttribute;
+    expect(page).toHaveBeenLastCalledWith("data-round-display", true);
+    expect(announceLayoutSize).toHaveBeenLastCalledWith(480, 480, true);
     state.capabilities = DEFAULT_CAPABILITIES;
     resizePreview(480, 480);
     expect(screenViewport.toggleAttribute).toHaveBeenLastCalledWith("data-round", false);
+    expect(page).toHaveBeenLastCalledWith("data-round-display", false);
+    expect(announceLayoutSize).toHaveBeenLastCalledWith(480, 480, false);
+  });
+
+  it("leaves room for the window's frame on a screen that is just wide enough for the picture", () => {
+    windowStub.screen = { availWidth: contentWidthFor(800) + 8 };
+    resizePreview(800, 480);
+    expect(screenViewport.style.width).not.toBe("800px");
   });
 
   it("shows the 7 inch panel at half size", () => {

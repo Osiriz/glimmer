@@ -122,6 +122,8 @@ describe("buildAgenda", () => {
     expect(agenda([item(NOW + 5 * MINUTE, NOW + HOUR)]).changesIn).toBe(5 * MINUTE);
     expect(agenda([item(NOW - HOUR, NOW + 7 * MINUTE)]).changesIn).toBe(7 * MINUTE);
     expect(agenda([item(NOW + 5 * DAY, NOW + 6 * DAY)]).changesIn).toBe(14 * HOUR);
+    // What happens right now is on the card already.
+    expect(agenda([item(NOW, NOW + 7 * MINUTE)]).changesIn).toBe(7 * MINUTE);
   });
 
   it("limits the events and survives one without an end", () => {

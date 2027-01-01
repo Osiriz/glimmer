@@ -8,6 +8,12 @@ describe("maskedStack", () => {
     expect(maskedStack(error)).toBe("Error: boom\n    at a (renderer.js:1:42)\n    at b");
   });
 
+  it("keeps only the file name of a script address without a line", () => {
+    expect(maskedStack("load file:///C:/Apps/glimmer/dist/renderer.js failed")).toBe(
+      "load renderer.js failed",
+    );
+  });
+
   it("masks other paths", () => {
     expect(maskedStack("open 'C:\\Users\\someone\\a.png'")).not.toContain("someone");
   });

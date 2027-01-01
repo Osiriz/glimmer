@@ -56,6 +56,8 @@ describe("readLine", () => {
   it("passes over a parameter without a value", () => {
     const line = readLine("X;BROKEN;A=1:v");
     expect([...(line?.parameters ?? [])]).toEqual([["A", "1"]]);
+    // The name is no parameter, whatever it looks like.
+    expect([...(readLine("XA=1:v")?.parameters ?? [])]).toEqual([]);
   });
 
   it("refuses a line without a value", () => {

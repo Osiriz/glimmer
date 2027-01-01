@@ -49,7 +49,8 @@ describe("saving a card", () => {
     expect(invoke.mock.calls).toEqual([["customapi:change", added()]]);
     expect(saveAddress).toHaveBeenCalledWith("0000000a", CONNECTION);
     expect(world.settings.customapiCards).toHaveLength(3);
-    expect(applyChange).toHaveBeenCalledTimes(1);
+    // Exactly what changed: the source is started once, not named twice.
+    expect(applyChange.mock.calls).toEqual([[answer.body["changed"]]]);
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
@@ -110,6 +111,17 @@ describe("deleting a card", () => {
     await rotated.route(remove);
     expect(rotated.world.settings.screenMode).toBe("rss");
     expect(rotated.applyChange).toHaveBeenCalledWith(["customapiCards", "screenMode"]);
+  });
+
+  it("applies what else changed with the deletion, only not the list itself", async () => {
+    const { route, world, applyChange, invoke } = setup();
+    invoke.mockResolvedValueOnce({
+      ok: true,
+      changed: ["customapiCards", "switcherOrder"],
+      settings: world.settings,
+    });
+    await route(remove);
+    expect(applyChange.mock.calls).toEqual([[["switcherOrder"]]]);
   });
 
   it("leaves another own card on the display", async () => {

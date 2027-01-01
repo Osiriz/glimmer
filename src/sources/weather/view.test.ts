@@ -449,3 +449,42 @@ describe("survivors of the mutation run", () => {
     expect(buildWeatherView(card(), clock(10, 20) + 5 * 24 * H).days).toEqual([]);
   });
 });
+
+const withSun = (sunriseMs: number, sunsetMs: number) =>
+  card({ current: { ...card().current, sunriseMs, sunsetMs } });
+const roundAt = (forecast: ForecastCard, now: number) =>
+  buildRoundWeatherView(forecast, buildWeatherView(forecast, now), now);
+const end = (d: string) => d.split(/[MA]/).at(-1)?.split(" ").slice(-2).map(Number);
+
+describe("buildRoundWeatherView sun path", () => {
+  it.each([
+    ["sunrise equal to sunset", DAY0 + 12 * H, DAY0 + 12 * H, clock(12, 0)],
+    ["a sunset on the next day", DAY0 + 23 * H, DAY0 + 25 * H, clock(24, 0)],
+  ])("places no sun for %s, although the clock is inside the range", (_label, sunrise, sunset, now) => {
+    const round = roundAt(withSun(sunrise, sunset), now);
+    expect(round.sunStrokes).toHaveLength(1);
+    expect(round.sunPosition).toBeNull();
+  });
+
+  it("lights the track up to the marker: half of the day ends at the top", () => {
+    const round = roundAt(withSun(DAY0 + 8 * H, DAY0 + 16 * H), clock(12, 0));
+    const [track, lit] = round.sunStrokes;
+    expect(round.sunPosition).toEqual({ x: 240, y: 16 });
+    expect(end(lit?.d ?? "")).toEqual([240, 16]);
+    expect(lit?.width).toBe(track?.width);
+    expect(track?.width).toBeGreaterThan(0);
+    expect(lit?.color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(lit?.color).not.toBe(track?.color);
+  });
+
+  it("draws the track along the whole way the sun takes", () => {
+    const [track, lit] = roundAt(withSun(DAY0 + 8 * H, DAY0 + 16 * H), clock(16, 0)).sunStrokes;
+    expect(track?.d).toBe(lit?.d);
+    expect(track?.d).not.toBe("");
+  });
+
+  it("shows no range for today when the forecast starts tomorrow", () => {
+    const forecast = card({ daily: card().daily.slice(1) });
+    expect(roundAt(forecast, clock(10, 20)).dailyRangeText).toBeNull();
+  });
+});

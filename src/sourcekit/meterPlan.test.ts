@@ -337,3 +337,12 @@ describe("planCards with four cards", () => {
     expect(planCards(boxes, height, true, Infinity).cards.map((card) => card.graphHeight)).toEqual(heights);
   });
 });
+
+describe("tiles that are exactly as high as wide", () => {
+  it("stay in one row", () => {
+    // A 300 px card with an xl head (124) and its bar (30) leaves 146 px, as much as half its 292 px width.
+    const box = { ...RAM_BOX, width: 292, height: 300 };
+    const [card] = planCards([box], box.height, false, Infinity).cards;
+    expect(card).toMatchObject({ columns: 2, rows: 1 });
+  });
+});

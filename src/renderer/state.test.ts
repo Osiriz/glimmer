@@ -25,6 +25,8 @@ it("starts with the clock, no open page and nothing running", () => {
     settingsApplied: false,
     animEnabled: false,
     animLoopRunning: false,
+    // The window is there until the main process says otherwise.
+    windowVisible: true,
   });
 });
 

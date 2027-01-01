@@ -61,7 +61,9 @@ const SOLAR = ownCard("main", "Solar", { hue: 5, hue2: 6, theme: "light" });
 const HEATING = ownCard("00000001", "Heating", { hue: 7, hue2: 8, useAppColors: false });
 
 beforeEach(() => {
-  vi.stubGlobal("document", { createElement: () => ({ value: "", textContent: "" }) });
+  vi.stubGlobal("document", {
+    createElement: (tag: string) => (tag === "option" ? { value: "", textContent: "" } : undefined),
+  });
   screenModeSelect.value = "";
   showCustomapiSettings({ customapiCards: [SOLAR, HEATING] });
 });
@@ -166,6 +168,8 @@ describe("the round section of the form", () => {
     showOwnCard("customapi:main");
     controls.customapiRoundSection.value = "0";
     changeRoundSection();
+    // At once, not only when the settings are read.
+    expect(customapiState.cards[0]).toMatchObject({ roundSection: 0 });
     expect(readCustomapiSettings()).toEqual({
       customapiCards: [{ ...TWO_SECTIONS, roundSection: 0 }, ONE_SECTION],
     });
@@ -203,5 +207,17 @@ describe("the round section of the form", () => {
     showOwnCard("clock");
     expect(controls.customapiRoundField.hidden).toBe(true);
     expect(shownRoundSection()).toBe(0);
+  });
+});
+
+describe("the room for cards", () => {
+  it("counts also those this version cannot read", () => {
+    const customapiCards = Array.from({ length: OWN_CARDS_MAX - 1 }, (_, index) =>
+      ownCard(`0000000${index}`),
+    );
+    customapiState.kept = [{ id: "0000000f", name: "" }];
+    showCustomapiSettings({ customapiCards });
+    expect(controls.ownCardNewBtn.disabled).toBe(true);
+    customapiState.kept = [];
   });
 });

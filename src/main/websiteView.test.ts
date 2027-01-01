@@ -286,6 +286,16 @@ describe("the scroll position", () => {
     expect(scripts(latest())[0]).toContain(`performance.now() + ${SCROLL_RETRY_MS}`);
   });
 
+  it.each([
+    { x: 5, y: 0 },
+    { x: 0, y: 5 },
+  ])("scrolls a page that is moved in one direction only (%o)", async (scroll) => {
+    const host = makeHost();
+    await host.load("https://example.com/", scroll);
+    (latest().events.get("did-finish-load") as () => void)();
+    expect(scripts(latest())[0]).toContain(`window.scrollTo(${scroll.x}, ${scroll.y})`);
+  });
+
   it("leaves a page at the top alone", async () => {
     const host = makeHost();
     await host.load("https://example.com/");

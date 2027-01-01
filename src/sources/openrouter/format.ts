@@ -13,10 +13,7 @@ const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 const BRAND_WORDS: Readonly<Record<string, string>> = {
   gpt: "GPT",
   deepseek: "DeepSeek",
-  llama: "Llama",
-  qwen: "Qwen",
   glm: "GLM",
-  mistral: "Mistral",
 };
 
 /** Longest model name the card carries (the page cuts it with an ellipsis anyway). */
@@ -81,8 +78,8 @@ export function weekdayLabel(ms: number): string {
  */
 export function modelDisplayName(slug: string): string {
   const withoutVendor = slug.slice(slug.lastIndexOf("/") + 1);
-  const withoutVariant = withoutVendor.replace(/:.*$/s, "");
-  const words = withoutVariant.split(/[-_\s]+/).filter((word) => word !== "");
+  const withoutVariant = withoutVendor.replace(/:.*/s, "");
+  const words = withoutVariant.split(/[-_\s]/).filter((word) => word !== "");
   if (words.length === 0) return slug.slice(0, MODEL_NAME_MAX_LENGTH);
   const parts: string[] = [];
   for (const [index, word] of words.entries()) {

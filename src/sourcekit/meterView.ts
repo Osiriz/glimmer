@@ -160,7 +160,7 @@ export const NO_EXTRAS = { sub: null, stats: [], threads: [], others: [], graph:
  * @returns the bar values
  */
 export function bar(percent: number | null, warns: boolean): MeterBar {
-  const value = percent === null ? 0 : Math.min(100, Math.max(0, percent));
+  const value = Math.min(100, Math.max(0, percent ?? 0));
   return { percent: value, level: warns ? usageLevel(value) : "normal" };
 }
 

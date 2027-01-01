@@ -933,3 +933,99 @@ describe("a picture over the content", () => {
     await engine.stop();
   });
 });
+
+/** @param link the link whose displays are round from now on */
+function makeRound(link: PanelLink): void {
+  const createDriver = link.createDriver.bind(link);
+  link.createDriver = () => {
+    const driver = createDriver();
+    Object.defineProperty(driver, "capabilities", { value: { ...driver.capabilities, round: true } });
+    return driver;
+  };
+}
+
+describe("DisplayEngine, a round display", () => {
+  it("asks for new content once, not again when the same display is connected again", async () => {
+    const onSize = vi.fn();
+    const { engine, link, options } = setup({}, { onSize });
+    makeRound(link);
+    engine.start();
+    await until(() => engine.state === "connected");
+    engine.applyOrientation();
+    await until(() => vi.mocked(options.openLink).mock.calls.length === 2 && engine.state === "connected");
+    expect(onSize).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+
+  it("asks once when size and shape are both new", async () => {
+    const onSize = vi.fn();
+    const { engine, link } = setup({}, { onSize, size: { width: 16, height: 16 } });
+    makeRound(link);
+    engine.start();
+    await until(() => engine.state === "connected");
+    expect(onSize).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+
+  it("connects when nobody asks to be told", async () => {
+    const { engine, link, options } = setup();
+    makeRound(link);
+    engine.start();
+    await until(() => engine.state === "connected");
+    // At the first go, not after a failed one.
+    expect(options.openLink).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+});
+
+describe("DisplayEngine without a handshake memory", () => {
+  it("connects at once when a model was picked while a greeting failed", async () => {
+    const panel = new PanelLink(new SimulatedPanel(SIZE));
+    let release: (() => void) | undefined;
+    const openLink = vi.fn(async (): Promise<DisplayLink> => {
+      if (openLink.mock.calls.length > 1) return panel;
+      await new Promise<void>((resolve) => (release = resolve));
+      throw new UnrecognisedDisplayError();
+    });
+    const { engine } = setup({}, { openLink });
+    engine.start();
+    await until(() => release !== undefined);
+    engine.applyModel();
+    release?.();
+    await until(() => engine.state === "connected");
+    await engine.stop();
+  });
+});
+
+describe("DisplayEngine, retries", () => {
+  it("warns once for a transfer that is tried several times", async () => {
+    const { engine, link, options } = setup();
+    engine.start();
+    await until(() => engine.state === "connected");
+    link.transientFailures = 3;
+    engine.submit(picture(70));
+    await until(() => link.panel.state().rgb565[0] !== 0);
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    await engine.stop();
+  });
+
+  it("waits as long before a retry as it was told to", async () => {
+    vi.useFakeTimers();
+    try {
+      const { engine, link } = setup({}, { retryBaseDelayMs: 5000 });
+      engine.start();
+      await vi.advanceTimersByTimeAsync(100);
+      link.transientFailures = 1;
+      engine.submit(picture(70));
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(link.panel.state().rgb565[0]).toBe(0);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(link.panel.state().rgb565).toEqual(imageToRgb565LE(picture(70)));
+      const stopped = engine.stop();
+      await vi.advanceTimersByTimeAsync(1000);
+      await stopped;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

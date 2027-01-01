@@ -190,11 +190,8 @@ export class UsbHidLink implements UsbChannels {
     const deliver = () => {
       if (packets.length > 0) {
         const report = Uint8Array.from(packets.splice(0));
-        this.reports.push(
-          this.answerReportId !== undefined && report[0] === this.answerReportId
-            ? report.subarray(1)
-            : report,
-        );
+        // The report is not empty, so without an ID nothing is taken off.
+        this.reports.push(report[0] === this.answerReportId ? report.subarray(1) : report);
       }
     };
     try {

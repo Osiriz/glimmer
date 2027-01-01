@@ -213,3 +213,13 @@ describe("fetchFeed: HTTP status limits", () => {
     }
   });
 });
+
+describe("what a feed request tells the server", () => {
+  it("names the app and asks for feed formats", async () => {
+    const { fetchFn, requests } = setup(() => res(200));
+    await fetchFeed(fetchFn, URL_OK);
+    expect(requests[0]?.init.headers?.["User-Agent"]).toBe("Glimmer");
+    expect(requests[0]?.init.headers?.Accept).toContain("application/rss+xml");
+    expect(requests[0]?.init.headers?.Accept).toContain("application/atom+xml");
+  });
+});

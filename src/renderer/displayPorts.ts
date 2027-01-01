@@ -365,7 +365,7 @@ export function foundDisplayOf(port: DisplayPort): FoundDisplay {
 export async function seenDevices(): Promise<SeenDevice[]> {
   return (await allPorts()).flatMap((port): SeenDevice[] => {
     const reach = reachOf(port);
-    if (reach.ids === null && reach.way !== "simulated") return [];
+    if (reach.ids === null) return [];
     if (port === state.serialPort) return [{ ...reach, verdict: "used" }];
     if (matchPanel(port)) return [{ ...reach, verdict: "available" }];
     return [{ ...reach, verdict: isUnsupportedPanel(port.getInfo()) ? "unsupported" : "ignored" }];

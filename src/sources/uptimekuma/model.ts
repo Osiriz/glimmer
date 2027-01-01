@@ -47,7 +47,7 @@ export function parseStatusPageUrl(input: string): StatusPageAddress | null {
   const text = input
     .trim()
     .replace(/^[a-z]+:\/\//i, "")
-    .replace(/[?#].*$/s, "");
+    .replace(/[?#].*/s, "");
   // Without a server ("/status/home") or with backslashes the URL parser would take a part of the path for the server.
   if (/^\/|\\/.test(text)) return null;
   const path = text.replace(/^[^/]*/, "").replace(/\/+$/, "");

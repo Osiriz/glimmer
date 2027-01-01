@@ -711,3 +711,20 @@ it("knows the kind of the stored login once the host said it or it was saved", (
   session.saved(SETUP, session.draft, "damaged");
   expect(session.storedLogin).toBeNull();
 });
+
+describe("what the session knows without being told twice", () => {
+  it("marks the row of an entry that is chosen by its place", () => {
+    const path = [...pathOf("rooms"), { step: "index" as const, index: 0 }, ...pathOf("temperature")];
+    const session = new EditorSession("main", valuesSetup([{ ...FIELD, path }]));
+    session.loaded(sampleOf("api.example"), { from: null, patterns: [] });
+    const row = treeRows(DATA, new Map(), "temperature").find(({ name }) => name === "temperature")!;
+    expect([...session.usedRows()]).toContain(row.key);
+  });
+
+  it("knows the login of a saved address on the same machine", () => {
+    const session = new EditorSession("main", SETUP);
+    const login = { type: "basic" as const, user: "me", password: "p" };
+    session.saved(SETUP, session.draft, connectionText({ address: "http://localhost/x", login }));
+    expect(session.storedLogin).toEqual({ type: "basic" });
+  });
+});

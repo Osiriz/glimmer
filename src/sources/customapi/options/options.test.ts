@@ -78,6 +78,7 @@ import { applyScreenModeUi, saveSettings, tookOwnCards } from "../../../renderer
 import { switcherState } from "../../../renderer/switcherState";
 import { state } from "../../../renderer/state";
 import { syncTrayModes } from "../../../renderer/trayModes";
+import { t } from "../../../shared/i18n/translate";
 import type { ScreenModeSetting } from "../../../shared/settings";
 import {
   setCardConnected,
@@ -94,7 +95,7 @@ import { NEW_CARD_LOOK } from "../ownCards";
 import type { OwnCard } from "../ownCards";
 import { newerCard, ownCard } from "../testData";
 import { memorySettings } from "../host/testSettings";
-import { listOwnCards, offerNewCard } from "./form";
+import { changeRoundSection, listOwnCards, offerNewCard } from "./form";
 import { autoLoadCustomapi, onOwnCardShown, refreshCustomapiStatus, wireCustomapiControls } from "./options";
 import { mountDisplayPicture } from "./picture";
 import { customapiState } from "./state";
@@ -221,13 +222,18 @@ describe("the cards this version cannot read", () => {
   it("can be deleted, and leave the source on the display alone", async () => {
     saved([SOLAR], "customapi:main");
     main.world.kept = takeOutKeptCards({ customapiCards: [newerCard(GARDEN.id)] }).kept;
-    Object.assign(customapiState, { kept: [GARDEN], stored: ["main", GARDEN.id] });
+    const other = { id: "0000000b", name: "Yard" };
+    Object.assign(customapiState, { kept: [GARDEN, other], stored: ["main", GARDEN.id] });
     deleteAddress.mockRejectedValueOnce(new Error("disk"));
     expect(await removeKept(GARDEN.id)).toContain("disk");
-    expect(customapiState.kept).toEqual([GARDEN]);
+    expect(customapiState.kept).toEqual([GARDEN, other]);
+    vi.mocked(offerNewCard).mockClear();
     expect(await removeKept(GARDEN.id)).toBeNull();
-    expect(customapiState).toMatchObject({ kept: [], stored: ["main"], cards: [SOLAR] });
-    expect(showKept).toHaveBeenLastCalledWith([]);
+    expect(bridge.change).toHaveBeenLastCalledWith({ action: "remove", id: GARDEN.id });
+    expect(customapiState).toMatchObject({ kept: [other], stored: ["main"], cards: [SOLAR] });
+    expect(showKept).toHaveBeenLastCalledWith([other]);
+    // There is room for one more now.
+    expect(offerNewCard).toHaveBeenCalled();
     expect(main.world.kept).toEqual([]);
     expect(showMode).not.toHaveBeenCalled();
   });
@@ -294,6 +300,7 @@ describe("starting the chosen card", () => {
     await settle();
     expect(bridge.setStyle).toHaveBeenCalledWith(1, 2, "dark", 0);
     expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(changeRoundSection).toHaveBeenCalledTimes(1);
   });
 
   it("hands the shown section over when the card colours change", () => {
@@ -392,6 +399,8 @@ describe("saving", () => {
 
   it("changes nothing when it fails, and says why for every reason", async () => {
     saveAddress.mockRejectedValueOnce(new Error("no encryption"));
+    expect(await create().save(SOLAR.setup, "text")).toMatchObject({ saved: false });
+    saveAddress.mockRejectedValueOnce(new Error("no encryption"));
     const problems = [(await create().save(SOLAR.setup, "text")).problem];
     main.world.failWrite = true;
     problems.push((await create().save(SOLAR.setup, "text")).problem);
@@ -401,6 +410,7 @@ describe("saving", () => {
     problems.push((await create().save(SOLAR.setup, "text")).problem);
     expect(problems[0]).toContain("no encryption");
     expect(problems[2]).toContain("no ipc");
+    expect(problems[1]).toBe(t("settings.saveFailed"));
     expect(new Set(problems).size).toBe(4);
     expect(customapiState.cards).toEqual([SOLAR]);
     expect(tookOwnCards).not.toHaveBeenCalled();

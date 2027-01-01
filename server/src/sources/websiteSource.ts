@@ -160,14 +160,13 @@ export function createWebsiteSource(options: WebsiteSourceOptions): ManagedSourc
     lastFrame = null;
     lastPng = null;
     const loading = opened.goto(target.url);
-    // Failing late (after the wait, or replaced by the next page) has nobody left to tell; the timeout was logged.
-    loading.catch(() => undefined);
     let waitTimer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<"timeout">((resolve) => {
       waitTimer = setTimeout(() => resolve("timeout"), loadTimeoutMs);
     });
     let loaded: number | "timeout" | undefined;
     try {
+      // The race also takes a late failure (after the wait, or by the next page): nobody is left to tell.
       loaded = await Promise.race([loading, waited]);
     } catch (error) {
       throw new Error(`The page could not be loaded${loadFailure(error)}.`, { cause: error });

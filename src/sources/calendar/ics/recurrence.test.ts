@@ -525,3 +525,86 @@ describe("parseRule", () => {
     expect(minutes && bindRule(minutes, 0, false, plenty())?.times).toHaveLength(1440);
   });
 });
+
+describe("the days a period does not have", () => {
+  it.each([
+    // No 31 February: it must not turn up as 3 March in the period of February.
+    ["FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=3,31", "2026-02-03", ["2026-02-03", "2026-04-03", "2026-06-03"]],
+    // June and July have four Sundays: the fifth from the end is none.
+    [
+      "FREQ=MONTHLY;INTERVAL=2;BYDAY=-5SU,-1SU",
+      "2026-01-25",
+      ["2026-01-25", "2026-03-01", "2026-03-29", "2026-05-03", "2026-05-31", "2026-07-26"],
+    ],
+    // January has four Sundays: the fifth one is not the first one of February.
+    ["FREQ=MONTHLY;INTERVAL=2;BYDAY=1SU,5SU", "2026-01-04", ["2026-01-04", "2026-03-01", "2026-03-29"]],
+    // The first week of 2031 begins in 2030.
+    ["FREQ=YEARLY;INTERVAL=2;BYWEEKNO=1;BYDAY=MO", "2027-01-04", ["2027-01-04", "2029-01-01", "2030-12-30"]],
+  ])("%s", (rule, start, expected) => {
+    expect(dates(rule, start, expected.length)).toEqual(expected);
+  });
+
+  it("finds a day of the month in every month of a year", () => {
+    const found = dates("FREQ=YEARLY;BYMONTHDAY=15", "2026-01-15", 13);
+    expect(found.slice(0, 3)).toEqual(["2026-01-15", "2026-02-15", "2026-03-15"]);
+    expect(found.slice(11)).toEqual(["2026-12-15", "2027-01-15"]);
+  });
+});
+
+// What the dates of a rule cost in the first days after its beginning.
+const spent = (rule: string, start: string, to: string): number => {
+  const budget = plenty();
+  const before = budget.left;
+  datesBetween(bind(rule, start), wall(start), wall(to), budget);
+  return before - budget.left;
+};
+const upTo = (length: number): string => Array.from({ length }, (_, index) => index + 1).join(",");
+
+describe("the budget", () => {
+  it("is charged for every value of every part of a rule", () => {
+    let rule = "FREQ=DAILY;BYMONTH=1";
+    let cost = spent(rule, "2026-01-05", "2026-01-20");
+    for (const part of [`BYMONTHDAY=${upTo(31)}`, `BYYEARDAY=${upTo(31)}`, `BYWEEKNO=${upTo(53)}`]) {
+      rule = `${rule};${part}`;
+      const more = spent(rule, "2026-01-05", "2026-01-20");
+      expect(more, part).toBeGreaterThan(cost);
+      cost = more;
+    }
+  });
+
+  it("is charged twelve times for the values of a yearly rule", () => {
+    expect(spent("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", "2026-01-01", "2026-03-01")).toBeGreaterThan(24);
+  });
+
+  it("is not spent on months after the asked span", () => {
+    // January to March at four units each.
+    expect(spent("FREQ=MONTHLY", "2026-01-10", "2026-03-10")).toBe(12);
+  });
+
+  it("gives no further date once it is used up", () => {
+    const recurrence = bind("FREQ=DAILY", "2026-01-01");
+    // Two days at three units each.
+    const found = datesBetween(recurrence, recurrence.first, wall("2100-01-01"), { left: 6 });
+    expect(found).toEqual([recurrence.first, recurrence.first + DAY_MS]);
+  });
+
+  it("finds the end of a COUNT with its last unit", () => {
+    const parsed = parseRule("FREQ=MONTHLY;COUNT=3");
+    const last = parsed && bindRule(parsed, wall("2026-01-01"), false, { left: 12 })?.last;
+    expect(last).toBe(wall("2026-03-01"));
+  });
+
+  it("is not needed for an endless rule or a COUNT of one", () => {
+    const endless = parseRule("FREQ=MONTHLY");
+    expect(endless && bindRule(endless, 0, false, { left: 0 })?.last).toBe(Infinity);
+    const single = parseRule("FREQ=MONTHLY;COUNT=1");
+    const budget = { left: 1000 };
+    expect(single && bindRule(single, 0, false, budget)?.last).toBe(0);
+    expect(budget.left).toBe(1000);
+  });
+
+  it("is enough for a long weekly COUNT, whose weeks are skipped", () => {
+    const recurrence = bind("FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH,FR,SA;COUNT=40000", "2026-01-01");
+    expect(recurrence.last).toBe(recurrence.first + 39_999 * DAY_MS);
+  });
+});

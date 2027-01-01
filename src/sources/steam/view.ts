@@ -54,7 +54,7 @@ export interface SteamRoundView {
  */
 function friendRank(friend: FriendEntry): number {
   if (friend.game !== null) return 0;
-  if (friend.state === 1 || friend.state >= 5) return 1;
+  if (friend.state >= 5) return 1;
   return friend.state;
 }
 

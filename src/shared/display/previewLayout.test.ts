@@ -52,6 +52,10 @@ describe("previewDivisor", () => {
     expect(previewDivisor(800, 480, 1400)).toBe(2);
   });
 
+  it("takes a divisor whose window fills the screen exactly", () => {
+    expect(previewDivisor(800, 480, contentWidthFor(800))).toBe(1);
+  });
+
   it("keeps the first divisor under the size limit when the screen is too small for any", () => {
     expect(previewDivisor(1024, 600, 500)).toBe(2);
   });

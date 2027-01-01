@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeJpeg } from "../../../testContracts/jpegDecoder";
+import type * as JpegModule from "../usb/jpeg";
 import {
   FakeTextPanel,
   type FakeTextPanelKind,
@@ -9,10 +10,33 @@ import { Orientation } from "../panelDriver";
 import { idleResend, SendLoop } from "../sendLoop";
 import { NoAnswerError, RefusedError } from "../serialErrors";
 import { WebHidLink } from "../usb/webHidLink";
-import { TEXT_PANELS, type TextPanelConfig } from "../usb/textPanels";
-import { LcdTextPanel, REPLY_WAIT_MS } from "./lcdTextPanel";
+import { frameText, TEXT_PANELS, type TextPanelConfig } from "../usb/textPanels";
+import {
+  DISCARD_PAUSE_MS,
+  DISCARD_REPORTS,
+  LcdTextPanel,
+  REPLIES_PER_COMMAND,
+  REPLY_WAIT_MS,
+} from "./lcdTextPanel";
 
-beforeEach(() => vi.useFakeTimers());
+/**
+ * A stand-in for the encoder, for tests that send many pictures and do not look at them: real ones make them run for
+ * minutes where the encoder is instrumented (mutation run).
+ */
+const encoder = vi.hoisted(() => ({ standIn: false }));
+vi.mock("../usb/jpeg", async (importOriginal) => {
+  const real = await importOriginal<typeof JpegModule>();
+  return {
+    ...real,
+    jpegWithinLimit: (...args: Parameters<typeof real.jpegWithinLimit>) =>
+      encoder.standIn ? Uint8Array.of(0xff, 0xd8, 0xff, 0xd9) : real.jpegWithinLimit(...args),
+  };
+});
+
+beforeEach(() => {
+  encoder.standIn = false;
+  vi.useFakeTimers();
+});
 afterEach(() => vi.useRealTimers());
 
 const KINDS: readonly FakeTextPanelKind[] = ["thermaltake", "coolerMaster", "aigo"];
@@ -100,6 +124,21 @@ function shown(panel: FakeTextPanel) {
 
 describe.each(KINDS)("the start of the %s display", (kind) => {
   const config: TextPanelConfig = TEXT_PANELS[kind];
+
+  it("counts everything beside the picture slice of a report as overhead", async () => {
+    const { driver } = await setup(kind);
+    expect(driver.capabilities.rectOverheadBytes).toBe(config.reportBytes - 1000);
+  });
+
+  it("names the status line of a refusal", async () => {
+    const { driver } = await setup(kind, { refuse: IDENTIFYING[kind] });
+    expect(((await settle(driver.initSize())) as Error).message).toContain("1 500");
+  });
+
+  it("notes nothing about answers that keep to the frame rules", async () => {
+    const { driver } = await ready(kind, { answersAnyway: true });
+    expect(driver.notes).toEqual([]);
+  });
 
   it("sends exactly the commands of its source, in their order", async () => {
     const { driver, panel } = await setup(kind);
@@ -279,7 +318,8 @@ describe("the AIGO display", { timeout: 60_000 }, () => {
     expect(panel.sent.filter(({ name }) => name === "STATE all 1").length).toBe(start + 1);
   });
 
-  it("sends the heartbeat also while a picture changes every second", { timeout: 60_000 }, async () => {
+  it("sends the heartbeat also while a picture changes every second", async () => {
+    encoder.standIn = true;
     const { driver, panel } = await ready("aigo");
     await settle(driver.setOrientation(Orientation.LANDSCAPE));
     for (let second = 0; second < 20; second++) {
@@ -396,6 +436,7 @@ describe.each(KINDS)("the pictures of the %s display", { timeout: 60_000 }, (kin
   });
 
   it("starts the picture counter again from 0 after 59 pictures", async () => {
+    encoder.standIn = true;
     const { driver, panel } = await ready(kind);
     await settle(driver.setOrientation(Orientation.LANDSCAPE));
     for (let i = 0; i < 61; i++) {
@@ -450,6 +491,96 @@ describe("the screen off of the Cooler Master display", { timeout: 60_000 }, () 
     expect(half).toBeLessThan(200);
     await settle(driver.setBrightness(100));
     expect(shown(panel).value).toBeGreaterThan(half);
+  });
+});
+
+/**
+ * A link that says a number of things that are no frame and is silent afterwards.
+ * @param waitMs the read wait at which it says them
+ * @param count how many
+ * @returns the link
+ */
+function chattyLink(waitMs: number, count: number) {
+  let left = count;
+  return {
+    closed: false,
+    write: vi.fn(async () => undefined),
+    read: vi.fn(async (timeoutMs: number) =>
+      timeoutMs === waitMs && left-- > 0 ? new Uint8Array(1024) : null,
+    ),
+  };
+}
+
+describe("the reads of a text panel", () => {
+  it.each([
+    ["aigo", 0, 1],
+    ["aigo", 3, 4],
+    ["aigo", 40, DISCARD_REPORTS],
+    ["thermaltake", 3, 0],
+  ] as const)("throws old answers away (%s, %i of them: %i reads)", async (kind, stale, reads) => {
+    const link = chattyLink(DISCARD_PAUSE_MS, stale);
+    await settle(new LcdTextPanel(TEXT_PANELS[kind], link).initSize());
+    expect(link.read.mock.calls.filter(([ms]) => ms === DISCARD_PAUSE_MS)).toHaveLength(reads);
+  });
+
+  it("gives up an answer after a number of reports that are none, with nothing to show of it", async () => {
+    const link = chattyLink(REPLY_WAIT_MS, 40);
+    const error = await settle(new LcdTextPanel(TEXT_PANELS.thermaltake, link).initSize());
+    expect(error).toBeInstanceOf(NoAnswerError);
+    expect((error as NoAnswerError).reply).toBe("");
+    expect(link.read).toHaveBeenCalledTimes(REPLIES_PER_COMMAND);
+  });
+});
+
+describe("the answers a text panel waits for", () => {
+  it("does not judge an old refusal that AIGO still had to say", async () => {
+    const { driver, panel } = await setup("aigo");
+    const stale = new Uint8Array(1024);
+    stale.set(frameText("1 500\r\n\r\n"));
+    panel.say(stale);
+    expect(await settle(driver.initSize())).toEqual(TEXT_PANELS.aigo.portrait);
+  });
+
+  it.each(["POST power 1", "STATE all 1"])("starts AIGO although it refuses `%s`", async (refuse) => {
+    const { driver, panel } = await setup("aigo", { refuse });
+    expect(await settle(driver.initSize())).toEqual(TEXT_PANELS.aigo.portrait);
+    expect(panel.refused).toEqual([refuse]);
+  });
+
+  it("closes AIGO also when it refuses to show its own screen", async () => {
+    const { driver, panel } = await ready("aigo");
+    panel.behave({ refuse: "POST realtimeDisplay 1" });
+    expect(await settle(driver.screenOff())).toBeUndefined();
+    expect(panel.refused).toEqual(["POST realtimeDisplay 1"]);
+  });
+
+  it("fails a brightness command of the Thermaltake that gets no answer", async () => {
+    const { driver, panel } = await ready("thermaltake");
+    panel.behave({ deafFor: 99 });
+    expect(await settle(driver.setBrightness(50))).toBeInstanceOf(NoAnswerError);
+  });
+
+  it("gives the Cooler Master its time after the start", async () => {
+    const { driver } = await setup("coolerMaster", { answersAnyway: true });
+    const from = Date.now();
+    await settle(driver.initSize());
+    expect(Date.now() - from).toBeGreaterThanOrEqual(200);
+  });
+
+  it("sends the heartbeat before a picture exactly when its time has passed", async () => {
+    encoder.standIn = true;
+    const panel = new FakeTextPanel("aigo");
+    let time = 10_000;
+    const link = await WebHidLink.open(panel.hid());
+    const driver = new LcdTextPanel(TEXT_PANELS.aigo, link, Date.now, () => time);
+    await settle(driver.initSize());
+    const beats = () => panel.sent.filter(({ name }) => name === "STATE all 1").length;
+    const start = beats();
+    await settle(driver.displayPilImage(grey(driver)));
+    expect(beats()).toBe(start);
+    time += 2000;
+    await settle(driver.displayPilImage(grey(driver, 100)));
+    expect(beats()).toBe(start + 1);
   });
 });
 

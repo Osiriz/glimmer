@@ -146,8 +146,15 @@ describe("pictures", () => {
     await expect(done(lcd.displayPilImage(new Uint8Array(8), 0, 0, 2, 2))).rejects.toThrow(/whole/);
     const row = new Uint8Array(lcd.getWidth() * 2);
     await expect(done(lcd.displayPilImage(row, 0, 0, lcd.getWidth(), 1))).rejects.toThrow(/whole/);
+    const column = new Uint8Array(lcd.getHeight() * 2);
+    await expect(done(lcd.displayPilImage(column, 0, 0, 1, lcd.getHeight()))).rejects.toThrow(/whole/);
     expect(panel.tags).toEqual([]);
-    expect(lcd.capabilities).toMatchObject({ partial: false, pixelFormat: "rgb565", reset: false });
+    expect(lcd.capabilities).toMatchObject({
+      dimming: true,
+      partial: false,
+      pixelFormat: "rgb565",
+      reset: false,
+    });
   });
 
   it("starts the stream again after a picture that was cut off, so that the next one is not shifted", async () => {
@@ -221,5 +228,57 @@ describe("LcdBeadaPanel, an unexpected answer", () => {
     babbling.info = () => new Uint8Array(100).fill(7);
     const failure = await done((await open(babbling)).initSize()).catch((error: unknown) => error);
     expect((failure as NoAnswerError).reply.split(" ")).toHaveLength(20);
+  });
+});
+
+describe("LcdBeadaPanel before it has asked the panel", () => {
+  it("assumes the most common model", async () => {
+    const panel = new FakeBeadaPanel();
+    const lcd = await open(panel);
+    expect(lcd.getPortraitSize()).toEqual({ width: 480, height: 800 });
+    await done(lcd.setBrightness(10));
+    expect(panel.backlight).toBe(10);
+    await done(lcd.screenOff());
+    expect(panel.tags).toEqual([]);
+  });
+});
+
+/**
+ * A panel that always has a packet.
+ * @param packet what the connection for questions sends
+ * @returns the connections and how often each was read
+ */
+function chatty(packet: Uint8Array) {
+  const reads = { status: 0, pictures: 0 };
+  const link = (name: "status" | "pictures", answer: Uint8Array) => ({
+    write: async () => undefined,
+    read: async () => {
+      if (++reads[name] > 100) throw new Error("It reads without end.");
+      return answer;
+    },
+  });
+  const status = link("status", packet);
+  return { reads, channels: { ...link("pictures", new Uint8Array(1)), channel: () => status } };
+}
+
+describe("LcdBeadaPanel, a panel that never stops sending", () => {
+  it("throws away at most four waiting packets of each connection", async () => {
+    const { reads, channels } = chatty(new FakeBeadaPanel().info());
+    await done(new LcdBeadaPanel(channels).initSize());
+    // Four before the question, the answer, four after it.
+    expect(reads).toEqual({ status: 9, pictures: 8 });
+  });
+
+  it("reads at most four packets for each question", async () => {
+    const { reads, channels } = chatty(new Uint8Array(100));
+    await expect(done(new LcdBeadaPanel(channels).initSize())).rejects.toBeInstanceOf(NoAnswerError);
+    expect(reads.status).toBe(4 + 3 * 4);
+  });
+
+  it("names no answer where the panel said nothing", async () => {
+    const silent = new FakeBeadaPanel();
+    silent.deafFor = 3;
+    const failure = await done((await open(silent)).initSize()).catch((error: unknown) => error);
+    expect((failure as NoAnswerError).reply).toBe("");
   });
 });

@@ -20,7 +20,7 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d{1,3})?$/i;
  * longer such as "1 234", "12:30" or "2026-12-25".
  */
 const LEADING_NUMBER =
-  /^(?![+-]?0x[\da-f])([+-]?\d{1,15})(?:([.,])(\d{1,15}))?(?:(e[+-]?\d{1,3})|(?!e[+-]?\d))(?=$|[^\d.,])(?![\s'’:/-]?\d)/i;
+  /^(?![+-]?0x[\da-f])([+-]?\d{1,15})(?:([.,])(\d{1,15}))?(?:(e[+-]?\d{1,3})|(?!e[+-]?\d))(?=$|[^\d.,])(?![\s'’:/-]\d)/i;
 /** A whole number: beyond the safe integers it is an id or the like, which only its digits say exactly. */
 const WHOLE_NUMBER = /^[+-]?\d+$/;
 const ISO_TIME =

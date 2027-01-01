@@ -2,10 +2,12 @@ import { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { describe, expect, it, vi } from "vitest";
 import { ConnectionFacts } from "../../../src/shared/diagnostics/connectionFacts";
 import { TURING_3_5_SIZE as PANEL_SIZE } from "../../../src/shared/display/panelDriver";
-import { UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
+import { UnrecognisedDisplayError, UnsupportedDisplayError } from "../../../src/shared/display/serialErrors";
 import type { DisplayModel } from "../../../src/shared/display/displayModels";
 import { WAKE_ATTEMPTS } from "../../../src/shared/display/panelWakeUp";
 import { FakeBeadaPanel } from "../../../src/testContracts/fakeBeadaPanel";
+import { FakeTrofeo } from "../../../src/testContracts/fakeTrofeo";
+import { TROFEO_KEY } from "../../../src/shared/display/usb/trofeo";
 import { FakeUsbDevice } from "../../../src/testContracts/fakeUsbDevice";
 import { createDisplayLinks } from "./displayLinks";
 import type { DisplayLinksOptions } from "./displayLinks";
@@ -564,5 +566,65 @@ describe("what the problem report records of a display that cannot be used", () 
     const { links } = setup([SMALL], { facts });
     await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(UnsupportedDisplayError);
     expect(facts.snapshot().display).toMatchObject({ protocol: null, ids: { product: 0xfe0c } });
+  });
+});
+
+describe("what auto opens", () => {
+  it("leaves a panel without a device node alone", async () => {
+    const { links, ports } = setup([{ ...PANEL, node: false }], { target: { kind: "auto" } });
+    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(DeviceMissingError);
+    expect(ports).toHaveLength(0);
+  });
+});
+
+describe("what the gate learns of a serial display that answered", () => {
+  it.each([
+    ["a panel sysfs names", [PANEL]],
+    ["a device sysfs does not know", []],
+  ])("counts %s as another display in use than the Trofeo Vision", async (_name, devices) => {
+    const { links, options } = setup(devices);
+    const link = await links.openLink(() => undefined);
+    link.identified?.();
+    expect(options.gate.otherInUse(TROFEO_KEY)).toBe(true);
+    await link.close();
+  });
+});
+
+/** @returns options with a Trofeo Vision on the bus that the gate has blocked */
+const blocked = () => {
+  const gate = new HandshakeGate();
+  gate.failed(TROFEO_KEY);
+  const device = new FakeTrofeo().usb();
+  return { target: { kind: "auto" } as const, gate, usbDevices: async () => [device] };
+};
+
+describe("a blocked Trofeo Vision", () => {
+  it("is reported as unrecognised, also without a record for the problem report", async () => {
+    const { links } = setup([], blocked());
+    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(UnrecognisedDisplayError);
+  });
+
+  it("is named in the problem report", async () => {
+    const facts = record();
+    const { links } = setup([], { ...blocked(), facts });
+    await expect(links.openLink(() => undefined)).rejects.toBeInstanceOf(UnrecognisedDisplayError);
+    expect(facts.snapshot().display).toMatchObject({ way: "hid", protocol: "trofeo" });
+  });
+});
+
+describe("the simulated display in the problem report", () => {
+  it("speaks the protocol of the 3.5 inch panel", async () => {
+    const facts = record();
+    const { links } = setup([], { facts, target: { kind: "simulated", inches: "3.5", size: PANEL_SIZE } });
+    await links.openLink(() => undefined);
+    expect(facts.snapshot().display).toMatchObject({ protocol: "revA" });
+  });
+});
+
+describe("a configured path that is another device", () => {
+  it("is not announced as a found display", async () => {
+    const { links, options } = setup([ADAPTER], { target: { kind: "serial", path: "/dev/ttyUSB0" } });
+    await links.openLink(() => undefined);
+    expect(options.log.info).not.toHaveBeenCalled();
   });
 });

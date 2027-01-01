@@ -85,8 +85,7 @@ export function parseApiAddress(
   allowLoopback: boolean,
 ): { readonly address: string } | { readonly problem: AddressProblem } {
   const text = input.trim();
-  if (text === "" || text.length > CUSTOMAPI_ADDRESS_MAX_LENGTH || /[\s\\]/.test(text))
-    return { problem: "invalid" };
+  if (text.length > CUSTOMAPI_ADDRESS_MAX_LENGTH || /[\s\\]/.test(text)) return { problem: "invalid" };
   // "http//host" and "http:/host" are typos, not hosts without a scheme.
   if (/^https?[;.]?\/\//i.test(text)) return { problem: "invalid" };
   const withScheme = /^[a-z][a-z0-9+.-]*:\//i.test(text) ? text : `http://${text}`;

@@ -43,6 +43,8 @@ vi.mock("../sources/mediaplayer/options/priority", () => ({ applyMediaplayerPrio
 
 import { applyOrientation } from "./applyOrientation";
 import { connectionFacts } from "./connectionFacts";
+import { ConnectionFacts } from "../shared/diagnostics/connectionFacts";
+import { FakeTextPanel } from "../testContracts/fakeTextPanel";
 import { handshakeGate } from "./handshakeGate";
 import { HandshakeGate, OTHER_DISPLAY } from "../shared/display/handshakeGate";
 import { TROFEO_KEY } from "../shared/display/usb/trofeo";
@@ -251,6 +253,14 @@ function liveSession() {
   reconnectTimer.start(60_000, () => undefined);
   return { lcd, sendLoop };
 }
+
+// First, before any test made an attempt.
+it("connects nothing when a model is picked before the first attempt", async () => {
+  stubSerial([turingPort()]);
+  await reconnectWithModel();
+  expect(openSession).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
 
 describe("connect", () => {
   beforeEach(() => {
@@ -623,6 +633,26 @@ describe("connect", () => {
       expect(connection.wanted).toBe(false);
       expect(reconnectTimer.isPending).toBe(false);
     });
+
+    it.each(["lcd", "serialPort"] as const)(
+      "still closes a session of which only the %s is left after the loss teardown",
+      async (left) => {
+        stubSerial([turingPort()]);
+        await connect();
+        const held = heldPromise();
+        vi.mocked(closeSession).mockImplementationOnce(() => {
+          state[left === "lcd" ? "serialPort" : "lcd"] = null;
+          state.sendLoop = null;
+          return held.promise;
+        });
+        vi.mocked(openSession).mock.calls[0]?.[1]("test");
+        await vi.advanceTimersByTimeAsync(0);
+        const user = disconnect();
+        held.resolve();
+        await user;
+        expect(closeSession).toHaveBeenCalledTimes(2);
+      },
+    );
 
     it("keeps the reconnect intent of a suspend that waited for a loss teardown", async () => {
       const serial = stubSerial([turingPort()]);
@@ -1371,6 +1401,8 @@ describe("connection state details", () => {
       await vi.advanceTimersByTimeAsync(3500);
       await connecting;
       expect(vi.mocked(openSession).mock.calls.map(([opened]) => opened)).toEqual([awake]);
+      // Awake it is another device, and the report names that one.
+      expect(connectionFacts.snapshot().display).toMatchObject({ ids: { vendor: 0x1d6b, product: 0x0106 } });
     });
 
     it("ends the wake-up at once when the computer goes to sleep meanwhile", async () => {
@@ -1680,7 +1712,7 @@ describe("what the problem report records", () => {
     await connect();
     expect(connectionFacts.snapshot()).toMatchObject({
       display: { protocol: "revA", way: "serial", ids: { vendor: 0x1a86, product: 0x5722 } },
-      connection: { state: "connected" },
+      connection: { state: "connected", connectedSince: expect.any(Number) },
     });
 
     vi.mocked(attachDisconnectListener).mock.calls.at(-1)![1]();
@@ -1924,5 +1956,134 @@ describe("a HID display beside the display in use", () => {
     await connect();
     expect(handshakeGate.otherInUse(TROFEO_KEY)).toBe(true);
     expect(handshakeGate.otherInUse(OTHER_DISPLAY)).toBe(false);
+  });
+});
+
+/**
+ * One HID display and no serial port.
+ * @param device the HID device
+ */
+function stubHidOnly(device: object): void {
+  vi.stubGlobal("navigator", {
+    serial: { getPorts: async () => [] },
+    hid: { getDevices: async () => [device] },
+  });
+}
+
+describe("what the problem report records of a failed attempt", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    resetState();
+    Object.assign(connectionFacts, new ConnectionFacts(() => 0));
+    el["portSelect"]!.value = "0";
+    el["portSelect"]!.options = [];
+    el["brightnessRange"]!.value = "15";
+    state.settingsApplied = true;
+    fakeCloseSession();
+    fakeSession();
+  });
+
+  afterEach(() => {
+    resetState();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("names the display that is being opened", async () => {
+    stubSerial([turingPort()]);
+    connectionFacts.found({ ids: null, way: "serial", protocol: null });
+    vi.mocked(openSession).mockRejectedValueOnce(new PortOpenError(new Error("busy")));
+    await connect();
+    expect(connectionFacts.snapshot().display).toMatchObject({ protocol: "revA" });
+  });
+
+  it("names the step after the RESET at which the attempt ended", async () => {
+    const serial = stubSerial([portWithSerial("A")]);
+    vi.mocked(runInitSequence).mockImplementation(async (_lcd, _options, deps) => {
+      serial.getPorts.mockResolvedValue([]);
+      await deps.reopenSession();
+      return state.lcd as never;
+    });
+    const attempt = connect();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await attempt;
+    expect(connectionFacts.snapshot().connection.lastFailure).toMatchObject({ step: "open" });
+  });
+
+  it("names the initialization when the session that was reopened fails there", async () => {
+    stubSerial([portWithSerial("A")]);
+    vi.mocked(runInitSequence).mockImplementation(async (_lcd, _options, deps) => {
+      await deps.reopenSession();
+      throw new Error("no answer");
+    });
+    await connect();
+    expect(connectionFacts.snapshot().connection.lastFailure).toMatchObject({ step: "init" });
+  });
+
+  it("says nothing about the display once the connection is given up", async () => {
+    connectionFacts.found({ ids: { vendor: 0x1b1c, product: 0x0c39 }, way: "hid", protocol: "corsair" });
+    stubSerial([], Object.assign(new Error("none"), { name: "NotFoundError" }));
+    await connect({ viaUserGesture: true });
+    expect(connection.phase.kind).toBe("idle");
+    expect(shownNotes()).toBeNull();
+  });
+
+  it("records no attempt when the user closed the chooser", async () => {
+    stubSerial([], Object.assign(new Error("none"), { name: "NotFoundError" }));
+    await connect({ viaUserGesture: true });
+    expect(connectionFacts.snapshot().connection.state).toBe("idle");
+  });
+
+  it("names the unsupported device among the others, only when that was the failure", async () => {
+    const other = { getInfo: () => ({ usbVendorId: 1, usbProductId: 2 }) } as unknown as SerialPort;
+    stubSerial([other, WEACT_SMALL]);
+    vi.spyOn(portList, "choose").mockRejectedValueOnce(new Error("broken"));
+    await connect({ viaUserGesture: true });
+    expect(connectionFacts.snapshot().display).toBeNull();
+    vi.spyOn(portList, "choose").mockRejectedValueOnce(new UnsupportedDisplayError());
+    await connect({ viaUserGesture: true });
+    expect(connectionFacts.snapshot().display).toMatchObject({ ids: { product: 0xfe0c } });
+  });
+
+  it("does not try again at once after another failure, although the model changed meanwhile", async () => {
+    stubSerial([turingPort()]);
+    vi.mocked(openSession).mockImplementationOnce(() => {
+      state.displayModel = "trofeo-6.86";
+      return Promise.reject(new PortOpenError(new Error("busy")));
+    });
+    await connect();
+    expect(openAttempts()).toBe(1);
+  });
+
+  it("leaves the record of a newer attempt alone when an older one ends", async () => {
+    stubSerial([turingPort()]);
+    let failFirst: (error: Error) => void = vi.fn();
+    let endSecond: () => void = vi.fn();
+    vi.spyOn(portList, "choose")
+      .mockImplementationOnce(() => new Promise((_done, fail) => (failFirst = fail)))
+      .mockImplementationOnce(() => new Promise((done) => (endSecond = () => done(null))));
+    const first = connect();
+    await disconnect({ keepWantConnected: true });
+    const second = connect();
+    failFirst(new Error("late"));
+    await first;
+    expect(connectionFacts.snapshot().connection.state).toBe("connecting");
+    endSecond();
+    await second;
+  });
+
+  it("tells the Trofeo Vision apart from the other HID displays", async () => {
+    stubSerial([]);
+    stubHidOnly(new FakeTextPanel("thermaltake").hid());
+    await connect({ viaUserGesture: false });
+    await portList.refresh();
+    await connect();
+    expect(handshakeGate.otherInUse(TROFEO_KEY)).toBe(true);
+    await disconnect();
+    stubHidOnly(new FakeTrofeo().hid());
+    await connect({ viaUserGesture: true });
+    expect(handshakeGate.otherInUse(TROFEO_KEY)).toBe(false);
   });
 });

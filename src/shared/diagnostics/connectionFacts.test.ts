@@ -162,3 +162,11 @@ describe("ConnectionFacts and a display that is not supported", () => {
     expect(facts.snapshot().display?.protocol).toBe("revA");
   });
 });
+
+describe("ConnectionFacts and seen devices without a display", () => {
+  it("does not take a supported one for the display", () => {
+    const facts = recorder();
+    facts.seen([{ ids: display.ids, way: "serial", verdict: "available" }]);
+    expect(facts.snapshot().display).toBeNull();
+  });
+});

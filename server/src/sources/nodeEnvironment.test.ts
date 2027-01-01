@@ -33,6 +33,7 @@ describe("nodeSourceEnvironment", () => {
     display.capabilities = { round: true };
     expect(env.isRound?.()).toBe(true);
     expect(nodeSourceEnvironment(options).isRound?.()).toBe(false);
+    expect(nodeSourceEnvironment({ ...options, display: {} }).isRound?.()).toBe(false);
   });
 
   it("uses Node's own fetch and WebSocket", async () => {

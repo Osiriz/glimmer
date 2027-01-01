@@ -368,3 +368,120 @@ describe("planRound", () => {
     expect(rings[0]?.type === "rings" && [...rings[0].fields]).toStrictEqual([0, 1]);
   });
 });
+
+const blank = (changes: Partial<FieldView> = {}): FieldView => small({ label: "", text: "", ...changes });
+const hollow = (): FieldView => blank({ visual: { form: "ring", fill: 40, lines: [] } });
+const lined = (line: string, label = ""): FieldView =>
+  blank({ label, visual: { form: "ring", fill: 40, lines: [line] } });
+const columnsOf = (total: number, names: readonly string[]): EntriesView => ({
+  ...chartEntries(0, 0, 0),
+  labels: [],
+  total,
+  rows: names.map((name) => ({ name, cells: [] })),
+});
+
+const PLACES: readonly [string, CardView][] = [
+  ["a ring and a graph", values([hollow(), graph()], "")],
+  ["a ring and a history", values([hollow(), history()], "")],
+  ["two rings", values([hollow(), hollow()], "")],
+  ["two rings, the first with a name", values([lined("", "Tank"), hollow()], "")],
+  ["a ring with a long name", values([lined("", "n".repeat(23))], "")],
+  ["a ring with a short line", values([lined("%%%")], "")],
+  ["a ring with a long line", values([lined("x".repeat(10))], "")],
+  ["two values", values([blank({ text: "%" }), blank()], "")],
+  ["one value of ten characters", values([blank({ text: "x".repeat(10) })], "")],
+  ["one value with a long name", values([blank({ label: "n".repeat(20), text: "xxx" })], "")],
+  ["one value with a dot", values([blank({ text: "x".repeat(10), dot: "good" })], "")],
+  ["a title alone", values([], "x")],
+  ["a short title", values([blank({ text: "%".repeat(10) })], "x")],
+  ["a column chart with many names", values([listField("", columnsOf(6, ["", "", "nnnnn", "", ""]))], "")],
+  ["a column chart with one long name", values([listField("", columnsOf(7, ["n".repeat(16), ""]))], "")],
+  [
+    "missing entries without a title",
+    values(
+      [listField("", columnsOf(6, [])), hollow(), listField("", entries(10, { show: "tiles", labels: [] }))],
+      "",
+    ),
+  ],
+  ["a graph between rings and a value", values([hollow(), hollow(), graph(), blank()], "")],
+];
+
+// Zoom, left, top, width and height. They follow from the circle, the title and where each part of the content is; a
+// change of one of these rules moves at least one of them.
+const PLACED: readonly [string, number[]][] = [
+  ["a ring and a graph", [2.22, 72.94, -8.16, 150.79, 202]],
+  ["a ring and a history", [2.22, 72.94, -8.16, 150.79, 202]],
+  ["two rings", [3, -16.96, 92.48, 171.31, 117]],
+  ["two rings, the first with a name", [3, -16.96, 86.48, 171.31, 117]],
+  ["a ring with a long name", [3, 18.45, 12, 147.7, 111]],
+  ["a ring with a short line", [3, -100.65, 75, 227.1, 111]],
+  ["a ring with a long line", [3, 54.24, 34.26, 123.84, 137]],
+  ["two values", [3, 64.38, 36, 117.08, 142]],
+  ["one value of ten characters", [2.88, -27.91, 109.66, 185.81, 91]],
+  ["one value with a long name", [2.99, -99.16, 72.88, 227.1, 111]],
+  ["one value with a dot", [3, -8.58, 132, 165.72, 81]],
+  ["a title alone", [3, -8.58, 183, 165.72, 94]],
+  ["a short title", [3, -38.71, 69, 185.81, 105]],
+  ["a column chart with many names", [1.89, 24.58, 56.47, 227.71, 171]],
+  ["a column chart with one long name", [1.87, 12.62, 78.93, 242.81, 149]],
+  ["missing entries without a title", [1.55, 71.83, 17.95, 216.6, 263]],
+  ["a graph between rings and a value", [1.73, 80.33, 8.78, 185.07, 248]],
+];
+
+describe("planRound: where a section stands", () => {
+  it.each(PLACED)("%s", (name, expected) => {
+    const { zoom, left, top, width, height } = planRound(
+      PLACES.find(([each]) => each === name)?.[1] as CardView,
+    );
+    [zoom, left, top, width, height].forEach((each, index) =>
+      expect(each).toBeCloseTo(expected[index] as number, 1),
+    );
+  });
+});
+
+const placeOf = (card: CardView): number[] => {
+  const { zoom, left, top } = planRound(card);
+  return [zoom, left, top].map((each) => Math.round(each * 10) / 10);
+};
+
+const blockHeights = (card: CardView): number[] => blocksOf(planRound(card).plan).map(({ height }) => height);
+
+it("gives a ring what a graph can spare", () => {
+  expect(blockHeights(values([hollow(), graph()], ""))).toStrictEqual([99, 18, 56]);
+  expect(blockHeights(values([hollow(), history()], ""))).toStrictEqual([99, 18, 56]);
+});
+
+describe("planRound: more of where a section stands", () => {
+  it("divides what a graph can spare between two rows of rings", () => {
+    const rings = [hollow(), hollow(), hollow(), hollow()];
+    const card = values([listField("", chartEntries(2, 1, 1)), ...rings], "");
+    expect(blockHeights(card)).toStrictEqual([56, 65, 65]);
+  });
+
+  it("takes a shape in which the names of a column chart are complete", () => {
+    const named = columnsOf(5, ["", "", "nnnnn", "", ""]);
+    const rows = named.rows.map((row, index) => ({
+      ...row,
+      cells: index === 3 ? [blank({ text: "%".repeat(6) })] : [],
+    }));
+    expect(placeOf(values([listField("", { ...named, rows })], ""))).toStrictEqual([2, 57.5, 58]);
+  });
+
+  it("counts the note about missing entries beside a long title", () => {
+    const rows = Array.from({ length: 40 }, () => ({ name: "Load", cells: [blank({ text: "1" })] }));
+    const card = values([blank({ text: "42 W" }), listField("", entries(40, { rows }))], "x".repeat(10));
+    expect(placeOf(card)).toStrictEqual([1.4, 105.5, 15]);
+  });
+
+  it("counts the dot beside a large value", () => {
+    const card = values([blank({ text: "xx", dot: "good", size: "large" })], "x".repeat(30));
+    expect(placeOf(card)[2]).toBe(138);
+  });
+
+  it("takes a shape as readable that is a little below the least size", () => {
+    const graphs = Array.from({ length: 5 }, () =>
+      blank({ visual: { form: "plot", line: "", area: "", axis: ["2", "1", "0"] } }),
+    );
+    expect(placeOf(values(graphs, "x".repeat(20)))).toStrictEqual([1.4, 70.5, 47.3]);
+  });
+});

@@ -29,3 +29,9 @@ describe("parseAttributeBindings", () => {
     ]);
   });
 });
+
+describe("parseAttributeBindings and an entry without a separator", () => {
+  it("does not read an attribute name out of it", () => {
+    expect(parseAttributeBindings("titlex")).toEqual([]);
+  });
+});

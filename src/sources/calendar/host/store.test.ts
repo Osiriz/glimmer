@@ -30,6 +30,25 @@ async function added(content = ADDRESS, kind: "url" | "file" = "url"): Promise<s
 }
 
 describe("CalendarStore", () => {
+  it("knows nothing in a file whose text only contains a stored calendar", async () => {
+    const id = "c".repeat(32);
+    await fs.writeFile(
+      path.join(dataDir, `calendar-${id}.bin`),
+      await safeStorage.encryptStringAsync("rubbish file:BEGIN"),
+    );
+    await expect(store().load(id)).resolves.toBeNull();
+  });
+
+  it("deletes an unused calendar from the age on at which it is an orphan", async () => {
+    await added();
+    const [name = ""] = await files();
+    await fs.utimes(path.join(dataDir, name), 1000, 1000);
+    await store().prune([], 1_000_000 + ORPHAN_AGE_MS - 1);
+    expect(await files()).toEqual([name]);
+    await store().prune([], 1_000_000 + ORPHAN_AGE_MS);
+    expect(await files()).toEqual([]);
+  });
+
   it("gives back an address and a text, and never writes them in plain text", async () => {
     const text = "BEGIN:VCALENDAR\r\nSUMMARY:a: b\r\nEND:VCALENDAR";
     const url = await added();

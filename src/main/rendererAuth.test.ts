@@ -61,6 +61,8 @@ describe("isAppDeviceAllowed", () => {
     expect(isAppDeviceAllowed({ deviceType: "usb", device: { vendorId: 0x046d } })).toBe(false);
     expect(isAppDeviceAllowed({ deviceType: "usb", device: {} })).toBe(false);
     expect(isAppDeviceAllowed({ deviceType: "hid", device: { vendorId: 0x1cbe } })).toBe(false);
+    // A kind of device the app does not use, whatever its vendor.
+    expect(isAppDeviceAllowed({ deviceType: "bluetooth", device: { vendorId: 0x1cbe } })).toBe(false);
   });
 
   it("allows exactly the one pair of IDs of the HID display", () => {

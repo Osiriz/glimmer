@@ -134,3 +134,18 @@ describe("decodeXmlBytes: declaration", () => {
     expect(decodeXmlBytes(bytes(...head, 0xe4, 0xf6))).toContain("äö");
   });
 });
+
+describe("parseXml and text in pieces", () => {
+  it("joins the text around a comment", () => {
+    expect(parseXml("<a>x<!--c-->y</a>").content).toEqual(["xy"]);
+  });
+
+  it("does not take the name of a tag for an attribute", () => {
+    expect({ ...parseXml('<a ="x"></a>').attributes }).toEqual({});
+  });
+
+  it("finds the charset of a header with a space before the equals sign", () => {
+    const latin = Uint8Array.of(0xe4);
+    expect(decodeXmlBytes(latin, "text/xml; charset =iso-8859-1")).toBe("\u00e4");
+  });
+});

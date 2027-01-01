@@ -257,7 +257,7 @@ export function axisOf(
     // Written out it would be longer than the graph is wide.
     if (Math.abs(value) >= EXPONENT_FROM) return value.toExponential(1);
     const number = Number((value / size).toPrecision(4));
-    return number === 0 ? "0" : `${number.toLocaleString("en-US", { maximumFractionDigits: 3 })}${suffix}`;
+    return number === 0 ? "0" : `${number.toLocaleString("en-US")}${suffix}`;
   };
   return { bottom, top, labels: [label(top), label((top + bottom) / 2), label(bottom)] };
 }
@@ -293,10 +293,9 @@ export function filledFrom(
 /**
  * Whether a number is a percentage.
  * @param format how it is written
- * @returns true for a plain number with the unit %
+ * @returns true for a plain number with the unit %; the other formats have units of their own
  */
-export const isPercent = (format: NumberFormat): boolean =>
-  format.type === "plain" && format.unit.trim() === "%";
+export const isPercent = (format: NumberFormat): boolean => format.unit.trim() === "%";
 
 /** What the columns of a list are scaled by. */
 type Chart = NonNullable<EntriesReading["chart"]>;

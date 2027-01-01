@@ -17,6 +17,12 @@ import { outage } from "./connectionOutage";
 import { logger } from "./elements";
 import { PortList } from "./portList";
 import { simulatedPorts } from "./simulatedPort";
+import { HandshakeGate } from "../shared/display/handshakeGate";
+import { TROFEO_KEY } from "../shared/display/usb/trofeo";
+import { FakeTextPanel } from "../testContracts/fakeTextPanel";
+import { FakeTrofeo } from "../testContracts/fakeTrofeo";
+import { HidPort } from "./displayPorts";
+import { handshakeGate } from "./handshakeGate";
 import { state } from "./state";
 
 const connect = vi.fn();
@@ -267,4 +273,55 @@ describe("choosing the display to connect", () => {
       expect(await list.choose(true)).toBe(C);
     },
   );
+});
+
+/**
+ * Connect some serial displays and one HID device beside them.
+ * @param device the HID device
+ * @param serial the serial displays
+ */
+function withHid(device: object, serial: SerialPort[] = [A]): void {
+  getPorts.mockResolvedValue(serial);
+  vi.stubGlobal("navigator", {
+    serial: { getPorts, requestPort },
+    hid: { getDevices: async () => [device] },
+  });
+}
+
+describe("an automatic choice with HID displays", () => {
+  beforeEach(() => {
+    Object.assign(handshakeGate, new HandshakeGate());
+  });
+
+  it("names the display it takes instead of a blocked Trofeo Vision, in a list that is up to date", async () => {
+    withHid(new FakeTrofeo().hid());
+    handshakeGate.failed(TROFEO_KEY);
+    select.value = "1";
+    expect(await list.choose(false)).toBe(A);
+    expect(values()).toEqual(["0", "1"]);
+    expect(select.value).toBe("0");
+  });
+
+  it("finds nothing and leaves the list alone when the blocked one is the only display", async () => {
+    withHid(new FakeTrofeo().hid(), []);
+    handshakeGate.failed(TROFEO_KEY);
+    select.value = "0";
+    expect(await list.choose(false)).toBeNull();
+    expect(select.value).toBe("0");
+    expect(select.replaceChildren).not.toHaveBeenCalled();
+  });
+
+  it("does not hold back another HID display while a different one was in use", async () => {
+    withHid(new FakeTextPanel("thermaltake").hid());
+    handshakeGate.connected("other");
+    handshakeGate.failed(TROFEO_KEY);
+    select.value = "1";
+    expect(await list.choose(false)).toBeInstanceOf(HidPort);
+  });
+
+  it("takes nothing while nothing is picked", async () => {
+    getPorts.mockResolvedValue([A, B]);
+    select.value = "";
+    expect(await list.choose(false)).toBeNull();
+  });
 });

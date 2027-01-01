@@ -27,6 +27,18 @@ function wideOf(width: number, height: number): boolean | undefined {
 }
 
 describe("previewOf", () => {
+  it("has nothing missing in a list that says why it is empty", () => {
+    const columns = Array.from({ length: 6 }, (_, index) => ({
+      label: `A rather long column name ${index}`,
+      path: pathOf("name"),
+      display: { kind: "text" as const },
+    }));
+    const field: Field = { ...LIST, display: entriesDisplay({ columns }) };
+    const draft = { ...NEW_DRAFT, cards: [{ ...ROOMS, fields: [field] }] };
+    const [card] = previewOf(draft, { rooms: [] }, { width: 320, height: 240 }, 0, plainMatch);
+    expect(card?.missing).toEqual([null]);
+  });
+
   it("has nothing to say about empty cards", () => {
     const draft = { ...NEW_DRAFT, cards: [EMPTY, EMPTY] };
     const refused = { columns: false, wide: false, sizes: [] };

@@ -344,6 +344,12 @@ describe("before the app is ready", () => {
     expect(m.app.disableHardwareAcceleration).not.toHaveBeenCalled();
   });
 
+  it("clears the files of removed sources out of the user data folder", async () => {
+    await boot();
+    const { deleteRemovedSourceFiles } = await import("./core/removedSources");
+    expect(vi.mocked(deleteRemovedSourceFiles).mock.calls.at(-1)?.[0]).toBe("/userData");
+  });
+
   it("looks for the start-up file in the user data folder", async () => {
     await boot();
     expect(m.app.getPath).toHaveBeenCalledWith("userData");

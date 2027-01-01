@@ -136,6 +136,8 @@ describe("the log file", () => {
     expect(line.split("\n")).toHaveLength(2);
     expect(line.endsWith("\n")).toBe(true);
     expect(line).not.toContain("\r");
+    // The break stays visible.
+    expect(line).toContain("first\\n[");
   });
 
   it("still logs when the folder cannot be created", async () => {

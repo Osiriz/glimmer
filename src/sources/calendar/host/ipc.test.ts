@@ -231,6 +231,15 @@ describe("registerCalendarIpc", () => {
     await expect(imported()).resolves.toMatchObject({ kind: "file" });
   });
 
+  it("gives the code of a store that cannot be read, and keeps the error as the cause", async () => {
+    await fs.rm(dataDir, { recursive: true });
+    const failed = await call("calendar:import", "a.ics", TEXT, []).catch((error: unknown) => error);
+    expect(failed).toMatchObject({
+      message: expect.stringContaining("ENOENT") as unknown,
+      cause: { code: "ENOENT" },
+    });
+  });
+
   it("adds again once unused calendars filled the store", async () => {
     for (let index = 0; index < STORE_MAX_FILES; index += 1) {
       const orphan = path.join(dataDir, `calendar-${String(index).padStart(32, "0")}.bin`);

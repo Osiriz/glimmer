@@ -258,3 +258,11 @@ describe("SteamApi causes", () => {
     });
   });
 });
+
+describe("a server error with a real body stream", () => {
+  it("stays a server error, although its body was thrown away unread", async () => {
+    for (const status of [500, 503]) {
+      expect((await kindOf(() => new Response("{}", { status }))).kind, String(status)).toBe("server");
+    }
+  });
+});

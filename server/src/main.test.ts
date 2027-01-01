@@ -7,13 +7,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { UpdateCheck } from "../../src/core/updateCheck";
 import { Logger } from "../../src/shared/diagnostics/logger";
 import type { LogRecord } from "../../src/shared/diagnostics/logger";
+import { FakeUsbDevice } from "../../src/testContracts/fakeUsbDevice";
+import { PageLogin } from "./auth/pageLogin";
+import { EventHub } from "./http/eventHub";
 import { startHttpServer } from "./http/httpServer";
 import { startServer } from "./main";
 import type { RunningServer } from "./main";
 import type { ServerDeps } from "./serverDeps";
 import type { CardBrowserOptions, RunningCardBrowser } from "./render/chromiumBrowser";
 import type { CardPageEvents } from "./render/chromiumCardHost";
-import { encodePng } from "./render/pngFrame";
+import { decodePng, encodePng } from "./render/pngFrame";
 import { eventually, logIn, offlineUpdates, pinFiles, TEST_PIN } from "./testUtils";
 
 const DATA = path.resolve("glimmer-data");
@@ -770,7 +773,8 @@ describe("the display and the clock", () => {
     running = await openServer(value);
     expect(messages(records, "error").join("\n")).toContain("no sandbox");
     expect((await visit(`http://127.0.0.1:${running.port}/healthz`)).status).toBe(200);
-    expect(await (await visit(`http://127.0.0.1:${running.port}/preview.png`)).text()).toBeTruthy();
+    // Nothing was drawn yet: no picture, and no failed request either.
+    expect((await visit(`http://127.0.0.1:${running.port}/preview.png`)).status).toBe(404);
     expect(await shownMode(running.port)).toBeNull();
 
     const odd = deps(
@@ -864,6 +868,8 @@ describe("what the server hands to its parts", () => {
     expect(heard).toContain('event: regions\ndata: {"areas":[{"x":0,"y":0,');
     expect(heard.indexOf("event: regions")).toBeLessThan(heard.indexOf("event: transfer"));
     expect(heard).toContain(JSON.stringify((await stateOf(port)).transfers.at(-1)));
+    // The problem report counts the pictures that were sent.
+    expect(await (await visit(`http://127.0.0.1:${port}/api/report`)).text()).toMatch(/Pictures: sent [1-9]/);
   });
 
   it("offers a newer version on every open page and keeps the choice of the automatic check", async () => {
@@ -933,6 +939,7 @@ describe("what the server hands to its parts", () => {
     expect(new URL(issue).searchParams.get("variant")).toBe("Docker");
     expect(new URL(issue).searchParams.get("display")).toContain("Simulated display");
     expect(text).toContain("Connection: connected");
+    expect(text).toContain("display path simulated");
     await engine.stop();
     expect(await report()).not.toBe(text);
     expect(connectionLine(await report())).not.toBe(connectionLine(text));
@@ -954,6 +961,48 @@ describe("what the server hands to its parts", () => {
     const text = await (await visit(`http://127.0.0.1:${running.port}/api/report`)).text();
     expect(text).not.toMatch(/null|undefined/);
     expect(text).toMatch(/^Chromium [^,]+, Node/m);
+  });
+
+  it("tells the page that the maker's software of the found display must be closed", async () => {
+    // A cooler of the maker that cannot be opened: the note must come all the same.
+    const cooler = Object.assign(new FakeUsbDevice(), {
+      productId: 0xa021,
+      open: () => Promise.reject(new Error("LIBUSB_ERROR_ACCESS")),
+    });
+    const { value } = deps({ DISPLAY_PATH: "auto" });
+    const server = await openServer({ ...value, usbDevices: async () => [cooler] });
+    running = server;
+    await eventually(async () =>
+      expect((await stateOf(server.port)).display).toMatchObject({ makerSoftware: true }),
+    );
+  });
+
+  it("leaves the dark screen of the simulated display in its file when it stops", async () => {
+    const { value } = deps({});
+    const pictures: Uint8Array[] = [];
+    const fs: ServerDeps["fs"] = {
+      ...value.fs,
+      writeFile: async (file: string, data: Uint8Array) => {
+        if (file.endsWith("simulated.png.tmp")) pictures.push(data);
+      },
+    } as ServerDeps["fs"];
+    const server = await openServer({ ...value, fs });
+    await eventually(() => expect(server.engine.state).toBe("connected"));
+    await server.stop();
+    const last = decodePng(pictures.at(-1)!);
+    expect(last.data.every((byte, index) => index % 4 === 3 || byte === 0)).toBe(true);
+  });
+
+  it("ends the sessions, the display link and the live pages when it stops", async () => {
+    const login = vi.spyOn(PageLogin.prototype, "close");
+    const events = vi.spyOn(EventHub.prototype, "close");
+    const { value } = deps({});
+    const server = await openServer(value);
+    await server.stop();
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(events).toHaveBeenCalledTimes(1);
+    login.mockRestore();
+    events.mockRestore();
   });
 
   it("takes the size of the simulated display from its name", async () => {

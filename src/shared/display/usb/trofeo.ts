@@ -53,7 +53,8 @@ export function initBlock(): Uint8Array {
  * @returns panel code and variant, null when it is no reply
  */
 export function parseReply(report: Uint8Array): TrofeoReply | null {
-  if (report.length < 13 || !hasTrofeoMagic(report) || report[12] !== 1) return null;
+  // A report too short to hold byte 12 fails its test too.
+  if (!hasTrofeoMagic(report) || report[12] !== 1) return null;
   return { code: report[5]!, variant: report[4]! };
 }
 

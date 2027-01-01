@@ -60,7 +60,11 @@ describe("requestAnswer", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.url).toBe(CONNECTION.address);
     expect(requests[0]?.init).toMatchObject({ method: "GET", redirect: "error" });
-    expect(requests[0]?.init.headers).toMatchObject({ "User-Agent": "Glimmer", "X-API-Key": "token" });
+    expect(requests[0]?.init.headers).toMatchObject({
+      Accept: expect.stringContaining("application/json"),
+      "User-Agent": "Glimmer",
+      "X-API-Key": "token",
+    });
   });
 
   it("puts a token into the address and into no header", async () => {
@@ -167,6 +171,7 @@ describe("Retry-After", () => {
 
   it("is read as seconds or as a date after 429", async () => {
     expect(await waitOf(429, "120")).toBe(120_000);
+    expect(await waitOf(429, " 120 ")).toBe(120_000);
     expect(await waitOf(429, "Fri, 25 Dec 2026 12:05:00 GMT")).toBe(300_000);
   });
 

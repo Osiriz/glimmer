@@ -1061,3 +1061,112 @@ describe("planBoard with more lists than there is room for", () => {
     expect(typesOf(card)).toContain("heading");
   });
 });
+
+const bare = (changes: Partial<FieldView> = {}): FieldView => small({ label: "", text: "", ...changes });
+const cardOf = (fields: FieldView[], title = ""): CardView => values(fields, title);
+const single = (): CardView => cardOf([bare({ text: "1" })]);
+const plot = (): FieldView => bare({ visual: { form: "plot", line: "", area: "", axis: ["2", "1", "0"] } });
+const strip = (): FieldView => bare({ text: "7", visual: { form: "bar", fill: 5, segmented: false } });
+// A list with one attribute "ab" and a "1" for every entry.
+const rowsList = (total: number, label = ""): FieldView =>
+  listField(
+    label,
+    entries(total, {
+      labels: ["ab"],
+      rows: Array.from({ length: total }, () => ({ name: "Load", cells: [bare({ text: "1" })] })),
+    }),
+  );
+const planAt = (cards: CardView[], width: number, height: number, landscape = false): BoardPlan =>
+  planBoard(cards, { width, height }, landscape);
+
+describe("planBoard: the limits", () => {
+  it("does not divide cards that do not fill the columns", () => {
+    const five = Array.from({ length: 5 }, single);
+    expect(planBoard(five, { width: 900, height: 500 }, true, 2).columns).toBe(1);
+  });
+
+  it("stands two cards side by side from a width of 150 inside each", () => {
+    expect(planBoard([single(), single()], { width: 359, height: 185 }, false, 2).columns).toBe(2);
+    expect(planBoard([single(), single()], { width: 358, height: 185 }, false, 2).columns).toBe(1);
+  });
+
+  it("does not take a larger text that cuts the name beside a long text that should be large", () => {
+    const view = bare({ label: "n".repeat(26), text: "x".repeat(10), prose: true, size: "large" });
+    expect(planAt([cardOf([view])], 656, 1498, true).scale).toBe(1.65);
+  });
+
+  it("counts a value with a dot among the tiles of a narrow card", () => {
+    const states = bare({
+      dot: "good",
+      visual: { form: "states", track: { points: [], end: 0, spanMs: 1, gapMs: 1 } },
+    });
+    expect(planAt([cardOf([states, bare()])], 149, 783, true).scale).toBe(1);
+  });
+
+  it("takes a card with a list of exactly the least width for a larger text", () => {
+    expect(planAt([cardOf([rowsList(3, "A")])], 264, 210).scale).toBe(1.5);
+  });
+
+  it("takes a text size with which the cards are exactly as high as the room", () => {
+    expect(planAt([cardOf([rowsList(3, "A")])], 300, 114).scale).toBe(1.2);
+  });
+
+  it("keeps three tiles in a row when the cards need half of the height", () => {
+    expect(planAt([cardOf([rowsList(3, "A")])], 339, 285).scale).toBe(1.5);
+  });
+
+  it("keeps the names of lists when the page is exactly as high as the room", () => {
+    const [only] = planAt([cardOf([rowsList(5, "Rooms")], "T")], 170, 97).cards;
+    expect(blocksOf(only).map(({ type }) => type)).toEqual(["heading", "table"]);
+  });
+
+  it("gives up the names of the lists only on cards with a title", () => {
+    const [only] = planAt([cardOf([rowsList(5, "Rooms")])], 170, 40).cards;
+    expect(blocksOf(only).map(({ type }) => type)).toEqual(["heading", "table"]);
+  });
+
+  it("keeps the names of single values when the lists give up theirs", () => {
+    const named = bare({ label: "n".repeat(20), text: "42 W" });
+    const cards = [cardOf([named, named, rowsList(5, "Rooms")], "T"), cardOf([rowsList(3, "A")], "U")];
+    expect(blocksOf(planAt(cards, 170, 163).cards[0])).toMatchObject([{ type: "figure", height: 30 }]);
+  });
+
+  it("uses the room that is not needed when the rows are too high", () => {
+    const mixed = [
+      cardOf([bare({ text: "1" }), rowsList(20)]),
+      cardOf([plot(), bare({ text: "2" })]),
+      cardOf([strip()]),
+    ];
+    expect(planAt(mixed, 300, 319).rows).toEqual([121, 116, 67]);
+    expect(planAt(mixed, 170, 273).rows).toEqual([100, 109, 50]);
+  });
+
+  it("counts only the cards of a row for what the row shows", () => {
+    const three = [cardOf([rowsList(20)]), cardOf([rowsList(20)]), cardOf([rowsList(20)])];
+    expect(planAt(three, 170, 464).rows).toEqual([166, 142, 142]);
+  });
+
+  it("shows everything when the rows fill the room exactly", () => {
+    expect(planAt([cardOf([rowsList(5, "Rooms")], "T"), single()], 170, 242).rows).toEqual([185, 50]);
+  });
+
+  it("does not grant a wish that makes a page higher that is too high already", () => {
+    const wanted = cardOf([bare({ text: "x", size: "large" })]);
+    expect(planAt([single(), wanted, cardOf([plot()])], 170, 30, true).rows).toEqual([38, 38, 69]);
+  });
+
+  it("grants the wishes one by one when not all of them go together", () => {
+    const first = [bare({ text: "123456" }), bare({ text: "42 W", size: "large" }), strip()];
+    const cards = [
+      { ...cardOf(first), wide: true },
+      cardOf([rowsList(6)]),
+      cardOf([bare({ text: "9" }), bare({ text: "9", size: "large" })]),
+    ];
+    const typesOfFirst = (columns?: number) =>
+      blocksOf(planBoard(cards, { width: 170, height: 262 }, false, columns).cards[0]).map(
+        ({ type }) => type,
+      );
+    expect(typesOfFirst()).toEqual(["line", "figure"]);
+    expect(typesOfFirst(2)).toEqual(["line", "line", "bar"]);
+  });
+});

@@ -47,3 +47,16 @@ describe("replyExcerpt", () => {
     });
   });
 });
+
+describe("replyExcerpt and what could be private", () => {
+  it("shows a Rev C answer no further when only some bytes match a panel", () => {
+    // A console of a Linux board behind the same USB IDs: "c" as a panel starts, then its host name.
+    const console = new TextEncoder().encode("cubie login: ");
+    expect(replyExcerpt("revC", console)).toBe("63 75 62 69");
+  });
+
+  it("shows a status line without a break whole, and cuts a short one at its break", () => {
+    expect(replyExcerpt("aigo", new TextEncoder().encode("1 200"))).toBe('"1 200"');
+    expect(replyExcerpt("aigo", new TextEncoder().encode("1\nSECRET"))).toBe('"1"');
+  });
+});
