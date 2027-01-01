@@ -512,7 +512,7 @@ describe("another hub", () => {
     s.start();
     await wait(0);
     await s.service.client("http://other.example", LOGIN, new AbortController().signal).systems();
-    const other = s.requests.find((url) => url.startsWith("http://other.example"));
+    const other = s.requests.find((url) => url.startsWith("http://other.example/"));
     expect(other).toContain("auth-with-password");
   });
 });
