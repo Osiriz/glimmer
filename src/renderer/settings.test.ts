@@ -263,6 +263,17 @@ async function started(): Promise<void> {
   vi.mocked(syncTrayModes).mockClear();
 }
 
+// First, before any test saved: what the module remembers about saving is still untouched.
+it("says that the very first save failed", async () => {
+  await started();
+  save.mockResolvedValueOnce(false);
+  saveSettings();
+  await settingsSaved();
+  expect(showSettingsProblem).toHaveBeenLastCalledWith("saveFailed");
+  saveSettings();
+  await settingsSaved();
+});
+
 describe("loading", () => {
   it.each([
     ["fails", () => load.mockRejectedValue(new Error("no ipc"))],

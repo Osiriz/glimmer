@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as vm from "node:vm";
 
 const { ipc, screenMock } = vi.hoisted(() => ({
   ipc: {
@@ -194,6 +195,15 @@ describe("fitWindowToContent", () => {
     };
     await fitWindowToContent(window, log);
     expect(setContentSize).not.toHaveBeenCalled();
+  });
+
+  it("measures down to the bottom of the content, also when the page is scrolled", () => {
+    const main = { getBoundingClientRect: () => ({ bottom: 700.2 }) };
+    const page = {
+      document: { querySelector: (selector: string) => (selector === "main" ? main : null) },
+      window: { scrollY: 10 },
+    };
+    expect(vm.runInNewContext(MEASURE_CONTENT_SCRIPT, page)).toBe(711);
   });
 });
 

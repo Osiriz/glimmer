@@ -245,6 +245,12 @@ describe("parseLhmTree", () => {
     expect(parseLhmTree({ Children: wide })?.hardware.length).toBeLessThan(50_000);
   });
 
+  it("does not count entries that are no node against the size limit", () => {
+    const junk = Array.from({ length: 60_000 }, () => 1);
+    const padded = parseLhmTree({ Children: [...junk, hardware("/hdd/0", "Disk", [])] });
+    expect(padded?.hardware.map(({ id }) => id)).toEqual(["/hdd/0"]);
+  });
+
   it("shortens overlong texts", () => {
     const parsed = tree(hardware("/hdd/0", "n".repeat(500), []));
     expect(parsed.hardware[0]?.name).toHaveLength(128);

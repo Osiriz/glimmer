@@ -257,8 +257,12 @@ function liveSession() {
 // First, before any test made an attempt.
 it("connects nothing when a model is picked before the first attempt", async () => {
   stubSerial([turingPort()]);
+  // The model with which a display that did not identify itself is tried again.
+  state.displayModel = "trofeo-6.86";
   await reconnectWithModel();
+  expect(connection.wanted).toBe(false);
   expect(openSession).not.toHaveBeenCalled();
+  state.displayModel = "auto";
   vi.unstubAllGlobals();
 });
 
@@ -555,6 +559,18 @@ describe("connect", () => {
       await connect();
       expect(attachDisconnectListener).not.toHaveBeenCalled();
       expect(reconnectTimer.isPending).toBe(true);
+    });
+
+    it("warns about each step of closing that fails, not only the first", async () => {
+      stubSerial([turingPort()]);
+      vi.mocked(openSession).mockRejectedValueOnce(new Error("busy"));
+      vi.mocked(closeSession).mockImplementationOnce((onError) => {
+        onError("Closing port", new Error("gone"));
+        onError("Releasing writer", new Error("gone"));
+        return Promise.resolve();
+      });
+      await connect();
+      expect(elements.logger.warn).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -1572,6 +1588,7 @@ describe("connection state details", () => {
       await first;
       expect(connection.phase.kind).toBe("connected");
       expect(closeSession).toHaveBeenCalledTimes(1);
+      expect(connectionFacts.snapshot().connection.state).toBe("connected");
     });
 
     it("leaves an open session of the attempt after it alone when its own port opens late", async () => {

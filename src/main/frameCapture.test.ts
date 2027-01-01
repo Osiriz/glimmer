@@ -188,6 +188,12 @@ describe("createFrameCapturer", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(await pending).toBeNull();
   });
+
+  it("leaves no timer behind after a frame", async () => {
+    const { view } = viewOf([image(frameA)]);
+    await createFrameCapturer().capture(view);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 describe("frame capture limits and arguments", () => {
@@ -325,6 +331,13 @@ describe("a page that gives no frame", () => {
     expect(onStuck).not.toHaveBeenCalled();
     await failOnce(capturer, broken);
     expect(onStuck).toHaveBeenCalledTimes(1);
+  });
+
+  it("needs nobody to tell", async () => {
+    const capturer = createFrameCapturer();
+    const { view } = viewOf([new Error("UnknownVizError")]);
+    await failOnce(capturer, view);
+    expect(await failOnce(capturer, view)).toBeNull();
   });
 });
 

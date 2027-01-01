@@ -31,5 +31,5 @@
   },
   "timeoutMS": 10000,
   "tempDirName": ".stryker-tmp",
-  "ignorePatterns": [".stryker-tmp-*"]
+  "ignorePatterns": [".stryker-tmp-*", "reports", "coverage", "release"]
 }
