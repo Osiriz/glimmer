@@ -9,6 +9,11 @@ const DEVICE_NODE = /^\/dev\/(?:ttyACM\d+|ttyUSB\d+|bus\/usb\/\d+\/\d+)$/;
 /** A script with line and column at the end of a path, as in a stack frame. */
 const SCRIPT_PLACE = /[\\/]([\w.-]+\.[cm]?[jt]s:\d+:\d+)$/;
 
+/** An apostrophe inside a word (Anna's): part of a name, not a quote that would end a path. */
+const WORD_APOSTROPHE = /(?<=\p{L})'(?=\p{L})/gu;
+/** What stands for it while the paths are masked: a character of private use, which no rule treats as a border. */
+const HIDDEN_APOSTROPHE = "\uE000";
+
 /**
  * What stands for a path.
  * @param path the path
@@ -35,12 +40,14 @@ export function shortenScriptUrls(message: string): string {
  *  @param message the raw error message
  *  @returns the message with quoted paths, drive/UNC paths and absolute Unix paths masked */
 export function redactPaths(message: string): string {
+  const words = message.replace(WORD_APOSTROPHE, HIDDEN_APOSTROPHE);
   return (
-    shortenScriptUrls(message)
+    shortenScriptUrls(words)
       // A user name with a space would end an unquoted path early and stay readable.
-      .replace(/([\\/](?:Users|home)[\\/])[^\\/\r\n'"`]+(?=[\\/])/g, "$1<user>")
+      // An apostrophe in front of a letter belongs to the name (O'Neil), any other one closes a quote.
+      .replace(/([\\/](?:Users|home)[\\/])(?:[^\\/\r\n'"`]|'(?=\p{L}))+(?=[\\/])/gu, "$1<user>")
       // The path can end at the user name.
-      .replace(/([\\/](?:Users|home)[\\/])[^\\/\r\n'"`:,;<>|()]+/g, "$1<user>")
+      .replace(/([\\/](?:Users|home)[\\/])(?:[^\\/\r\n'"`:,;<>|()]|'(?=\p{L}))+/gu, "$1<user>")
       // No slash before the first one: an unclosed quote would otherwise take quadratic time.
       .replace(
         /(['"`])([^'"`\r\n\\/]*[\\/][^'"`\r\n]*)\1/g,
@@ -56,5 +63,6 @@ export function redactPaths(message: string): string {
       // An absolute Unix path; a slash inside a word, a number or a type ("a/b", "16/9", "text/plain") is none, and
       // "/api/..." is a route of Glimmer itself.
       .replace(/(?<![\w./\\~>-])(?:~\/|\/(?!api\/))(?![/\s])[^\s'"`]*[^\s'"`:,;.)\]]/g, maskPath)
+      .replaceAll(HIDDEN_APOSTROPHE, "'")
   );
 }

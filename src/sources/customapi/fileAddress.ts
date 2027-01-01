@@ -37,7 +37,6 @@ const HOME_SERVICE =
 /** Names that only a home network knows, and those that lead to one. */
 const HOME_NAME = new RegExp(
   `^[^.]+$|\\.(?:local|localdomain|lan|home|internal|intranet|arpa|corp|box|${HOME_SERVICE})$`,
-  "i",
 );
 const TOKEN = "{token}";
 
@@ -160,8 +159,7 @@ const PRIVATE_WORDS: readonly (readonly [RegExp, string])[] = [
  * @param text the run
  * @returns true for one that is written in full or has a gap
  */
-const isIpv6 = (text: string): boolean =>
-  (text.includes("::") || text.split(":").length === 8) && URL.canParse(`http://[${text}]/`);
+const isIpv6 = (text: string): boolean => URL.canParse(`http://[${text}]/`);
 
 /**
  * Hide what may be private in an address.
@@ -169,10 +167,13 @@ const isIpv6 = (text: string): boolean =>
  * @returns the address with placeholders
  */
 function publicAddress(address: string): string {
-  const divided = /^https?:/i.test(address) ? divideAddress(address, false) : null;
+  // None for another kind of address than a web one.
+  const divided = divideAddress(address, false);
   if (divided === null) return "{address}";
   const hidden = divided.parts.flatMap(({ isPrivate }, at) => (isPrivate ? [at] : []));
-  return hidden.length === 0 ? address : fileAddress(divided, new Set(hidden)).address;
+  // What is behind a # is no part of the divided address; it is left out, as it can carry a key.
+  if (hidden.length === 0 && !address.includes("#")) return address;
+  return fileAddress(divided, new Set(hidden)).address;
 }
 
 /**

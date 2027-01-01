@@ -105,3 +105,59 @@ describe("redactPaths keeps what helps and nothing private", () => {
     expect(redactPaths(text)).toBe(masked);
   });
 });
+
+describe("redactPaths at its limits", () => {
+  it("replaces a user name with punctuation in a path that stays", () => {
+    expect(redactPaths("in data/home/Smith, Anna/x")).toBe("in data/home/<user>/x");
+  });
+
+  it.each([
+    ["open D:\\Photos of Anna\\ failed", "open <path> failed"],
+    ["open \\\\nas\\Anna Smith\\ failed", "open <path> failed"],
+    ["open //nas/photos/anna.jpg failed", "open <path> failed"],
+    // A device node is one only as the whole path, a script place only at its end.
+    ["open /mnt/anna/dev/ttyUSB0 failed", "open <path> failed"],
+    ["open /dev/ttyUSB0/anna failed", "open <path> failed"],
+    ["open /srv/app.js:1:2/anna failed", "open <path> failed"],
+  ])("masks %s", (text, masked) => {
+    expect(redactPaths(text)).toBe(masked);
+  });
+
+  it("keeps a device node with a longer number", () => {
+    expect(redactPaths("open /dev/ttyACM12: busy")).toBe("open /dev/ttyACM12: busy");
+  });
+
+  it.each([
+    ["at a (/app/lib/port.js:20:17)", "at a (port.js:20:17)"],
+    ["at file:///C:/Users/anna/dist/main.js:1:2", "at main.js:1:2"],
+  ])("keeps the place of %s", (text, masked) => {
+    expect(redactPaths(text)).toBe(masked);
+  });
+});
+
+describe("redactPaths and a user name with an apostrophe", () => {
+  it.each([
+    ["open C:\\Users\\Anna O'Neil", "open <path>"],
+    ["open C:\\Users\\Anna O'Neil\\x.png failed", "open <path> failed"],
+    ["EPERM: open 'C:\\Users\\O'Neil\\x.png'", "EPERM: open '<path>'"],
+    ["open '/home/O'Neil'", "open '<path>'"],
+    ["in data/home/O'Neil/x", "in data/home/<user>/x"],
+  ])("masks all of %s", (text, masked) => {
+    expect(redactPaths(text)).toBe(masked);
+  });
+});
+
+describe("redactPaths with an apostrophe in a folder name", () => {
+  it.each([
+    "open D:\\Anna's Photos\\cat.png",
+    "open 'D:\\Anna's Photos\\cat.png'",
+    "scandir /srv/Anna's Photos",
+    "stat \\\\nas\\Anna's Photos\\cat.png",
+  ])("leaves nothing of the name in %s", (message) => {
+    expect(redactPaths(message)).not.toMatch(/Anna|'s /);
+  });
+
+  it("keeps the apostrophe of a word outside a path", () => {
+    expect(redactPaths("can't read 'a/b'")).toMatch(/^can't /);
+  });
+});

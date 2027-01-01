@@ -47,6 +47,21 @@ describe("the address of a file", () => {
     ["https://my-home.duckdns.org/api", "https://{host}/api", ["host"]],
     ["http://nas.fritz.box/api", "http://{host}/api", ["host"]],
     [`https://${KEY.toLowerCase()}.example.com/api`, "https://{host}/api", ["host"]],
+    ["http://localhost:3000/api", "http://{host}:3000/api", ["host"]],
+    // Names and numbers that only look a bit like private ones.
+    ["https://1.example.b2/v12345678/12345678v", "https://1.example.b2/v12345678/12345678v", []],
+    ["https://example.com/abcdefghijklmnopqrst", "https://example.com/abcdefghijklmnopqrst", []],
+    ["https://example.com/ABCDEFGHIJKLMNOPQRST", "https://example.com/ABCDEFGHIJKLMNOPQRST", []],
+    ["https://example.com/1234-5678-9012-3456", "https://example.com/1234-5678-9012-3456", []],
+    ["https://example.com/abcdefgh1234567x", "https://example.com/{part}", ["part"]],
+    // Nothing in front of the "=", the same name three times, and a very long one.
+    ["https://example.com/?=abc", "https://example.com/?={value}", ["value"]],
+    ["https://example.com/?a=1&a=2&a=3", "https://example.com/?a={a}&a={a2}&a={a3}", ["a", "a2", "a3"]],
+    [
+      `https://example.com/?${"n".repeat(31)}=1`,
+      `https://example.com/?${"n".repeat(31)}={${"n".repeat(30)}}`,
+      ["n".repeat(30)],
+    ],
   ])("hides what may be private: %s", (typed, address, placeholders) => {
     expect(usual(typed)).toEqual({ address, placeholders });
   });
@@ -72,6 +87,11 @@ describe("the address of a file", () => {
     expect(fileAddress(divided, new Set([0, 1])).address).toBe("https://{host}/{part}?city=London");
   });
 
+  it("calls a part of the query without a name a value", () => {
+    const divided = divideAddress("https://example.com/?abc", false) as DividedAddress;
+    expect(divided.parts.at(-1)).toMatchObject({ name: "value", text: "abc" });
+  });
+
   it("is none for something else, and leaves out what is behind a #", () => {
     expect(divideAddress("nothing at all", false)).toBeNull();
     expect(divideAddress("https://user:secret@example.com/", false)).toBeNull();
@@ -91,6 +111,9 @@ describe("a text without what may be private", () => {
     ["Rinse, 12 min", "Rinse, 12 min"],
     ["2026-12-28T15:45:58.789Z", "2026-12-28T15:45:58.789Z"],
     ["https://example.com/docs", "https://example.com/docs"],
+    // Stays as it is written, but for what is behind a #.
+    ["https://example.com", "https://example.com"],
+    [`https://example.com/cb#access_token=${KEY}`, "https://example.com/cb"],
     ["next: https://example.com/?page=2.", "next: https://example.com/?page={page}."],
     ["(http://192.168.1.10/a) and more", "(http://{host}/a) and more"],
     ["https://user:secret@example.com/a", "{address}"],
@@ -98,6 +121,8 @@ describe("a text without what may be private", () => {
     [`eyJ.${KEY}.x`, "{key}"],
     ["rtsp://user:secret@192.168.1.10:554/live, ok", "{address}, ok"],
     ["admin:secret@nas or me@example.org.", "{login} or {mail}."],
+    ["me@mail.example.org", "{mail}"],
+    ["00:11:22:33:44:55", "{mac}"],
     ["at 192.168.1.10:8080, 10.0.0.1.", "at {ip}:8080, {ip}."],
     ["fd00::1 and ::1 and 2001:db8:0:0:0:0:0:1", "{ip} and {ip} and {ip}"],
     ["AA:bb:cc:dd:ee:0f, aa-bb-cc-dd-ee-0f", "{mac}, {mac}"],

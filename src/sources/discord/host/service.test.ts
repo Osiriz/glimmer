@@ -669,6 +669,18 @@ describe("DiscordService starting and showing again", () => {
     expect(world.reads()).toBe(1);
   });
 
+  it("opens one gateway when started twice while a stored token is being read", async () => {
+    const world = setup();
+    world.world.token = null;
+    world.service.start(GUILD, TEXT);
+    await settle();
+    world.world.token = TOKEN;
+    world.service.start(GUILD, TEXT);
+    world.service.start(GUILD, TEXT);
+    await settle();
+    expect(world.sockets).toHaveLength(1);
+  });
+
   it("does not call a card stale before the first session event", async () => {
     const world = setup();
     world.service.start(GUILD, TEXT);
@@ -1080,5 +1092,17 @@ describe("DiscordService with a channel without messages", () => {
     expect(world.server().channel?.message).toBeNull();
     expect(world.count("/messages")).toBe(1);
     expect(world.log.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("DiscordService closed while the token is read", () => {
+  it("opens no connection afterwards", async () => {
+    const world = setup();
+    world.service.start(GUILD, TEXT);
+    world.service.forget();
+    await settle();
+    expect(world.sockets).toHaveLength(0);
+    expect(world.count("/gateway/bot")).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

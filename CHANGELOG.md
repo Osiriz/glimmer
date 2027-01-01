@@ -6,6 +6,13 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Fixed
+
+- Problem report: a user or folder name with an apostrophe (`O'Neil`, `Anna's Photos`) was only partly hidden in paths.
+- Own APIs: the part after `#` of an address, which can hold a token, was kept when private parts were removed from an address.
+- Media player: a program called `constructor` no longer makes the card fail.
+- Discord: picking the card again while a missing token was being read could open a second connection that stayed open.
+
 ## [0.26.0] - 2026-12-31
 
 ### Added
