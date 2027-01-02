@@ -5,13 +5,16 @@
 
 import { ledColor } from "../shared/appearance/ledColor";
 import { readAppStyle } from "./appThemeForm";
+import { connection } from "./connectionMachine";
 import { ledRange, logger } from "./elements";
 import { state } from "./state";
 
-/** Send the colour of the moment to the LEDs; nothing happens without a connected display that has them. */
+/** Send the colour of the moment to the LEDs; nothing happens without a connected display that has them. Only the
+ *  connected phase counts: while closing `state.lcd` is still set, and a step of the colour cycle would light the LEDs
+ *  again after `screenOff`; while connecting the init sequence owns the display. */
 export async function applyLeds(): Promise<void> {
   const { lcd } = state;
-  if (!lcd?.setLedColor || !lcd.capabilities.leds) return;
+  if (connection.phase.kind !== "connected" || !lcd?.setLedColor || !lcd.capabilities.leds) return;
   try {
     await lcd.setLedColor(ledColor(readAppStyle().primary, Number(ledRange.value)));
   } catch (error) {

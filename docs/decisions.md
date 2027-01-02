@@ -1845,6 +1845,6 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 
 - **Why:** the XuanFang "flagship" (variants `0x02`, `0x12`) has LEDs on its back, and the project its driver is ported from can set them (`SET_LIGHTING`, `0xCD`, red, green, blue). No other protocol here has such a command; the light commands of the Corsair XC7 are not ported.
 - **Colour:** the primary colour the app shows (own, Windows or cycle), fully saturated at half lightness (`shared/appearance/ledColor.ts`), times `ledBrightness` (0 to 100 %, default 50). It is not capped like the backlight, which protects the panel.
-- **Where:** the capability `leds` of the driver; without it nothing is sent and the setting is hidden. `screenOff` of the driver turns lit LEDs off, so quitting and sleep need no wiring of their own.
+- **Where:** the capability `leds` of the driver; without it nothing is sent and the setting is hidden. `screenOff` of the driver turns lit LEDs off, so quitting and sleep need no wiring of their own. The app sends colours only while connected, so no step of the colour cycle lights them again during the teardown.
 - **Not done:** the dark mode does not touch the LEDs.
 - **Not checked:** the real display.

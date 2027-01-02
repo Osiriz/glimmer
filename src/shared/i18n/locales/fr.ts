@@ -222,7 +222,7 @@ export const fr: Readonly<Record<keyof typeof en, string>> = {
   "settings.brightnessFixed":
     "Cet écran ne permet pas de régler la luminosité\u00A0: il est éteint ou à pleine luminosité.",
   "settings.ledBrightness": "Luminosité des LED",
-  "settings.ledNote": "Les LED au dos de l’écran prennent la couleur principale. 0 % les éteint.",
+  "settings.ledNote": "Les LED au dos de l'écran prennent la couleur principale. 0\u00A0% les éteint.",
   "settings.retentionStart": "Réduire la rémanence (1 minute)",
   "settings.retentionStop": "Arrêter (encore {n}\u00A0s)",
   "settings.retentionInfoLabel": "À propos de la rémanence",

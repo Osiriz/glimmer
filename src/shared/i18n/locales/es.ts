@@ -220,7 +220,8 @@ export const es: Readonly<Record<keyof typeof en, string>> = {
   "settings.brightnessInfo": "Máximo 60\u00A0%: un brillo mayor podría sobrecalentar la pantalla.",
   "settings.brightnessFixed": "El brillo de esta pantalla no se puede ajustar: está apagada o al máximo.",
   "settings.ledBrightness": "Brillo de los LED",
-  "settings.ledNote": "Los LED de la parte trasera de la pantalla toman el color principal. 0 % los apaga.",
+  "settings.ledNote":
+    "Los LED de la parte trasera de la pantalla toman el color principal. 0\u00A0% los apaga.",
   "settings.retentionStart": "Reducir la retención de imagen (1 minuto)",
   "settings.retentionStop": "Detener (quedan {n}\u00A0s)",
   "settings.retentionInfoLabel": "Acerca de la retención de imagen",
