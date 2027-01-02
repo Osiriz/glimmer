@@ -209,6 +209,8 @@ export const en = {
   "settings.brightnessInfoLabel": "About the brightness",
   "settings.brightnessInfo": "Max. 60% — higher brightness may overheat the display.",
   "settings.brightnessFixed": "This display can't be dimmed: it's either off or at full brightness.",
+  "settings.ledBrightness": "LED brightness",
+  "settings.ledNote": "The LEDs on the back of the display take the primary color. 0% turns them off.",
   "settings.retentionStart": "Reduce image retention (1 minute)",
   "settings.retentionStop": "Stop ({n} s left)",
   "settings.retentionInfoLabel": "About image retention",

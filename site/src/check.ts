@@ -75,9 +75,23 @@ function experimental(name: string, ...inches: readonly string[]): Answer {
   return {
     state: "experimental",
     title: "Most likely yes.",
-    text: `${name}: the protocol is well known and built in. We do not own this display, so it is experimental until somebody tells us. Your report would help a lot.`,
+    text: `${name}: the protocol is well known and built in. We do not own this display, so it is not tested on the real thing. Your report would help a lot.`,
     links: ["start", "report"],
     inches,
+  };
+}
+
+/**
+ * The answer for a display whose driver is compared byte for byte with the open-source project it was ported from (D101).
+ * @param name what it is called
+ * @param inches the diagonals it can have, as far as they are known
+ * @returns the answer
+ */
+function compared(name: string, ...inches: readonly string[]): Answer {
+  const answer = experimental(name, ...inches);
+  return {
+    ...answer,
+    text: `${answer.text} Glimmer sends it byte for byte what the proven open-source project for it sends.`,
   };
 }
 
@@ -106,14 +120,14 @@ const BEADA_PANEL = experimentalUsb(
 const TROFEO: Answer = {
   state: "unknown",
   title: "Maybe.",
-  text: 'Thermalright uses this ID for several displays. If it is the Trofeo Vision 6.86", it is supported experimentally: built from the known protocol, never tried on the real thing.',
+  text: 'Thermalright uses this ID for several displays. If it is the Trofeo Vision 6.86", it is supported: built from the known protocol, never tried on the real thing, and some units are reported to stay blank with other programs.',
   links: ["start", "report"],
   inches: [TROFEO_INCHES],
 };
 
 const THERMALTAKE: Answer = {
   state: "experimental",
-  title: "Supported, but experimental.",
+  title: "Supported, not tested yet.",
   text: 'The Thermaltake 6" LCD Panel Kit is built from the known protocol and never tried on the real thing.',
   links: ["start", "report"],
   inches: [TEXT_PANELS.thermaltake.inches],
@@ -121,7 +135,7 @@ const THERMALTAKE: Answer = {
 
 const COOLER_MASTER: Answer = {
   state: "experimental",
-  title: "Supported, but experimental.",
+  title: "Supported, not tested yet.",
   text: 'The Cooler Master Core LCD 6" is built from the known protocol and never tried on the real thing. Close the software of the manufacturer first.',
   links: ["start", "report"],
   inches: [TEXT_PANELS.coolerMaster.inches],
@@ -129,7 +143,7 @@ const COOLER_MASTER: Answer = {
 
 const AIGO: Answer = {
   state: "experimental",
-  title: "Supported, but experimental.",
+  title: "Supported, not tested yet.",
   text: "AIGO's case screen is built from the known protocol and never tried on the real thing.",
   links: ["start", "report"],
   inches: [TEXT_PANELS.aigo.inches],
@@ -137,7 +151,7 @@ const AIGO: Answer = {
 
 const CORSAIR: Answer = {
   state: "experimental",
-  title: "Supported, but experimental.",
+  title: "Supported, not tested yet.",
   text: "The LCD caps of Corsair's coolers and water blocks are built from the known protocol and never tried on the real thing. Close iCUE first.",
   links: ["start", "report"],
   inches: [CORSAIR_INCHES],
@@ -189,7 +203,7 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
     return {
       state: "unknown",
       title: "Maybe.",
-      text: "The Turing displays of Rev. C use this ID, but so do small Linux boards. If it is one of these displays, it is supported experimentally.",
+      text: "The Turing displays of Rev. C use this ID, but so do small Linux boards. If it is one of these displays, it is supported, but not tested on the real thing.",
       links: ["start", "report"],
     };
   }
@@ -214,17 +228,15 @@ function answerFor(panel: PanelMatch, info: PortInfoLike): Answer {
             title: "Good chances.",
           };
     case "revB":
-      return experimental('XuanFang 3.5" (Rev. B)', "3.5");
+      return compared('XuanFang 3.5" (Rev. B)', "3.5");
     case "revC": {
       const inches = revCInches(panel.size);
-      return inches
-        ? experimental(`Turing ${inches}" (Rev. C)`, inches)
-        : experimental("A Turing display of Rev. C");
+      return inches ? compared(`Turing ${inches}" (Rev. C)`, inches) : compared("A Turing display of Rev. C");
     }
     case "revD":
-      return experimental('Kipye Qiye 3.5" (Rev. D)', "3.5");
+      return compared('Kipye Qiye 3.5" (Rev. D)', "3.5");
     case "weAct":
-      return experimental('WeAct Studio Display FS V1 3.5"', "3.5");
+      return compared('WeAct Studio Display FS V1 3.5"', "3.5");
     case "trofeo":
       return TROFEO;
     case "thermaltake":
@@ -269,6 +281,8 @@ const MODELS = (
       ['UsbPCMonitor 3.5"', "3.5"],
       ['UsbPCMonitor 5"', "5"],
       ['UsbPCMonitor 7"', "7"],
+    ].map(([name = "", inches = ""]) => [name, experimental(name, inches)] as const),
+    ...[
       ['XuanFang 3.5" (Rev. B)', "3.5"],
       ['Turing 2.1", round (Rev. C)', "2.1"],
       ['Turing 2.8", round (Rev. C)', "2.8"],
@@ -276,7 +290,7 @@ const MODELS = (
       ['Turing 8.8" V1.0 (Rev. C)', "8.8"],
       ['Kipye Qiye 3.5" (Rev. D)', "3.5"],
       ['WeAct Studio Display FS V1 3.5"', "3.5"],
-    ].map(([name = "", inches = ""]) => [name, experimental(name, inches)] as const),
+    ].map(([name = "", inches = ""]) => [name, compared(name, inches)] as const),
     [
       'Turing/TURZX with plain USB, 2.1" to 14.5"',
       experimentalUsb(

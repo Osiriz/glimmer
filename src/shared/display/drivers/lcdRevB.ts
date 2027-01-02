@@ -5,8 +5,8 @@
 /**
  * XuanFang 3.5" revision B and "flagship" serial protocol, a port of library/lcd/lcd_comm_rev_b.py: 10-byte packets that
  * start and end with the command. The panel only turns between portrait and landscape; the two reverse orientations are
- * turned here. It has no reset, no clear and no way to switch the screen off but the brightness. The colour of the LEDs
- * on the back of the "flagship" is not set.
+ * turned here. It has no reset, no clear and no way to switch the screen off but the brightness. The "flagship" has
+ * LEDs on its back, whose colour `SET_LIGHTING` of the original sets.
  */
 
 import { Orientation, TURING_3_5_SIZE, isPortrait, type DisplaySize } from "../panelDriver";
@@ -17,7 +17,13 @@ import { checkBrightness, PanelBase, type PictureRect } from "./panelBase";
 import { pause } from "./panelTransactions";
 import { toBigEndian565, turnRect } from "./pixels";
 
-const Cmd = { HELLO: 0xca, SET_ORIENTATION: 0xcb, DISPLAY_BITMAP: 0xcc, SET_BRIGHTNESS: 0xce } as const;
+const Cmd = {
+  HELLO: 0xca,
+  SET_ORIENTATION: 0xcb,
+  DISPLAY_BITMAP: 0xcc,
+  SET_LIGHTING: 0xcd,
+  SET_BRIGHTNESS: 0xce,
+} as const;
 
 /** What the panel is greeted with, and greets back with. */
 const HELLO = [...new TextEncoder().encode("HELLO")];
@@ -27,6 +33,8 @@ const PACKET_BYTES = 10;
 const REVISION_MARK = 0x0a;
 /** The variants whose backlight has steps (A11 and the "flagship" A12); A01 and A02 only know on and off. */
 const DIMMING_VARIANTS: ReadonlySet<number> = new Set([0x11, 0x12]);
+/** The variants with LEDs on the back: the "flagship" ones. */
+const FLAGSHIP_VARIANTS: ReadonlySet<number> = new Set([0x02, 0x12]);
 /** The variants the original knows. */
 const KNOWN_VARIANTS: ReadonlySet<number> = new Set([0x01, 0x02, 0x11, 0x12]);
 /**
@@ -44,6 +52,9 @@ const BYTES_PER_MS = 160;
 /** The driver of the revision B panels. */
 export class LcdCommRevB extends PanelBase {
   private dimming = false;
+  private leds = false;
+  /** A colour other than black was sent to the LEDs, so `screenOff` has to turn them off. */
+  private lit = false;
 
   /** @param port the open serial port */
   constructor(port: SerialWriter) {
@@ -58,6 +69,7 @@ export class LcdCommRevB extends PanelBase {
       pixelFormat: "rgb565",
       partial: true,
       rectOverheadBytes: PACKET_BYTES + REV_B_COOLDOWN_MS * BYTES_PER_MS,
+      ...(this.leds ? { leds: true as const } : {}),
     };
   }
 
@@ -83,6 +95,7 @@ export class LcdCommRevB extends PanelBase {
       this.notes.push(`unknown panel variant 0x${variant.toString(16).padStart(2, "0")}`);
     }
     this.dimming = DIMMING_VARIANTS.has(variant);
+    this.leds = FLAGSHIP_VARIANTS.has(variant);
     return this.getPortraitSize();
   }
 
@@ -108,9 +121,21 @@ export class LcdCommRevB extends PanelBase {
     return this.wire.command(packet(Cmd.SET_BRIGHTNESS, [value]));
   }
 
-  /** @returns resolves once the backlight is off */
-  screenOff(): Promise<void> {
-    return this.setBrightness(0);
+  /**
+   * Colour the LEDs on the back; a panel without them is not told anything.
+   * @param color red, green and blue, 0 to 255 each
+   * @returns resolves once the command is sent
+   */
+  setLedColor(color: readonly [red: number, green: number, blue: number]): Promise<void> {
+    if (!this.leds) return Promise.resolve();
+    this.lit = color.some((value) => value > 0);
+    return this.wire.command(packet(Cmd.SET_LIGHTING, color));
+  }
+
+  /** @returns resolves once the backlight and the LEDs are off */
+  async screenOff(): Promise<void> {
+    await this.setBrightness(0);
+    if (this.lit) await this.setLedColor([0, 0, 0]);
   }
 
   /**

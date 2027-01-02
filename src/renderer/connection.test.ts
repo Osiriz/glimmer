@@ -18,6 +18,7 @@ vi.mock("./elements", () => ({
   deviceNotesElement: new FakeControlClass(),
   telemetryLink: new FakeControlClass(),
   brightnessRange: new FakeControlClass(),
+  ledRow: new FakeControlClass(),
   btnConnect: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
   retentionBtn: new FakeControlClass(),
@@ -33,6 +34,7 @@ vi.mock("./scene", () => ({ renderDiff: vi.fn(), resetPixelDiff: vi.fn() }));
 vi.mock("./applyOrientation", () => ({ applyOrientation: vi.fn() }));
 vi.mock("./savedContent", () => ({ startSavedContent: vi.fn() }));
 vi.mock("./loop", () => ({ startAnimation: vi.fn() }));
+vi.mock("./leds", () => ({ applyLeds: vi.fn(async () => undefined) }));
 vi.mock("./serialSession", () => ({
   attachDisconnectListener: vi.fn(),
   closeSession: vi.fn(),

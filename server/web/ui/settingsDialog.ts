@@ -118,6 +118,12 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
   };
   brightness.addEventListener("input", say);
   brightness.addEventListener("change", () => options.save({ brightness: Number(brightness.value) }));
+  const led = byId<HTMLInputElement>("led-brightness");
+  const sayLed = (): void => {
+    byId("led-brightness-readout").textContent = `${led.value}%`;
+  };
+  led.addEventListener("input", sayLed);
+  led.addEventListener("change", () => options.save({ ledBrightness: Number(led.value) }));
 
   // Against image retention: the server runs it, the page only counts down between two states.
   const retention = byId<HTMLButtonElement>("retention-btn");
@@ -223,6 +229,9 @@ export function mountSettingsDialog(options: SettingsDialogOptions): SettingsDia
       const { state: connection, retentionRemainingMs, dimming } = state.display;
       brightness.disabled = !dimming;
       byId("brightness-fixed").hidden = dimming;
+      byId("led-row").hidden = !state.display.leds;
+      led.value = String(settings.ledBrightness);
+      sayLed();
       retentionEndsAt = retentionRemainingMs === null ? null : performance.now() + retentionRemainingMs;
       retention.disabled = connection !== "connected";
       clearInterval(countdown);

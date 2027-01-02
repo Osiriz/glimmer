@@ -9,6 +9,7 @@ import { HidPort, UsbPort, type DisplayPort } from "./displayPorts";
 import {
   brightnessFixedNote,
   brightnessRange,
+  ledRow,
   btnConnect,
   btnOrient,
   connectBtnLabel,
@@ -60,7 +61,8 @@ export function showCapabilities(port: DisplayPort): void {
     port instanceof UsbPort || port instanceof HidPort
       ? t("telemetry.usb")
       : t("telemetry.baud", { baud: BAUDRATE });
-  const { dimming } = state.capabilities;
+  const { dimming, leds } = state.capabilities;
+  ledRow.hidden = !leds;
   brightnessRange.disabled = !dimming;
   brightnessFixedNote.hidden = dimming;
 }

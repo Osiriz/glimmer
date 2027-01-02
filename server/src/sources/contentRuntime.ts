@@ -24,8 +24,12 @@ import type { RemoteState } from "./websiteSetup";
 export interface ContentRuntimeOptions {
   /** The settings now. */
   readonly settings: () => AppSettings;
-  /** The display, for the switcher: connected, and busy with a transfer. */
-  readonly display: { readonly state: DisplayState; readonly busy: boolean };
+  /** The display: connected and busy for the switcher, and its LEDs for the colour cycle. */
+  readonly display: {
+    readonly state: DisplayState;
+    readonly busy: boolean;
+    applyLeds(): Promise<void>;
+  };
   /** The time now, in milliseconds since 1970, for the colour cycle. */
   readonly wallClock: () => number;
   /** Called when the source on the display changed without a request: after the start, by the rotation and by a webpage that loads after all. */
@@ -196,7 +200,10 @@ export class ContentRuntime implements SourceControl {
     if (this.stopped) return;
     this.colorCycle = startColorCycle({
       settings,
-      restyle: () => this.manager?.restyle(),
+      restyle: () => {
+        this.manager?.restyle();
+        void this.options.display.applyLeds();
+      },
       now: wallClock,
     });
   }

@@ -14,6 +14,8 @@
  * settings change); the brightness is clamped to `BRIGHTNESS_MAX` once more right before it reaches the panel.
  */
 
+import { shownAppStyle } from "../../../src/shared/appearance/colorCycle";
+import { ledColor, type Rgb } from "../../../src/shared/appearance/ledColor";
 import type { HandshakeGate } from "../../../src/shared/display/handshakeGate";
 import { orientationFromString } from "../../../src/shared/display/connectionLogic";
 import { darkenedCopy, isDarkModeActive } from "../../../src/shared/display/darkMode";
@@ -117,6 +119,7 @@ export class DisplayEngine {
         return {
           brightness: Math.min(settings.brightness, BRIGHTNESS_MAX),
           orientation: orientationFromString(settings.orientation),
+          ledColor: this.ledColorNow(),
         };
       },
       resetOnStartup: options.resetOnStartup,
@@ -185,6 +188,28 @@ export class DisplayEngine {
     } catch (error) {
       this.options.log.warn(`Display: the brightness could not be sent (${errorMessage(error)}).`);
     }
+  }
+
+  /**
+   * Give the LEDs on the back the colour of the moment: after a change of their brightness or of the colours of the app,
+   * and with every step of the colour cycle.
+   * @returns resolves once the command is queued; a failure is logged (the connection reports its own loss)
+   */
+  async applyLeds(): Promise<void> {
+    try {
+      await this.lifecycle.setLedColor(this.ledColorNow());
+    } catch (error) {
+      this.options.log.warn(`Display: the color of the LEDs could not be sent (${errorMessage(error)}).`);
+    }
+  }
+
+  /** @returns the colour of the LEDs: the primary colour the app shows now, at their brightness */
+  private ledColorNow(): Rgb {
+    const settings = this.options.settings();
+    const now = (this.options.wallClock ?? Date.now)();
+    const own = { primary: settings.appHuePrimary, secondary: settings.appHueSecondary };
+    const { primary } = shownAppStyle(own, settings.appColorCycleSince, now);
+    return ledColor(primary, settings.ledBrightness);
   }
 
   /**

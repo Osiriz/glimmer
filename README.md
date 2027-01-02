@@ -24,38 +24,39 @@ Glimmer turns a **Turing Smart Screen** or a similar USB display into a small se
 
 ## Supported displays
 
-Glimmer is developed on the first display of this table. We do not own the others, so they count as **experimental**: tested with simulated devices only. Most of them should work all the same:
+Glimmer is developed on the first display of this table. We do not own the others, so they are **not tested** on the real thing, only with simulated devices. Most of them should work all the same:
 
 - **Works, tested:** runs on the real display every day.
-- **Likely:** the protocol is well known. It is the one of the tested display (UsbPCMonitor), comes from an open-source project that drives these displays, or is documented by the manufacturer ([credits](#credits-and-license)). Several rows are the same hardware under another name or in another size.
+- **Likely, not tested:** the protocol is well known. It is the one of the tested display (UsbPCMonitor), comes from an open-source project that drives these displays, or is documented by the manufacturer ([credits](#credits-and-license)). For Rev. B, C, D and WeAct, tests compare the bytes Glimmer sends with those of that project. Several rows are the same hardware under another name or in another size.
+- **Experimental:** built from what other projects found out about the protocol.
 - **Uncertain:** the protocol is known too, but there is an open point, named below the table.
 - **Round:** every card has a view of its own for these; websites and pictures lose their corners.
 
 If you have one of these displays, a short report whether it works helps a lot: [open an issue](https://github.com/Osiriz/glimmer/issues/new/choose).
 
-| Display                                                                    | Resolution                   | Connection   | Status                          |
-| -------------------------------------------------------------------------- | ---------------------------- | ------------ | ------------------------------- |
-| Turing Smart Screen 3.5" **Rev. A**                                        | 320×480                      | serial       | **works, tested**               |
-| UsbPCMonitor 3.5", 5" and 7"                                               | 320×480, 480×800, 600×1024   | serial       | experimental, **likely**        |
-| XuanFang 3.5" (**Rev. B** and "flagship")                                  | 320×480                      | serial       | experimental, **likely**        |
-| Turing 2.1" and 2.8" (**Rev. C**)                                          | 480×480                      | serial       | experimental, **likely**; round |
-| Turing 5" and 8.8" V1.0 (**Rev. C**)                                       | 480×800, 480×1920            | serial       | experimental, **likely**        |
-| Kipye Qiye 3.5" (**Rev. D**)                                               | 320×480                      | serial       | experimental, **likely**        |
-| WeAct Studio Display FS V1 3.5"                                            | 320×480                      | serial       | experimental, **likely**        |
-| Turing/TURZX 2.1", 2.8", 2.88", 3.4"                                       | 480×480                      | USB (`1cbe`) | experimental, **likely**; round |
-| Turing/TURZX 2.8" (400×400) and 4"                                         | 400×400, 720×720             | USB (`1cbe`) | experimental, **likely**        |
-| Turing/TURZX 3.5", 3.92", 4.5"                                             | 640×480, 1080×1240, 1024×768 | USB (`1cbe`) | experimental, **likely**        |
-| Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | experimental, **likely**        |
-| Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | experimental, **likely**        |
-| Lian Li HydroShift II LCD Circle                                           | 480×480                      | USB (`1cbe`) | experimental, **likely**; round |
-| Lian Li HydroShift II LCD Square (3.4") and Universal Screen 8.8"          | 480×480, 480×1920            | USB (`1cbe`) | experimental, **likely**        |
-| Lian Li HydroShift II OLED Curve, Lancool 207 Digital and Vision 9.2"      | 464×1920 to 1080×2288        | USB (`1cbe`) | experimental, **likely**        |
-| BeadaPanel (NXElec) with **firmware 5.00 or later**                        | 480×320 to 1920×480          | USB (`4e58`) | experimental, **likely**        |
-| Thermalright Trofeo Vision 6.86" [¹](#trofeo)                              | 1280×480                     | USB (HID)    | experimental, uncertain         |
-| Thermaltake 6" LCD Panel Kit (View 600 TG) [²](#hid-text)                  | 1110×540                     | USB (HID)    | experimental                    |
-| Cooler Master Core LCD 6" [²](#hid-text)                                   | 960×480                      | USB (HID)    | experimental                    |
-| AIGO case screen [²](#hid-text)                                            | 1920×462                     | USB (HID)    | experimental                    |
-| Corsair LCD caps: the coolers and water blocks [³](#corsair)               | 480×480                      | USB (HID)    | experimental; round             |
+| Display                                                                    | Resolution                   | Connection   | Status                        |
+| -------------------------------------------------------------------------- | ---------------------------- | ------------ | ----------------------------- |
+| Turing Smart Screen 3.5" **Rev. A**                                        | 320×480                      | serial       | **works, tested**             |
+| UsbPCMonitor 3.5", 5" and 7"                                               | 320×480, 480×800, 600×1024   | serial       | **likely**, not tested        |
+| XuanFang 3.5" (**Rev. B** and "flagship")                                  | 320×480                      | serial       | **likely**, not tested        |
+| Turing 2.1" and 2.8" (**Rev. C**)                                          | 480×480                      | serial       | **likely**, not tested; round |
+| Turing 5" and 8.8" V1.0 (**Rev. C**)                                       | 480×800, 480×1920            | serial       | **likely**, not tested        |
+| Kipye Qiye 3.5" (**Rev. D**)                                               | 320×480                      | serial       | **likely**, not tested        |
+| WeAct Studio Display FS V1 3.5"                                            | 320×480                      | serial       | **likely**, not tested        |
+| Turing/TURZX 2.1", 2.8", 2.88", 3.4"                                       | 480×480                      | USB (`1cbe`) | **likely**, not tested; round |
+| Turing/TURZX 2.8" (400×400) and 4"                                         | 400×400, 720×720             | USB (`1cbe`) | **likely**, not tested        |
+| Turing/TURZX 3.5", 3.92", 4.5"                                             | 640×480, 1080×1240, 1024×768 | USB (`1cbe`) | **likely**, not tested        |
+| Turing/TURZX 5", 5.2", 6.5", 6.8", 7", 8", 10"                             | 720×1280 to 1200×1920        | USB (`1cbe`) | **likely**, not tested        |
+| Turing/TURZX bars: 4.6", 6.2", 8.8" V1.x, 9.2", 11.3", 12.3", 12.4", 14.5" | 320×960 to 720×2560          | USB (`1cbe`) | **likely**, not tested        |
+| Lian Li HydroShift II LCD Circle                                           | 480×480                      | USB (`1cbe`) | **likely**, not tested; round |
+| Lian Li HydroShift II LCD Square (3.4") and Universal Screen 8.8"          | 480×480, 480×1920            | USB (`1cbe`) | **likely**, not tested        |
+| Lian Li HydroShift II OLED Curve, Lancool 207 Digital and Vision 9.2"      | 464×1920 to 1080×2288        | USB (`1cbe`) | **likely**, not tested        |
+| BeadaPanel (NXElec) with **firmware 5.00 or later**                        | 480×320 to 1920×480          | USB (`4e58`) | **likely**, not tested        |
+| Thermalright Trofeo Vision 6.86" [¹](#trofeo)                              | 1280×480                     | USB (HID)    | experimental, uncertain       |
+| Thermaltake 6" LCD Panel Kit (View 600 TG) [²](#hid-text)                  | 1110×540                     | USB (HID)    | experimental                  |
+| Cooler Master Core LCD 6" [²](#hid-text)                                   | 960×480                      | USB (HID)    | experimental                  |
+| AIGO case screen [²](#hid-text)                                            | 1920×462                     | USB (HID)    | experimental                  |
+| Corsair LCD caps: the coolers and water blocks [³](#corsair)               | 480×480                      | USB (HID)    | experimental; round           |
 
 <a id="trofeo"></a>¹ **Trofeo Vision 6.86"** (USB ID `0416:5302`): never tried on the real panel, only with simulated devices. Some units are reported to stay blank with other programs as well, and the cause is not known. A report with the flag button helps, whether it works or not.
 
@@ -67,6 +68,7 @@ The app finds the display by itself. Some models look the same to the computer: 
 
 Good to know:
 
+- **LEDs:** the XuanFang 3.5" "flagship" has LEDs on its back. They take the primary color of the app, and **Settings › Display** sets their brightness (0% turns them off). Not tried on the real display. Glimmer controls no other lights.
 - **Brightness:** some XuanFang displays (A01, A02) only know off and full brightness. The brightness setting is then locked and says so.
 - **Round displays:** every card shows a view made for the circle (see the pictures above; tried with simulated displays only). Websites and the pictures of the gallery lose their corners.
 - **Lian Li displays** (`1cbe`): the panels of the coolers, the case and the screens are the same hardware as the Turing/TURZX ones above and share their USB IDs, so a row of this list may name either product. Close **L-Connect** first: only one program can use the display. The HydroShift II panels are coolers. The HydroShift II LCD Square and the Universal Screen 8.8" take smaller pictures, so their quality may drop a little on busy cards.

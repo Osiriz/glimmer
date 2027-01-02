@@ -17,6 +17,7 @@ import { TransferHistory } from "../../../src/shared/display/transferHistory";
 import { SimulatedPanel } from "../display/simulatedPanel";
 import type { DisplayLink } from "./connectionLifecycle";
 import { DARK_MODE_CHECK_MS, DisplayEngine, frameSizeOf } from "./displayEngine";
+import { ConnectionLifecycle } from "./connectionLifecycle";
 import type { DisplayEngineOptions } from "./displayEngine";
 
 const SIZE = { width: 32, height: 48 };
@@ -349,6 +350,22 @@ describe("DisplayEngine", () => {
     await engine.applyBrightness();
     expect(options.log.warn).toHaveBeenCalledTimes(2);
     await engine.stop();
+  });
+
+  it("colours the LEDs with the primary colour of the moment, and logs a colour that could not be sent", async () => {
+    const setLedColor = vi.spyOn(ConnectionLifecycle.prototype, "setLedColor").mockResolvedValue();
+    let settings: AppSettings = { ...DEFAULT_SETTINGS, appHuePrimary: 128, ledBrightness: 100 };
+    const { engine, options } = setup({}, { settings: () => settings, wallClock: () => 64_000 });
+    await engine.applyLeds();
+    expect(setLedColor).toHaveBeenLastCalledWith([0, 255, 255]);
+    // The cycle has moved the colour half a turn on.
+    settings = { ...settings, appHuePrimary: 64, appColorCycleSince: 0 };
+    await engine.applyLeds();
+    expect(setLedColor).toHaveBeenLastCalledWith([0, 255, 255]);
+    setLedColor.mockRejectedValueOnce(new Error("EIO"));
+    await engine.applyLeds();
+    expect(options.log.warn).toHaveBeenCalledTimes(1);
+    setLedColor.mockRestore();
   });
 
   it("applies a changed orientation by connecting again without a reset, with the new size", async () => {

@@ -469,6 +469,33 @@ img {
   font-size: 0.9375rem;
   font-weight: 500;
 }
+/* The small drawing in front of the text of a button, in the colour of that text. */
+.button,
+.switch {
+  gap: 0.55rem;
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.button:has(.button-icon),
+.switch:has(.button-icon) {
+  font-size: 1.1875rem;
+}
+.button-icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+}
+.button-icon.outline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* A touch screen keeps :hover on what was tapped last. */
 @media (hover: hover) {
   .switch:hover {
@@ -2046,6 +2073,7 @@ html:not(.js) .caption {
 }
 @media (scripting: none) {
   #look,
+  #shape,
   #api,
   #delta,
   #copy,

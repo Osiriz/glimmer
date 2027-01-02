@@ -13,6 +13,7 @@ const STATE = {
     height: 480,
     retentionRemainingMs: null,
     dimming: true,
+    leds: false,
     partial: true,
     fullFrameBytes: 307206,
     baud: 115200,

@@ -52,6 +52,7 @@ export const StateSchema = z.object({
     height: z.number().int().positive(),
     retentionRemainingMs: z.number().nonnegative().nullable(),
     dimming: z.boolean(),
+    leds: z.boolean(),
     partial: z.boolean(),
     fullFrameBytes: z.number().positive(),
     baud: z.number().positive().nullable(),

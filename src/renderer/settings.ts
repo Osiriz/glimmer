@@ -28,6 +28,8 @@ import { describeRefresh } from "../shared/content/refreshRate";
 import {
   brightnessRange,
   brightnessReadout,
+  ledRange,
+  ledReadout,
   displayModelSelect,
   gallery,
   galleryCoverCheckbox,
@@ -109,6 +111,7 @@ export function saveSettings(): void {
   const settings: AppSettings = {
     brightness: Number(brightnessRange.value),
     orientation: parseOrientationSetting(orientationSelect.value),
+    ledBrightness: Number(ledRange.value),
     screenMode: state.screenMode,
     websiteUrl: websiteUrlInput.value.trim(),
     galleryFolder: galleryFolderLabel.dataset.path ?? "",
@@ -207,6 +210,8 @@ async function showSettings(saved: AppSettings): Promise<void> {
   const level = clampBrightness(saved.brightness);
   brightnessRange.value = String(level);
   brightnessReadout.textContent = formatBrightnessReadout(level);
+  ledRange.value = String(saved.ledBrightness);
+  ledReadout.textContent = `${saved.ledBrightness}%`;
 
   if ([...orientationSelect.options].some((o) => o.value === saved.orientation)) {
     orientationSelect.value = saved.orientation;

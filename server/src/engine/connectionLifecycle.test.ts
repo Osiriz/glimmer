@@ -19,6 +19,8 @@ import {
 import { ConnectionLifecycle, stateOfError } from "./connectionLifecycle";
 import type { DisplayLink, DisplayState, LifecycleDeps } from "./connectionLifecycle";
 
+const OFF = [0, 0, 0] as const;
+
 /** A transport that records the commands it carries. */
 class FakeLink implements DisplayLink {
   readonly commands: number[] = [];
@@ -75,7 +77,7 @@ function setup(outcomes: Outcome[], overrides: Overrides = {}) {
       opened.push(outcome);
       return outcome;
     }),
-    settings: () => ({ brightness: 15, orientation: Orientation.LANDSCAPE }),
+    settings: () => ({ brightness: 15, orientation: Orientation.LANDSCAPE, ledColor: OFF }),
     resetOnStartup: true,
     watchReset: vi.fn(async () => true),
     onConnected: vi.fn(),
@@ -123,7 +125,7 @@ function logged(log: (message: string) => void): string[] {
  * @returns the lifecycle, its first link and a way to change the settings
  */
 async function changedDuringInit(...links: [FakeLink, ...FakeLink[]]) {
-  let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation };
+  let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation, ledColor: OFF };
   const [link] = links;
   link.holdCommand = Cmd.SCREEN_ON;
   const { lifecycle, deps } = setup(links, { resetOnStartup: false, settings: () => settings });
@@ -162,7 +164,7 @@ describe("a panel that can do less", () => {
     const openLink = vi.fn(async () => link);
     const { lifecycle, deps } = setup([], {
       openLink,
-      settings: () => ({ brightness, orientation: Orientation.PORTRAIT }),
+      settings: () => ({ brightness, orientation: Orientation.PORTRAIT, ledColor: OFF }),
     });
     lifecycle.start();
     await until(() => lifecycle.current === "connected");
@@ -229,7 +231,7 @@ describe("before and after the connection", () => {
     { change: { orientation: Orientation.LANDSCAPE }, command: Cmd.SET_ORIENTATION, width: 480 },
     { change: { brightness: 40 }, command: Cmd.SET_BRIGHTNESS, width: 320 },
   ])("sends what changed during the init: $change", async ({ change, command, width }) => {
-    let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation };
+    let settings = { brightness: 15, orientation: Orientation.PORTRAIT as Orientation, ledColor: OFF };
     const level = vi.spyOn(LcdCommRevA.prototype, "setBrightness");
     const link = new FakeLink();
     link.holdCommand = Cmd.SET_BRIGHTNESS;
@@ -554,7 +556,7 @@ describe("losing the connection", () => {
       settings: () => {
         early.onLost(new FatalSerialError(new Error("closed")));
         early.onLost(new FatalSerialError(new Error("closed again")));
-        return { brightness: 15, orientation: Orientation.PORTRAIT };
+        return { brightness: 15, orientation: Orientation.PORTRAIT, ledColor: OFF };
       },
     });
     lifecycle.start();
@@ -986,6 +988,57 @@ describe("a panel that stays silent and then ignores the reset", () => {
     lifecycle.start();
     await until(() => vi.mocked(deps.onConnected).mock.calls.length === 1);
     expect(deps.log.warn).toHaveBeenCalledTimes(1);
+    await lifecycle.stop();
+  });
+});
+
+/**
+ * A driver that says it has LEDs, over a Rev A link.
+ * @param link the link
+ * @param setLedColor what records the colours
+ */
+function withLeds(link: FakeLink, setLedColor: (color: readonly number[]) => Promise<void>): void {
+  const plain = link.createDriver.bind(link);
+  link.createDriver = () => {
+    const driver = plain();
+    const capabilities = { ...driver.capabilities, leds: true as const };
+    Object.defineProperty(driver, "capabilities", { get: () => capabilities });
+    return Object.assign(driver, { setLedColor });
+  };
+}
+
+describe("the LEDs on the back", () => {
+  it("sends the colour with the connection, a change made during the init, and a later one", async () => {
+    let ledColor: readonly [number, number, number] = [1, 2, 3];
+    const link = new FakeLink();
+    const sent = vi.fn(async (_color: readonly number[]) => {
+      // A change while the first colour goes out has no connection to go to yet.
+      if (sent.mock.calls.length === 1) ledColor = [4, 5, 6];
+    });
+    withLeds(link, sent);
+    const { lifecycle } = setup([link], {
+      resetOnStartup: false,
+      settings: () => ({ brightness: 15, orientation: Orientation.PORTRAIT, ledColor }),
+    });
+    await lifecycle.setLedColor([9, 9, 9]);
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    await lifecycle.setLedColor([7, 8, 9]);
+    expect(sent.mock.calls.map(([color]) => color)).toEqual([
+      [1, 2, 3],
+      [4, 5, 6],
+      [7, 8, 9],
+    ]);
+    await lifecycle.stop();
+  });
+
+  it("tells a display without LEDs nothing", async () => {
+    const link = new FakeLink();
+    const { lifecycle } = setup([link], { resetOnStartup: false });
+    lifecycle.start();
+    await until(() => lifecycle.current === "connected");
+    await lifecycle.setLedColor([7, 8, 9]);
+    expect(link.commands).not.toContain(0xcd);
     await lifecycle.stop();
   });
 });

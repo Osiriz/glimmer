@@ -32,6 +32,7 @@ function setup(
   } as SourceControl;
   const display = {
     applyBrightness: vi.fn(async () => undefined),
+    applyLeds: vi.fn(async () => undefined),
     applyOrientation: vi.fn(),
     applyModel: vi.fn(),
   };
@@ -154,6 +155,17 @@ describe("ContentController.applyChange", () => {
       }
     }
   });
+
+  it.each(["ledBrightness", "appHuePrimary", "appColorCycleSince"] as const)(
+    "colours the LEDs again when %s changed",
+    async (key) => {
+      const { controller, display } = setup();
+      await controller.applyChange([key]);
+      expect(display.applyLeds).toHaveBeenCalledTimes(1);
+      await controller.applyChange(["brightness"]);
+      expect(display.applyLeds).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("restarts the colour cycle when its start changed, and only then", async () => {
     const { controller, restartColorCycle } = setup({}, null);

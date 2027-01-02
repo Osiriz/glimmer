@@ -6,6 +6,14 @@ version is the one in `package.json`. An entry is written together with the chan
 
 ## [Unreleased]
 
+### Added
+
+- LEDs on the back of the XuanFang 3.5" "flagship", in the app and the Docker variant: they take the primary color of the app (also the color of Windows and of the color cycle), with a brightness of their own in the settings (default 50 %, 0 % turns them off). The setting appears only with such a display. Tested with simulated devices only.
+
+### Changed
+
+- The README and the website call the displays that are known well "likely, not tested" instead of "experimental". The website has a switch for the dark mode, and the shape of the display is picked next to its content.
+
 ### Fixed
 
 - Problem report: a user or folder name with an apostrophe (`O'Neil`, `Anna's Photos`) was only partly hidden in paths.

@@ -31,6 +31,7 @@ import {
 import { runInitSequence } from "../shared/display/initSequence";
 import { BRIGHTNESS_MAX, screenModeTitle } from "../shared/settings";
 import { brightnessRange, logger } from "./elements";
+import { applyLeds } from "./leds";
 import { PortList } from "./portList";
 import { reconnectTimer } from "./reconnectTimer";
 import { startSavedContent } from "./savedContent";
@@ -224,6 +225,7 @@ function enterConnectedState(port: DisplayPort, attempt: ConnectAttempt): void {
   connection.established(attempt, portDesc);
   showConnection({ kind: "connected", portDesc });
   showCapabilities(port);
+  void applyLeds();
   connectionFacts.connected();
   resetPixelDiff();
   renderDiff();

@@ -41,10 +41,15 @@ const SWITCHER_KEYS: ReadonlySet<SettingKey> = new Set([
   "switcherOrder",
 ]);
 
+/** The settings the colour of the LEDs of the display is made of. */
+const LED_KEYS: ReadonlySet<SettingKey> = new Set(["ledBrightness", "appHuePrimary", "appColorCycleSince"]);
+
 /** What the controller needs from the display. */
 export interface DisplayControl {
   /** Send the brightness of the settings to the panel. */
   applyBrightness(): Promise<void>;
+  /** Give the LEDs on the back of the panel the colour of the settings. */
+  applyLeds(): Promise<void>;
   /** Connect again with the orientation of the settings. */
   applyOrientation(): void;
   /** Connect again as the display model of the settings. */
@@ -107,6 +112,7 @@ export class ContentController {
       if (changed.includes("displayModel")) display.applyModel();
       else if (!orientation && changed.includes("brightness")) await display.applyBrightness();
       if (changed.includes("appColorCycleSince")) this.options.restartColorCycle();
+      if (changed.some((key) => LED_KEYS.has(key))) await display.applyLeds();
       const current = sources.current;
       let target: ServerScreenMode | null = null;
       if (changed.includes("screenMode")) target = this.options.settings().screenMode as ServerScreenMode;

@@ -3,6 +3,7 @@
 import type { DataValue } from "../../src/sources/customapi/answer";
 import { accentPalette } from "../../src/shared/appearance/accentPalette";
 import { cycleStyle, msToNextStep } from "../../src/shared/appearance/colorCycle";
+import { DARK_PREVIEW_FILTER } from "../../src/shared/display/darkMode";
 import { mountCheck } from "./check";
 import { mountDelta } from "./delta";
 import { CARDS } from "./demo";
@@ -345,6 +346,13 @@ el("theme").addEventListener("click", () => {
   el("theme").setAttribute("aria-pressed", String(light));
   applyLook();
   showColors();
+});
+
+el("dark").addEventListener("click", () => {
+  const dark = el("dark").getAttribute("aria-pressed") !== "true";
+  el("dark").setAttribute("aria-pressed", String(dark));
+  // As in the preview of the app: every picture in dimmed grey, whatever the source.
+  for (const glass of [el("screen"), el("api-screen")]) glass.style.filter = dark ? DARK_PREVIEW_FILTER : "";
 });
 
 el("turn").addEventListener("click", () => {

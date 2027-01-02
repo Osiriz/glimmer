@@ -42,6 +42,7 @@ On a round display every card shows a view made for the circle; you do not have 
 - **Language:** the first entry of the settings dialog: _System language_ (default, the language of Windows), _English_, _Deutsch_, _Français_ or _Español_. Any other system language shows English. The window reloads when you change it. The cards on the display are English for now. The Windows installer follows the language of Windows as well. Details: [docs/i18n.md](i18n.md).
 - **Check for updates automatically** (default on): the app asks GitHub once a day for the newest version ([what is sent](privacy.md#the-update-check)). A newer one appears as a button in the top bar and at the top of the tray menu; both open the release page in the browser. Nothing is installed by itself. **Check now** is next to the version at the bottom of the dialog.
 - **Brightness:** default 15 %, hard limit **60 %** (overheating protection).
+- **LED brightness:** only with a display that has LEDs on its back (XuanFang 3.5" "flagship"): they take the primary color of the app; default 50 %, 0 % turns them off. The Docker page has it too.
 - **Orientation:** Portrait, Landscape and both flipped variants. The preview follows the active orientation.
 - **Settings dialog** (gear icon, top right). At the top, separated by a line from the technical options:
   - _Content Source Switcher_ (default off): rotates through the content sources you pick. _Switch every_ offers 1 minute (default), 2, 5 and 10 minutes. Drag sources from the list of all content sources into the
