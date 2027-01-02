@@ -149,6 +149,7 @@ The Docker variant (D62 to D70) was built after a plan that is no longer part of
 - [D140. The LCD caps of Corsair: HID without any greeting, darkened pixels, experimental (2026-12-30)](#d140-the-lcd-caps-of-corsair-hid-without-any-greeting-darkened-pixels-experimental-2026-12-30)
 - [D141. Round displays: simulated ones, and a round preview (2026-12-30)](#d141-round-displays-simulated-ones-and-a-round-preview-2026-12-30)
 - [D142. Round views of the cards (2026-12-30)](#d142-round-views-of-the-cards-2026-12-30)
+- [D143. The LEDs of the flagship take the primary colour (2027-01-02)](#d143-the-leds-of-the-flagship-take-the-primary-colour-2027-01-02)
 
 ## D1. Bundle main and preload with esbuild
 
@@ -1789,10 +1790,10 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 ## D138. The README and the website say how likely a display is to work (2026-12-29)
 
 - **Why:** "experimental" alone put a display that speaks the protocol of the tested one beside a panel with a known problem. Owners should see their chances, without a promise.
-- **Levels:** _works, tested_ (seen on the real display); _experimental, likely_ (the protocol of a family that is built and known from a project that drives such displays, or a document of the manufacturer); _experimental_ (built from byte layouts of one or two other projects; none yet); _experimental, uncertain_ (a known open point, named below the table).
+- **Levels:** _works, tested_ (seen on the real display); _likely, not tested_ (until 2027-01-02 written "experimental, likely"; the protocol of a family that is built and known from a project that drives such displays, or a document of the manufacturer); _experimental_ (built from byte layouts of one or two other projects; none yet); _experimental, uncertain_ (a known open point, named below the table).
 - **Likely now:** UsbPCMonitor (exactly the protocol of the tested display, D100), Rev. B, Rev. C, Rev. D and WeAct (ports whose bytes are compared with the Python project, D101), the `1cbe` displays of Turing/TURZX and Lian Li (D101, D137), BeadaPanel (D134). **Uncertain:** Trofeo Vision (D136).
 - **Round displays** are marked in addition: the cards are not adapted to them. A row does not mix round and other models as far as the shape is known; the 4" is not confirmed either way.
-- **Website:** "likely to work" always stands together with "experimental" and with the fact that we do not own these displays, in the section and in the answer of the check. A report from an owner moves a display to _tested_, or down.
+- **Website:** "likely to work" always stands together with "not tested" (until 2027-01-02: "experimental") and with the fact that we do not own these displays, in the section and in the answer of the check. A report from an owner moves a display to _tested_, or down.
 
 ## D139. Three HID displays that share one text protocol: Thermaltake, Cooler Master, AIGO, experimental (2026-12-29)
 
@@ -1839,3 +1840,11 @@ _Numbered D74 by mistake until 2026-12-22, like the dark mode; older than D78, w
 - **Custom API** has no fixed places, as nobody knows the values: the user picks one section, `planBoard` divides it for twelve rectangles inside the circle, and the one that leaves out the least and writes largest wins (`roundBoard.ts`). Only here text may be below 22 px, because values would be left out instead.
 - **Messages** of all cards share one look (`message.css`, `round.css`), and the setup code of the server has a round form.
 - **Not covered:** websites and gallery pictures keep their corners, which the note about a round display says. Tried with simulated displays only.
+
+## D143. The LEDs of the flagship take the primary colour (2027-01-02)
+
+- **Why:** the XuanFang "flagship" (variants `0x02`, `0x12`) has LEDs on its back, and the project its driver is ported from can set them (`SET_LIGHTING`, `0xCD`, red, green, blue). No other protocol here has such a command; the light commands of the Corsair XC7 are not ported.
+- **Colour:** the primary colour the app shows (own, Windows or cycle), fully saturated at half lightness (`shared/appearance/ledColor.ts`), times `ledBrightness` (0 to 100 %, default 50). It is not capped like the backlight, which protects the panel.
+- **Where:** the capability `leds` of the driver; without it nothing is sent and the setting is hidden. `screenOff` of the driver turns lit LEDs off, so quitting and sleep need no wiring of their own. The app sends colours only while connected, so no step of the colour cycle lights them again during the teardown.
+- **Not done:** the dark mode does not touch the LEDs.
+- **Not checked:** the real display.

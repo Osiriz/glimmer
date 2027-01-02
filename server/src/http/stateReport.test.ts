@@ -57,6 +57,7 @@ describe("buildState", () => {
         width: 320,
         height: 480,
         dimming: false,
+        leds: false,
         partial: true,
         fullFrameBytes: 320 * 480 * 2 + 6,
         baud: 115200,

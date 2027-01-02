@@ -27,7 +27,11 @@ function setup(change: Partial<AppSettings> = {}) {
   };
   const log = { info: vi.fn(), notice: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const onSwitched = vi.fn();
-  const display: { state: DisplayState; busy: boolean } = { state: "connected", busy: false };
+  const display: { state: DisplayState; busy: boolean; applyLeds: () => Promise<void> } = {
+    state: "connected",
+    busy: false,
+    applyLeds: vi.fn(async () => undefined),
+  };
   const content = new ContentRuntime({
     onSwitched,
     settings: () => settings,

@@ -36,6 +36,9 @@ export const galleryCoverCheckbox = mustGet("gallery-cover", HTMLInputElement);
 export const brightnessRange = mustGet("brightness", HTMLInputElement);
 export const brightnessFixedNote = mustGet("brightness-fixed", HTMLParagraphElement);
 export const brightnessReadout = mustGet("brightness-readout", HTMLSpanElement);
+export const ledRow = mustGet("led-row", HTMLDivElement);
+export const ledRange = mustGet("led-brightness", HTMLInputElement);
+export const ledReadout = mustGet("led-brightness-readout", HTMLSpanElement);
 /** The notes for the user that only some displays get (D137). */
 export const deviceNotesElement = mustGet("device-notes", HTMLParagraphElement);
 export const screenViewport = mustGet("screen-viewport", HTMLDivElement);

@@ -924,6 +924,28 @@
           </div>
           <p id="brightness-fixed" class="settings-note" data-i18n="settings.brightnessFixed" hidden></p>
         </div>
+        <div id="led-row" class="settings-row" hidden>
+          <div class="label-row">
+            <label for="led-brightness"
+              ><span data-i18n="settings.ledBrightness"></span>
+              <span id="led-brightness-readout" class="value mono"></span
+            ></label>
+          </div>
+          <div class="brightness-row">
+            <span class="mono slider-labels">0%</span>
+            <input
+              type="range"
+              id="led-brightness"
+              min="0"
+              max="100"
+              value="50"
+              step="1"
+              aria-describedby="led-brightness-readout led-brightness-note"
+            />
+            <span class="mono slider-labels">100%</span>
+          </div>
+          <p id="led-brightness-note" class="settings-note" data-i18n="settings.ledNote"></p>
+        </div>
         <div class="settings-row">
           <div class="label-row">
             <button

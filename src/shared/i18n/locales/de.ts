@@ -214,6 +214,9 @@ export const de: Readonly<Record<keyof typeof en, string>> = {
   "settings.brightnessInfo": "Max. 60 % – eine höhere Helligkeit könnte das Display überhitzen.",
   "settings.brightnessFixed":
     "Dieses Display lässt sich nicht dimmen: Es ist entweder aus oder leuchtet mit voller Helligkeit.",
+  "settings.ledBrightness": "LED-Helligkeit",
+  "settings.ledNote":
+    "Die LEDs auf der Rückseite des Displays übernehmen die Primärfarbe. 0 % schaltet sie aus.",
   "settings.retentionStart": "Nachbilder reduzieren (1 Minute)",
   "settings.retentionStop": "Abbrechen (noch {n} s)",
   "settings.retentionInfoLabel": "Info zu Nachbildern",

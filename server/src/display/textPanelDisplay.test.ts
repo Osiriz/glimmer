@@ -1,3 +1,5 @@
+const OFF = [0, 0, 0] as const;
+
 /** The three text panels in the server: the links, the link to the device and the lifecycle together, with a fake panel. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,7 +58,7 @@ function setup(kind: FakeTextPanelKind, behave: Parameters<FakeTextPanel["behave
   const lifecycle = new ConnectionLifecycle({
     allowAgain: () => gate.allowAgain(),
     openLink: links.openLink,
-    settings: () => ({ brightness: 60, orientation: Orientation.LANDSCAPE }),
+    settings: () => ({ brightness: 60, orientation: Orientation.LANDSCAPE, ledColor: OFF }),
     resetOnStartup: false,
     onConnected: vi.fn(),
     onDisconnected: async () => undefined,

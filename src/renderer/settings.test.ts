@@ -14,6 +14,8 @@ const { cardForm, controls, galleryBridge } = vi.hoisted(() => {
     "brightnessRange",
     "displayModelSelect",
     "brightnessReadout",
+    "ledRange",
+    "ledReadout",
     "galleryCoverCheckbox",
     "galleryDurationSelect",
     "galleryFolderLabel",

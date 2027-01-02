@@ -60,6 +60,8 @@ export interface PanelCapabilities {
   readonly resendMs?: number;
   /** A round panel: the corners of a card are cut off (D137). */
   readonly round?: true;
+  /** The panel has LEDs on its back whose colour can be set (`setLedColor`). */
+  readonly leds?: true;
 }
 
 /** What the Rev A panels can do; assumed until a panel is connected. */
@@ -89,6 +91,8 @@ export interface PanelDriver {
   setBrightness(level: number): Promise<void>;
   screenOn(): Promise<void>;
   screenOff(): Promise<void>;
+  /** Colour the LEDs on the back; only a panel with `leds` has them. `screenOff` turns them off again. */
+  setLedColor?(color: readonly [red: number, green: number, blue: number]): Promise<void>;
   /** Reboot the panel; only for one with the capability `reset`, the others do nothing. */
   reset(): Promise<void>;
   /**

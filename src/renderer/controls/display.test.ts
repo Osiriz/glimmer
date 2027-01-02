@@ -13,6 +13,8 @@ type FakeControl = InstanceType<typeof FakeControlClass>;
 vi.mock("../elements", () => ({
   brightnessRange: new FakeControlClass(),
   brightnessReadout: new FakeControlClass(),
+  ledRange: new FakeControlClass(),
+  ledReadout: new FakeControlClass(),
   btnOrient: new FakeControlClass(),
   displayModelSelect: new FakeControlClass(),
   settingsStatus: new FakeControlClass(),
@@ -20,15 +22,19 @@ vi.mock("../elements", () => ({
 }));
 vi.mock("../settings", () => ({ saveSettings: vi.fn(), updateMeta: vi.fn() }));
 vi.mock("../applyOrientation", () => ({ applyOrientation: vi.fn() }));
+vi.mock("../leds", () => ({ applyLeds: vi.fn(async () => undefined) }));
+vi.mock("../appThemeForm", () => ({ onAppStyleChange: vi.fn() }));
 vi.mock("../connection", () => ({
   reconnectWithModel: vi.fn(async () => undefined),
 }));
 
 import { t } from "../../shared/i18n/translate";
+import { onAppStyleChange } from "../appThemeForm";
 import { applyOrientation } from "../applyOrientation";
 import { reconnectWithModel } from "../connection";
 import * as elements from "../elements";
 import { handshakeGate } from "../handshakeGate";
+import { applyLeds } from "../leds";
 import { saveSettings, updateMeta } from "../settings";
 import { state } from "../state";
 import { digitGroups } from "../../testUtils";
@@ -38,10 +44,26 @@ const el = elements as unknown as Record<string, FakeControl>;
 const setBrightness = vi.fn();
 
 describe("display controls", () => {
-  beforeAll(() => wireDisplayControls());
+  let restyle: () => unknown;
+  beforeAll(() => {
+    wireDisplayControls();
+    restyle = vi.mocked(onAppStyleChange).mock.calls[0]![0] as unknown as () => void;
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     state.lcd = null;
+  });
+
+  it("gives the LEDs their brightness when its slider is released, and the colours of the app when they change", () => {
+    el["ledRange"]!.value = "70";
+    el["ledRange"]!.dispatchEvent(new Event("input"));
+    expect(digitGroups(el["ledReadout"]!.textContent)).toEqual(["70"]);
+    expect(applyLeds).not.toHaveBeenCalled();
+    el["ledRange"]!.dispatchEvent(new Event("change"));
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(applyLeds).toHaveBeenCalledTimes(1);
+    restyle();
+    expect(applyLeds).toHaveBeenCalledTimes(2);
   });
 
   it("a picked model is saved and used at once, an unknown one is automatic", () => {

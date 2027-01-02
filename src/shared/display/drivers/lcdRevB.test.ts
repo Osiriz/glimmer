@@ -127,3 +127,34 @@ describe("LcdCommRevB, answers that are none", () => {
     expect(lcd.notes).toEqual(["unknown panel variant 0x05"]);
   });
 });
+
+const lighting = (r: number, g: number, b: number) => [0xcd, r, g, b, 0, 0, 0, 0, 0, 0xcd];
+
+describe("LcdCommRevB, the LEDs on the back", () => {
+  it.each([
+    [0x01, false],
+    [0x02, true],
+    [0x11, false],
+    [0x12, true],
+  ])("knows from variant %i whether it has them: %s", async (variant, leds) => {
+    const port = panel(variant);
+    const lcd = new LcdCommRevB(port);
+    await finish(lcd.initSize());
+    port.take();
+    expect(lcd.capabilities.leds ?? false).toBe(leds);
+    await finish(lcd.setLedColor([10, 20, 30]));
+    expect([...port.take()]).toEqual(leds ? lighting(10, 20, 30) : []);
+  });
+
+  it("turns lit LEDs off with the screen, and says nothing about dark ones", async () => {
+    const port = panel(0x12);
+    const lcd = new LcdCommRevB(port);
+    await finish(lcd.initSize());
+    await finish(lcd.setLedColor([1, 0, 0]));
+    port.take();
+    await finish(lcd.screenOff());
+    expect([...port.take()].slice(10)).toEqual(lighting(0, 0, 0));
+    await finish(lcd.screenOff());
+    expect(port.take()).toHaveLength(10);
+  });
+});

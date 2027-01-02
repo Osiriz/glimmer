@@ -2,17 +2,36 @@
 
 import { BRIGHTNESS_MAX, parseDisplayModel } from "../../shared/settings";
 import { backlightLevel } from "../../shared/display/panelDriver";
+import { onAppStyleChange } from "../appThemeForm";
 import { applyOrientation } from "../applyOrientation";
 import { reconnectWithModel } from "../connection";
 import { handshakeGate } from "../handshakeGate";
-import { brightnessRange, brightnessReadout, btnOrient, displayModelSelect, logger } from "../elements";
+import { applyLeds } from "../leds";
+import {
+  brightnessRange,
+  brightnessReadout,
+  btnOrient,
+  displayModelSelect,
+  ledRange,
+  ledReadout,
+  logger,
+} from "../elements";
 import { clampBrightness, formatBrightnessReadout } from "../format";
 import { saveSettings, updateMeta } from "../settings";
 import { state } from "../state";
 import { showSettingsProblem } from "./settingsStatus";
 
-/** Wire the model, the orientation button and the brightness slider. */
+/** Wire the model, the orientation button and the two brightness sliders; the LEDs also follow the colours of the app. */
 export function wireDisplayControls(): void {
+  onAppStyleChange(() => void applyLeds());
+  ledRange.addEventListener("input", () => {
+    ledReadout.textContent = `${ledRange.value}%`;
+  });
+  ledRange.addEventListener("change", () => {
+    saveSettings();
+    void applyLeds();
+  });
+
   displayModelSelect.addEventListener("change", () => {
     state.displayModel = parseDisplayModel(displayModelSelect.value);
     saveSettings();

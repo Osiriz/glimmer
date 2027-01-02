@@ -61,6 +61,9 @@ export type { KeptCard, TemplateMode };
 
 /** Brightness cap: the panel can overheat above this level. */
 export const BRIGHTNESS_DEFAULT = 15;
+
+/** The brightness of the LEDs on the back of a display, in percent, on a new installation. */
+export const LED_BRIGHTNESS_DEFAULT = 50;
 export const BRIGHTNESS_MAX = 60;
 
 export const OrientationSchema = z.enum(["portrait", "landscape", "reverse_portrait", "reverse_landscape"]);
@@ -150,6 +153,9 @@ export const AppSettingsSchema = z.object({
     .max(100)
     .transform((level) => Math.min(level, BRIGHTNESS_MAX)),
   orientation: OrientationSchema,
+  // The brightness of the LEDs on the back of a display that has them, 0 = off. Their colour is the primary colour of
+  // the app (`shared/appearance/ledColor.ts`).
+  ledBrightness: z.number().int().min(0).max(100).default(LED_BRIGHTNESS_DEFAULT),
   screenMode: ScreenModeSchema,
   websiteUrl: z.string().max(2048),
   galleryFolder: z.string().max(4096),

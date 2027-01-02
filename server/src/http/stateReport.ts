@@ -46,6 +46,8 @@ export interface StateReport {
     readonly retentionRemainingMs: number | null;
     /** Whether the brightness can be set; some panels only know off and full. */
     readonly dimming: boolean;
+    /** Whether the panel has LEDs on its back whose colour can be set. */
+    readonly leds: boolean;
     /** Whether the display takes parts of a picture. */
     readonly partial: boolean;
     /** The bytes of one full picture on the wire. */
@@ -140,6 +142,7 @@ export async function buildState(deps: StateDeps): Promise<StateReport> {
       ...size,
       retentionRemainingMs: deps.display.retentionRemainingMs,
       dimming: capabilities.dimming,
+      leds: capabilities.leds === true,
       partial: capabilities.partial,
       fullFrameBytes: fullFrameBytes(size, capabilities),
       baud: deps.display.usb ? null : BAUD_RATE,

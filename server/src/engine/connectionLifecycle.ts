@@ -12,6 +12,7 @@
  */
 
 import { runInitSequence } from "../../../src/shared/display/initSequence";
+import type { Rgb } from "../../../src/shared/appearance/ledColor";
 import { backlightLevel } from "../../../src/shared/display/panelDriver";
 import type { DisplaySize, Orientation, PanelDriver } from "../../../src/shared/display/panelDriver";
 import { nextReconnectDelayMs } from "../../../src/shared/display/reconnectPolicy";
@@ -78,6 +79,8 @@ export type FailureState = Extract<DisplayState, FailureCode>;
 export interface DisplaySettings {
   /** Already clamped to `BRIGHTNESS_MAX`. */
   readonly brightness: number;
+  /** The colour of the LEDs on the back, already dimmed; only a display that has them is told. */
+  readonly ledColor: Rgb;
   readonly orientation: Orientation;
 }
 
@@ -202,6 +205,16 @@ export class ConnectionLifecycle {
   async setBrightness(level: number): Promise<void> {
     const { lcd } = this;
     if (this.state === "connected" && lcd) await lcd.setBrightness(backlightLevel(lcd.capabilities, level));
+  }
+
+  /**
+   * Colour the LEDs through the connection that is up; nothing happens while there is none or for a display without them.
+   * @param color red, green and blue
+   * @returns resolves once the command is queued
+   */
+  async setLedColor(color: Rgb): Promise<void> {
+    const { lcd } = this;
+    if (this.state === "connected" && lcd?.capabilities.leds) await lcd.setLedColor?.(color);
   }
 
   /**
@@ -339,6 +352,7 @@ export class ConnectionLifecycle {
     this.lcd = lcd;
     // The check may take seconds; a stop must not wait for it.
     const responding = watch.obeyed === null ? true : await this.interruptible(watch.obeyed);
+    if (lcd.capabilities.leds) await lcd.setLedColor?.(settings.ledColor);
     await this.catchUp(lcd, settings);
     // A stop during these writes had nothing to interrupt: untilLost() would wait forever.
     if (this.stopped) throw new Stopped();
@@ -357,13 +371,18 @@ export class ConnectionLifecycle {
   private async catchUp(lcd: PanelDriver, sent: DisplaySettings): Promise<void> {
     for (
       let latest = this.deps.settings();
-      latest.brightness !== sent.brightness || latest.orientation !== sent.orientation;
+      latest.brightness !== sent.brightness ||
+      latest.orientation !== sent.orientation ||
+      String(latest.ledColor) !== String(sent.ledColor);
       latest = this.deps.settings()
     ) {
       if (latest.brightness !== sent.brightness) {
         await lcd.setBrightness(backlightLevel(lcd.capabilities, latest.brightness));
       }
       if (latest.orientation !== sent.orientation) await lcd.setOrientation(latest.orientation);
+      if (String(latest.ledColor) !== String(sent.ledColor) && lcd.capabilities.leds) {
+        await lcd.setLedColor?.(latest.ledColor);
+      }
       sent = latest;
     }
   }
